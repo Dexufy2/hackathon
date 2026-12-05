@@ -1,7 +1,7 @@
 import {
   fail, ok,
-  type AiCall, type Clause, type ClauseId, type PolicyModel, type PolicyVersion, type Project, type Question,
-  type ReadingChunk, type Result,
+  type AiCall, type Clause, type ClauseId, type ClauseReading, type PolicyModel, type PolicyRule, type PolicyVersion,
+  type Project, type Question, type ReadingChunk, type Result,
 } from '@civic/core';
 import { applyAnswers, type AnswerUpdate } from '../../services/ai/policyReader.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
@@ -70,15 +70,42 @@ function isClear(clauseId: ClauseId, checked: ReadingChunk): boolean {
   return reading !== undefined && reading.status !== 'unclear' && (reading.status !== 'rule' || hasRule);
 }
 
-/** Checks the AI's rewrite like a reading; a clarified clause that doesn't come back clear stops the confirm with 422. */
+/** Copies onto an existing rule a field its same-id, same-kind AI twin set to 'unknown', and nothing else. */
+function markUnknown(rule: PolicyRule, twin: PolicyRule | undefined): PolicyRule {
+  if (rule.kind === 'deadline' && twin?.kind === 'deadline' && twin.lateOutcome === 'unknown') return { ...rule, lateOutcome: 'unknown' };
+  if (rule.kind === 'list_required' && twin?.kind === 'list_required' && twin.appealAvailable === 'unknown') return { ...rule, appealAvailable: 'unknown' };
+  if (rule.kind === 'step' && twin?.kind === 'step' && twin.proxyAllowed === 'unknown') return { ...rule, proxyAllowed: 'unknown' };
+  return rule;
+}
+
+/** Keeps a not_sure clause's reading; the AI may only reword its summary and mark it unclear. */
+function keepReading(before: ClauseReading, after: ClauseReading | undefined): ClauseReading {
+  if (!after) return before;
+  return { ...before, plainSummary: after.plainSummary, status: after.status === 'unclear' ? 'unclear' : before.status };
+}
+
+/** Rebuilds a not_sure clause from the model, so the AI can only set fields to 'unknown', never change who is covered. */
+function guardUnsure(model: PolicyModel, clauseId: ClauseId, update: AnswerUpdate): AnswerUpdate {
+  const proposed = update.rules.filter((rule) => rule.clauseId === clauseId);
+  const rules = model.rules
+    .filter((rule) => rule.clauseId === clauseId)
+    .map((rule) => markUnknown(rule, proposed.find((p) => p.id === rule.id && p.kind === rule.kind)));
+  const before = model.readings.find((reading) => reading.clauseId === clauseId);
+  const after = update.readings.find((reading) => reading.clauseId === clauseId);
+  return { rules, readings: before ? [keepReading(before, after)] : [] };
+}
+
+/** Checks the AI's rewrite: a clarified clause must come back clear or the confirm stops with 422; a not_sure clause is rebuilt. */
 function checkUpdate(model: PolicyModel, update: AnswerUpdate, answered: Question[]): Result<AnswerUpdate> {
-  // A not_sure clause may come back unclear: its question is answered, and an unclear reading is reported later.
   const clarified = clarifiedClauses(answered);
   const clauses = rewritable(model, answered, clarified);
-  const checked = cleanChunk(clauses, { ...update, questions: [] });
-  const unclear = clauses.find((clause) => clarified.has(clause.id) && !isClear(clause.id, checked));
+  const strict = clauses.filter((clause) => clarified.has(clause.id));
+  const checked = cleanChunk(strict, { ...update, questions: [] });
+  const unclear = strict.find((clause) => !isClear(clause.id, checked));
   if (unclear) return fail(`We couldn't apply your answer for clause ${unclear.id}. Please reword it and try again.`, 'unapplied');
-  return ok({ rules: checked.rules, readings: checked.readings });
+  // A not_sure clause may end unclear: its question is answered, and an unclear reading is reported later.
+  const unsure = clauses.filter((clause) => !clarified.has(clause.id)).map((clause) => guardUnsure(model, clause.id, update));
+  return ok({ rules: [...checked.rules, ...unsure.flatMap((u) => u.rules)], readings: [...checked.readings, ...unsure.flatMap((u) => u.readings)] });
 }
 
 /** Swaps in the rules and reading of each clause the rewrite gave a reading for; every other clause stays as it was. */

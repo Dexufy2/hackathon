@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  fail, fixtureModel, ok, type AiCall, type Clause, type PolicyModel, type PolicyRule, type Project, type ReadingChunk,
+  fail, fixtureModel, ok, type AiCall, type Clause, type ClauseReading, type PolicyModel, type PolicyRule, type PolicyVersion,
+  type Project, type ReadingChunk,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyAnswers, readClauses } from '../../services/ai/policyReader.js';
@@ -416,6 +417,56 @@ describe('POST /:id/policy/confirm', () => {
     expect(version?.model.rules.find((r) => r.id === 'R10b')).toMatchObject({ kind: 'deadline', lateOutcome: 'unknown', source: 'document' });
     expect(version?.model.readings.find((r) => r.clauseId === '10')).toMatchObject({ ruleIds: ['R10', 'R10b'] });
     expect(version?.confirmedAt).toEqual(expect.any(String));
+  });
+
+  /** The Appendix A fixture's rule for one clause. */
+  function fixtureRule(clauseId: string): PolicyRule {
+    return fixtureModel(['app']).rules.find((r) => r.clauseId === clauseId) as PolicyRule;
+  }
+
+  /** Answers one question not_sure and the other confirm, makes the AI return the given rewrite, confirms, and returns version 1. */
+  async function confirmNotSure(unsure: 'Q1' | 'Q2', rewrite: { rules: PolicyRule[]; readings: ClauseReading[] }): Promise<PolicyVersion | undefined> {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: unsure === 'Q1' ? 'not_sure' : 'confirm' });
+    await patchAnswer(project.id, 'Q2', { kind: unsure === 'Q2' ? 'not_sure' : 'confirm' });
+    mockApplyAnswers.mockResolvedValue(ok({ data: rewrite, call: fakeCall('policy answers') }));
+    expect((await confirm(project.id)).status).toBe(200);
+    return (await reload(project.id)).versions[0];
+  }
+
+  it('ignores a quote-valid eligibility rule a not_sure rewrite adds, keeping only the field it set to unknown', async () => {
+    const step = fixtureRule('10');
+    const unsureStep = { ...step, proxyAllowed: 'unknown' } as PolicyRule;
+    const everyone: PolicyRule = {
+      id: 'R10b', clauseId: '10', quote: step.quote, source: 'document', kind: 'eligibility', category: 'Everyone',
+      conditions: [{ field: 'age', op: '>=', value: 0 }],
+    };
+    const version = await confirmNotSure('Q1', {
+      rules: [unsureStep, everyone],
+      readings: [{ clauseId: '10', status: 'rule', plainSummary: 'Everyone is covered.', quotes: [step.quote], ruleIds: ['R10', 'R10b'] }],
+    });
+    expect(version?.model.rules).toEqual([fixtureRule('4'), unsureStep]);
+    expect(version?.model.readings.find((r) => r.clauseId === '10')).toMatchObject({ status: 'rule', ruleIds: ['R10'] });
+    expect(version?.confirmedAt).toEqual(expect.any(String));
+  });
+
+  it('keeps the income limit when a not_sure rewrite changes it', async () => {
+    const income = fixtureRule('4');
+    const version = await confirmNotSure('Q2', {
+      rules: [{ ...income, conditions: [{ field: 'householdIncome', op: '<', value: 9999 }] } as PolicyRule],
+      readings: [{ clauseId: '4', status: 'rule', plainSummary: 'Households earning under RM9,999 a month are covered.', quotes: [], ruleIds: ['R4'] }],
+    });
+    expect(version?.model.rules).toEqual(fixtureModel(['app']).rules);
+    expect(version?.model.readings.find((r) => r.clauseId === '4')).toMatchObject({ status: 'rule', ruleIds: ['R4'] });
+  });
+
+  it('keeps the rules of a clause a not_sure rewrite reads as no_rule with no rules', async () => {
+    const version = await confirmNotSure('Q1', {
+      rules: [],
+      readings: [{ clauseId: '10', status: 'no_rule', plainSummary: 'This clause sets no rule.', quotes: [], ruleIds: [] }],
+    });
+    expect(version?.model.rules).toEqual(fixtureModel(['app']).rules);
+    expect(version?.model.readings.find((r) => r.clauseId === '10')).toMatchObject({ status: 'rule', ruleIds: ['R10'] });
   });
 
   it('confirms a not_sure answer on an unread placeholder without 422, leaving the placeholder', async () => {
