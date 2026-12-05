@@ -5,7 +5,7 @@ import {
 } from '@civic/core';
 import { applyAnswers, type AnswerUpdate } from '../../services/ai/policyReader.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
-import { byClauseOrder, cleanChunk, isUnread, linkRules, uniqueRuleIds } from './readingCleaner.js';
+import { byClauseOrder, cleanChunk, isUnread, linkRules, uniqueRuleIds } from '../../utils/readingCleaner.js';
 import { ALREADY_CONFIRMED } from './readingWorkflow.js';
 
 // Answers and confirm: save the officer's answers to the reader's questions, then confirm the reading.

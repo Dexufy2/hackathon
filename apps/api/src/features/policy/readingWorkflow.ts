@@ -4,7 +4,7 @@ import { runLimits } from '../../services/appSettings.js';
 import { findRunningJob, startJob, type JobListener } from '../../services/jobService.js';
 import { extractPdfText } from '../../services/pdfService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
-import { assembleModel, cleanChunk, findMissing, isUnread, withoutClauses } from './readingCleaner.js';
+import { assembleModel, cleanChunk, findMissing, isUnread, withoutClauses } from '../../utils/readingCleaner.js';
 
 // The reading job: read an uploaded PDF into version 1 in the background. Every project write goes through
 // updateProject, so the job applies its result to the project as it is then, never to a copy from its start.
