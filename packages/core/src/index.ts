@@ -34,3 +34,6 @@ export type { PolicyVersion, Population, Run, AiCall, Project } from './types/pr
 export { splitClauses } from './utils/clauseSplitter.js';
 export type { ReadingCheck } from './utils/readingCheck.js';
 export { verifyQuote, checkReading } from './utils/readingCheck.js';
+export { evaluateEligibility, findRoute } from './utils/rulesEngine.js';
+export { runJourney } from './utils/journeyRunner.js';
+export { fixtureModel, fixtureCitizens } from './utils/testFixtures.js';

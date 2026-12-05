@@ -1,0 +1,131 @@
+import type { Citizen, FactKey } from '../types/citizen.js';
+import type { JourneyStep } from '../types/journey.js';
+import type { Channel, ClauseId, PolicyRule } from '../types/policy.js';
+import { readFlag } from './factReader.js';
+import type { CategoryCheck, ConditionCheck, RuleOfKind, RuleVerdict } from './rulesEngine.js';
+
+// Plain-English journey steps, one per rule check. Sentences name the clause and use only the
+// app's UI words. The verdicts come from the rules engine; nothing here decides an outcome.
+
+type NumOp = '<' | '<=' | '>' | '>=' | '==';
+
+const FACT_WORDS: Record<FactKey, string> = {
+  state: 'Their state',
+  householdIncome: 'Household income',
+  age: 'Age',
+  householdType: 'Household type',
+  eligibleChildren: 'Number of eligible children',
+  onRecipientList: 'Whether they are on the recipient list',
+  appAccess: 'Whether they can use the app',
+  counterReachable: 'Whether they can reach a counter',
+  hasHelper: 'Whether they have a helper',
+  actsOnDay: 'Whether they act before the deadline',
+};
+
+const LIMIT_WORDS: Record<NumOp, { pass: string; fail: string }> = {
+  '<': { pass: 'is under the {limit} limit', fail: 'is not under the {limit} limit' },
+  '<=': { pass: 'is within the {limit} limit', fail: 'is over the {limit} limit' },
+  '>': { pass: 'is over the {limit} minimum', fail: 'is not over the {limit} minimum' },
+  '>=': { pass: 'meets the {limit} minimum', fail: 'is under the {limit} minimum' },
+  '==': { pass: 'matches the required {limit}', fail: 'does not match the required {limit}' },
+};
+
+const VIA_WORDS: Record<Channel, string> = { app: 'in the app', counter: 'at a counter', phone: 'by phone', agent: 'through a helper' };
+
+const BARRIER_WORDS: Record<Channel, string> = {
+  app: 'use the app', counter: 'reach a counter', phone: 'use the phone line', agent: 'get a helper to act for them',
+};
+
+/** Builds one journey step for a checked rule. */
+function stepFor(rule: PolicyRule, step: Pick<JourneyStep, 'label' | 'result' | 'detail'>): JourneyStep {
+  return { label: step.label, clauseId: rule.clauseId, ruleId: rule.id, result: step.result, detail: step.detail };
+}
+
+/** Writes a number the way the UI shows it: RM with thousands separators for income. */
+function formatValue(field: FactKey, value: number): string {
+  const digits = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return field === 'householdIncome' ? `RM${digits}` : digits;
+}
+
+/** Says that a fact a clause needs is missing. */
+function missingFactDetail(factKey: FactKey | undefined, clauseId: ClauseId): string {
+  if (!factKey) return `Some facts are not known, so clause ${clauseId} can't be checked`;
+  return `${FACT_WORDS[factKey]} is not known, so clause ${clauseId} can't be checked`;
+}
+
+/** Picks the sentence for an unknown verdict: a missing fact, or the clause's own unclear wording. */
+function unknownDetail(verdict: RuleVerdict, clauseId: ClauseId, unclearWords: string): string {
+  const cause = verdict.unknownCause;
+  return cause?.kind === 'citizen_fact' ? missingFactDetail(cause.factKey, clauseId) : unclearWords;
+}
+
+/** Describes one decided condition, e.g. "Household income RM3,900 is under the RM4,670 limit". */
+function describeCondition(check: ConditionCheck): string {
+  const { condition, actual } = check;
+  const passed = check.result === 'pass';
+  if (condition.field === 'householdType') {
+    return `Household type "${String(actual).replaceAll('_', ' ')}" is ${passed ? '' : 'not '}one of those listed`;
+  }
+  const words = LIMIT_WORDS[condition.op][passed ? 'pass' : 'fail'];
+  const value = typeof actual === 'number' ? formatValue(condition.field, actual) : String(actual);
+  return `${FACT_WORDS[condition.field]} ${value} ${words.replace('{limit}', formatValue(condition.field, condition.value))}`;
+}
+
+/** Joins condition sentences into one, lowercasing all but the first. */
+function joinConditions(parts: string[]): string {
+  return parts.map((part, i) => (i === 0 ? part : part.charAt(0).toLowerCase() + part.slice(1))).join(' and ');
+}
+
+/** Builds the step for one eligibility category. */
+export function coverageStep(rule: RuleOfKind<'eligibility'>, check: CategoryCheck): JourneyStep {
+  const label = `Who is covered: ${rule.category}`;
+  if (check.result === 'unknown') return stepFor(rule, { label, result: 'unknown', detail: missingFactDetail(check.unknownFact, rule.clauseId) });
+  const deciding = check.result === 'pass' ? check.checks : check.checks.filter(c => c.result === 'fail').slice(0, 1);
+  const detail = deciding.length === 0
+    ? `Clause ${rule.clauseId} sets no limits for this group`
+    : `${joinConditions(deciding.map(describeCondition))} in clause ${rule.clauseId}`;
+  return stepFor(rule, { label, result: check.result, detail });
+}
+
+/** Builds the step for a recipient-list rule. */
+export function listStep(rule: RuleOfKind<'list_required'>, verdict: RuleVerdict, citizen: Citizen): JourneyStep {
+  const id = rule.clauseId;
+  const detail = {
+    pass: readFlag(citizen, 'onRecipientList') === true
+      ? `On the recipient list that clause ${id} relies on`
+      : `Not on the recipient list, but clause ${id} allows an appeal`,
+    fail: `Not on the recipient list, and clause ${id} allows no appeal`,
+    unknown: unknownDetail(verdict, id, `Not on the recipient list, and clause ${id} doesn't say if an appeal is possible`),
+  }[verdict.result];
+  return stepFor(rule, { label: 'Recipient list', result: verdict.result, detail });
+}
+
+/** Says what a citizen with no usable channel can't do. */
+function noRouteDetail(rule: RuleOfKind<'step'>): string {
+  if (rule.channels.length === 0) return `Clause ${rule.clauseId} gives no way to ${rule.stepName}`;
+  const barriers = rule.channels.map(channel => BARRIER_WORDS[channel]).join(' or ');
+  return `Can't ${barriers} and clause ${rule.clauseId} allows no other way to ${rule.stepName}`;
+}
+
+/** Builds the step for one step rule, such as acknowledging the claim. */
+export function routeStep(rule: RuleOfKind<'step'>, verdict: RuleVerdict): JourneyStep {
+  const { clauseId: id, stepName } = rule;
+  const how = verdict.via ? ` ${VIA_WORDS[verdict.via]}` : '';
+  const detail = {
+    pass: `Can ${stepName}${how}, as clause ${id} allows`,
+    fail: noRouteDetail(rule),
+    unknown: unknownDetail(verdict, id, `They have a helper, but clause ${id} doesn't say if a helper may ${stepName} for them`),
+  }[verdict.result];
+  return stepFor(rule, { label: `How to ${stepName}`, result: verdict.result, detail });
+}
+
+/** Builds the step for a deadline rule. */
+export function deadlineStep(rule: RuleOfKind<'deadline'>, verdict: RuleVerdict): JourneyStep {
+  const { clauseId: id, stepName } = rule;
+  const detail = {
+    pass: `Acts in time to ${stepName} before the deadline in clause ${id}`,
+    fail: `Acts after the deadline to ${stepName}, and clause ${id} does not cover late claims`,
+    unknown: unknownDetail(verdict, id, `Acts after the deadline to ${stepName}, and clause ${id} doesn't say what happens to late claims`),
+  }[verdict.result];
+  return stepFor(rule, { label: `Deadline to ${stepName}`, result: verdict.result, detail });
+}
