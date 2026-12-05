@@ -302,4 +302,61 @@ describe('POST /:id/policy/confirm', () => {
     expect(await res.json()).toEqual({ error: 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.' });
     expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
   });
+
+  /** Clarifies Q1 (clause 10), confirms Q2, and makes the AI answer with the given rewrite of clause 10. */
+  async function confirmWithRewrite(rules: PolicyRule[]): Promise<{ project: Project; res: Response }> {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'Yes, at any authorised counter too.' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
+    mockApplyAnswers.mockResolvedValue(ok({
+      data: { rules, readings: [{ clauseId: '10', status: 'rule', plainSummary: 'Acknowledge in the app or at a counter.', quotes: [], ruleIds: [] }] },
+      call: fakeCall('policy answers'),
+    }));
+    return { project, res: await confirm(project.id) };
+  }
+
+  it('refuses to confirm with 422 when the AI rewrite of a clarified clause misquotes it, keeping the answers', async () => {
+    const step = fixtureModel(['app']).rules.find((r) => r.clauseId === '10') as PolicyRule;
+    const { project, res } = await confirmWithRewrite([{ ...step, quote: 'acknowledge at any counter in Sarawak', source: 'officer' }]);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "We couldn't apply your answer for clause 10. Please reword it and try again." });
+    const saved = await reload(project.id);
+    expect(saved.versions[0]?.confirmedAt).toBeUndefined();
+    expect(saved.versions[0]?.model).toEqual({ ...modelWithQuestions(), questions: saved.versions[0]?.model.questions });
+    expect(saved.versions[0]?.model.questions.map((q) => q.answer?.kind)).toEqual(['clarify', 'confirm']);
+    expect(saved.aiLog.map((call) => call.purpose)).toEqual(['policy answers']);
+    expect(saved.approvals).toEqual([]);
+  });
+
+  it('refuses to confirm with 422 when the rewrite of a clarified clause has no valid rule left', async () => {
+    const step = fixtureModel(['app']).rules.find((r) => r.clauseId === '10') as PolicyRule;
+    const everyone: PolicyRule = { id: 'R10', clauseId: '10', quote: step.quote, source: 'officer', kind: 'eligibility', category: 'Everyone', conditions: [] };
+    const { project, res } = await confirmWithRewrite([everyone]);
+    expect(res.status).toBe(422);
+    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+  });
+
+  it('locks Confirm on a clause marked unclear for a bad quote until its question is answered', async () => {
+    mockReadClauses.mockReset();
+    mockReadClauses.mockImplementation(async (chunk) => ok({
+      data: {
+        readings: chunk.map((c) => ({ clauseId: c.id, status: c.id === '4' ? 'rule' : 'no_rule', plainSummary: `Clause ${c.id}.`, quotes: [], ruleIds: [] })),
+        rules: chunk.filter((c) => c.id === '4').map((c): PolicyRule => ({
+          id: 'R4', clauseId: c.id, quote: 'income below RM9,999', source: 'document', kind: 'eligibility', category: 'Household',
+          conditions: [{ field: 'householdIncome', op: '<', value: 9999 }],
+        })),
+        questions: [],
+      },
+      call: fakeCall(),
+    }));
+    const project = await makeProject();
+    const { jobId } = (await (await upload(project.id, policyPdf)).json()) as { jobId: string };
+    expect(await finished(jobId)).toEqual({ type: 'done', data: { clauses: 13, read: 13, questions: 1 } });
+    const questions = (await reload(project.id)).versions[0]?.model.questions;
+    expect(questions).toEqual([{ id: 'Q1', clauseId: '4', text: "We couldn't match our reading of clause 4 to its words. What does it require?" }]);
+    expect((await confirm(project.id)).status).toBe(409);
+    await patchAnswer(project.id, 'Q1', { kind: 'not_sure' });
+    expect((await confirm(project.id)).status).toBe(200);
+    expect(mockApplyAnswers).not.toHaveBeenCalled();
+  });
 });

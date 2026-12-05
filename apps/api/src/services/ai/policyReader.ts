@@ -97,17 +97,11 @@ function markSource(rule: PolicyRule, before: PolicyRule[]): PolicyRule {
   return { ...rule, source: same ? same.source : 'officer' };
 }
 
-/** Tells whether a rule is an eligibility category with no conditions, which would cover everyone. */
-function coversEveryone(rule: PolicyRule): boolean {
-  return rule.kind === 'eligibility' && rule.conditions.length === 0;
-}
-
-/** Keeps only the answered clauses' sound rules and readings, with each rule's source decided by code. */
+/** Keeps only the answered clauses' rules and readings, with each rule's source decided by code. Quotes and conditions are checked by the caller. */
 function settleUpdate(model: PolicyModel, answered: Question[], update: AnswerUpdate): AnswerUpdate {
   const touched = new Set(answered.map((question) => question.clauseId));
-  const rules = update.rules.filter((rule) => touched.has(rule.clauseId) && !coversEveryone(rule));
   return {
-    rules: rules.map((rule) => markSource(rule, model.rules)),
+    rules: update.rules.filter((rule) => touched.has(rule.clauseId)).map((rule) => markSource(rule, model.rules)),
     readings: update.readings.filter((reading) => touched.has(reading.clauseId)),
   };
 }

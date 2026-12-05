@@ -104,6 +104,53 @@ describe('runReading', () => {
     expect(r.data.readings.find((x) => x.clauseId === '4')).toMatchObject({ status: 'rule' });
   });
 
+  it('asks about every clause it marks unclear, once, so Confirm stays locked', async () => {
+    mockReadClauses.mockImplementation(async (chunk) => {
+      const reading = honestReading(chunk);
+      return answer({
+        rules: reading.rules.map((rule) => (rule.clauseId === '3' ? { ...rule, quote: 'not in the policy at all' } : rule)),
+        readings: reading.readings.map((x) => (x.clauseId === '5' ? { ...x, status: 'unclear' as const } : x)),
+        questions: [{ id: 'q', clauseId: '2', text: 'Is clause 2 monthly?' }],
+      });
+    });
+    const r = await runReading(newProject(), policyPages(6), noop);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.questions).toEqual([
+      { id: 'Q1', clauseId: '2', text: 'Is clause 2 monthly?' },
+      { id: 'Q2', clauseId: '3', text: "We couldn't match our reading of clause 3 to its words. What does it require?" },
+      { id: 'Q3', clauseId: '5', text: "We couldn't read clause 5. What does it require?" },
+    ]);
+    const unclear = r.data.readings.filter((x) => x.status === 'unclear').map((x) => x.clauseId);
+    expect(unclear.every((id) => r.data.questions.some((q) => q.clauseId === id))).toBe(true);
+  });
+
+  it('lets the re-ask replace what the first pass said about a skipped clause', async () => {
+    mockReadClauses
+      .mockImplementationOnce(async (chunk) => {
+        const reading = honestReading(chunk);
+        return answer({ ...reading, readings: reading.readings.filter((x) => x.clauseId !== '7'), questions: [{ id: 'q', clauseId: '7', text: 'Old question?' }] });
+      })
+      .mockImplementationOnce(async (chunk) => answer(honestReading(chunk)));
+    const r = await runReading(newProject(), policyPages(8), noop);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.rules.filter((rule) => rule.clauseId === '7').map((rule) => rule.id)).toEqual(['R7']);
+    expect(r.data.readings.filter((x) => x.clauseId === '7')).toEqual([expect.objectContaining({ status: 'rule', ruleIds: ['R7'] })]);
+    expect(r.data.questions).toEqual([]);
+  });
+
+  it('keeps no rules for a clause still missing after the re-ask, only the placeholder and its question', async () => {
+    mockReadClauses.mockImplementation(async (chunk) => {
+      const reading = honestReading(chunk);
+      return answer({ ...reading, readings: reading.readings.filter((x) => x.clauseId !== '7') });
+    });
+    const r = await runReading(newProject(), policyPages(8), noop);
+    if (!r.ok) throw new Error(r.error);
+    expect(mockReadClauses).toHaveBeenCalledTimes(2);
+    expect(r.data.rules.some((rule) => rule.clauseId === '7')).toBe(false);
+    expect(r.data.readings.find((x) => x.clauseId === '7')).toEqual({ clauseId: '7', status: 'unclear', plainSummary: UNREAD, quotes: [], ruleIds: [] });
+    expect(r.data.questions).toEqual([{ id: 'Q1', clauseId: '7', text: "We couldn't read clause 7. What does it require?" }]);
+  });
+
   it('drops an eligibility rule with no conditions, which would cover everyone, and marks its clause unclear', async () => {
     mockReadClauses.mockImplementation(async (chunk) => {
       const reading = honestReading(chunk);

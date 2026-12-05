@@ -84,12 +84,4 @@ describe('applyAnswers', () => {
     expect(prompt).toContain('Yes, at any authorised counter too.');
     expect(prompt).toContain('Clause 10');
   });
-
-  it('drops an eligibility rule with no conditions, which would cover everyone', async () => {
-    const everyone = { ...incomeRule, conditions: [] };
-    setSendForTests(vi.fn().mockResolvedValue(reply({ rules: [everyone, stepRule], readings: [] })));
-    const r = await applyAnswers(model, answered);
-    if (!r.ok) throw new Error(r.error);
-    expect(r.data.data.rules.map((rule) => rule.id)).toEqual(['R10']);
-  });
 });

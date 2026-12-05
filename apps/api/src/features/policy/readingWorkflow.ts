@@ -74,16 +74,33 @@ function doubtReading(reading: ClauseReading, badQuotes: ReadingCheck['badQuotes
   return { ...reading, status: 'unclear', quotes: reading.quotes.filter((quote) => !bad.has(quote)) };
 }
 
-/** Keeps only what the AI said about this chunk: one reading per clause, exact quotes, sound document rules, no answers. */
+/** The question for a clause the AI skipped, or marked unclear without asking. */
+function unreadQuestion(clauseId: ClauseId): string {
+  return `We couldn't read clause ${clauseId}. What does it require?`;
+}
+
+/** The question for a clause whose rule or quote did not match its words. */
+function unmatchedQuestion(clauseId: ClauseId): string {
+  return `We couldn't match our reading of clause ${clauseId} to its words. What does it require?`;
+}
+
+/** Builds a question for each unclear reading whose clause has none, so Confirm stays locked until the officer answers. */
+function askAboutUnclear(readings: ClauseReading[], questions: Question[], textFor: (id: ClauseId) => string): Question[] {
+  const asked = new Set(questions.map((question) => question.clauseId));
+  return readings
+    .filter((reading) => reading.status === 'unclear' && !asked.has(reading.clauseId))
+    .map((reading) => ({ id: '', clauseId: reading.clauseId, text: textFor(reading.clauseId) }));
+}
+
+/** Keeps only what the AI said about these clauses: one reading each, exact quotes, sound rules, no answers; asks about doubts. */
 function cleanChunk(chunk: Clause[], raw: ReadingChunk): ReadingChunk {
   const check = checkReading(chunk, raw.readings);
   const rules = checkRules(chunk, inChunk(chunk, raw.rules));
   const doubtful = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
-  return {
-    readings: firstPerClause(inChunk(chunk, raw.readings)).map((reading) => doubtReading(reading, check.badQuotes, doubtful)),
-    rules: rules.kept.map((rule) => ({ ...rule, source: 'document' as const })),
-    questions: inChunk(chunk, raw.questions).map(({ answer: _answer, ...question }) => question),
-  };
+  const readings = firstPerClause(inChunk(chunk, raw.readings)).map((reading) => doubtReading(reading, check.badQuotes, doubtful));
+  const questions = inChunk(chunk, raw.questions).map(({ answer: _answer, ...question }) => question);
+  const doubts = askAboutUnclear(readings.filter((reading) => doubtful.has(reading.clauseId)), questions, unmatchedQuestion);
+  return { readings, rules: rules.kept, questions: [...questions, ...doubts] };
 }
 
 /** Makes the chunk reader for one run: every AI call goes into the project's AI log, and progress is reported. */
@@ -94,7 +111,8 @@ function chunkReader(project: Project, context: ReadingContext, emit: JobListene
     if (!read.ok) return read;
     log(read.data.call);
     emit({ type: 'progress', message: `Read ${chunk.length} ${chunk.length === 1 ? 'clause' : 'clauses'}.` });
-    return ok(cleanChunk(chunk, read.data.data));
+    const cleaned = cleanChunk(chunk, read.data.data);
+    return ok({ ...cleaned, rules: cleaned.rules.map((rule) => ({ ...rule, source: 'document' as const })) });
   };
 }
 
@@ -121,13 +139,19 @@ function findMissing(clauses: Clause[], parts: ReadingChunk[]): Clause[] {
   return clauses.filter((clause) => missing.has(clause.id));
 }
 
-/** Builds the reading and question for a clause the AI skipped twice. */
+/** Builds the placeholder reading for a clause the AI skipped twice; assembleModel adds its question. */
 function markUnread(clause: Clause): ReadingChunk {
   return {
     readings: [{ clauseId: clause.id, status: 'unclear', plainSummary: UNREAD_SUMMARY, quotes: [], ruleIds: [] }],
     rules: [],
-    questions: [{ id: '', clauseId: clause.id, text: `We couldn't read clause ${clause.id}. What does it require?` }],
+    questions: [],
   };
+}
+
+/** Removes everything a chunk says about the given clauses. */
+function withoutClauses(part: ReadingChunk, clauseIds: Set<ClauseId>): ReadingChunk {
+  const keep = <T extends { clauseId: ClauseId }>(items: T[]): T[] => items.filter((item) => !clauseIds.has(item.clauseId));
+  return { readings: keep(part.readings), rules: keep(part.rules), questions: keep(part.questions) };
 }
 
 /** Finds a free id for a rule: its own, or its own with -2, -3 and so on. */
@@ -161,15 +185,19 @@ function byClauseOrder<T extends { clauseId: ClauseId }>(clauses: Clause[], item
   return [...items].sort((a, b) => (position.get(a.clauseId) ?? 0) - (position.get(b.clauseId) ?? 0));
 }
 
-/** Joins the chunks into one model: unique rule ids, readings linked to rules, questions numbered Q1, Q2 and on. */
+/** Joins the chunks into one model: unread clauses get only a placeholder, every unclear clause a question, ids are unique. */
 function assembleModel(clauses: Clause[], parts: ReadingChunk[]): PolicyModel {
-  const all = [...parts, ...findMissing(clauses, parts).map(markUnread)];
+  const unread = findMissing(clauses, parts);
+  const unreadIds = new Set(unread.map((clause) => clause.id));
+  const all = [...parts.map((part) => withoutClauses(part, unreadIds)), ...unread.map(markUnread)];
   const rules = uniqueRuleIds(byClauseOrder(clauses, all.flatMap((part) => part.rules)));
-  const questions = byClauseOrder(clauses, all.flatMap((part) => part.questions));
+  const readings = linkRules(byClauseOrder(clauses, all.flatMap((part) => part.readings)), rules);
+  const asked = all.flatMap((part) => part.questions);
+  const questions = byClauseOrder(clauses, [...asked, ...askAboutUnclear(readings, asked, unreadQuestion)]);
   return {
     family: 'household_cash_aid',
     clauses,
-    readings: linkRules(byClauseOrder(clauses, all.flatMap((part) => part.readings)), rules),
+    readings,
     rules,
     questions: questions.map((question, index) => ({ ...question, id: `Q${index + 1}` })),
   };
@@ -187,7 +215,9 @@ export async function runReading(project: Project, pages: string[], emit: JobLis
   emit({ type: 'progress', message: `Reading ${missing.length} skipped ${missing.length === 1 ? 'clause' : 'clauses'} again.` });
   const second = await readPooled(chunksOf(missing), read);
   if (!second.ok) return second;
-  return ok(assembleModel(clauses, [...first.data, ...second.data]));
+  // The re-ask replaces everything the first pass said about those clauses, so nothing is doubled.
+  const reasked = new Set(missing.map((clause) => clause.id));
+  return ok(assembleModel(clauses, [...first.data.map((part) => withoutClauses(part, reasked)), ...second.data]));
 }
 
 /** Counts what a reading found, for the job's done event. */
@@ -261,6 +291,22 @@ function mergeAnswers(model: PolicyModel, update: AnswerUpdate, clarified: Set<C
   return { ...model, rules, readings: linkRules(readings, rules) };
 }
 
+/** Tells whether a clarified clause came back clear: a reading that isn't unclear, with a rule when it says it sets one. */
+function isClear(clauseId: ClauseId, checked: ReadingChunk): boolean {
+  const reading = checked.readings.find((r) => r.clauseId === clauseId);
+  const hasRule = checked.rules.some((rule) => rule.clauseId === clauseId);
+  return reading !== undefined && reading.status !== 'unclear' && (reading.status !== 'rule' || hasRule);
+}
+
+/** Checks the AI's rewrite like a reading; any clarified clause that doesn't come back clear stops the confirm. */
+function checkUpdate(model: PolicyModel, update: AnswerUpdate, clarified: Set<ClauseId>): Result<AnswerUpdate> {
+  const clauses = model.clauses.filter((clause) => clarified.has(clause.id));
+  const checked = cleanChunk(clauses, { ...update, questions: [] });
+  const unclear = clauses.find((clause) => !isClear(clause.id, checked));
+  if (unclear) return fail(`We couldn't apply your answer for clause ${unclear.id}. Please reword it and try again.`, 'unapplied');
+  return ok({ rules: checked.rules, readings: checked.readings });
+}
+
 /** Rewrites the clauses the officer clarified through the AI; with no clarify answer it makes no AI call. */
 async function applyClarifications(project: Project, version: PolicyVersion): Promise<Result<true>> {
   const model = version.model;
@@ -270,7 +316,9 @@ async function applyClarifications(project: Project, version: PolicyVersion): Pr
   const applied = await applyAnswers(model, model.questions.filter((q) => clarified.has(q.clauseId)), log);
   if (!applied.ok) return applied;
   log(applied.data.call);
-  version.model = mergeAnswers(model, applied.data.data, clarified);
+  const checked = checkUpdate(model, applied.data.data, clarified);
+  if (!checked.ok) return checked;
+  version.model = mergeAnswers(model, checked.data, clarified);
   return ok(true);
 }
 
@@ -282,7 +330,7 @@ export async function confirmReading(projectId: string): Promise<Result<PolicyVe
   if (version.model.questions.some((question) => !question.answer)) return fail(ANSWER_ALL, 'conflict');
   const applied = await applyClarifications(project, version);
   if (!applied.ok) {
-    await saveProject(project); // keeps the spend of failed AI attempts; the version stays open
+    await saveProject(project); // keeps the AI spend; the model, the answers and the open version stay as they were
     return applied;
   }
   version.confirmedAt = new Date().toISOString();

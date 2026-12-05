@@ -13,7 +13,7 @@ const AnswerSchema = QuestionSchema.shape.answer.unwrap();
 // Kinds a workflow can fail with. AI and AWS problems are 503: nothing is wrong with the request, so try again.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
   invalid_input: 400, not_pdf: 400, too_large: 400, scanned_pdf: 400, invalid_pdf: 400,
-  not_found: 404, conflict: 409, damaged: 500,
+  not_found: 404, conflict: 409, unapplied: 422, damaged: 500,
   auth_expired: 503, throttled: 503, model_denied: 503, timeout: 503, invalid_output: 503,
 };
 
