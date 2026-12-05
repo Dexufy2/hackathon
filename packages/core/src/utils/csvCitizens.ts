@@ -4,9 +4,11 @@ import { FACT_LABELS } from './factLabels.js';
 import { pickName } from './malaysianNames.js';
 
 // Turns rows from an officer's own CSV into citizens. Headers are matched to facts by Malay and English
-// keywords. Cells are read leniently: RM amounts, ya/tidak, state names, Malay household words. Every
-// citizen has all ten facts: a mapped, readable cell is from data; a blank cell or an unmapped fact is
-// unknown. A blank household income, or any non-blank cell that can't be read, rejects the whole row.
+// keywords; a header that names a person, number, place, category or source, or that names two facts,
+// is left for the officer to map. Cells are read leniently: RM amounts, ya/tidak, state names, Malay
+// household words. Every citizen has all ten facts: a mapped, readable cell is from data; a blank cell, an
+// unmapped fact, or a word that reads as unknown (such as janda) is unknown. A blank household income, or
+// any non-blank cell that can't be read, rejects the whole row.
 
 export type NormalisedValue = { ok: true; value: FactValue } | { ok: false; reason: string };
 export interface RejectedRow { row: number; reason: string }
@@ -25,30 +27,40 @@ const STATE_WORDS: Record<StateCode, string[]> = {
   PHG: ['pahang'], PRK: ['perak'], PLS: ['perlis'], PNG: ['pulau pinang', 'penang'], SGR: ['selangor'],
   TRG: ['terengganu'], KUL: ['kuala lumpur', 'kl'], PJY: ['putrajaya'], SBH: ['sabah'], SWK: ['sarawak'], LBN: ['labuan'],
 };
-const HOUSEHOLD_WORDS: Record<HouseholdType, string[]> = {
+// Duda and janda mean a divorced or a widowed man or woman, so the household type can't be told from them.
+const HOUSEHOLD_WORDS: Record<HouseholdType | 'unknown', string[]> = {
   married: ['married', 'berkahwin', 'kahwin'],
   single_parent: ['single parent', 'ibu tunggal', 'bapa tunggal'],
-  widowed: ['widowed', 'widow', 'widower', 'balu', 'duda'],
+  widowed: ['widowed', 'widow', 'widower', 'balu'],
   divorced: ['divorced', 'bercerai', 'cerai'],
   single: ['single', 'bujang'],
+  unknown: ['duda', 'janda'],
 };
 const APP_WORDS: Record<'usable' | 'not_usable', string[]> = { usable: ['usable', ...YES_WORDS], not_usable: ['not usable', ...NO_WORDS] };
 const DAY_WORDS: Record<'in_window' | 'after_deadline', string[]> = { in_window: ['in window'], after_deadline: ['after deadline'] };
 
-// Header keywords per fact, matched as whole words, tried in this order. Household type needs its own
-// phrases so that "Pendapatan Isi Rumah" (household income) never reads as a household type.
-const HEADER_WORDS: [FactKey, string[]][] = [
-  ['householdIncome', ['income', 'pendapatan', 'gaji', 'salary', 'wage']],
-  ['householdType', ['household type', 'jenis isi rumah', 'marital status', 'status perkahwinan', 'family type', 'jenis keluarga']],
-  ['state', ['state', 'negeri']],
-  ['age', ['age', 'umur', 'usia']],
-  ['eligibleChildren', ['children', 'child', 'anak', 'tanggungan', 'dependants', 'dependents']],
-  ['onRecipientList', ['recipient', 'penerima', 'senarai']],
-  ['appAccess', ['app', 'aplikasi']],
-  ['counterReachable', ['counter', 'kaunter']],
-  ['hasHelper', ['helper', 'help', 'pembantu', 'penjaga', 'caregiver']],
-  ['actsOnDay', ['act', 'acts', 'bertindak', 'tindakan', 'deadline', 'tarikh akhir']],
+// Header keywords per fact, matched as whole words. Household type, the recipient list, the helper and
+// the day they act need whole phrases: "Pendapatan Isi Rumah" is an income, "Nama Penerima" is a name.
+const HEADER_WORDS: Record<FactKey, string[]> = {
+  state: ['state', 'negeri'],
+  householdIncome: ['income', 'pendapatan', 'gaji', 'salary', 'wage'],
+  age: ['age', 'umur', 'usia'],
+  householdType: ['household type', 'jenis isi rumah', 'marital status', 'status perkahwinan', 'family type', 'jenis keluarga'],
+  eligibleChildren: ['children', 'child', 'anak', 'tanggungan', 'dependants', 'dependents'],
+  onRecipientList: ['recipient list', 'recipient status', 'senarai penerima', 'status penerima', 'dalam senarai', 'on list', 'on the list'],
+  appAccess: ['app', 'aplikasi'],
+  counterReachable: ['counter', 'kaunter'],
+  hasHelper: ['has helper', 'has a helper', 'has someone', 'ada pembantu', 'ada penjaga'],
+  actsOnDay: ['acts on day', 'when they act', 'bertindak'],
+};
+// A header with one of these words holds a name, number, place, category or source, not the fact itself,
+// as in "Nama Penerima", "No. KP", "Lokasi Kaunter", "Kategori Pendapatan" or "Sumber Pendapatan".
+const QUALIFIER_WORDS = [
+  'nama', 'name', 'no', 'id', 'kp', 'ic', 'alamat', 'address', 'lokasi', 'location',
+  'kategori', 'category', 'kumpulan', 'group', 'sumber', 'source',
 ];
+// Answer hints such as "(yes/no)" or "(Y/N)" say nothing about the fact, so they are dropped before matching.
+const ANSWER_HINT = /(^| )(yes no|ya tidak|y n|true false)(?= |$)/g;
 
 /** Lowercases text and turns each run of punctuation, underscores, dashes or spaces into one space. */
 function simplifyWords(text: string): string {
@@ -122,13 +134,20 @@ export function normaliseValue(key: FactKey, raw: string): NormalisedValue {
   return value === undefined ? { ok: false, reason: `${label} "${text}" can't be read` } : { ok: true, value };
 }
 
-/** Finds the fact a header most likely holds by whole-word keywords, or undefined. */
-function guessFact(header: string): FactKey | undefined {
-  const padded = ` ${simplifyWords(header)} `;
-  return HEADER_WORDS.find(([, words]) => words.some(word => padded.includes(` ${word} `)))?.[0];
+/** Tells whether a padded, simplified header holds any of the words as whole words. */
+function hasAnyWord(padded: string, words: string[]): boolean {
+  return words.some(word => padded.includes(` ${word} `));
 }
 
-/** Guesses which fact each header holds; each fact goes to its first matching header, unmatched headers are left out. */
+/** Finds the one fact a header holds, or undefined when it names none, names two, or carries a qualifier. */
+function guessFact(header: string): FactKey | undefined {
+  const padded = ` ${simplifyWords(header).replace(ANSWER_HINT, '')} `;
+  if (hasAnyWord(padded, QUALIFIER_WORDS)) return undefined;
+  const matches = FactKeySchema.options.filter(key => hasAnyWord(padded, HEADER_WORDS[key]));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Guesses which fact each header holds; each fact goes to its first matching header, other headers are left out. */
 export function guessMapping(headers: string[]): Record<string, FactKey> {
   const taken = new Set<FactKey>();
   const pairs: [string, FactKey][] = [];
@@ -156,11 +175,12 @@ function unknownFact(key: FactKey): Fact {
   return { key, value: 'unknown', source: 'unknown' };
 }
 
-/** Reads one mapped cell: a blank is unknown (but a blank income rejects), an unreadable value rejects. */
+/** Reads one mapped cell: a blank or a value that reads as unknown is unknown (but a blank income rejects), an unreadable value rejects. */
 function readCell(key: FactKey, raw: string): CellOutcome {
   if (raw.trim() === '' && key !== 'householdIncome') return { ok: true, fact: unknownFact(key) };
   const read = normaliseValue(key, raw);
-  return read.ok ? { ok: true, fact: { key, value: read.value, source: 'data' } } : read;
+  if (!read.ok) return read;
+  return { ok: true, fact: read.value === 'unknown' ? unknownFact(key) : { key, value: read.value, source: 'data' } };
 }
 
 /** Reads all ten facts of one row in the fixed fact order, or the reason the row is rejected; missing cells are blank. */

@@ -24,7 +24,7 @@ describe('normaliseValue', () => {
     ['state', 'Penang', 'PNG'], ['state', 'Pulau Pinang', 'PNG'], ['state', 'Negeri Sembilan', 'NSN'],
     ['householdType', 'Berkahwin', 'married'], ['householdType', 'Ibu Tunggal', 'single_parent'],
     ['householdType', 'bapa tunggal', 'single_parent'], ['householdType', 'balu', 'widowed'],
-    ['householdType', 'Duda', 'widowed'], ['householdType', 'bercerai', 'divorced'],
+    ['householdType', 'bercerai', 'divorced'],
     ['householdType', 'Bujang', 'single'], ['householdType', 'single_parent', 'single_parent'],
     ['actsOnDay', 'after_deadline', 'after_deadline'], ['actsOnDay', 'In_Window', 'in_window'],
   ])('also reads %s %s', (k, raw, v) => expect(normaliseValue(k as FactKey, raw)).toEqual({ ok: true, value: v }));
@@ -37,6 +37,9 @@ describe('normaliseValue', () => {
     ['state', 'Atlantis', 'State "Atlantis" can\'t be read'],
   ])('refuses %s %s with a plain reason', (k, raw, reason) =>
     expect(normaliseValue(k as FactKey, raw)).toEqual({ ok: false, reason }));
+
+  it.each(['Duda', 'janda'])('reads %s as an unknown household type, since it may mean divorced or widowed', raw =>
+    expect(normaliseValue('householdType', raw)).toEqual({ ok: true, value: 'unknown' }));
 
   it('calls a blank value empty, naming the fact', () => {
     expect(normaliseValue('age', '   ')).toEqual({ ok: false, reason: 'Age is empty' });
@@ -58,6 +61,30 @@ describe('guessMapping', () => {
 
   it('gives each fact to its first matching header and leaves the rest out', () => {
     expect(guessMapping(['Nama', 'Umur', 'Age', 'Percentage', 'App usage'])).toEqual({ Umur: 'age', 'App usage': 'appAccess' });
+  });
+
+  it('reads a typical Malaysian aid list, leaving names, numbers and IC columns out', () => {
+    const headers = ['Bil', 'Nama Penerima', 'No. KP Penerima', 'Umur', 'Negeri', 'Pendapatan Isi Rumah (RM)', 'Status Penerima'];
+    const mapping = guessMapping(headers);
+    expect(mapping).toEqual({
+      Umur: 'age', Negeri: 'state', 'Pendapatan Isi Rumah (RM)': 'householdIncome', 'Status Penerima': 'onRecipientList',
+    });
+    const r = rowsToCitizens([['1', 'Ahmad bin Ali', '800101-13-5555', '45', 'Sarawak', 'RM 3,900', 'Ya']], headers, mapping);
+    expect(r.rejected).toEqual([]);
+    expect(factOf(r.citizens[0], 'onRecipientList')).toEqual({ key: 'onRecipientList', value: true, source: 'data' });
+  });
+
+  it.each([
+    [['No', 'Recipient name', 'Age', 'State', 'Household income'], { Age: 'age', State: 'state', 'Household income': 'householdIncome' }],
+    [['Nama Penjaga', 'Ada pembantu'], { 'Ada pembantu': 'hasHelper' }],
+    [['Kategori Pendapatan', 'Pendapatan'], { Pendapatan: 'householdIncome' }],
+    [['Umur Anak', 'Bilangan Anak'], { 'Bilangan Anak': 'eligibleChildren' }],
+  ])('leaves out a qualified or two-fact header: %j', (headers, expected) => expect(guessMapping(headers)).toEqual(expected));
+
+  it('ignores a yes/no answer hint in a header', () => {
+    expect(guessMapping(['Has helper (yes/no)', 'Can reach counter (Y/N)'])).toEqual({
+      'Has helper (yes/no)': 'hasHelper', 'Can reach counter (Y/N)': 'counterReachable',
+    });
   });
 });
 
@@ -99,6 +126,11 @@ describe('rowsToCitizens', () => {
     const r = rowsToCitizens([['3900', 'abc'], ['4100', '61']], ['income', 'umur'], { income: 'householdIncome', umur: 'age' });
     expect(r.rejected).toEqual([{ row: 1, reason: 'Age "abc" can\'t be read' }]);
     expect(r.citizens.map(citizen => citizen.id)).toEqual(['CZ-ROW-0002']);
+  });
+
+  it('marks a value that reads as unknown, such as Janda, as unknown rather than from data', () => {
+    const r = rowsToCitizens([['3900', 'Janda']], ['income', 'status'], { income: 'householdIncome', status: 'householdType' });
+    expect(factOf(r.citizens[0], 'householdType')).toEqual({ key: 'householdType', value: 'unknown', source: 'unknown' });
   });
 
   it('uses the first column when two columns map to the same fact', () => {
