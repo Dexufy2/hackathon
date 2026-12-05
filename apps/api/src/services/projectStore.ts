@@ -1,0 +1,93 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fail, ok, type Project, type Result } from '@civic/core';
+import { config } from '../config/env.js';
+import { failFromError } from '../utils/errorParser.js';
+
+// Saved projects: one JSON file per project in `${dataDir}/projects`, written through a temp file and a rename.
+
+export type ProjectSummary = Pick<Project, 'id' | 'name' | 'createdAt' | 'isExample'>;
+
+const SAFE_ID = /^[A-Za-z0-9_-]+$/;
+const NOT_FOUND = 'This project no longer exists.';
+const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/** Returns the folder that holds every project file. */
+function projectsDir(): string {
+  return join(config.dataDir, 'projects');
+}
+
+/** Reads the error code of a failed file call, such as 'ENOENT'. */
+function errorCodeOf(cause: unknown): string {
+  return (cause as { code?: string } | null)?.code ?? '';
+}
+
+/** Moves the temp file over the project file, retrying briefly while Windows holds the target open. */
+async function replaceFile(from: string, to: string, retriesLeft = 4): Promise<void> {
+  try {
+    await rename(from, to);
+  } catch (cause) {
+    if (retriesLeft === 0 || !BUSY_CODES.has(errorCodeOf(cause))) throw cause;
+    await sleep(50);
+    await replaceFile(from, to, retriesLeft - 1);
+  }
+}
+
+/** Reads one project by id; an unknown id, or one that could leave the data folder, reads as not found. */
+export async function loadProject(id: string): Promise<Result<Project>> {
+  if (!SAFE_ID.test(id)) return fail(NOT_FOUND, 'not_found');
+  try {
+    const text = await readFile(join(projectsDir(), `${id}.json`), 'utf8');
+    return ok(JSON.parse(text) as Project);
+  } catch (cause) {
+    if (errorCodeOf(cause) === 'ENOENT') return fail(NOT_FOUND, 'not_found');
+    return failFromError(cause);
+  }
+}
+
+/** Writes a project to a temp file in the same folder, then renames it, so a crash never leaves half a file. */
+export async function saveProject(p: Project): Promise<Result<true>> {
+  if (!SAFE_ID.test(p.id)) return fail(NOT_FOUND, 'not_found');
+  const temp = join(projectsDir(), `.${p.id}.${randomUUID()}.tmp`);
+  try {
+    await mkdir(projectsDir(), { recursive: true });
+    await writeFile(temp, JSON.stringify(p, null, 2), 'utf8');
+    await replaceFile(temp, join(projectsDir(), `${p.id}.json`));
+    return ok(true);
+  } catch (cause) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    return failFromError(cause);
+  }
+}
+
+/** Creates and saves an empty project with a fresh id. */
+export async function createProject(name: string): Promise<Result<Project>> {
+  const trimmed = name.trim();
+  if (!trimmed) return fail('Give the project a name.', 'invalid_input');
+  const project: Project = {
+    id: `p-${randomUUID().slice(0, 8)}`, name: trimmed, createdAt: new Date().toISOString(), isExample: false,
+    versions: [], suite: [], runs: [], issues: [], retests: [], aiLog: [], approvals: [],
+  };
+  const saved = await saveProject(project);
+  return saved.ok ? ok(project) : saved;
+}
+
+/** Lists every saved project as a summary, newest first; damaged files are skipped. */
+export async function listProjects(): Promise<Result<ProjectSummary[]>> {
+  try {
+    const files = (await readdir(projectsDir())).filter((f) => f.endsWith('.json'));
+    const loaded = await Promise.all(files.map((f) => loadProject(f.slice(0, -'.json'.length))));
+    const summaries = loaded.flatMap((r) => (r.ok ? [toSummary(r.data)] : []));
+    return ok(summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+  } catch (cause) {
+    if (errorCodeOf(cause) === 'ENOENT') return ok([]);
+    return failFromError(cause);
+  }
+}
+
+/** Keeps only the fields a project list shows. */
+function toSummary(p: Project): ProjectSummary {
+  return { id: p.id, name: p.name, createdAt: p.createdAt, isExample: p.isExample };
+}

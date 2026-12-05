@@ -1,0 +1,52 @@
+import { fail, type Result } from '@civic/core';
+
+// Turns any thrown error into a plain-English message and a kind the app can act on.
+
+export type ErrorKind = 'auth_expired' | 'throttled' | 'model_denied' | 'timeout' | 'invalid_output' | 'unknown';
+export interface ParsedError { message: string; kind: ErrorKind }
+
+// invalid_output is never thrown: bedrockService raises it when an AI answer is cut off or malformed.
+type ThrownKind = Exclude<ErrorKind, 'invalid_output'>;
+
+// Error names from Bedrock and from the SDK's SSO credential and token providers.
+const KIND_BY_NAME = new Map<string, ThrownKind>([
+  ['ExpiredTokenException', 'auth_expired'],
+  ['UnrecognizedClientException', 'auth_expired'],
+  ['CredentialsProviderError', 'auth_expired'],
+  ['TokenProviderError', 'auth_expired'],
+  ['ThrottlingException', 'throttled'],
+  ['ServiceQuotaExceededException', 'throttled'],
+  ['ServiceUnavailableException', 'throttled'],
+  ['AccessDeniedException', 'model_denied'],
+  ['ResourceNotFoundException', 'model_denied'],
+  ['TimeoutError', 'timeout'],
+  ['ModelTimeoutException', 'timeout'],
+]);
+
+const MESSAGES: Record<ThrownKind, string> = {
+  auth_expired: 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.',
+  throttled: 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.',
+  model_denied: "This AWS account can't use the AI model yet. Turn on model access in the Amazon Bedrock console, then press Resume.",
+  timeout: 'The AI took too long to answer. Press Resume to try again.',
+  unknown: 'Something went wrong. Please try again.',
+};
+
+/** Reads the name of a thrown value, or an empty string when it has none. */
+function readErrorName(cause: unknown): string {
+  if (typeof cause !== 'object' || cause === null) return '';
+  const name = (cause as { name?: unknown }).name;
+  return typeof name === 'string' ? name : '';
+}
+
+/** Logs the raw error once and returns a plain message with its kind. */
+export function parseError(cause: unknown): ParsedError {
+  console.error('[civic-zero] raw error:', cause);
+  const kind = KIND_BY_NAME.get(readErrorName(cause)) ?? 'unknown';
+  return { message: MESSAGES[kind], kind };
+}
+
+/** Turns a thrown error into a failed Result through parseError. */
+export function failFromError(cause: unknown): Result<never> {
+  const { message, kind } = parseError(cause);
+  return fail(message, kind);
+}
