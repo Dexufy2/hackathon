@@ -175,8 +175,9 @@ describe('TestRunRoute', () => {
     expect(await screen.findByText('Test finished. All situations tested.', undefined, { timeout: 3000 })).toBeInTheDocument();
     expect(findRunJob).toHaveBeenCalledWith('p1');
     expect(screen.getByRole('button', { name: /^Under the income line, No app, no counter: 1 citizen, Blocked/ })).toBeInTheDocument();
-    expect(setStatusLine).toHaveBeenLastCalledWith('Testing version 1');
-    expect(setRunCostUsd).toHaveBeenLastCalledWith(0.12);
+    // The top bar is set in an effect, which can run just after the render findBy saw.
+    await waitFor(() => expect(setStatusLine).toHaveBeenLastCalledWith('Testing version 1'));
+    await waitFor(() => expect(setRunCostUsd).toHaveBeenLastCalledWith(0.12));
     expect(FakeEventSource.instances).toHaveLength(0);
   });
 
@@ -258,7 +259,7 @@ describe('TestRunRoute', () => {
     expect(await screen.findByText('Kong Ah Seng, Sarawak: Blocked at clause 10.')).toBeInTheDocument();
     expect(reloadSpy).toHaveBeenCalledTimes(calls + 1);
     expect(screen.getByText('Round 1 done: 7 citizens tested.')).toBeInTheDocument();
-    expect(setRunCostUsd).toHaveBeenLastCalledWith(0.05);
+    await waitFor(() => expect(setRunCostUsd).toHaveBeenLastCalledWith(0.05));
 
     saved = projectWith([stopped, runOf({ id: 'run-2', status: 'done', stopReason: '3 rounds done' })]);
     latestStream().send({ type: 'done', data: { runId: 'run-2' } });
