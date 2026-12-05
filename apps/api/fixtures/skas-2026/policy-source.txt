@@ -1,0 +1,28 @@
+SAMPLE POLICY: Sarawak Basic Needs Assistance (SKAS) 2026
+Summary of the public service page at services.sarawak.gov.my, read on 26 Nov 2026. For demo use only, not an official text.
+
+1. Purpose: financial aid from the Sarawak Government to help households and individuals earning RM5,000 and below buy essential food items.
+
+2. Recipients must be Sarawakian, hold a K identification card and live in Sarawak.
+
+3. Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically.
+
+4. Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.
+
+5. Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59; amount RM375.
+
+6. Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above; amount RM600.
+
+7. No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted.
+
+8. Payment is in three phases: 10 March, 15 May and 10 November 2026.
+
+9. To claim, the recipient must have an active S Pay Global account. New users must install the S Pay Global app and activate the account.
+
+10. The recipient must open the S Pay Global app and acknowledge the SKAS claim request once. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026.
+
+11. There are no fees.
+
+12. If a recipient is bedridden and cannot use the assistance personally, they should approach the Welfare Department of Sarawak.
+
+13. Help: S Pay Global support by phone or email, and the Talikhidmat Centre by online form, phone or email.
