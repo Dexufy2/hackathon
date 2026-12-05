@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
+import { issueRoutes } from './features/issues/index.js';
 import { jobRoutes } from './features/jobs/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { populationRoutes } from './features/population/index.js';
@@ -22,6 +23,7 @@ app.route('/api/projects', projectRoutes);
 app.route('/api/projects', policyRoutes);
 app.route('/api/projects', populationRoutes);
 app.route('/api/projects', testRunRoutes);
+app.route('/api/projects', issueRoutes);
 app.route('/api/jobs', jobRoutes);
 
 app.get('/api/datapack', async (c) => {

@@ -29,7 +29,7 @@ export type { ChangeIntent, TransitionKind, Transition, RetestResult } from './t
 export type { PercentileBin, StateData, NationalData, DataPack } from './types/dataPack.js';
 export { PercentileBinSchema, StateDataSchema, NationalDataSchema, DataPackSchema } from './types/dataPack.js';
 
-export type { PolicyVersion, Population, Run, AiCall, Project } from './types/project.js';
+export type { PolicyVersion, Population, Run, AiCall, FixSuggestion, Project } from './types/project.js';
 
 export { splitClauses } from './utils/clauseSplitter.js';
 export type { ReadingCheck } from './utils/readingCheck.js';

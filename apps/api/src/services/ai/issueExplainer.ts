@@ -1,0 +1,81 @@
+import { z } from 'zod';
+import {
+  ok,
+  type AiCall, type Citizen, type Clause, type ClauseId, type Issue, type Journey, type JourneyStep, type Outcome, type PolicyModel,
+  type Result,
+} from '@civic/core';
+import { callForJson } from '../bedrockService.js';
+import { describeForJudge } from './judgeDescription.js';
+
+// "Ask about this issue": the fast model answers the officer's question from the issue's clause and at most 5 of its
+// test citizens' journeys, and says it doesn't know otherwise. A citizen is described by factor levels, code labels
+// and journey steps: never a name, story, id or raw value, so a person from a private list reaches Bedrock only as
+// levels and labels.
+
+export interface Witness { citizen: Citizen; journey: Journey }
+export interface AskInput { model: PolicyModel; issue: Issue; clause: Clause; witnesses: Witness[]; question: string }
+export type IssueAnswer = z.infer<typeof AnswerSchema>;
+type SpendLog = (call: AiCall) => void;
+
+const MAX_WITNESSES = 5;
+
+const AnswerSchema = z.object({
+  answer: z.string().min(1),
+  clauseIds: z.array(z.string()),
+});
+
+const OUTCOME_WORDS: Record<Outcome, string> = {
+  route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unknown',
+};
+
+const SYSTEM = `You answer a programme officer's question about one issue found while testing a government household cash-aid policy.
+
+Hard rules:
+1. Answer only from the clause and the test citizens' journeys given. When they don't hold the answer, say plainly that you don't know from this clause and these journeys.
+2. You never decide whether anyone gets the aid. A rules engine decided every outcome; never contradict it.
+3. answer is at most four short sentences in plain English and active voice. Use these words for outcomes: Can claim, Blocked, Unknown, and "Not covered by this policy" (never "ineligible"). Call the problem an issue.
+4. clauseIds lists the clause numbers you relied on. Never invent a clause number.
+5. Answer only by calling the tool.`;
+
+/** Describes one journey step by its label, clause and result. Its sentence is kept only when it is a fixed template:
+ * a decided coverage step quotes the person's own figures, and a step whose rule can't be found is not trusted. */
+function describeStep(model: PolicyModel, step: JourneyStep): string {
+  const rule = model.rules.find((r) => r.id === step.ruleId);
+  const templated = step.result === 'unknown' || (rule !== undefined && rule.kind !== 'eligibility');
+  const clause = step.clauseId ? ` (clause ${step.clauseId})` : '';
+  return `- ${step.label}${clause}: ${step.result}${templated ? `. ${step.detail}` : ''}`;
+}
+
+/** Describes one test citizen as "Person n": factor levels, code labels, the decided outcome and the journey steps. */
+function describeWitness(model: PolicyModel, witness: Witness, n: number): string {
+  const { levels, labels } = describeForJudge(model, witness.citizen);
+  return [
+    `Person ${n}, described by test levels: ${levels.length > 0 ? levels.join(', ') : 'none'}`,
+    `Labels: ${labels.length > 0 ? labels.join('; ') : 'none'}`,
+    `Outcome decided by the rules engine: ${OUTCOME_WORDS[witness.journey.outcome]}`,
+    `Journey:\n${witness.journey.steps.map((step) => describeStep(model, step)).join('\n')}`,
+  ].join('\n');
+}
+
+/** Builds the prompt: the issue title, its clause, at most 5 test citizens and the officer's question. */
+function buildPrompt(input: AskInput): string {
+  const witnesses = input.witnesses.slice(0, MAX_WITNESSES).map((witness, i) => describeWitness(input.model, witness, i + 1));
+  return [
+    `Issue: ${input.issue.title}`,
+    `Clause ${input.clause.id}:\n${input.clause.text}`,
+    `Test citizens this issue affects:\n${witnesses.length > 0 ? witnesses.join('\n\n') : 'None.'}`,
+    `The officer's question:\n${input.question}`,
+  ].join('\n\n');
+}
+
+/** Asks the fast model about one issue; clause numbers the policy doesn't have are dropped from the answer. */
+export async function answerAboutIssue(input: AskInput, onSpend?: SpendLog): Promise<Result<{ data: IssueAnswer; call: AiCall }>> {
+  const asked = await callForJson({
+    purpose: 'ask about an issue', tier: 'fast', system: SYSTEM, prompt: buildPrompt(input),
+    schema: AnswerSchema, toolName: 'answer_question', maxTokens: 700, onSpend,
+  });
+  if (!asked.ok) return asked;
+  const known = new Set<ClauseId>(input.model.clauses.map((clause) => clause.id));
+  const clauseIds = asked.data.data.clauseIds.filter((id) => known.has(id));
+  return ok({ data: { answer: asked.data.data.answer, clauseIds }, call: asked.data.call });
+}

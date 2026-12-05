@@ -15,9 +15,16 @@ export interface Run { id: string; version: number; status: 'running' | 'done' |
 
 export interface AiCall { id: string; purpose: string; modelId: string; inputTokens: number; outputTokens: number; latencyMs: number; costUsd: number; output: unknown; at: string }
 
+// An AI-written fix for one issue, kept as a suggestion until a person turns it into a version.
+export interface FixSuggestion {
+  issueId: string; clauseId: ClauseId; newText: string; expectedEffect: string; tradeoff: string;
+  suggestedIntents: ChangeIntent[]; at: string;
+}
+
 export interface Project {
   id: string; name: string; createdAt: string; isExample: boolean;
   pdfName?: string; versions: PolicyVersion[]; population?: Population;
   suite: Citizen[]; runs: Run[]; issues: Issue[]; retests: RetestResult[];
   aiLog: AiCall[]; approvals: { at: string; what: string }[]; report?: { markdown: string; at: string };
+  fixSuggestions?: FixSuggestion[];                  // the latest one per issue
 }
