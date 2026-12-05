@@ -1,18 +1,26 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Project } from '@civic/core';
+import type { Issue, PolicyModel, Project } from '@civic/core';
 import { routes } from './routes';
 
+// The route table, drawn with the real shell and the real screens. Each case anchors on what the shell owns: the top
+// bar's h1 (the step name), the main region a screen draws in, and the rail, whose locked steps say what unlocks them.
+// The screens' own words belong to their own tests. The fake API answers every call a screen makes when it opens, so
+// none of them throws: no saved tests, no running test, and a plain refusal for anything a case doesn't care about.
+
 const AT = '2026-12-06T09:00:00.000Z';
+const EMPTY_MODEL: PolicyModel = { family: 'household_cash_aid', clauses: [], readings: [], rules: [], questions: [] };
+const NOT_HERE = 'Not part of this test.';
 const fetchMock = vi.fn<typeof fetch>();
 let projectAnswer: { status: number; body: unknown };
+let listedIssues: Issue[];
 
 /** A project tested once with no issues: Prepare to Issues done, Refine and Retest locked, Report ready. */
 function testedProject(): Project {
   return {
     id: 'p1', name: 'SKAS 2026', createdAt: AT, isExample: false, suite: [], issues: [], retests: [], aiLog: [], approvals: [],
-    versions: [{ number: 1, model: {} as Project['versions'][number]['model'], editedClauseIds: [], confirmedAt: AT }],
+    versions: [{ number: 1, model: EMPTY_MODEL, editedClauseIds: [], confirmedAt: AT }],
     population: { mode: 'public', states: ['SWK'] },
     runs: [{
       id: 'r1', version: 1, status: 'done', rounds: 2, stopReason: '', startedAt: AT, costUsd: 0.12,
@@ -22,11 +30,28 @@ function testedProject(): Project {
   };
 }
 
-/** Answers the two calls the shell makes: the project and the spend. */
+/** One issue as the issue list sends it, such as listed('CZ-001'). */
+function listed(id: string): Issue {
+  return {
+    id, key: `10:${id}`, kind: 'no_route', severity: 'critical', type: 'confirmed', title: `Issue title ${id}`, clauseId: '10',
+    witnessIds: [], firstSeenVersion: 1, status: 'new', history: [{ version: 1, status: 'new' }],
+  };
+}
+
+/** Builds a JSON response with the given HTTP status. */
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** Answers the shell's calls (the project and the spend) and the calls each screen makes when it opens. */
 async function fakeApi(input: RequestInfo | URL): Promise<Response> {
-  const url = String(input);
-  if (url.endsWith('/api/spend')) return new Response(JSON.stringify({ spentUsd: 0.35, limitUsd: 10 }), { status: 200 });
-  return new Response(JSON.stringify(projectAnswer.body), { status: projectAnswer.status });
+  const path = new URL(String(input)).pathname;
+  if (path === '/api/spend') return json({ spentUsd: 0.35, limitUsd: 10 });
+  if (path === '/api/projects') return json([]);
+  if (path === '/api/projects/p1') return json(projectAnswer.body, projectAnswer.status);
+  if (path === '/api/projects/p1/runs/current') return json({ error: 'No test is running for this project.' }, 404);
+  if (path === '/api/projects/p1/issues') return json({ issues: listedIssues });
+  return json({ error: NOT_HERE }, 404);
 }
 
 /** Opens the app at one URL with an in-memory history. */
@@ -34,6 +59,13 @@ function openAt(url: string) {
   const router = createMemoryRouter(routes, { initialEntries: [url] });
   render(<RouterProvider router={router} />);
   return router;
+}
+
+/** Waits until a screen has drawn its own heading inside main, so its lazy door has loaded, and returns main. */
+async function screenInMain(): Promise<HTMLElement> {
+  const main = await screen.findByRole('main');
+  await within(main).findAllByRole('heading', { level: 2 });
+  return main;
 }
 
 // The shell and every screen load lazily. Loading their doors once up front keeps the first test from waiting on
@@ -47,6 +79,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   projectAnswer = { status: 200, body: testedProject() };
+  listedIssues = [];
   fetchMock.mockImplementation(fakeApi);
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -62,59 +95,78 @@ describe('routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
     expect(screen.getByText('No project open')).toBeInTheDocument();
     expect(screen.getByText('No policy yet')).toBeInTheDocument();
-    // Home's own screen renders inside the shell, so Task 17 replaces only the home feature's HomeRoute.
-    expect(screen.getByRole('main')).toContainElement(await screen.findByRole('heading', { level: 2, name: 'Home' }));
+    // Home's own screen renders inside the shell's main region.
+    await screenInMain();
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
-    expect(await screen.findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect(await within(screen.getByRole('banner')).findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
   });
 
   it('sends a bare project URL to the first step left to do, skipping locked ones', async () => {
     const router = openAt('/projects/p1');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Report' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Report' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/projects/p1/report');
     expect(screen.getByRole('link', { name: 'Report You are here' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 1');
+    await screenInMain();
   });
 
   it('opens a chosen issue on the Issues step', async () => {
     openAt('/projects/p1/issues/CZ-001');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Issues' })).toBeInTheDocument();
-    expect(screen.getByText('Issue CZ-001')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    await screenInMain();
     expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(screen.getByText('Locked. Find an issue to unlock')).toBeInTheDocument();
   });
 
-  it('keeps the list mounted when an issue opens, and the detail mounted when another issue opens', async () => {
+  it('draws an opened issue beside the list, and keeps the list mounted when another issue opens', async () => {
+    listedIssues = [listed('CZ-001'), listed('CZ-002')];
     const router = openAt('/projects/p1/issues');
-    const list = await screen.findByRole('heading', { level: 2, name: 'Issues' });
-    expect(screen.queryByRole('heading', { level: 2, name: /^Issue CZ/ })).not.toBeInTheDocument();
-    await act(() => router.navigate('/projects/p1/issues/CZ-001'));
-    const detail = await screen.findByRole('heading', { level: 2, name: 'Issue CZ-001' });
-    expect(screen.getByRole('heading', { level: 2, name: 'Issues' })).toBe(list);
+    const main = await screenInMain();
+    const list = await within(main).findByRole('list', { name: '2 issues' });
+    expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001');
+    // The fake API refuses the issue itself, so the detail settles on its "can't be opened" panel, under its own name.
+    expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
+    expect(within(main).getByRole('heading', { level: 2, name: 'Issue CZ-001' })).toBeInTheDocument();
     await act(() => router.navigate('/projects/p1/issues/CZ-002'));
-    expect(await screen.findByRole('heading', { level: 2, name: 'Issue CZ-002' })).toBe(detail);
-    expect(screen.getByRole('heading', { level: 2, name: 'Issues' })).toBe(list);
+    expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
+    expect(within(main).getByRole('heading', { level: 2, name: 'Issue CZ-002' })).toBeInTheDocument();
+    expect(within(main).getByRole('list', { name: '2 issues' })).toBe(list);
+    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('aria-current', 'step');
   });
 
   it.each([
-    ['/', 'Home'],
+    ['/', 'Test a policy before it reaches people'],
     ['/projects/p1/prepare', 'Prepare'],
     ['/projects/p1/population', 'Population'],
-    ['/projects/p1/test', 'Test'],
     ['/projects/p1/issues', 'Issues'],
     ['/projects/p1/issues/CZ-001', 'Issues'],
-    ['/projects/p1/refine', 'Refine'],
-    ['/projects/p1/retest', 'Retest'],
     ['/projects/p1/report', 'Report'],
-  ])('renders %s as its feature door’s placeholder inside the shell', async (url, name) => {
+  ])('renders %s inside the shell, under the top bar’s %s', async (url, title) => {
     openAt(url);
-    const heading = await screen.findByRole('heading', { level: 2, name });
-    const main = screen.getByRole('main');
-    expect(main).toContainElement(heading);
-    expect(main).toHaveTextContent('This screen is coming next.');
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    await screenInMain();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('renders the Test screen inside the shell once it has asked for the running test', async () => {
+    openAt('/projects/p1/test');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test' })).toBeInTheDocument();
+    const main = await screen.findByRole('main');
+    expect(await within(main).findByRole('heading', { level: 2, name: 'Progress' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/api/projects/p1/runs/current'))).toBe(true);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it.each([
+    ['/projects/p1/refine', 'Refine', 'Locked. Find an issue to unlock'],
+    ['/projects/p1/retest', 'Retest', 'Locked. Change a clause to unlock'],
+  ])('renders the locked step %s inside the shell, with the rail saying what unlocks it', async (url, title, unlockLine) => {
+    openAt(url);
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    await screenInMain();
+    expect(within(screen.getByRole('navigation')).getByText(unlockLine)).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
@@ -126,7 +178,9 @@ describe('routes', () => {
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     projectAnswer = { status: 200, body: testedProject() };
     await act(async () => screen.getByRole('button', { name: 'Try again' }).click());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Test' })).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(await within(main).findByRole('heading', { level: 2, name: 'Progress' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Test' })).toBeInTheDocument();
   });
 
   it('sends an unknown URL home', () => {
