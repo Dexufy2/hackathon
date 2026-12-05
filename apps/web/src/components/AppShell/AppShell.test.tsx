@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AppShell, type AppShellProps } from './AppShell';
 
-/** Renders the shell with a project open, version 2 confirmed and USD 0.35 of 10.00 spent, changed by the given props. */
+/** Renders the shell with a project open, version 2 confirmed and USD 0.35 of USD 10.00 spent, changed by the given props. */
 function renderShell(changes: Partial<AppShellProps> = {}) {
   const props: AppShellProps = {
     projectName: 'SKAS 2026', title: 'Issues', status: 'SKAS 2026', policy: { number: 2, confirmed: true },
@@ -23,7 +23,18 @@ describe('AppShell', () => {
   it('names the policy version and the spend so far in the top bar', () => {
     renderShell();
     expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 2');
-    expect(screen.getByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of 10.00');
+    expect(screen.getByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect(screen.queryByText(/This run/)).not.toBeInTheDocument();
+  });
+
+  it("shows the current job's cost beside the spend, under the screen's own label when it gives one", () => {
+    const { rerender } = renderShell({ runCost: { usd: 0.12 } });
+    expect(screen.getByText(/This run/)).toHaveTextContent('This run USD 0.12');
+    const props: AppShellProps = {
+      projectName: 'SKAS 2026', title: 'Retest', policy: null, spend: null, rail: null, runCost: { usd: 0.03, label: 'This retest' },
+    };
+    rerender(<MemoryRouter><AppShell {...props} /></MemoryRouter>);
+    expect(screen.getByText(/This retest/)).toHaveTextContent('This retest USD 0.03');
   });
 
   it('says when the newest version is not confirmed yet', () => {

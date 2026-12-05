@@ -8,35 +8,67 @@ import { useStepUnlockMotion } from './useStepUnlockMotion';
 // The step rail: the seven steps as stops on a vertical line. Each stop shows its state twice, as a marker shape and
 // as a word, so it never rests on colour. Done, current and ready steps link to their screens; a locked step is plain
 // text with the one line that unlocks it. `current` is the step on screen: it gets aria-current="step" unless locked.
-// A step that unlocks while the rail is on screen cross-fades its padlock away.
+// A step that unlocks while the rail is on screen cross-fades its padlock away. While the project is still loading,
+// the steps show as plain names with a quiet dot, since their states aren't known yet.
 
 export interface StepNavProps {
   projectId: string | null;
   current: StepKey;
   states: Record<StepKey, StepState>;
+  /** True while the project loads: names only, no state words, no links. */
+  loading?: boolean;
 }
 
 interface StepItemProps { step: StepKey; state: StepState; href: string | null; isOnScreen: boolean; isLast: boolean }
 
 /** Shows the seven steps in order, each with its state; with no project open nothing links. */
-export function StepNav({ projectId, current, states }: StepNavProps) {
+export function StepNav({ projectId, current, states, loading = false }: StepNavProps) {
   const scope = useRef<HTMLElement>(null);
   useStepUnlockMotion(scope, states);
   return (
-    <nav ref={scope} aria-label={shellWords.steps} data-surface="rail">
+    <nav ref={scope} aria-label={shellWords.steps} aria-busy={loading || undefined} data-surface="rail">
       <ol className="flex flex-wrap gap-x-5 gap-y-2 rail:block">
-        {stepOrder.map((step, index) => (
-          <StepItem
-            key={step}
-            step={step}
-            state={states[step]}
-            href={projectId !== null && states[step] !== 'locked' ? `/projects/${projectId}/${step}` : null}
-            isOnScreen={step === current}
-            isLast={index === stepOrder.length - 1}
-          />
-        ))}
+        {stepOrder.map((step, index) => {
+          const isLast = index === stepOrder.length - 1;
+          if (loading) return <PendingItem key={step} step={step} isLast={isLast} />;
+          return (
+            <StepItem
+              key={step}
+              step={step}
+              state={states[step]}
+              href={projectId !== null && states[step] !== 'locked' ? stepPath(projectId, step) : null}
+              isOnScreen={step === current}
+              isLast={isLast}
+            />
+          );
+        })}
       </ol>
     </nav>
+  );
+}
+
+/** Builds a step's screen path with the project id encoded, as the API paths are. */
+function stepPath(projectId: string, step: StepKey): string {
+  return `/projects/${encodeURIComponent(projectId)}/${step}`;
+}
+
+/** Joins a stop's classes: room for the marker, and the rail line down to the next stop unless it is the last. */
+function stopClasses(isLast: boolean): string {
+  return cn(
+    'relative pl-8 rail:min-h-13 rail:pl-9',
+    !isLast && "rail:after:absolute rail:after:top-[26px] rail:after:bottom-0.5 rail:after:left-[11px] rail:after:w-0.5 rail:after:bg-rail-line rail:after:content-['']",
+  );
+}
+
+/** Shows one stop while the project loads: a quiet dot and the step's name, with no state yet. */
+function PendingItem({ step, isLast }: { step: StepKey; isLast: boolean }) {
+  return (
+    <li className={stopClasses(isLast)}>
+      <span aria-hidden="true" className="absolute top-0.5 left-0 grid size-6 place-items-center">
+        <span className="size-2 rounded-full bg-rail-soft" />
+      </span>
+      <span className="block py-[3px] leading-[22px] font-semibold text-rail-soft">{stepNames[step]}</span>
+    </li>
   );
 }
 
@@ -52,12 +84,7 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
     </>
   );
   return (
-    <li
-      className={cn(
-        'relative pl-8 rail:min-h-13 rail:pl-9',
-        !isLast && "rail:after:absolute rail:after:top-[26px] rail:after:bottom-0.5 rail:after:left-[11px] rail:after:w-0.5 rail:after:bg-rail-line rail:after:content-['']",
-      )}
-    >
+    <li className={stopClasses(isLast)}>
       <StepMarker step={step} state={state} />
       {href === null ? (
         <span className="block py-[3px] leading-[22px] font-semibold text-white">{label}</span>

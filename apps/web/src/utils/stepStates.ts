@@ -1,10 +1,18 @@
 import type { IssueStatus, Project } from '@civic/core';
 import { stepOrder, type StepKey, type StepState } from '@constants/copy';
+import type { ShellStepKey, ShellStepState } from '@domain/steps';
 
 // The rail's step states, worked out from the saved project alone. A step is locked until the work before it exists,
 // done once its own work exists, and otherwise ready; the step on screen shows as current unless it is locked.
 
 interface StepRule { locked: boolean; done: boolean }
+
+/** True only when two types hold exactly the same values. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+/** Compiles only when T is true. */
+type Assert<T extends true> = T;
+/** Stops the build if types/steps.ts and constants/copy.ts ever list different steps or states. */
+export type StepTypesAgree = Assert<Same<StepKey, ShellStepKey> extends true ? Same<StepState, ShellStepState> : false>;
 
 const OPEN_ISSUE_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
 const NO_PROJECT_STATES: Record<StepKey, StepState> = {

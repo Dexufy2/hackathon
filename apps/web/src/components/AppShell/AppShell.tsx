@@ -8,6 +8,8 @@ import { shellWords } from '@constants/copy';
 
 export interface PolicyPill { number: number; confirmed: boolean }
 export interface SpendPill { spentUsd: number; limitUsd: number }
+/** The current job's cost, shown beside the spend; label defaults to "This run", and Retest passes "This retest". */
+export interface RunCostPill { usd: number; label?: string }
 
 export interface AppShellProps {
   projectName: string | null;
@@ -15,12 +17,13 @@ export interface AppShellProps {
   status?: string;
   policy: PolicyPill | null;
   spend: SpendPill | null;
+  runCost?: RunCostPill | null;
   rail: ReactNode;
   children?: ReactNode;
 }
 
 /** Lays out the rail, the top bar with the policy and spend pills, and the screen's panel area. */
-export function AppShell({ projectName, title, status, policy, spend, rail, children }: AppShellProps) {
+export function AppShell({ projectName, title, status, policy, spend, runCost, rail, children }: AppShellProps) {
   return (
     <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-paper rail:grid-cols-[var(--rail-width)_minmax(0,1fr)] rail:grid-rows-1">
       <aside data-surface="rail" className="flex min-h-0 flex-col gap-3 overflow-y-auto bg-signboard px-4 py-3 text-white rail:gap-6 rail:py-5">
@@ -37,6 +40,7 @@ export function AppShell({ projectName, title, status, policy, spend, rail, chil
           {status && <p className="min-w-0 truncate text-table text-ink-muted">{status}</p>}
           <div className="ml-auto flex flex-none items-center gap-2">
             <Pill>{policyText(policy)}</Pill>
+            {runCost && <Pill><RunCostText runCost={runCost} /></Pill>}
             <Pill>{spend ? <SpendText spend={spend} /> : shellWords.spendNotKnown}</Pill>
           </div>
         </header>
@@ -66,13 +70,23 @@ function policyText(policy: PolicyPill | null): ReactNode {
   );
 }
 
-/** Writes the spend so far against the limit in dollars, as in "Spent so far USD 0.35 of 10.00". */
+/** Writes the current job's cost in dollars, as in "This run USD 0.12". */
+function RunCostText({ runCost }: { runCost: RunCostPill }) {
+  return (
+    <span>
+      {runCost.label ?? shellWords.thisRun}{' '}
+      <strong className="font-num font-semibold tabular-nums">{shellWords.usd} {runCost.usd.toFixed(2)}</strong>
+    </span>
+  );
+}
+
+/** Writes the spend so far against the limit in dollars, as in "Spent so far USD 0.35 of USD 10.00". */
 function SpendText({ spend }: { spend: SpendPill }) {
   return (
     <span>
       {shellWords.spentSoFar}{' '}
       <strong className="font-num font-semibold tabular-nums">{shellWords.usd} {spend.spentUsd.toFixed(2)}</strong>{' '}
-      {shellWords.of} <span className="font-num tabular-nums">{spend.limitUsd.toFixed(2)}</span>
+      {shellWords.of} <span className="font-num tabular-nums">{shellWords.usd} {spend.limitUsd.toFixed(2)}</span>
     </span>
   );
 }

@@ -131,6 +131,31 @@ describe('useJobEvents', () => {
     expect(latest().close).toHaveBeenCalled();
   });
 
+  it('gives up as lost after three failed tries in a row while the browser keeps reconnecting', () => {
+    const { result } = renderHook(() => useJobEvents('j-1'));
+    latest().fail(false);
+    latest().fail(false);
+    expect(result.current.status).toBe('running');
+    expect(latest().close).not.toHaveBeenCalled();
+    latest().fail(false);
+    expect(result.current).toMatchObject({
+      status: 'failed', last: { type: 'failed', message: jobWords.connectionLost, kind: 'connection_lost' },
+    });
+    expect(latest().close).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts failed tries again from zero after the stream opens', () => {
+    const { result } = renderHook(() => useJobEvents('j-1'));
+    latest().fail(false);
+    latest().fail(false);
+    latest().open();
+    latest().send(PROGRESS);
+    latest().fail(false);
+    latest().fail(false);
+    expect(result.current).toMatchObject({ status: 'running', last: { type: 'progress' } });
+    expect(latest().close).not.toHaveBeenCalled();
+  });
+
   it('skips a data line that is not a job event', () => {
     const { result } = renderHook(() => useJobEvents('j-1'));
     latest().send('not json');

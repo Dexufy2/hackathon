@@ -57,7 +57,7 @@ describe('routes', () => {
     expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 2, name: 'Home' }));
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
-    expect(await screen.findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of 10.00');
+    expect(await screen.findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
   });
 
   it('sends a bare project URL to the first step left to do, skipping locked ones', async () => {

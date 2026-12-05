@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Project, Result } from '@civic/core';
+import { fail, type Project, type Result } from '@civic/core';
+import { shellWords } from '@constants/copy';
 import { getProject } from '@services/projectApi';
 
 // One open project, loaded by id. A reload keeps the project on screen until the new copy arrives, so a screen's
-// typed text survives it; an answer for a project the screen has left, or an older request, is dropped.
+// typed text survives it, and resolves with the API's answer so the caller can tell a failed refresh. An answer for a
+// project the screen has left, or an older request, is not shown.
 
 export interface ProjectState {
   project: Project | null;
   loading: boolean;
   error: string | null;
-  reload: () => Promise<void>;
+  reload: () => Promise<Result<Project>>;
 }
 
 interface Answer { projectId: string; project: Project | null; error: string | null }
@@ -19,19 +21,22 @@ export function useProject(projectId: string | null): ProjectState {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const latestRequest = useRef(0);
 
-  const load = useCallback(async (id: string) => {
+  const load = useCallback(async (id: string): Promise<Result<Project>> => {
     latestRequest.current += 1;
     const request = latestRequest.current;
     const result = await getProject(id);
-    if (request !== latestRequest.current) return;
-    setAnswer((previous) => nextAnswer(previous, id, result));
+    if (request === latestRequest.current) setAnswer((previous) => nextAnswer(previous, id, result));
+    return result;
   }, []);
 
   useEffect(() => {
     if (projectId !== null) void load(projectId);
   }, [projectId, load]);
 
-  const reload = useCallback(() => (projectId === null ? Promise.resolve() : load(projectId)), [projectId, load]);
+  const reload = useCallback(
+    () => (projectId === null ? Promise.resolve(fail(shellWords.noProjectOpen)) : load(projectId)),
+    [projectId, load],
+  );
   const current = answer?.projectId === projectId ? answer : null;
   return { project: current?.project ?? null, loading: projectId !== null && current === null, error: current?.error ?? null, reload };
 }

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { Outlet, useParams } from 'react-router';
+import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
 import { stepNames } from '@constants/copy';
@@ -10,9 +11,11 @@ import { deriveStepStates } from '@utils/stepStates';
 import { ProjectMessage } from './ProjectMessage';
 import { policyPillOf, spendPillOf } from './topBarFacts';
 import { useCurrentStep } from './useCurrentStep';
+import { useTopBarSlots } from './useTopBarSlots';
 
-// The frame of an open project: loads it, works out the rail, and hands the project to the step screen through the
-// router's Outlet. A reload keeps the screen mounted, so text the officer typed survives it.
+// The frame of an open project: loads it, works out the rail, and hands the screen the project, the step states and
+// the top bar's two settable parts through the router's Outlet. A reload keeps the screen mounted, so text the officer
+// typed survives it.
 
 /** Loads the project in the URL and renders the shell with the current step's screen inside it. */
 export function ProjectLayout() {
@@ -21,24 +24,29 @@ export function ProjectLayout() {
   const { project, error, reload } = useProject(projectId);
   const spend = useSpend();
   const reloadSpend = spend.reload;
+  const { statusLine, runCost, setStatusLine, setRunCostUsd } = useTopBarSlots(`${projectId ?? ''}/${current}`);
+  const steps = useMemo(() => deriveStepStates(project, current), [project, current]);
 
-  const reloadAll = useCallback(async () => {
-    await Promise.all([reload(), reloadSpend()]);
+  const reloadAll = useCallback(async (): Promise<Result<Project>> => {
+    const [answer] = await Promise.all([reload(), reloadSpend()]);
+    return answer;
   }, [reload, reloadSpend]);
-  const context = useMemo<ProjectOutletContext | null>(() => (project ? { project, reload: reloadAll } : null), [project, reloadAll]);
+  const context = useMemo<ProjectOutletContext | null>(
+    () => (project ? { project, reload: reloadAll, steps, setStatusLine, setRunCostUsd } : null),
+    [project, reloadAll, steps, setStatusLine, setRunCostUsd],
+  );
 
   return (
     <AppShell
       projectName={project?.name ?? null}
       title={stepNames[current]}
-      status={project?.name}
+      status={statusLine ?? project?.name}
       policy={policyPillOf(project)}
       spend={spendPillOf(spend)}
-      // Nothing links until the project has loaded. A new key once it arrives, so the steps it unlocks on load don't
-      // play the unlock motion.
-      rail={
-        <StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} current={current} states={deriveStepStates(project, current)} />
-      }
+      runCost={runCost}
+      // Until the project arrives the rail shows plain names, not six "Locked" lines. A new key once it arrives, so
+      // the steps it unlocks on load don't play the unlock motion.
+      rail={<StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} current={current} states={steps} loading={!project} />}
     >
       {context ? <Outlet context={context} /> : <ProjectMessage error={error} onRetry={() => void reload()} />}
     </AppShell>

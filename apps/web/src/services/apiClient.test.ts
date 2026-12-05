@@ -95,6 +95,15 @@ describe('apiClient', () => {
     expect(await pending).toEqual({ ok: false, error: apiErrorWords.timeout, kind: 'timeout' });
   });
 
+  it("gives a plain message, and never throws, when a body can't be sent as JSON", async () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    const unsendable = { ok: false, error: apiErrorWords.unsendable, kind: 'unsendable' };
+    await expect(apiSend('POST', '/api/projects', circular)).resolves.toEqual(unsendable);
+    await expect(apiSend('POST', '/api/projects', { count: 1n })).resolves.toEqual(unsendable);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('gives a plain message when the server cannot be reached', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     const result = await apiGet('/api/projects');

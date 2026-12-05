@@ -27,9 +27,9 @@ export const stepStateWords: Record<StepState, string> = {
   done: 'Done', current: 'You are here', ready: 'Ready', locked: 'Locked',
 };
 
-// The shell every screen shares: the step rail, the top bar and its two pills, and the project's loading states.
-// The pills read "Policy version 2", "Policy version 2, not confirmed" or "No policy yet", and
-// "Spent so far USD 0.35 of 10.00".
+// The shell every screen shares: the step rail, the top bar and its pills, and the project's loading states.
+// The pills read "Policy version 2", "Policy version 2, not confirmed" or "No policy yet", "This run USD 0.12" while a
+// screen sets one, and "Spent so far USD 0.35 of USD 10.00".
 export const shellWords = {
   appName: 'Civic Zero',
   steps: 'Steps',
@@ -41,6 +41,7 @@ export const shellWords = {
   notConfirmed: 'not confirmed',
   noPolicyYet: 'No policy yet',
   spentSoFar: 'Spent so far',
+  thisRun: 'This run',
   usd: 'USD',
   of: 'of',
   spendNotKnown: 'Spent so far: not known',
@@ -125,6 +126,7 @@ export const apiErrorWords = {
   network: "Can't reach the Civic Zero server. Check that it's running, then try again.",
   serverError: 'The server ran into a problem and sent no details. Try again.',
   badResponse: "Couldn't read the server's answer. Try again.",
+  unsendable: "Couldn't send this, because the app couldn't package it. Reload the page and try again.",
 } as const;
 
 // A citizen's fact values in plain words, so a stored key such as not_usable or SWK never reaches the screen.

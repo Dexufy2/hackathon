@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Result } from '@civic/core';
+import { shellWords } from '@constants/copy';
 import { getProject } from '@services/projectApi';
 import { useProject } from './useProject';
 
@@ -27,9 +28,10 @@ afterEach(() => {
 });
 
 describe('useProject', () => {
-  it('does nothing without a project id', () => {
+  it('does nothing without a project id, and a reload says no project is open', async () => {
     const { result } = renderHook(() => useProject(null));
     expect(result.current).toMatchObject({ project: null, loading: false, error: null });
+    await expect(result.current.reload()).resolves.toEqual({ ok: false, error: shellWords.noProjectOpen });
     expect(getProjectMock).not.toHaveBeenCalled();
   });
 
@@ -55,7 +57,7 @@ describe('useProject', () => {
     await waitFor(() => expect(result.current.project?.name).toBe('Before'));
     const later = deferred<Result<Project>>();
     getProjectMock.mockReturnValueOnce(later.promise);
-    let reloading: Promise<void> = Promise.resolve();
+    let reloading: Promise<Result<Project>> = Promise.resolve({ ok: false, error: 'not started' });
     act(() => { reloading = result.current.reload(); });
     expect(result.current).toMatchObject({ project: { name: 'Before' }, loading: false });
     await act(async () => {
@@ -63,14 +65,17 @@ describe('useProject', () => {
       await reloading;
     });
     expect(result.current.project?.name).toBe('After');
+    await expect(reloading).resolves.toMatchObject({ ok: true, data: { name: 'After' } });
   });
 
   it('keeps the project it has when a reload fails, and says why', async () => {
     getProjectMock.mockResolvedValueOnce({ ok: true, data: project('p1') });
     const { result } = renderHook(() => useProject('p1'));
     await waitFor(() => expect(result.current.project).not.toBeNull());
-    getProjectMock.mockResolvedValueOnce({ ok: false, error: "Can't reach the Civic Zero server." });
-    await act(() => result.current.reload());
+    getProjectMock.mockResolvedValueOnce({ ok: false, error: "Can't reach the Civic Zero server.", kind: 'network' });
+    let answer: Result<Project> | undefined;
+    await act(async () => { answer = await result.current.reload(); });
+    expect(answer).toEqual({ ok: false, error: "Can't reach the Civic Zero server.", kind: 'network' });
     expect(result.current).toMatchObject({ project: { id: 'p1' }, error: "Can't reach the Civic Zero server." });
   });
 

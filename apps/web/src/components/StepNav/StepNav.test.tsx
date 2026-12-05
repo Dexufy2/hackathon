@@ -37,8 +37,10 @@ const NO_PROJECT: Record<StepKey, StepState> = {
 };
 
 /** Renders the rail inside a router, as the shell does. */
-function renderNav(projectId: string | null, states: Record<StepKey, StepState>, current: StepKey = 'issues') {
-  const nav = (next: Record<StepKey, StepState>) => <MemoryRouter><StepNav projectId={projectId} current={current} states={next} /></MemoryRouter>;
+function renderNav(projectId: string | null, states: Record<StepKey, StepState>, current: StepKey = 'issues', loading = false) {
+  const nav = (next: Record<StepKey, StepState>) => (
+    <MemoryRouter><StepNav projectId={projectId} current={current} states={next} loading={loading} /></MemoryRouter>
+  );
   const view = render(nav(states));
   return { ...view, update: (next: Record<StepKey, StepState>) => view.rerender(nav(next)) };
 }
@@ -56,6 +58,22 @@ describe('StepNav', () => {
     expect(screen.getByRole('link', { name: 'Prepare Done' })).toHaveAttribute('href', '/projects/p1/prepare');
     expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(screen.getByRole('link', { name: 'Refine Ready' })).toHaveAttribute('href', '/projects/p1/refine');
+  });
+
+  it('encodes the project id in every step link', () => {
+    renderNav('p 1/x', MIDWAY);
+    expect(screen.getByRole('link', { name: 'Prepare Done' })).toHaveAttribute('href', '/projects/p%201%2Fx/prepare');
+  });
+
+  it('shows only the step names, with no state words or links, while the project loads', () => {
+    renderNav('p1', NO_PROJECT, 'test', true);
+    const nav = screen.getByRole('navigation', { name: 'Steps' });
+    expect(nav).toHaveAttribute('aria-busy', 'true');
+    expect(within(nav).getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+      ['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Retest', 'Report'],
+    );
+    expect(within(nav).queryAllByRole('link')).toHaveLength(0);
+    expect(within(nav).queryByText(/Locked/)).not.toBeInTheDocument();
   });
 
   it('marks only the current step with aria-current="step"', () => {

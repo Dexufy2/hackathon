@@ -16,14 +16,21 @@ export function apiGet<T>(path: string): Promise<Result<T>> {
 
 /** Sends a JSON body, or FormData as a multipart upload, to an API path and reads the JSON answer. */
 export function apiSend<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, body?: unknown | FormData): Promise<Result<T>> {
-  return request<T>(path, { method, ...encodeBody(body) });
+  const encoded = encodeBody(body);
+  if (!encoded.ok) return Promise.resolve(encoded);
+  return request<T>(path, { method, ...encoded.data });
 }
 
-/** Builds the body and headers: FormData goes as it is, so the browser sets the multipart boundary; anything else is JSON. */
-function encodeBody(body: unknown): RequestInit {
-  if (body === undefined) return {};
-  if (body instanceof FormData) return { body };
-  return { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } };
+/** Builds the body and headers: FormData goes as it is, so the browser sets the multipart boundary; anything else is
+ * JSON. A body JSON can't hold, such as a loop or a BigInt, is a failed Result, never a throw. */
+function encodeBody(body: unknown): Result<RequestInit> {
+  if (body === undefined) return ok({});
+  if (body instanceof FormData) return ok({ body });
+  try {
+    return ok({ body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  } catch {
+    return fail(apiErrorWords.unsendable, 'unsendable');
+  }
 }
 
 /** Runs one fetch, reading the body inside the timeout, and turns the answer or the failure into a Result. */

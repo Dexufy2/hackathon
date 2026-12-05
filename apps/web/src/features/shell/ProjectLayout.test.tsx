@@ -1,0 +1,142 @@
+import { useEffect } from 'react';
+import { act, render, screen, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Project, Result } from '@civic/core';
+import type { ProjectOutletContext } from '@domain/projects';
+import { ProjectLayout } from './ProjectLayout';
+
+const AT = '2026-12-06T09:00:00.000Z';
+const fetchMock = vi.fn<typeof fetch>();
+let projectAnswer: () => Promise<Response>;
+let shown: ProjectOutletContext | null = null;
+
+/** A project with a confirmed reading and a population but no run yet: Test is ready, Report is locked. */
+function readyToTest(): Project {
+  return {
+    id: 'p1', name: 'SKAS 2026', createdAt: AT, isExample: false, suite: [], issues: [], retests: [], aiLog: [], approvals: [], runs: [],
+    versions: [{ number: 1, model: {} as Project['versions'][number]['model'], editedClauseIds: [], confirmedAt: AT }],
+    population: { mode: 'public', states: ['SWK'] },
+  };
+}
+
+/** Answers the shell's two calls: the spend, and the project from projectAnswer. */
+async function fakeApi(input: RequestInfo | URL): Promise<Response> {
+  if (String(input).endsWith('/api/spend')) return new Response(JSON.stringify({ spentUsd: 0.35, limitUsd: 10 }), { status: 200 });
+  return projectAnswer();
+}
+
+/** A step screen for these tests: names the step it is and passes on the outlet context it was given. */
+function TestScreen({ name, onContext }: { name: string; onContext: (context: ProjectOutletContext) => void }) {
+  const outlet = useOutletContext<ProjectOutletContext>();
+  useEffect(() => onContext(outlet), [outlet, onContext]);
+  return <h2>{name}</h2>;
+}
+
+/** Keeps the context the screen on view was last given. */
+function keepContext(context: ProjectOutletContext): void {
+  shown = context;
+}
+
+/** Opens the project shell at one URL, with two stand-in step screens. */
+function openAt(url: string) {
+  const router = createMemoryRouter([{
+    path: '/projects/:id',
+    element: <ProjectLayout />,
+    children: [
+      { path: 'test', handle: { step: 'test' }, element: <TestScreen name="Test screen" onContext={keepContext} /> },
+      { path: 'report', handle: { step: 'report' }, element: <TestScreen name="Report screen" onContext={keepContext} /> },
+    ],
+  }], { initialEntries: [url] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+/** The outlet context the screen on view was last given. */
+function context(): ProjectOutletContext {
+  if (!shown) throw new Error('No screen has rendered');
+  return shown;
+}
+
+/** The top bar: the banner landmark that holds the title, the status line and the pills. */
+function topBar(): HTMLElement {
+  return screen.getByRole('banner');
+}
+
+beforeEach(() => {
+  shown = null;
+  projectAnswer = async () => new Response(JSON.stringify(readyToTest()), { status: 200 });
+  fetchMock.mockImplementation(fakeApi);
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
+});
+
+describe('ProjectLayout', () => {
+  it('shows the step names without state words or links while the project loads', () => {
+    projectAnswer = () => new Promise(() => {});
+    openAt('/projects/p1/test');
+    const rail = screen.getByRole('navigation', { name: 'Steps' });
+    expect(rail).toHaveAttribute('aria-busy', 'true');
+    expect(within(rail).queryByText(/Locked/)).not.toBeInTheDocument();
+    expect(within(rail).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it("puts a screen's status line and run cost in the top bar, with the project name as the default status", async () => {
+    openAt('/projects/p1/test');
+    await screen.findByRole('heading', { level: 2, name: 'Test screen' });
+    expect(within(topBar()).getByText('SKAS 2026')).toBeInTheDocument();
+    act(() => {
+      context().setStatusLine('Testing version 1');
+      context().setRunCostUsd(0.12);
+    });
+    expect(within(topBar()).getByText('Testing version 1')).toBeInTheDocument();
+    expect(within(topBar()).getByText(/This run/)).toHaveTextContent('This run USD 0.12');
+    act(() => {
+      context().setStatusLine(null);
+      context().setRunCostUsd(0.03, 'This retest');
+    });
+    expect(within(topBar()).getByText('SKAS 2026')).toBeInTheDocument();
+    expect(within(topBar()).getByText(/This retest/)).toHaveTextContent('This retest USD 0.03');
+  });
+
+  it('clears both when the step changes, and ignores a late call from the screen that has gone', async () => {
+    const router = openAt('/projects/p1/test');
+    await screen.findByRole('heading', { level: 2, name: 'Test screen' });
+    const testScreen = context();
+    act(() => {
+      testScreen.setStatusLine('Testing version 1');
+      testScreen.setRunCostUsd(0.12);
+    });
+    await act(() => router.navigate('/projects/p1/report'));
+    await screen.findByRole('heading', { level: 2, name: 'Report screen' });
+    expect(within(topBar()).getByText('SKAS 2026')).toBeInTheDocument();
+    expect(within(topBar()).queryByText(/This run/)).not.toBeInTheDocument();
+    act(() => context().setStatusLine('Summary not written yet'));
+    act(() => testScreen.setStatusLine('Round 3 of 3'));
+    expect(within(topBar()).queryByText('Round 3 of 3')).not.toBeInTheDocument();
+    expect(within(topBar()).getByText('Summary not written yet')).toBeInTheDocument();
+  });
+
+  it('hands the screen every step state, so a locked step opened by URL can show its Locked state', async () => {
+    openAt('/projects/p1/report');
+    await screen.findByRole('heading', { level: 2, name: 'Report screen' });
+    expect(context().steps).toMatchObject({ prepare: 'done', population: 'done', test: 'ready', report: 'locked' });
+  });
+
+  it("resolves reload with the project's answer, keeping the project on screen when the refresh fails", async () => {
+    openAt('/projects/p1/test');
+    await screen.findByRole('heading', { level: 2, name: 'Test screen' });
+    projectAnswer = async () => new Response(JSON.stringify({ error: 'The project file could not be read.' }), { status: 500 });
+    let answer: Result<Project> | undefined;
+    await act(async () => { answer = await context().reload(); });
+    expect(answer).toEqual({ ok: false, error: 'The project file could not be read.' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Test screen' })).toBeInTheDocument();
+    projectAnswer = async () => new Response(JSON.stringify({ ...readyToTest(), name: 'SKAS 2027' }), { status: 200 });
+    await act(async () => { answer = await context().reload(); });
+    expect(answer).toMatchObject({ ok: true, data: { name: 'SKAS 2027' } });
+  });
+});

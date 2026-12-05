@@ -5,6 +5,8 @@ import { eventsUrl, parseJobEvent } from '@services/jobApi';
 
 // Follows one background job over server-sent events. The API replays a job's whole history to every new connection
 // and ends the stream after done or failed, so the hook closes it then, and starts the list again on a reconnect.
+// When the server can't be reached at all, the browser keeps retrying about every 3 s and never gives up by itself,
+// so the hook gives up for it after a few failed tries in a row and says the connection was lost.
 
 export interface JobEventsState { events: JobEvent[]; status: JobStatus; last?: JobEvent }
 
@@ -12,6 +14,8 @@ interface Feed { jobId: string; events: JobEvent[] }
 
 const NO_EVENTS: JobEvent[] = [];
 const CONNECTION_LOST: JobEvent = { type: 'failed', message: jobWords.connectionLost, kind: 'connection_lost' };
+/** Failed tries in a row, with no open between them, before the hook stops waiting: about 10 s of browser retries. */
+const MAX_FAILED_TRIES = 3;
 
 /** Keeps a job's events in order with its status; a null jobId is idle, and the stream closes on done, failed, a new jobId or unmount. */
 export function useJobEvents(jobId: string | null): JobEventsState {
@@ -33,17 +37,23 @@ function followJob(jobId: string, setFeed: Dispatch<SetStateAction<Feed | null>>
   const add = (event: JobEvent): void => {
     setFeed((feed) => ({ jobId, events: feed?.jobId === jobId ? [...feed.events, event] : [event] }));
   };
+  let failedTries = 0;
   // Every connection, including the browser's own reconnect, replays the job from its first event.
-  source.onopen = () => setFeed({ jobId, events: [] });
+  source.onopen = () => {
+    failedTries = 0;
+    setFeed({ jobId, events: [] });
+  };
   source.onmessage = (message: MessageEvent<string>) => {
     const event = parseJobEvent(message.data);
     if (!event) return;
     add(event);
     if (event.type !== 'progress') source.close();
   };
-  // CLOSED means the browser gave up, for example when the job is gone after the server restarted.
+  // CLOSED means the browser gave up, for example when the job is gone after the server restarted. CONNECTING means
+  // it will try again: one blip is fine, but several failed tries in a row mean the server is down.
   source.onerror = () => {
-    if (source.readyState !== EventSource.CLOSED) return;
+    failedTries += 1;
+    if (source.readyState !== EventSource.CLOSED && failedTries < MAX_FAILED_TRIES) return;
     source.close();
     add(CONNECTION_LOST);
   };
