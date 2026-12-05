@@ -132,3 +132,31 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/population`));
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
+
+test('a scanned PDF is refused with the reason, and "Choose another file" starts a fresh reading', async ({ page }, testInfo) => {
+  // The API's own words for a scan (apps/api/src/services/pdfService.ts), sent as its 400 { error }.
+  const scanned = 'This PDF looks like a scan. Please upload a PDF with selectable text.';
+  const pdf = { name: 'skas-2026.pdf', mimeType: 'application/pdf', buffer: readFileSync(SAMPLE_PDF) };
+  const server = await mockFreshReading(page);
+  server.refuseNextUpload = scanned;
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({ ...pdf, name: 'scan.pdf' });
+
+  // Home hands the refusal to Prepare, which says why and offers another file.
+  await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));
+  await expect(page.getByText(scanned)).toBeVisible();
+  const chooseAnother = page.getByRole('button', { name: 'Choose another file' });
+  await expect(chooseAnother).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm this reading' })).toBeDisabled();
+  await expectNoPageScroll(page);
+  await page.screenshot({ path: testInfo.outputPath('prepare-scanned.png') });
+
+  // A text PDF from the picker starts the reading, and the refusal goes.
+  const chooser = page.waitForEvent('filechooser');
+  await chooseAnother.click();
+  await (await chooser).setFiles(pdf);
+  await expect(page).toHaveURL(/\?job=/);
+  await expect(page.getByText('13 of 13 clauses read')).toBeVisible();
+  await expect(page.getByText(scanned)).toHaveCount(0);
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});

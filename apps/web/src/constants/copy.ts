@@ -391,7 +391,7 @@ export const prepareWords = {
   waitForReading: 'Wait for the reading to finish.',
   noPdfYet: 'Upload a policy PDF first.',
   reading: 'Reading the policy',
-  readingRange: (from: number, to: number) => `Reading clauses ${from} to ${to}`,
+  readingRange: (from: number, to: number) => (from === to ? `Reading clause ${from}` : `Reading clauses ${from} to ${to}`),
   /** A failed reading, with the job's reason; its own full stop is dropped so the sentence reads once. */
   readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
   tryAgain: 'Try again',

@@ -116,6 +116,8 @@ export interface FreshReading {
   refused: string[];
   /** How many times the browser opened the job's event stream. */
   streamOpens: number;
+  /** Set, the next policy upload is refused with this message, as the API refuses a scanned PDF. */
+  refuseNextUpload?: string;
 }
 
 /** Installs the mocks for a fresh upload of the sample and returns their live state. */
@@ -133,13 +135,21 @@ async function answer(route: Route, request: Request, state: FreshReading): Prom
   if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   if (method === 'POST' && path === '/api/projects') return json(route, state.project, 201);
   if (method === 'GET' && path === base) return json(route, state.project);
-  if (method === 'POST' && path === `${base}/policy`) return json(route, { jobId: FRESH_JOB });
+  if (method === 'POST' && path === `${base}/policy`) return startReading(route, state);
   if (method === 'GET' && path === `/api/jobs/${FRESH_JOB}/events`) return serveEvents(route, state);
   if (method === 'PATCH' && path.startsWith(`${base}/questions/`)) return saveAnswer(route, request, state);
   if (method === 'POST' && path === `${base}/policy/confirm`) return confirm(route, state);
   if (method === 'GET') return route.continue();
   state.refused.push(`${method} ${path}`);
   return route.abort();
+}
+
+/** Starts the reading job, or refuses this one upload with the test's message and the API's 400 { error }. */
+function startReading(route: Route, state: FreshReading): Promise<void> {
+  const refusal = state.refuseNextUpload;
+  if (refusal === undefined) return json(route, { jobId: FRESH_JOB });
+  state.refuseNextUpload = undefined;
+  return json(route, { error: refusal }, 400);
 }
 
 /** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1. */

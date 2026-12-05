@@ -14,7 +14,7 @@ describe('readingProgress', () => {
 
   it('names the clauses being read now, 12 at a time, from the API\'s own counts', () => {
     expect(readingProgress([progress('Found 13 clauses. Reading them now.')])).toBe('Reading clauses 1 to 12');
-    expect(readingProgress([progress('Found 13 clauses. Reading them now.'), progress('Read 12 clauses.')])).toBe('Reading clauses 13 to 13');
+    expect(readingProgress([progress('Found 13 clauses. Reading them now.'), progress('Read 12 clauses.')])).toBe('Reading clause 13');
     expect(readingProgress([progress('Found 30 clauses. Reading them now.'), progress('Read 12 clauses.')])).toBe('Reading clauses 13 to 24');
   });
 
