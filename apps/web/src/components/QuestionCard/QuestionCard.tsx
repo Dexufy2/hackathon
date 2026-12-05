@@ -38,6 +38,7 @@ export interface QuestionCardProps {
   /**
    * Called with the typed Clarify words that aren't saved yet, and with '' once the saved answer matches them (or
    * nothing is typed). It runs on mount and whenever that changes. A save that fails leaves the words unsaved.
+   * A card that goes away reports nothing more, so a screen drops that card's entry when it stops rendering it.
    */
   onDraftChange?: (text: string) => void;
   /** While an answer is saving: the choices ignore presses. */
