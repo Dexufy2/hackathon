@@ -240,4 +240,16 @@ describe('PrepareScreen', () => {
     render(<PrepareScreen {...props({ version: null, job: { state: 'failed', failed }, canRetry: false })} />);
     expect(bar().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+
+  it('says beside every Try again that reading again uses AI, also when a reading is already on screen', () => {
+    const usesAi = 'Reading the PDF uses AI, so it adds to Spent so far.';
+    const failed = { type: 'failed' as const, kind: 'connection_lost', message: 'The live link to the reading broke.' };
+    const { unmount } = render(<PrepareScreen {...props({ job: { state: 'failed', failed } })} />);
+    expect(screen.getByRole('region', { name: 'Clauses as understood' })).toBeInTheDocument();
+    expect(bar().getByRole('button', { name: 'Try again' })).toHaveAccessibleDescription(usesAi);
+    unmount();
+    render(<PrepareScreen {...props({ version: null, job: { state: 'failed', failed }, canRetry: false })} />);
+    expect(bar().getByRole('button', { name: 'Try again' })).toHaveAccessibleDescription(usesAi);
+    expect(screen.getAllByText(usesAi)).toHaveLength(1);
+  });
 });

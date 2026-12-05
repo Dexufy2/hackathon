@@ -15,7 +15,8 @@ import { confirmUsesAi, countRead, markOf, openQuestions, type ClauseMark } from
 // "2 questions left" with "Confirm this reading", held back with its reason until nothing is left to answer and no
 // Clarify words wait unsaved. When an answer is Clarify or Not sure, a line says Confirm uses AI. While the policy is
 // read it shows the job's progress line instead of the chips; a failed reading shows why, with Try again when there is
-// something to try. Once the reading is confirmed, the bar shows that record and the way on to Population.
+// something to try, and a line that says reading again uses AI. Once the reading is confirmed, the bar shows that
+// record and the way on to Population.
 
 const MARKS: Record<ClauseMark, { Icon: LucideIcon; chip: string; icon: string }> = {
   rule: { Icon: Check, chip: 'border-hairline bg-panel', icon: 'text-can' },
@@ -76,14 +77,23 @@ function JobLine({ job, onRetry }: { job: BarJob; onRetry?: () => void }) {
       last={last}
       runningText={prepareWords.reading}
       failedText={prepareWords.readingStopped}
-      actions={
-        job.state === 'failed' && onRetry && (
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            {prepareWords.tryAgain}
-          </Button>
-        )
-      }
+      actions={job.state === 'failed' && onRetry && <TryAgain onRetry={onRetry} />}
     />
+  );
+}
+
+/** Shows Try again with the line that says reading again uses AI, since every Try again here starts a new reading. */
+function TryAgain({ onRetry }: { onRetry: () => void }) {
+  const noteId = useId();
+  return (
+    <div className="grid justify-items-end gap-1">
+      <Button variant="outline" size="sm" aria-describedby={noteId} onClick={onRetry}>
+        {prepareWords.tryAgain}
+      </Button>
+      <p id={noteId} className="max-w-[230px] text-right text-table text-ink-muted">
+        {prepareWords.readingUsesAi}
+      </p>
+    </div>
   );
 }
 
