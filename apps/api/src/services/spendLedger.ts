@@ -42,8 +42,9 @@ function loadTotal(): Promise<number> {
   return total;
 }
 
-/** Gives the estimated US dollars the whole app has spent on Bedrock so far. */
+/** Gives the estimated US dollars the whole app has spent on Bedrock so far, after every record already queued. */
 export async function spentSoFar(): Promise<Result<number>> {
+  await lastRecord; // never rejects: addAndSave returns a Result instead of throwing
   return ok(await loadTotal());
 }
 

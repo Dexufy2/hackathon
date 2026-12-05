@@ -85,6 +85,17 @@ describe('spendLedger', () => {
     expect(await savedTotal()).toBeCloseTo(1, 10);
   });
 
+  it('waits for a record still being saved before giving the total', async () => {
+    const ledger = await freshLedger();
+    const recording = ledger.recordSpend(0.5);
+    expect(await ledger.spentSoFar()).toEqual({ ok: true, data: 0.5 });
+    await recording;
+    await ledger.recordSpend(0.25);
+    const pending = ledger.recordSpend(0.25);
+    expect(await ledger.spentSoFar()).toEqual({ ok: true, data: 1 });
+    await pending;
+  });
+
   it('refuses an amount that is not a finite, non-negative number, leaving the total alone', async () => {
     const ledger = await freshLedger();
     for (const bad of [Number.NaN, -0.5, Number.POSITIVE_INFINITY]) {

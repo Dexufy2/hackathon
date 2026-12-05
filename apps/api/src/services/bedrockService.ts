@@ -98,10 +98,14 @@ async function checkBudget(): Promise<Result<true>> {
   return fail(`The AI budget for this app is used up (USD ${limit}). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.`, 'budget');
 }
 
-/** Adds one billed attempt's estimated cost to the app's running total; a failed save is logged by the ledger's writer. */
+/** Adds one billed attempt's estimated cost to the app's running total, logging one line when it wasn't saved. */
 async function recordAttemptCost(tier: ModelTier, response: ConverseCommandOutput): Promise<void> {
   if (!response.usage) return;
-  await recordSpend(estimateCost(tier, response.usage.inputTokens ?? 0, response.usage.outputTokens ?? 0));
+  const usd = estimateCost(tier, response.usage.inputTokens ?? 0, response.usage.outputTokens ?? 0);
+  const recorded = await recordSpend(usd);
+  if (recorded.ok) return;
+  // A failed write's raw error was already logged by writeFileAtomic; this says what it means for the budget.
+  console.error(`[civic-zero] The AI spend total was not saved to spend.json (USD ${usd.toFixed(6)} this call): ${recorded.error} If the app restarts before the next save, that spend is not counted.`);
 }
 
 /** Sends one request and times it; a schema that cannot convert or a thrown SDK error becomes a failed Result. */

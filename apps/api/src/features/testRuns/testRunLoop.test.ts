@@ -40,6 +40,7 @@ beforeEach(() => {
 
 const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
 const BEDROCK_BUSY = 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.';
+const BUDGET_USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
 const ONLY_SWK: Population = { mode: 'public', states: ['SWK'] };
 const STUCK = { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false', hasHelper: 'true' };
 // Eight rows the rules leave unclear (no app, a helper), each with its own counter, recipient-list and deadline answers.
@@ -172,6 +173,15 @@ describe('runTest', () => {
     const { run } = await play(project);
     expect(run).toMatchObject({ status: 'incomplete', stopReason: 'The AI service is busy. Partial results are saved.', rounds: 1 });
     expect(run.journeys.length).toBeGreaterThan(0);
+  });
+
+  it('ends incomplete with the exact budget message when the AI budget is used up, keeping journeys', async () => {
+    mockArchitect.mockResolvedValue(fail(BUDGET_USED_UP, 'budget'));
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    const { run } = await play(project);
+    expect(run).toMatchObject({ status: 'incomplete', stopReason: BUDGET_USED_UP, rounds: 1 });
+    expect(run.journeys.length).toBeGreaterThan(0);
+    expect((await reload(project.id)).runs[0]).toEqual(run);
   });
 
   it('judges at most 6 distinct unclear cases, at most 3 at a time, as judgement issues with an AI note', async () => {

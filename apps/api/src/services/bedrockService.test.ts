@@ -213,6 +213,14 @@ describe('the app-wide AI budget', () => {
     expect(ledger.totalUsd).toBeCloseTo(2 * ONE_ATTEMPT_USD, 10);
   });
 
+  it('logs one line when the spend total could not be saved, and still returns the answer', async () => {
+    vi.mocked(recordSpend).mockResolvedValueOnce({ ok: false, error: 'Something went wrong. Please try again.', kind: 'unknown' });
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hello' })));
+    expect(await callForJson(request)).toMatchObject({ ok: true, data: { data: { greeting: 'Hello' } } });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(String(logged.mock.calls[0]?.[0])).toContain('spend total');
+  });
+
   it('records nothing when the request failed before Bedrock billed it', async () => {
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
     expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
