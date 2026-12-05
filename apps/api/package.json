@@ -14,6 +14,7 @@
     "@civic/core": "*",
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23",
+    "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   }
 }

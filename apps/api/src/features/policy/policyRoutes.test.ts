@@ -1,0 +1,305 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  fail, fixtureModel, ok, type AiCall, type Clause, type PolicyModel, type PolicyRule, type Project, type ReadingChunk,
+} from '@civic/core';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyAnswers, readClauses } from '../../services/ai/policyReader.js';
+
+vi.mock('../../services/ai/policyReader.js', () => ({ readClauses: vi.fn(), applyAnswers: vi.fn() }));
+const mockReadClauses = vi.mocked(readClauses);
+const mockApplyAnswers = vi.mocked(applyAnswers);
+
+// config reads CIVIC_DATA_DIR when first imported, so the routes and store are imported after the env is stubbed.
+let routes: typeof import('./policyRoutes.js')['policyRoutes'];
+let store: typeof import('../../services/projectStore.js');
+let jobs: typeof import('../../services/jobService.js');
+let dataDir: string;
+let policyPdf: Buffer;
+let scannedPdf: Buffer;
+
+/** Reads a fixture file from apps/api/fixtures. */
+function readFixture(name: string): Promise<Buffer> {
+  return readFile(fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url)));
+}
+
+beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'civic-policy-'));
+  vi.stubEnv('CIVIC_DATA_DIR', dataDir);
+  routes = (await import('./policyRoutes.js')).policyRoutes;
+  store = await import('../../services/projectStore.js');
+  jobs = await import('../../services/jobService.js');
+  policyPdf = await readFixture('skas-2026/policy.pdf');
+  scannedPdf = await readFixture('scanned.pdf');
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+/** Builds a priced AI call for the fake reader. */
+function fakeCall(purpose = 'policy reading'): AiCall {
+  return { id: `ai-${Math.random()}`, purpose, modelId: 'test-model', inputTokens: 100, outputTokens: 50, latencyMs: 1, costUsd: 0.001, output: null, at: '2026-12-05T00:00:00.000Z' };
+}
+
+/** Builds an honest reading of a chunk: every clause read as having no rule. */
+function honestReading(chunk: Clause[]): ReadingChunk {
+  return {
+    readings: chunk.map((c) => ({ clauseId: c.id, status: 'no_rule', plainSummary: `Clause ${c.id} sets no rule.`, quotes: [], ruleIds: [] })),
+    rules: [],
+    questions: [{ id: 'x', clauseId: chunk[0]?.id ?? '1', text: 'Is this clause about money?' }],
+  };
+}
+
+/** Creates a saved project, optionally with an unconfirmed version 1 holding the given model. */
+async function makeProject(model?: PolicyModel): Promise<Project> {
+  const created = await store.createProject('SKAS 2026');
+  if (!created.ok) throw new Error(created.error);
+  const project = { ...created.data, versions: model ? [{ number: 1, model, editedClauseIds: [] }] : [] };
+  await store.saveProject(project);
+  return project;
+}
+
+/** Loads a saved project or fails the test. */
+async function reload(id: string): Promise<Project> {
+  const loaded = await store.loadProject(id);
+  if (!loaded.ok) throw new Error(loaded.error);
+  return loaded.data;
+}
+
+/** The Appendix A model with two open questions, Q1 about clause 10 and Q2 about clause 4. */
+function modelWithQuestions(): PolicyModel {
+  return {
+    ...fixtureModel(['app']),
+    questions: [
+      { id: 'Q1', clauseId: '10', text: 'Can a bedridden recipient acknowledge at a counter?' },
+      { id: 'Q2', clauseId: '4', text: 'Is the income limit per household?' },
+    ],
+  };
+}
+
+/** Posts a file as the multipart `file` field. */
+async function upload(projectId: string, bytes: Uint8Array, name = 'policy.pdf'): Promise<Response> {
+  const form = new FormData();
+  form.append('file', new File([bytes], name, { type: 'application/pdf' }));
+  return routes.request(`/${projectId}/policy`, { method: 'POST', body: form });
+}
+
+/** Sends a JSON PATCH answer to one question. */
+async function patchAnswer(projectId: string, questionId: string, body: unknown): Promise<Response> {
+  return routes.request(`/${projectId}/questions/${questionId}`, {
+    method: 'PATCH', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** Presses Confirm on the latest version. */
+async function confirm(projectId: string): Promise<Response> {
+  return routes.request(`/${projectId}/policy/confirm`, { method: 'POST' });
+}
+
+/** Waits for a job to finish and returns its last event. */
+async function finished(jobId: string) {
+  await vi.waitFor(() => expect(jobs.getJob(jobId)?.status).not.toBe('running'), { timeout: 5000 });
+  return jobs.getJob(jobId)?.events.at(-1);
+}
+
+describe('POST /:id/policy', () => {
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    mockReadClauses.mockReset();
+    mockReadClauses.mockImplementation(async (chunk) => ok({ data: honestReading(chunk), call: fakeCall() }));
+    logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    return () => { logged.mockRestore(); };
+  });
+
+  it('refuses an upload with no file', async () => {
+    const project = await makeProject();
+    const res = await routes.request(`/${project.id}/policy`, { method: 'POST', body: new FormData() });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please choose a PDF to upload.' });
+  });
+
+  it('refuses a file that is not a PDF', async () => {
+    const project = await makeProject();
+    const res = await upload(project.id, new TextEncoder().encode('name,income\n'), 'people.csv');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please upload a PDF.' });
+  });
+
+  it('refuses a PDF over 10 MB', async () => {
+    const project = await makeProject();
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    big.set(new TextEncoder().encode('%PDF-1.7\n'));
+    const res = await upload(project.id, big);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'This PDF is too large. The limit is 10 MB.' });
+  });
+
+  it('refuses a scanned PDF without starting a job or calling the AI', async () => {
+    const project = await makeProject();
+    const res = await upload(project.id, scannedPdf, 'scan.pdf');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'This PDF looks like a scan. Please upload a PDF with selectable text.' });
+    expect(mockReadClauses).not.toHaveBeenCalled();
+    expect((await reload(project.id)).versions).toEqual([]);
+  });
+
+  it('returns 404 for an unknown project', async () => {
+    const res = await upload('p-missing', policyPdf);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'This project no longer exists.' });
+  });
+
+  it('reads the PDF into version 1 and reports a summary', async () => {
+    const project = await makeProject();
+    const res = await upload(project.id, policyPdf);
+    const { jobId } = (await res.json()) as { jobId: string };
+    expect(await finished(jobId)).toEqual({ type: 'done', data: { clauses: 13, read: 13, questions: 2 } });
+    const saved = await reload(project.id);
+    expect(saved.pdfName).toBe('policy.pdf');
+    expect(saved.versions).toHaveLength(1);
+    expect(saved.versions[0]).toMatchObject({ number: 1, editedClauseIds: [] });
+    expect(saved.versions[0]?.confirmedAt).toBeUndefined();
+    expect(saved.versions[0]?.model.clauses).toHaveLength(13);
+    expect(saved.versions[0]?.model.questions.map((q) => q.id)).toEqual(['Q1', 'Q2']);
+    expect(saved.aiLog).toHaveLength(2);
+  });
+
+  it('replaces an unconfirmed version 1 when the officer uploads again', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await upload(project.id, policyPdf, 'policy-v2.pdf');
+    const { jobId } = (await res.json()) as { jobId: string };
+    await finished(jobId);
+    const saved = await reload(project.id);
+    expect(saved.pdfName).toBe('policy-v2.pdf');
+    expect(saved.versions.map((v) => v.number)).toEqual([1]);
+    expect(saved.versions[0]?.model.clauses).toHaveLength(13);
+  });
+
+  it('refuses a new upload once the reading is confirmed', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await store.saveProject({ ...project, versions: [{ number: 1, model: modelWithQuestions(), editedClauseIds: [], confirmedAt: '2026-12-05T00:00:00.000Z' }] });
+    const res = await upload(project.id, policyPdf);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'This policy is already confirmed. Make changes on the Fix screen.' });
+  });
+
+  it('ends the job with the AI error and keeps the policy as it was, logging the spend', async () => {
+    const project = await makeProject();
+    mockReadClauses.mockImplementation(async (_chunk, _context, onSpend) => {
+      onSpend?.(fakeCall('failed attempt'));
+      return fail('Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.', 'auth_expired');
+    });
+    const res = await upload(project.id, policyPdf);
+    const { jobId } = (await res.json()) as { jobId: string };
+    expect(await finished(jobId)).toEqual({
+      type: 'failed', kind: 'auth_expired',
+      message: 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.',
+    });
+    const saved = await reload(project.id);
+    expect(saved.versions).toEqual([]);
+    expect(saved.pdfName).toBeUndefined();
+    expect(saved.aiLog.length).toBeGreaterThan(0);
+    expect(saved.aiLog.every((call) => call.purpose === 'failed attempt')).toBe(true);
+  });
+});
+
+describe('PATCH /:id/questions/:qid', () => {
+  it('saves a clarify answer', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: '  Yes, at any counter.  ' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: 'Q1', answer: { kind: 'clarify', text: 'Yes, at any counter.' } });
+    expect((await reload(project.id)).versions[0]?.model.questions[0]?.answer).toEqual({ kind: 'clarify', text: 'Yes, at any counter.' });
+  });
+
+  it('refuses an unknown answer kind', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await patchAnswer(project.id, 'Q1', { kind: 'maybe' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Choose an answer: confirm, clarify or not sure.' });
+  });
+
+  it('refuses a clarify answer with no words', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: '   ' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Write what this clause means, then save your answer.' });
+  });
+
+  it('returns 404 for an unknown question', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await patchAnswer(project.id, 'Q9', { kind: 'confirm' });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'This question no longer exists.' });
+  });
+
+  it('refuses an answer once the version is confirmed', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await store.saveProject({ ...project, versions: [{ number: 1, model: modelWithQuestions(), editedClauseIds: [], confirmedAt: '2026-12-05T00:00:00.000Z' }] });
+    const res = await patchAnswer(project.id, 'Q1', { kind: 'confirm' });
+    expect(res.status).toBe(409);
+  });
+});
+
+describe('POST /:id/policy/confirm', () => {
+  beforeEach(() => { mockApplyAnswers.mockReset(); });
+
+  it('blocks confirm while a question is unanswered', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'confirm' });
+    const res = await confirm(project.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Answer every question first.' });
+    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+  });
+
+  it('confirms without an AI call when no answer is clarify', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'confirm' });
+    await patchAnswer(project.id, 'Q2', { kind: 'not_sure' });
+    const res = await confirm(project.id);
+    expect(res.status).toBe(200);
+    expect(mockApplyAnswers).not.toHaveBeenCalled();
+    const saved = await reload(project.id);
+    const version = saved.versions[0];
+    expect(version?.confirmedAt).toEqual(expect.any(String));
+    expect(version?.model.rules).toEqual(fixtureModel(['app']).rules);
+    expect(saved.approvals).toEqual([{ at: version?.confirmedAt, what: 'Confirmed the reading of version 1' }]);
+    expect(await res.json()).toMatchObject({ number: 1, confirmedAt: version?.confirmedAt });
+  });
+
+  it('applies clarify answers through the AI, replacing the clarified clause, then confirms', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'Yes, at any authorised counter too.' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
+    const step = fixtureModel(['app']).rules.find((r) => r.clauseId === '10') as PolicyRule;
+    const officerStep = { ...step, channels: ['app', 'counter'], source: 'officer' } as PolicyRule;
+    mockApplyAnswers.mockResolvedValue(ok({
+      data: { rules: [officerStep], readings: [{ clauseId: '10', status: 'rule', plainSummary: 'Acknowledge in the app or at a counter.', quotes: [], ruleIds: ['R10'] }] },
+      call: fakeCall('policy answers'),
+    }));
+    const res = await confirm(project.id);
+    expect(res.status).toBe(200);
+    expect(mockApplyAnswers.mock.calls[0]?.[1].map((q) => q.id)).toEqual(['Q1']);
+    const saved = await reload(project.id);
+    const model = saved.versions[0]?.model;
+    expect(model?.rules.map((r) => [r.id, r.source])).toEqual([['R4', 'document'], ['R10', 'officer']]);
+    expect(model?.readings.find((r) => r.clauseId === '10')).toMatchObject({ plainSummary: 'Acknowledge in the app or at a counter.', ruleIds: ['R10'] });
+    expect(saved.aiLog.map((call) => call.purpose)).toEqual(['policy answers']);
+    expect(saved.versions[0]?.confirmedAt).toEqual(expect.any(String));
+  });
+
+  it('keeps the version open when the AI cannot apply the answers', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'Yes.' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
+    mockApplyAnswers.mockResolvedValue(fail('Amazon Bedrock is busy right now. Wait a minute, then press Resume.', 'throttled'));
+    const res = await confirm(project.id);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.' });
+    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+  });
+});

@@ -1,0 +1,95 @@
+import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
+import { fixtureModel, type Clause, type PolicyRule, type Question } from '@civic/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config } from '../../config/env.js';
+import { setSendForTests } from '../bedrockService.js';
+import { applyAnswers, readClauses } from './policyReader.js';
+
+/** Builds a Converse reply whose only content is one tool call with the given input. */
+function reply(input: unknown): ConverseCommandOutput {
+  return {
+    output: { message: { role: 'assistant', content: [{ toolUse: { toolUseId: 't-1', name: 'tool', input: input as never } }] } },
+    stopReason: 'tool_use', usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 }, metrics: { latencyMs: 5 }, $metadata: {},
+  };
+}
+
+/** Reads the system and user prompt text out of a Converse input. */
+function promptsOf(input: ConverseCommandInput): { system: string; prompt: string } {
+  return { system: input.system?.[0]?.text ?? '', prompt: input.messages?.[0]?.content?.[0]?.text ?? '' };
+}
+
+const CHUNK: Clause[] = [
+  { id: '4', page: 1, text: 'Category 1 Household: monthly gross income RM5,000 or below; amount RM1,100.' },
+  { id: '7', page: 1, text: 'No new applications or appeals are opened for SKAS 2026.' },
+];
+const DEFINITIONS: Clause[] = [{ id: '1', page: 1, text: '1. Interpretation: household means people living together.' }];
+
+describe('readClauses', () => {
+  afterEach(() => { setSendForTests(); });
+
+  it('asks the reasoning model with 6000 max tokens, the title, the definitions and every clause', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
+    setSendForTests(send);
+    const r = await readClauses(CHUNK, { title: 'SKAS 2026', definitions: DEFINITIONS });
+    expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] } } });
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.modelId).toBe(config.models.reasoning);
+    expect(input.inferenceConfig).toEqual({ maxTokens: 6000 });
+    const { system, prompt } = promptsOf(input);
+    expect(system).toMatch(/every clause ID/i);
+    expect(system).toMatch(/word for word/i);
+    expect(system).toMatch(/never invent a clause number/i);
+    expect(system).toMatch(/ask a question/i);
+    for (const text of ['SKAS 2026', 'household means people living together', 'Clause 4', 'RM5,000 or below', 'Clause 7']) {
+      expect(prompt).toContain(text);
+    }
+  });
+
+  it('reports a failed but billed attempt through onSpend', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ readings: 'not a list' })));
+    const onSpend = vi.fn();
+    const r = await readClauses(CHUNK, { title: 'SKAS 2026', definitions: [] }, onSpend);
+    expect(r).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(onSpend).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('applyAnswers', () => {
+  afterEach(() => { setSendForTests(); });
+
+  const model = fixtureModel(['app']);
+  const incomeRule = model.rules.find((r) => r.clauseId === '4') as PolicyRule;
+  const stepRule = model.rules.find((r) => r.clauseId === '10') as PolicyRule;
+  const answered: Question[] = [
+    { id: 'Q1', clauseId: '10', text: 'Can a bedridden recipient acknowledge at a counter?', answer: { kind: 'clarify', text: 'Yes, at any authorised counter too.' } },
+    { id: 'Q2', clauseId: '4', text: 'Is the income limit per household?', answer: { kind: 'confirm' } },
+  ];
+
+  it('returns only the answered clauses and marks the rules the answers changed as the officer\'s', async () => {
+    const changedStep = { ...stepRule, channels: ['app', 'counter'] };
+    const strayRule = { ...incomeRule, id: 'R99', clauseId: '99' };
+    const send = vi.fn().mockResolvedValue(reply({
+      rules: [changedStep, { ...incomeRule, source: 'officer' }, strayRule],
+      readings: [
+        { clauseId: '10', status: 'rule', plainSummary: 'Acknowledge in the app or at a counter.', quotes: [], ruleIds: ['R10'] },
+        { clauseId: '99', status: 'rule', plainSummary: 'Invented.', quotes: [], ruleIds: ['R99'] },
+      ],
+    }));
+    setSendForTests(send);
+    const r = await applyAnswers(model, answered);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.data.rules.map((rule) => [rule.id, rule.source])).toEqual([['R10', 'officer'], ['R4', 'document']]);
+    expect(r.data.data.readings.map((reading) => reading.clauseId)).toEqual(['10']);
+    const { prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(prompt).toContain('Yes, at any authorised counter too.');
+    expect(prompt).toContain('Clause 10');
+  });
+
+  it('drops an eligibility rule with no conditions, which would cover everyone', async () => {
+    const everyone = { ...incomeRule, conditions: [] };
+    setSendForTests(vi.fn().mockResolvedValue(reply({ rules: [everyone, stepRule], readings: [] })));
+    const r = await applyAnswers(model, answered);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.data.rules.map((rule) => rule.id)).toEqual(['R10']);
+  });
+});

@@ -1,0 +1,50 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// config reads CIVIC_DATA_DIR when first imported, so the app is imported after the env is stubbed.
+let app: typeof import('./app.js')['app'];
+let dataDir: string;
+const WEB_ORIGIN = 'http://localhost:5173';
+
+beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'civic-app-'));
+  vi.stubEnv('CIVIC_DATA_DIR', dataDir);
+  app = (await import('./app.js')).app;
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+/** Posts a multipart form, as a cross-site HTML form could, from the given origin. */
+async function postForm(path: string, origin: string): Promise<Response> {
+  return app.request(path, { method: 'POST', body: new FormData(), headers: { origin } });
+}
+
+describe('app', () => {
+  it('refuses a form POST from another site before it reaches a route', async () => {
+    const res = await postForm('/api/projects/p-missing/policy', 'https://evil.example');
+    expect(res.status).toBe(403);
+    const bodyless = await app.request('/api/projects/p-missing/policy/confirm', { method: 'POST', headers: { origin: 'https://evil.example' } });
+    expect(bodyless.status).toBe(403);
+  });
+
+  it('lets the web app post', async () => {
+    const res = await postForm('/api/projects/p-missing/policy', WEB_ORIGIN);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please choose a PDF to upload.' });
+    const bodyless = await app.request('/api/projects/p-missing/policy/confirm', { method: 'POST', headers: { origin: WEB_ORIGIN } });
+    expect(bodyless.status).toBe(404);
+  });
+
+  it('mounts the project routes under /api/projects', async () => {
+    const res = await app.request('/api/projects', {
+      method: 'POST', body: JSON.stringify({ name: 'SKAS 2026' }), headers: { 'content-type': 'application/json', origin: WEB_ORIGIN },
+    });
+    expect(res.status).toBe(201);
+    const listed = await app.request('/api/projects');
+    expect(await listed.json()).toEqual([expect.objectContaining({ name: 'SKAS 2026' })]);
+  });
+});

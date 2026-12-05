@@ -1,6 +1,10 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { csrf } from 'hono/csrf';
+import { HTTPException } from 'hono/http-exception';
 import { jobRoutes } from './features/jobs/index.js';
+import { policyRoutes } from './features/policy/index.js';
+import { projectRoutes } from './features/projects/index.js';
 import { serverSettings } from './services/appSettings.js';
 import { loadDataPack } from './services/dataPackService.js';
 import { parseError } from './utils/errorParser.js';
@@ -10,6 +14,10 @@ import { parseError } from './utils/errorParser.js';
 export const app = new Hono();
 
 app.use('/api/*', cors({ origin: serverSettings.webOrigin }));
+// A form POST from another site carries its own Origin, so it can't start paid work here.
+app.use('/api/*', csrf({ origin: serverSettings.webOrigin }));
+app.route('/api/projects', projectRoutes);
+app.route('/api/projects', policyRoutes);
 app.route('/api/jobs', jobRoutes);
 
 app.get('/api/datapack', async (c) => {
@@ -17,4 +25,5 @@ app.get('/api/datapack', async (c) => {
   return pack.ok ? c.json(pack.data) : c.json({ error: pack.error }, 500);
 });
 
-app.onError((err, c) => c.json({ error: parseError(err).message }, 500));
+// An HTTPException, such as the csrf refusal, already carries its response.
+app.onError((err, c) => (err instanceof HTTPException ? err.getResponse() : c.json({ error: parseError(err).message }, 500)));

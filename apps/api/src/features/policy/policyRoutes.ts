@@ -1,0 +1,54 @@
+import { Hono } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { QuestionSchema, fail, ok, type Result } from '@civic/core';
+import { answerQuestion, confirmReading, startReading, type Answer } from './readingWorkflow.js';
+
+// Policy routes: upload a PDF to read, answer the reader's questions, and confirm the reading.
+
+const NO_FILE = 'Please choose a PDF to upload.';
+const PICK_ANSWER = 'Choose an answer: confirm, clarify or not sure.';
+const WRITE_CLARIFY = 'Write what this clause means, then save your answer.';
+const AnswerSchema = QuestionSchema.shape.answer.unwrap();
+
+// Kinds a workflow can fail with. AI and AWS problems are 503: nothing is wrong with the request, so try again.
+const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
+  invalid_input: 400, not_pdf: 400, too_large: 400, scanned_pdf: 400, invalid_pdf: 400,
+  not_found: 404, conflict: 409, damaged: 500,
+  auth_expired: 503, throttled: 503, model_denied: 503, timeout: 503, invalid_output: 503,
+};
+
+export const policyRoutes = new Hono();
+
+/** Maps a failed result's kind to its HTTP status; anything unexpected is a server error. */
+function statusFor(kind?: string): ContentfulStatusCode {
+  return STATUS_BY_KIND[kind ?? ''] ?? 500;
+}
+
+/** Reads an answer from a request body: a known kind, and the officer's words when they clarify. */
+function readAnswer(body: unknown): Result<Answer> {
+  const parsed = AnswerSchema.safeParse(body);
+  if (!parsed.success) return fail(PICK_ANSWER, 'invalid_input');
+  const text = parsed.data.text?.trim();
+  if (parsed.data.kind === 'clarify' && !text) return fail(WRITE_CLARIFY, 'invalid_input');
+  return ok(text ? { kind: parsed.data.kind, text } : { kind: parsed.data.kind });
+}
+
+policyRoutes.post('/:id/policy', async (c) => {
+  const body = await c.req.parseBody().catch((): Record<string, unknown> => ({}));
+  const file = body['file'];
+  if (!(file instanceof File)) return c.json({ error: NO_FILE }, 400);
+  const started = await startReading(c.req.param('id'), { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+  return started.ok ? c.json({ jobId: started.data }) : c.json({ error: started.error }, statusFor(started.kind));
+});
+
+policyRoutes.patch('/:id/questions/:qid', async (c) => {
+  const answer = readAnswer(await c.req.json().catch(() => null));
+  if (!answer.ok) return c.json({ error: answer.error }, 400);
+  const saved = await answerQuestion(c.req.param('id'), c.req.param('qid'), answer.data);
+  return saved.ok ? c.json(saved.data) : c.json({ error: saved.error }, statusFor(saved.kind));
+});
+
+policyRoutes.post('/:id/policy/confirm', async (c) => {
+  const confirmed = await confirmReading(c.req.param('id'));
+  return confirmed.ok ? c.json(confirmed.data) : c.json({ error: confirmed.error }, statusFor(confirmed.kind));
+});
