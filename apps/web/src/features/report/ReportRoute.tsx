@@ -1,15 +1,52 @@
-import { EmptyState } from '@components/EmptyState/EmptyState';
-import { Pane } from '@components/Pane/Pane';
-import { shellWords, stepNames } from '@constants/copy';
+import { useCallback, useEffect } from 'react';
+import { reportWords } from '@constants/copy';
+import { useProjectOutlet } from '@hooks/useProjectOutlet';
+import { ReportScreen } from './ReportScreen';
+import { latestConfirmedNumber, newCallsCostUsd, statusLineOf } from './reportFormat';
+import type { SummaryJob } from './summaryJobMemory';
+import { useReport } from './useReport';
+import { useSummaryJob } from './useSummaryJob';
 
-// Stand-in for the Report screen (Task 22). navigation/routes.tsx already loads it lazily through this feature's
-// door, so the screen's own work stays inside this folder: replace this file, keeping the export name.
+// The Report step's route element: reads the open project from the shell, loads the report, runs the summary job, and
+// hands all of it to ReportScreen. When the job ends, the report, the project and the spend are read again, so the new
+// summary, the rail and "Spent so far" all update, and the top bar shows what the summary cost.
 
-/** Fills the Report step until its screen is built: the step's name and "This screen is coming next." */
+/** Draws the Report step for the open project; a new project starts afresh. */
 export function ReportRoute() {
+  const { project } = useProjectOutlet();
+  return <ProjectReport key={project.id} />;
+}
+
+/** Wires the report, the summary job and the top bar to the Report screen. */
+function ProjectReport() {
+  const { project, reload, steps, setStatusLine, setRunCostUsd } = useProjectOutlet();
+  const locked = steps.report === 'locked';
+  const { report, error, refresh } = useReport(project.id, !locked);
+
+  const onEnd = useCallback(
+    async (job: SummaryJob) => {
+      const [answer] = await Promise.all([reload(), refresh()]);
+      const cost = answer.ok ? newCallsCostUsd(answer.data, job.knownCallIds) : 0;
+      if (cost > 0) setRunCostUsd(cost, reportWords.thisSummary);
+    },
+    [reload, refresh, setRunCostUsd],
+  );
+  const summary = useSummaryJob(project, onEnd);
+
+  useEffect(() => setStatusLine(statusLineOf(project)), [project, setStatusLine]);
+
   return (
-    <Pane header={<h2 className="text-title text-ink">{stepNames.report}</h2>}>
-      <EmptyState title={shellWords.comingNext} />
-    </Pane>
+    <ReportScreen
+      report={report ?? undefined}
+      projectName={project.name}
+      versionNumber={latestConfirmedNumber(project)}
+      locked={locked}
+      loadError={error}
+      onRetryLoad={() => void refresh()}
+      job={summary.job}
+      starting={summary.starting}
+      startError={summary.startError}
+      onWrite={() => void summary.write()}
+    />
   );
 }

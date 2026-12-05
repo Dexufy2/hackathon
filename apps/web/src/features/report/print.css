@@ -1,0 +1,88 @@
+/*
+ * Printing the Report step. "Save as PDF" opens the browser's print, and only the A4 sheet prints.
+ *
+ * Every rule keys on the sheet's own data-report-sheet attribute. Once the Report screen has been opened this file
+ * stays loaded, so other screens must print as they always did. The shell needs no hook of its own:
+ *   - every box that holds the sheet stops clipping: the page, the shell, the panel area, the grid, the Paper panel;
+ *   - everything beside that path is hidden: the rail, the top bar, the contents and the strip above the sheet.
+ * The rules are unlayered, so they win over Tailwind's layered utilities without !important.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 18mm;
+  }
+
+  /* The path down to the sheet: one plain block per box, as tall as its content, with nothing clipped. */
+  :has([data-report-sheet]) {
+    display: block;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Beside the path: the rail, the top bar, the contents, the strip above the sheet. */
+  :has([data-report-sheet]) > :not([data-report-sheet]):not(:has([data-report-sheet])) {
+    display: none;
+  }
+
+  /* The page's margins come from @page, so the sheet drops its on-screen width, padding and frame. */
+  [data-report-sheet] {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* Tints drop. The signs, words, dashed AI frame and table rules carry every meaning in greyscale. */
+  [data-report-sheet],
+  [data-report-sheet] * {
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-report-sheet] :focus {
+    outline: none;
+  }
+
+  /* Lines meant for paper only, such as "Written by AI from the verified results in this report", and the reverse. */
+  [data-report-sheet] .report-print-only {
+    display: block;
+  }
+
+  [data-report-sheet] .report-screen-only {
+    display: none;
+  }
+
+  /* A heading stays with what follows it, and a table stays whole when it fits on one page. A longer table breaks
+     between rows, never inside one, and repeats its column names on the next page. */
+  [data-report-sheet] h2,
+  [data-report-sheet] h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  [data-report-sheet] table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  [data-report-sheet] thead {
+    display: table-header-group;
+  }
+
+  [data-report-sheet] tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

@@ -199,3 +199,38 @@ export const routeErrorWords = {
   line: "This screen couldn't be shown. Reload the page to try again.",
   reload: 'Reload the page',
 } as const;
+
+// The Report step (Task 22): the A4 impact report, its AI-written summary, and saving it as a PDF.
+export const reportWords = {
+  contents: 'Contents',
+  sectionCount: (count: number) => `${count} ${count === 1 ? 'section' : 'sections'}`,
+  contentsLabel: 'Report contents',
+  /** Said only to screen readers beside the pencil on an AI-written section in the contents. */
+  writtenByAi: 'Written by AI',
+  /** Printed under each AI-written section. */
+  aiPrintLine: 'Written by AI from the verified results in this report',
+  /** Printed under an AI-written section whose results changed after it was written. */
+  staleOnPaper: 'Out of date: the results changed after this summary was written.',
+  sheetTitle: (projectName: string) => `Impact report for ${projectName}`,
+  sheetLabel: 'Report sheet',
+  preview: 'A4 preview',
+  summaryWritten: 'Summary written',
+  locked: 'Run a test to unlock.',
+  notWritten: "The summary isn't written yet. Press Write the summary.",
+  /** The empty summary on paper, where there is nothing to press. */
+  notWrittenOnPaper: "The summary isn't written yet.",
+  writeSummary: 'Write the summary',
+  aiCost: 'This uses AI (the reasoning model), so it adds to Spent so far.',
+  writing: 'Writing the summary from the verified results',
+  written: 'The summary is written.',
+  waitForSummary: 'Wait for the summary to finish.',
+  writeFailed: (message: string) => `We couldn't write the summary: ${message}. The rest of the report is ready to save.`,
+  stale: 'The summary is out of date: the results changed after it was written. Press Write the summary to write it again.',
+  writeAgainTitle: 'Write the summary again?',
+  writeAgainBody: 'The current summary and recommendations are replaced, and the AI call adds to Spent so far.',
+  writeAgain: 'Write it again',
+  savePdf: 'Save as PDF',
+  loadFailed: "We couldn't load the report.",
+  /** The run-cost pill's label after the summary job, as in "This summary USD 0.04". */
+  thisSummary: 'This summary',
+} as const;
