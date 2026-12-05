@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FileDropzone } from './FileDropzone';
@@ -20,8 +20,14 @@ describe('FileDropzone', () => {
     render(<FileDropzone accept=".pdf" prompt={PROMPT} onFile={onFile} />);
     fireEvent.drop(screen.getByRole('button', { name: PROMPT }), { dataTransfer: { files: [notes] } });
     expect(onFile).not.toHaveBeenCalled();
-    expect(screen.getByText('Choose a .pdf file.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: PROMPT })).toHaveAccessibleDescription('Choose a .pdf file.');
+    expect(screen.getByText('Choose a PDF file.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: PROMPT })).toHaveAccessibleDescription('Choose a PDF file.');
+  });
+
+  it('names the accepted type in a plain word, whether the screen gave an extension or a MIME type', () => {
+    render(<FileDropzone accept="text/csv,.csv" prompt="Drop your list here, or choose a file" onFile={() => {}} />);
+    fireEvent.drop(screen.getByRole('button', { name: 'Drop your list here, or choose a file' }), { dataTransfer: { files: [notes] } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a CSV file.');
   });
 
   it('refuses a chosen file of the wrong type too, with the screen’s own words when given', async () => {
@@ -56,6 +62,11 @@ describe('FileDropzone', () => {
     render(<FileDropzone accept=".pdf" prompt={PROMPT} onFile={() => {}} />);
     const zone = screen.getByRole('button', { name: PROMPT });
     fireEvent.dragOver(zone, { dataTransfer: { files: [] } });
+    expect(zone).toHaveAttribute('data-dragging', 'true');
+    // Moving over the zone's own icon fires dragleave on the zone; it is still being dragged over.
+    const intoIcon = createEvent.dragLeave(zone);
+    Object.defineProperty(intoIcon, 'relatedTarget', { value: zone.querySelector('svg') });
+    fireEvent(zone, intoIcon);
     expect(zone).toHaveAttribute('data-dragging', 'true');
     fireEvent.dragLeave(zone);
     expect(zone).toHaveAttribute('data-dragging', 'false');

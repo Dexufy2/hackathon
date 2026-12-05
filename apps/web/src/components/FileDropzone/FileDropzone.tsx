@@ -2,7 +2,7 @@ import { useId, useRef, useState, type DragEvent } from 'react';
 import { FileUp, OctagonAlert } from 'lucide-react';
 import { fileWords } from '@constants/copy';
 import { cn } from '@utils/cn';
-import { acceptParts, isAccepted } from './fileAccept';
+import { acceptWords, isAccepted } from './fileAccept';
 
 // The place to hand the app a file: drop it on the zone, or press the zone (one labelled button) to open the file
 // picker. A file of the wrong type is refused with a plain line inside the zone. Used for the policy PDF on Home and
@@ -19,7 +19,7 @@ export interface FileDropzoneProps {
   busyText?: string;
   /** The screen's own error line, such as "We couldn't upload this file. …". */
   error?: string;
-  /** The line for a refused file; left out, it is built from accept, as in "Choose a .pdf file." */
+  /** The line for a refused file; left out, it is built from accept in plain words, as in "Choose a PDF file." */
   wrongTypeText?: string;
   /** Classes for the zone's frame, such as its height. */
   className?: string;
@@ -32,7 +32,7 @@ export function FileDropzone({ accept, prompt, onFile, busy = false, busyText, e
   const [refused, setRefused] = useState(false);
   const promptId = useId();
   const messageId = useId();
-  const message = refused ? (wrongTypeText ?? fileWords.wrongType(acceptParts(accept))) : error;
+  const message = refused ? (wrongTypeText ?? fileWords.wrongType(acceptWords(accept))) : error;
 
   /** Refuses a file of the wrong type with the line, or hands an accepted one over. */
   const take = (file: File | undefined) => {
@@ -48,6 +48,12 @@ export function FileDropzone({ accept, prompt, onFile, busy = false, busyText, e
     if (!busy) setDragging(true);
   };
 
+  /** Stops showing the drag once it leaves the zone; moving between the zone's own parts doesn't count. */
+  const onDragLeave = (event: DragEvent) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setDragging(false);
+  };
+
   /** Takes the first dropped file instead of letting the browser open it. */
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -60,7 +66,7 @@ export function FileDropzone({ accept, prompt, onFile, busy = false, busyText, e
       data-dragging={dragging}
       onDragEnter={onDragOver}
       onDragOver={onDragOver}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
         'flex min-h-40 flex-col gap-2 rounded-panel border-2 border-dashed border-control bg-panel p-2',

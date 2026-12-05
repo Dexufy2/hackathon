@@ -28,5 +28,17 @@ describe('Pane', () => {
     const body = screen.getByText('Rows').parentElement;
     expect(body).toHaveClass('p-0');
     expect(body).not.toHaveClass('px-4');
+    expect(body).not.toHaveAttribute('tabindex');
+  });
+
+  it('makes a text-only body a labelled region the keyboard can scroll, when asked', () => {
+    render(
+      <Pane header={<h2>Policy text</h2>} bodyLabel="Policy text, page 3">
+        <p>Clause 10. A household earning RM3,900 or less may claim.</p>
+      </Pane>,
+    );
+    const body = screen.getByRole('region', { name: 'Policy text, page 3' });
+    expect(body).toHaveAttribute('data-slot', 'pane-body');
+    expect(body).toHaveAttribute('tabindex', '0');
   });
 });

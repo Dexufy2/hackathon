@@ -2,13 +2,15 @@ import { lazy } from 'react';
 
 // Every route element, loaded lazily through its feature's door so the app ships one small chunk per feature and the
 // first chunk holds only React, the router and the route table. Each feature exports its route element as <Name>Route;
-// the shell exports its two layouts and the redirect into an opened project.
+// the shell exports its two layouts, the redirect into an opened project, and RouteError for a screen that fails.
+// IssueDetailRoute is the child of IssuesRoute (issues/:issueId), drawn in the list's own Outlet.
 
 export const HomeLayout = lazy(() => import('@features/shell').then((door) => ({ default: door.HomeLayout })));
 export const ProjectLayout = lazy(() => import('@features/shell').then((door) => ({ default: door.ProjectLayout })));
 export const FirstStepRedirect = lazy(() =>
   import('@features/shell').then((door) => ({ default: door.FirstStepRedirect })),
 );
+export const RouteError = lazy(() => import('@features/shell').then((door) => ({ default: door.RouteError })));
 
 export const HomeRoute = lazy(() => import('@features/home').then((door) => ({ default: door.HomeRoute })));
 export const PrepareRoute = lazy(() => import('@features/prepare').then((door) => ({ default: door.PrepareRoute })));

@@ -86,6 +86,19 @@ describe('routes', () => {
     expect(screen.getByText('Locked. Find an issue to unlock')).toBeInTheDocument();
   });
 
+  it('keeps the list mounted when an issue opens, and the detail mounted when another issue opens', async () => {
+    const router = openAt('/projects/p1/issues');
+    const list = await screen.findByRole('heading', { level: 2, name: 'Issues' });
+    expect(screen.queryByRole('heading', { level: 2, name: /^Issue CZ/ })).not.toBeInTheDocument();
+    await act(() => router.navigate('/projects/p1/issues/CZ-001'));
+    const detail = await screen.findByRole('heading', { level: 2, name: 'Issue CZ-001' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Issues' })).toBe(list);
+    await act(() => router.navigate('/projects/p1/issues/CZ-002'));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Issue CZ-002' })).toBe(detail);
+    expect(screen.getByRole('heading', { level: 2, name: 'Issues' })).toBe(list);
+    expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('aria-current', 'step');
+  });
+
   it.each([
     ['/', 'Home'],
     ['/projects/p1/prepare', 'Prepare'],

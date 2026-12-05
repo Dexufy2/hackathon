@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { render, renderHook, screen } from '@testing-library/react';
+import { createMemoryRouter, MemoryRouter, Outlet, RouterProvider } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
 import type { Project } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from './useProjectOutlet';
@@ -28,5 +28,14 @@ describe('useProjectOutlet', () => {
     );
     render(<RouterProvider router={router} />);
     expect(screen.getByText('SKAS 2026')).toBeInTheDocument();
+  });
+
+  it('fails loudly when a screen renders outside the project shell', () => {
+    // React reports the thrown error to the console as well; keep the test output clean.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => renderHook(() => useProjectOutlet(), { wrapper: MemoryRouter })).toThrow(
+      'useProjectOutlet needs the project shell: render this screen under /projects/:id.',
+    );
+    quiet.mockRestore();
   });
 });

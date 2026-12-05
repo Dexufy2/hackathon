@@ -53,6 +53,58 @@ describe('JobProgressLine', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
   });
 
+  it('words a failure in the screen’s own sentence, with the screen’s buttons beside it', () => {
+    render(
+      <JobProgressLine
+        status="failed"
+        runningText="Writing the summary"
+        last={{ type: 'failed', message: 'Bedrock took too long', kind: 'ai_timeout' }}
+        failedText={(message) => `We couldn't write the summary: ${message}.`}
+        actions={<button type="button">Try again</button>}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent("We couldn't write the summary: Bedrock took too long.");
+    expect(screen.getByRole('status')).not.toContainElement(screen.getByRole('button', { name: 'Try again' }));
+  });
+
+  it('never shows the running text as a failure when the job failed without saying why', () => {
+    render(<JobProgressLine status="failed" runningText="Reading the policy" last={{ type: 'progress', message: 'Read 3 clauses.' }} />);
+    const line = screen.getByRole('status');
+    expect(line).toHaveTextContent('The job stopped before it finished.');
+    expect(line).not.toHaveTextContent('Reading the policy');
+    expect(line).not.toHaveTextContent('Read 3 clauses.');
+  });
+
+  it('holds the stop question busy while the stop is being sent, so it can’t be confirmed twice', async () => {
+    const onStop = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<JobProgressLine status="running" runningText="Testing" onStop={onStop} stopping={false} />);
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    await user.click(within(screen.getByRole('group')).getByRole('button', { name: 'Stop' }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    rerender(<JobProgressLine status="running" runningText="Testing" onStop={onStop} stopping />);
+    const confirm = within(screen.getByRole('group', { name: 'Stop this job?' })).getByRole('button', { name: 'Stop' });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    await user.click(confirm);
+    expect(onStop).toHaveBeenCalledTimes(1);
+    // The stop failed: the question can be answered again.
+    rerender(<JobProgressLine status="running" runningText="Testing" onStop={onStop} stopping={false} />);
+    expect(within(screen.getByRole('group')).getByRole('button', { name: 'Stop' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('closes an open stop question when the job ends, and doesn’t bring it back for the next job', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<JobProgressLine status="running" runningText="Testing" onStop={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByRole('group', { name: 'Stop this job?' })).toBeInTheDocument();
+    rerender(<JobProgressLine status="done" runningText="Testing" onStop={() => {}} doneText="Test finished." />);
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Test finished.');
+    rerender(<JobProgressLine status="running" runningText="Testing" onStop={() => {}} />);
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('says nothing while idle', () => {
     render(<JobProgressLine status="idle" runningText="Reading the policy" onStop={() => {}} />);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();

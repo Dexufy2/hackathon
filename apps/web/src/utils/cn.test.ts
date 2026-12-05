@@ -21,6 +21,19 @@ describe('cn', () => {
     expect(cn('max-w-policy', 'max-w-none')).toBe('max-w-none');
   });
 
+  it('treats an arbitrary size and a named size as the same kind', () => {
+    expect(cn('text-[15px]', 'text-table')).toBe('text-table');
+    expect(cn('text-table', 'text-[15px]')).toBe('text-[15px]');
+    expect(cn('text-[15px] text-ink')).toBe('text-[15px] text-ink');
+  });
+
+  it('keeps a font family beside a font weight, and only the last family', () => {
+    expect(cn('font-ui font-semibold')).toBe('font-ui font-semibold');
+    expect(cn('font-num', 'font-bold')).toBe('font-num font-bold');
+    expect(cn('font-ui', 'font-num')).toBe('font-num');
+    expect(cn('font-semibold', 'font-bold')).toBe('font-bold');
+  });
+
   it('joins conditional classes, objects and arrays', () => {
     expect(cn('px-4', false, null, { 'text-ink': true, 'text-blocked': false }, ['font-num'])).toBe('px-4 text-ink font-num');
   });

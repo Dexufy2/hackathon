@@ -18,20 +18,28 @@ export interface ApprovalLineProps {
   className?: string;
 }
 
-/** Shows who decided what and when, leaving out whatever isn't known. */
+/** Shows who decided what and when, leaving out whatever isn't known or can't be read as a time. */
 export function ApprovalLine({ what, at, by, className }: ApprovalLineProps) {
+  const when = readableTime(at);
   return (
     <p className={cn('flex items-start gap-2 rounded-control border border-hairline bg-subtle px-2.5 py-2 text-meta text-ink-muted', className)}>
       <UserCheck aria-hidden="true" className="mt-px size-4 shrink-0" />
       <span>
         {by ? `${what} ${approvalWords.by} ${by}` : what}
-        {at && (
+        {when && (
           <>
             {', '}
-            <time dateTime={at}>{WHEN.format(new Date(at))}</time>
+            <time dateTime={at}>{when}</time>
           </>
         )}
       </span>
     </p>
   );
+}
+
+/** Writes an ISO time as "6 Dec 2026, 14:02", or undefined when there is none or it isn't a real time. */
+function readableTime(at: string | undefined): string | undefined {
+  if (!at) return undefined;
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? undefined : WHEN.format(date);
 }

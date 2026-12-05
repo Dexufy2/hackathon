@@ -4,7 +4,7 @@ import { useGSAP } from '@gsap/react';
 import { motion, motionQueries } from '@constants/theme';
 import { canMatchMedia } from '@utils/motionSupport';
 
-// Motion 4 of the design direction: a record changes, such as an issue Marked as fixed, a decision recorded, or a
+// Motion 4 of the design direction: a record changes, such as an issue Marked fixed, a decision recorded, or a
 // question answered. Wrap the part that changes (a status tag, an Undo line) and give it the value it shows: when the
 // value changes after the first render, the new content fades in over 160 ms. Nothing moves, nothing plays on first
 // render, and reduced motion shows the new content at once.

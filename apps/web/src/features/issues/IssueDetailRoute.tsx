@@ -1,18 +1,21 @@
 import { useParams } from 'react-router';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { Pane } from '@components/Pane/Pane';
-import { shellWords, stepNames, words } from '@constants/copy';
+import { shellWords, words } from '@constants/copy';
+import { useProjectOutlet } from '@hooks/useProjectOutlet';
 
-// Stand-in for the Issues screen (Task 20) at /projects/:id/issues/:issueId, a chosen issue that can be shared as a
-// link. It is a sibling route of IssuesRoute, so moving between two issues keeps this element mounted, while moving
-// from the bare list to an issue swaps IssuesRoute for it. Replace this file, keeping the export name.
+// Stand-in for the chosen issue on the Issues screen (Task 20), /projects/:id/issues/:issueId: a link that can be
+// shared. It is the child of IssuesRoute and draws in the list's Outlet, so moving between issues keeps it mounted.
+// It reads the project through useProjectOutlet, which throws if the list stops handing the shell's context on.
+// Replace this file, keeping the export name.
 
-/** Fills the Issues step for one chosen issue until its screen is built, naming the issue from the URL. */
+/** Fills the chosen issue's panel until its screen is built, naming the issue from the URL. */
 export function IssueDetailRoute() {
-  const { issueId } = useParams();
+  const { issueId = '' } = useParams();
+  useProjectOutlet();
   return (
-    <Pane header={<h2 className="text-title text-ink">{stepNames.issues}</h2>}>
-      <EmptyState title={shellWords.comingNext} body={`${words.issue} ${issueId ?? ''}`} />
+    <Pane header={<h2 className="text-title text-ink">{`${words.issue} ${issueId}`}</h2>}>
+      <EmptyState title={shellWords.comingNext} />
     </Pane>
   );
 }

@@ -6,6 +6,7 @@ import { Slot } from "radix-ui"
 // shadcn's button in Signboard sizes: primary actions (default, lg) are 40 px, controls (sm, xs, icon-sm) 32 px, all at
 // weight 600. Focus uses the app-wide 2 px outline from index.css, which turns yellow on the rail. Classes join through
 // @utils/cn, which knows the Signboard theme, so a screen may pass a named size (text-body, text-table) in className.
+// A button is type="button" unless told otherwise, so no button inside a form submits it by accident.
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-[15px] font-semibold whitespace-nowrap select-none active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-hairline disabled:bg-disabled disabled:text-disabled-ink aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -44,11 +45,13 @@ const buttonVariants = cva(
   }
 )
 
+/** Draws a Signboard button; type="button" unless given, and no type at all when it stands in for a link (asChild). */
 function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
+  type,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -62,6 +65,7 @@ function Button({
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      type={asChild ? type : (type ?? "button")}
       {...props}
     />
   )

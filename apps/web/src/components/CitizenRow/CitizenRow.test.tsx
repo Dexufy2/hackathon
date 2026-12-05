@@ -35,14 +35,48 @@ describe('CitizenRow', () => {
     expect(screen.queryByText(/Widowed|Sarawak/)).not.toBeInTheDocument();
   });
 
-  it('is a pressable button when it can open the citizen', async () => {
+  it('is a button when it can open the citizen, and marks the open one as current', async () => {
     const onOpen = vi.fn();
     const user = userEvent.setup();
-    render(<CitizenRow citizen={aminah} outcome="blocked" onOpen={onOpen} selected />);
+    const { rerender } = render(<CitizenRow citizen={aminah} outcome="blocked" onOpen={onOpen} selected />);
     const row = screen.getByRole('button', { name: /Aminah binti Yusof/ });
-    expect(row).toHaveAttribute('aria-pressed', 'true');
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect(row).not.toHaveAttribute('aria-pressed');
     expect(row).toHaveAccessibleName('Aminah binti Yusof H2 · 67 · Widowed · Sarawak Blocked');
     await user.click(row);
     expect(onOpen).toHaveBeenCalledTimes(1);
+    rerender(<CitizenRow citizen={aminah} outcome="blocked" onOpen={onOpen} />);
+    expect(screen.getByRole('button', { name: /Aminah binti Yusof/ })).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows before and after with an arrow that is also said in words', () => {
+    render(<CitizenRow citizen={aminah} previous="blocked" outcome="route_open" onOpen={() => {}} />);
+    expect(screen.getByRole('button', { name: /Aminah binti Yusof/ })).toHaveAccessibleName(
+      'Aminah binti Yusof H2 · 67 · Widowed · Sarawak Blocked changed to Can claim',
+    );
+    expect(screen.getByText('Blocked')).toBeInTheDocument();
+    expect(screen.getByText('Can claim')).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="outcome-arrow"]')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('puts its own buttons beside the row, never inside the button that opens the citizen', async () => {
+    const onOpen = vi.fn();
+    const intended = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <CitizenRow
+        citizen={aminah}
+        previous="route_open"
+        outcome="blocked"
+        onOpen={onOpen}
+        actions={<button type="button" onClick={intended}>This is intended</button>}
+      />,
+    );
+    const open = screen.getByRole('button', { name: /Aminah binti Yusof/ });
+    const action = screen.getByRole('button', { name: 'This is intended' });
+    expect(open).not.toContainElement(action);
+    await user.click(action);
+    expect(intended).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });

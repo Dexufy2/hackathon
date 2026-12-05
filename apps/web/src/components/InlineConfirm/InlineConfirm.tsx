@@ -7,7 +7,8 @@ import { useConfirmOpenMotion } from './useConfirmOpenMotion';
 
 // The app's one way to ask before an action that changes the record: a panel that opens in place under its trigger,
 // never a modal. It says what will happen, offers a specific verb and Cancel, takes focus to Cancel (the safe choice),
-// and cancels on Escape. When it closes, focus goes back to whatever had it before it opened, usually the trigger.
+// and cancels on Escape. When it closes, focus goes back to returnFocusRef, or else to whatever had it before it opened,
+// usually the trigger. It takes the full width, so in a wrapping action bar it opens on its own line under its trigger.
 
 const TONES = {
   default: { panel: 'border-signboard bg-selected-soft', confirm: '' },
@@ -16,13 +17,17 @@ const TONES = {
 
 const BUSY = 'aria-disabled:cursor-progress aria-disabled:border-hairline aria-disabled:bg-disabled aria-disabled:text-disabled-ink';
 
+/**
+ * Props of the inline confirmation. Keep it mounted and drive `open`: it slides in when `open` turns true, and a panel
+ * mounted already open plays no motion.
+ */
 export interface InlineConfirmProps {
   open: boolean;
-  /** The question, such as "Mark CZ-001 as fixed?". */
+  /** The question, such as "Mark CZ-001 fixed?". */
   title: string;
   /** What will happen and what evidence it rests on. */
   body?: string;
-  /** The specific verb, such as "Mark CZ-001 as fixed". */
+  /** The specific verb, such as "Mark CZ-001 fixed". */
   confirmLabel: string;
   cancelLabel?: string;
   /** Destructive adds the stop-sign shape and the blocked colour, for actions that discard or remove something. */
@@ -33,18 +38,22 @@ export interface InlineConfirmProps {
   busy?: boolean;
   /** Give the trigger aria-controls={id} and aria-expanded={open}. */
   id?: string;
+  /** Where focus goes when it closes, usually the trigger. Safari doesn't focus a clicked button, so without this
+   * focus would fall to the page there. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
 }
 
-/** Shows the confirmation panel while open: the question, what will happen, the verb and Cancel. */
+/** Shows the confirmation panel while open: the question, what will happen, the verb and Cancel. Keep it mounted and
+ * drive `open`; a panel mounted already open plays no motion. */
 export function InlineConfirm(props: InlineConfirmProps) {
-  const { open, title, body, confirmLabel, cancelLabel = confirmWords.cancel, tone, onConfirm, onCancel, busy = false, id, className } = props;
+  const { open, title, body, confirmLabel, cancelLabel = confirmWords.cancel, tone, onConfirm, onCancel, busy = false, id, returnFocusRef, className } = props;
   const panel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const bodyId = useId();
   useConfirmOpenMotion(panel, open);
-  useFocusWhileOpen(open, panel, cancel);
+  useFocusWhileOpen(open, panel, cancel, returnFocusRef);
 
   if (!open) return null;
   const look = TONES[tone];
@@ -67,7 +76,7 @@ export function InlineConfirm(props: InlineConfirmProps) {
       aria-busy={busy || undefined}
       data-tone={tone}
       onKeyDown={onKeyDown}
-      className={cn('mt-2.5 rounded-panel border px-4 py-3.5 shadow-overlay', look.panel, className)}
+      className={cn('mt-2.5 w-full basis-full rounded-panel border px-4 py-3.5 shadow-overlay', look.panel, className)}
     >
       <p id={titleId} className="flex items-start gap-2 text-title text-ink">
         {tone === 'destructive' && <OctagonAlert data-slot="confirm-sign" aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-blocked" />}
@@ -105,17 +114,23 @@ export function InlineConfirm(props: InlineConfirmProps) {
   );
 }
 
-/** Moves focus to Cancel when the panel opens, and back to what had focus before once it closes. */
-function useFocusWhileOpen(open: boolean, panel: RefObject<HTMLElement | null>, cancel: RefObject<HTMLElement | null>) {
+/** Moves focus to Cancel when the panel opens; once it closes, to returnTo, or else back to what had focus before. */
+function useFocusWhileOpen(
+  open: boolean,
+  panel: RefObject<HTMLElement | null>,
+  cancel: RefObject<HTMLElement | null>,
+  returnTo: RefObject<HTMLElement | null> | undefined,
+) {
   useLayoutEffect(() => {
     if (!open) return;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const before = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const shown = panel.current;
+    const target = returnTo?.current ?? before;
     cancel.current?.focus();
     return () => {
       const active = document.activeElement;
       const focusLeftWithPanel = !active || active === document.body || !active.isConnected || Boolean(shown?.contains(active));
-      if (focusLeftWithPanel && before?.isConnected) before.focus();
+      if (focusLeftWithPanel && target?.isConnected) target.focus();
     };
-  }, [open, panel, cancel]);
+  }, [open, panel, cancel, returnTo]);
 }

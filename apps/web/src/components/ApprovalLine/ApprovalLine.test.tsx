@@ -19,6 +19,12 @@ describe('ApprovalLine', () => {
     expect(document.querySelector('time')).toBeNull();
   });
 
+  it('leaves the time out, without failing, when the time it was given is not a real time', () => {
+    render(<ApprovalLine what="Approved" by="Nur Aisyah binti Rahman" at="last Tuesday" />);
+    expect(screen.getByText(/Approved/)).toHaveTextContent(/^Approved by Nur Aisyah binti Rahman$/);
+    expect(document.querySelector('time')).toBeNull();
+  });
+
   it('gives the time without a name', () => {
     render(<ApprovalLine what="Approved" at={AT} />);
     expect(screen.getByText(/Approved/)).toHaveTextContent('Approved, 6 Dec 2026, 14:02');

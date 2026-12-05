@@ -5,7 +5,8 @@ import { WarningDiamond } from './WarningDiamond';
 
 // A full-width notice across a screen's panels, such as the Test screen's "Your AWS sign-in has expired…" or Retest's
 // side-effect warning. Its sign shape carries the tone without colour: a warning diamond, a stop octagon, an info
-// circle. Warning and blocked notices are alerts, so a screen reader announces them when they appear.
+// circle. Warning and blocked notices are alerts, so a screen reader announces them when they appear. Only the title
+// line is the alert: the detail and buttons sit outside it, so pressing one never re-announces the notice.
 
 const TONES = {
   warning: { Sign: WarningDiamond, box: 'border-side-effect/40 bg-side-effect-tint', ink: 'text-side-effect', role: 'alert' },
@@ -28,10 +29,12 @@ export interface BannerProps {
 export function Banner({ tone, title, children, actions, className }: BannerProps) {
   const look = TONES[tone];
   return (
-    <div role={look.role} data-tone={tone} className={cn('flex w-full items-start gap-3 rounded-panel border px-4 py-3', look.box, className)}>
+    <div data-tone={tone} className={cn('flex w-full items-start gap-3 rounded-panel border px-4 py-3', look.box, className)}>
       <look.Sign data-sign={tone} aria-hidden="true" className={cn('mt-px size-5 shrink-0', look.ink)} />
       <div className="min-w-0 flex-1">
-        <p className={cn('text-body font-semibold', look.ink)}>{title}</p>
+        <p role={look.role} className={cn('text-body font-semibold', look.ink)}>
+          {title}
+        </p>
         {children && <div className="mt-1 text-body text-ink">{children}</div>}
       </div>
       {actions && <div className="flex flex-none flex-wrap items-center gap-2">{actions}</div>}

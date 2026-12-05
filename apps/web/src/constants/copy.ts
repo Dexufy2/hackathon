@@ -55,6 +55,8 @@ export const shellWords = {
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
 export const jobWords = {
   connectionLost: "Lost touch with the server, so this job stopped updating. Check that it's running, then reload the page.",
+  /** A job's failure line when the job failed without saying why. */
+  stoppedEarly: 'The job stopped before it finished.',
 } as const;
 
 // Outcomes. Excluded is never "ineligible": the policy simply does not cover that person.
@@ -167,7 +169,7 @@ export const stopJobWords = {
 /** The file drop zone on Home (policy PDF) and Population (household CSV). */
 export const fileWords = {
   chooseFile: 'Choose a file',
-  /** The line for a refused file, built from the zone's accepted types, such as "Choose a .pdf file." */
+  /** The line for a refused file, built from the zone's accepted types in plain words, such as "Choose a PDF file." */
   wrongType: (types: string[]) => `Choose a ${types.join(' or ')} file.`,
 } as const;
 
@@ -183,8 +185,17 @@ export const questionWords = {
   yourAnswer: 'Your answer',
 } as const;
 
+/** Said in place of the arrow between a citizen's outcome before a change and after it. */
+export const outcomeChangeWords = { to: 'changed to' } as const;
+
 /** The quiet record of a person's decision, as in "Approved by Nur Aisyah, 6 Dec 2026, 14:02". */
 export const approvalWords = { by: 'by' } as const;
 
 /** Said to screen readers while static grey rows stand in for content that is loading. */
 export const loadingWords = { loading: 'Loading' } as const;
+
+/** In place of a screen that failed to load or to draw, such as after a dropped connection. */
+export const routeErrorWords = {
+  line: "This screen couldn't be shown. Reload the page to try again.",
+  reload: 'Reload the page',
+} as const;

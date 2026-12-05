@@ -1,42 +1,67 @@
+import type { ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
 import type { Citizen, FactKey, Outcome } from '@civic/core';
-import { householdTypeWords, stateNames } from '@constants/copy';
+import { householdTypeWords, outcomeChangeWords, stateNames } from '@constants/copy';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { cn } from '@utils/cn';
 
-// One test citizen on one line: the name, a muted home line (ID, age, household, state) and their outcome tag. As a
-// button it opens the citizen, as the witness rows on Issues do; `selected` marks the one whose card is open.
-// The data has no town, so the place is the citizen's state, such as Sarawak.
+// One test citizen on one line: the name, a muted home line (ID, age, household, state) and their outcome tag, or
+// "before → after" when a retest changed it. As a button it opens the citizen, as the witness rows on Issues do;
+// `selected` marks the one whose card is open (aria-current). The row's own buttons, such as Retest's "This is
+// intended", sit beside it, never inside the button. The data has no town, so the place is the citizen's state.
 
 const ROW = 'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-control border px-2.5 py-1.5 text-left';
 const BUTTON = 'cursor-pointer border-control bg-panel hover:bg-panel-hover';
-const PRESSED = 'border-signboard bg-selected-soft ring-1 ring-inset ring-signboard hover:bg-selected-soft';
+const SELECTED = 'border-signboard bg-selected-soft ring-1 ring-inset ring-signboard hover:bg-selected-soft';
 
 export interface CitizenRowProps {
   citizen: Citizen;
+  /** The outcome now; with previous, the outcome after the change. */
   outcome: Outcome;
+  /** The outcome before a change; given, the row shows "before → after". */
+  previous?: Outcome;
   /** Given, the row is a button that opens this citizen. */
   onOpen?: () => void;
-  /** Marks the open citizen: aria-pressed on a button, the selected look on either. */
+  /** Marks the open citizen: aria-current on a button, the selected look on either. */
   selected?: boolean;
+  /** Buttons at the end of the row, outside the open button, such as "This is intended" and "Undo this change". */
+  actions?: ReactNode;
+  /** Classes for the row, or for the line holding the row and its actions when actions are given. */
   className?: string;
 }
 
-/** Shows a citizen's name, home line and outcome on one line, as a pressable button when it can open them. */
-export function CitizenRow({ citizen, outcome, onOpen, selected = false, className }: CitizenRowProps) {
+/** Shows a citizen's name, home line and outcome on one line, as a button when it can open them, with any actions. */
+export function CitizenRow({ citizen, outcome, previous, onOpen, selected = false, actions, className }: CitizenRowProps) {
   const content = (
     <>
       <span className="min-w-0 shrink truncate text-table font-semibold text-ink">{citizen.name}</span>{' '}
       <HomeLine citizen={citizen} />{' '}
-      <OutcomeTag outcome={outcome} className="ml-auto flex-none" />
+      <span className="ml-auto flex flex-none items-center gap-1.5">
+        {previous && (
+          <>
+            <OutcomeTag outcome={previous} />{' '}
+            <ArrowRight data-slot="outcome-arrow" aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+            <span className="sr-only">{outcomeChangeWords.to}</span>{' '}
+          </>
+        )}
+        <OutcomeTag outcome={outcome} />
+      </span>
     </>
   );
-  if (!onOpen) {
-    return <div className={cn(ROW, 'border-hairline bg-panel', selected && PRESSED, className)}>{content}</div>;
-  }
-  return (
-    <button type="button" aria-pressed={selected} onClick={onOpen} className={cn(ROW, BUTTON, selected && PRESSED, className)}>
+  const look = cn(ROW, onOpen ? BUTTON : 'border-hairline bg-panel', selected && SELECTED, !actions && className);
+  const row = onOpen ? (
+    <button type="button" aria-current={selected || undefined} onClick={onOpen} className={look}>
       {content}
     </button>
+  ) : (
+    <div className={look}>{content}</div>
+  );
+  if (!actions) return row;
+  return (
+    <div className={cn('flex min-w-0 items-center gap-2', className)}>
+      <div className="min-w-0 flex-1">{row}</div>
+      <div className="flex flex-none flex-wrap items-center gap-2">{actions}</div>
+    </div>
   );
 }
 

@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -36,6 +37,69 @@ describe('QuestionCard', () => {
     await user.type(field, '  Children under 21 in full-time study count.  ');
     await user.click(screen.getByRole('button', { name: 'Save answer' }));
     expect(onAnswer).toHaveBeenCalledWith({ kind: 'clarify', text: 'Children under 21 in full-time study count.' });
+  });
+
+  it('gives focus back to Clarify once the answer is saved, so it never falls to the page', async () => {
+    const user = userEvent.setup();
+    render(<QuestionCard question={question} onAnswer={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    await user.type(screen.getByRole('textbox', { name: 'What does this clause mean?' }), 'Under 21 in study.');
+    await user.click(screen.getByRole('button', { name: 'Save answer' }));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clarify' })).toHaveFocus();
+  });
+
+  it('reports typed words that are not saved yet, and nothing once the saved answer matches them', async () => {
+    const onDraftChange = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<QuestionCard question={question} onAnswer={() => {}} onDraftChange={onDraftChange} />);
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    await user.type(screen.getByRole('textbox'), 'Under 21 in study.');
+    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
+    // Saving hands the answer over; until the screen's saved answer comes back, the words still count as unsaved.
+    await user.click(screen.getByRole('button', { name: 'Save answer' }));
+    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
+    rerender(
+      <QuestionCard question={question} answer={{ kind: 'clarify', text: 'Under 21 in study.' }} onAnswer={() => {}} onDraftChange={onDraftChange} />,
+    );
+    expect(onDraftChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('takes up a new saved answer, but keeps the officer’s typing when the same answer arrives again', async () => {
+    const user = userEvent.setup();
+    const saved = (text: string) => ({ kind: 'clarify' as const, text });
+    const { rerender } = render(<QuestionCard question={question} answer={saved('Under 21.')} onAnswer={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    const field = screen.getByRole('textbox');
+    expect(field).toHaveValue('Under 21.');
+    await user.type(field, ' In study');
+    // A reload hands the screen a fresh answer object with the same words: the typing stays.
+    rerender(<QuestionCard question={question} answer={saved('Under 21.')} onAnswer={() => {}} />);
+    expect(screen.getByRole('textbox')).toHaveValue('Under 21. In study');
+    // A different saved answer replaces the draft.
+    rerender(<QuestionCard question={question} answer={saved('Under 21 in full-time study.')} onAnswer={() => {}} />);
+    expect(screen.getByRole('textbox')).toHaveValue('Under 21 in full-time study.');
+  });
+
+  it('lays the clause and the question out on the grid’s columns, the screen’s own when given', () => {
+    const { rerender } = render(<QuestionCard question={question} clause={clause} onAnswer={() => {}} />);
+    const article = screen.getByRole('article');
+    const grid = article.firstElementChild;
+    expect(grid).toHaveClass('grid', 'grid-cols-[376px_minmax(0,1fr)]', 'design:grid-cols-[400px_minmax(0,1fr)]');
+    expect(article.className).not.toMatch(/grid-cols/);
+    rerender(<QuestionCard question={question} clause={clause} columns="grid-cols-1" onAnswer={() => {}} />);
+    expect(screen.getByRole('article').firstElementChild).toHaveClass('grid-cols-1');
+    expect(screen.getByRole('article').firstElementChild).not.toHaveClass('grid-cols-[376px_minmax(0,1fr)]');
+  });
+
+  it('can take focus itself, so a screen can move the officer to the first question', () => {
+    const ref = createRef<HTMLElement>();
+    render(<QuestionCard ref={ref} question={question} onAnswer={() => {}} />);
+    const article = screen.getByRole('article', { name: question.text });
+    expect(ref.current).toBe(article);
+    expect(article).toHaveAttribute('tabindex', '-1');
+    ref.current?.focus();
+    expect(article).toHaveFocus();
   });
 
   it('shows the clause as a quote, the question, and what the reader proposed', () => {

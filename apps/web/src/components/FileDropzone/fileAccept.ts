@@ -21,3 +21,17 @@ export function isAccepted(file: File, accept: string): boolean {
     return type === part;
   });
 }
+
+/** Names each accepted type in a plain word for the officer, such as "PDF" for ".pdf" or "CSV" for "text/csv". */
+export function acceptWords(accept: string): string[] {
+  return [...new Set(acceptParts(accept).map(typeWord))];
+}
+
+/** Turns one accept part into a plain word: an extension or MIME subtype in capitals, or a wildcard's family. */
+function typeWord(part: string): string {
+  if (part.startsWith('.')) return part.slice(1).toUpperCase();
+  const [family = '', subtype = ''] = part.split('/');
+  if (subtype === '*') return family;
+  if (family === 'text' && subtype === 'plain') return 'text';
+  return subtype.replace(/^(x-|vnd\.)/, '').toUpperCase();
+}
