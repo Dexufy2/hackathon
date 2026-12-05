@@ -28,6 +28,8 @@ export interface Project {
   id: string; name: string; createdAt: string; isExample: boolean;
   pdfName?: string; versions: PolicyVersion[]; population?: Population;
   suite: Citizen[]; runs: Run[]; issues: Issue[]; retests: RetestResult[];
-  aiLog: AiCall[]; approvals: { at: string; what: string }[]; report?: { markdown: string; at: string };
+  aiLog: AiCall[]; approvals: { at: string; what: string }[];
+  // The AI-written summary and recommendations; markdown is the same text as a plain copy.
+  report?: { markdown: string; at: string; summary?: string; recommendations?: string[] };
   fixSuggestions?: FixSuggestion[];                  // the latest one per issue
 }

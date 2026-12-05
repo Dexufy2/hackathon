@@ -1,0 +1,230 @@
+import {
+  describeCitizen, runJourney,
+  type Citizen, type FactorKey, type Issue, type Journey, type PolicyVersion, type Project, type RetestResult, type Run, type Severity,
+  type Situation,
+} from '@civic/core';
+import {
+  INTENT_WORDS, LIMITS, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, STATUS_WORDS, TRANSITION_WORDS, TRANSITIONS,
+  changeName, countOutcomes, latestConfirmed, plural, signOffs, sortIssues, untestedClauses, type ReportContext,
+} from './reportFacts.js';
+
+// The impact report's 9 sections, built by code from the project each time it is read, so every number comes from the
+// project. Only the Summary is AI-written: its body is the saved AI summary and its list the saved recommendations.
+// People appear only by id, code labels and outcome words, never by name, story or raw value.
+
+export interface ReportTable { columns: string[]; rows: string[][] }
+export interface ReportSection { title: string; aiWritten: boolean; body: string; list?: string[]; table?: ReportTable }
+
+const NOT_TESTED = 'Not tested yet.';
+const NONE = '—';
+const EXAMPLE_LIMIT = 3;
+const SEVERITIES: Severity[] = ['critical', 'medium', 'low'];
+const ORIGINS: Citizen['origin'][] = ['pairwise', 'architect', 'private_row'];
+const ORIGIN_WORDS: Record<Citizen['origin'], string> = {
+  pairwise: 'Built by code for each situation', architect: 'Edge cases proposed by the AI', private_row: 'From your own list',
+};
+
+// Each level of a factor as it would follow "Someone who"; a state reads as "lives in" its name.
+const LEVEL_WORDS: Record<Exclude<FactorKey, 'state'>, Record<string, string>> = {
+  incomeBand: { below: 'earns below the limit', at: 'earns exactly the limit', above: 'earns above the limit' },
+  ageBand: { below: 'is younger than the age limit', at: 'is exactly the age limit', above: 'is older than the age limit' },
+  appAccess: { usable: 'can use the app', not_usable: "can't use the app", unknown: 'may or may not be able to use the app' },
+  counterReachable: { true: 'can reach a counter', false: "can't reach a counter" },
+  hasHelper: { true: 'has someone who can help', false: 'has nobody who can help' },
+  onRecipientList: { true: 'is on the recipient list', false: 'is not on the recipient list' },
+  actsOnDay: { in_window: 'acts in time', after_deadline: 'acts after the deadline' },
+};
+
+const WHEN = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur',
+});
+
+/** Writes a date and time in Malaysian time, as in "5 Dec 2026, 08:00". */
+function formatWhen(iso: string): string {
+  return WHEN.format(new Date(iso));
+}
+
+/** Gives a list field only when it has lines, so an empty list never reaches the report. */
+function listOf(lines: string[]): { list?: string[] } {
+  return lines.length > 0 ? { list: lines } : {};
+}
+
+/** Summary: the saved AI summary and recommendations, marked AI-written; the body is empty until it is written. */
+function summarySection(project: Project): ReportSection {
+  const section = { title: 'Summary', aiWritten: true, body: project.report?.summary ?? '' };
+  return { ...section, ...listOf(project.report?.recommendations ?? []) };
+}
+
+/** Says whose wording a version uses: the PDF's, the AI's word for word, or the officer's. */
+function wordingOf(version: PolicyVersion): string {
+  if (version.aiSuggested) return 'Suggested by AI';
+  return version.editedClauseIds.length > 0 ? 'Written by you' : 'From the PDF';
+}
+
+/** Describes one version: when it was confirmed, what the change does, which clauses, whose wording and the note. */
+function versionRow(version: PolicyVersion): string[] {
+  const changes = (version.intent ?? []).map((intent) => INTENT_WORDS[intent]).join('; ');
+  const edited = version.editedClauseIds.length > 0;
+  return [
+    `Version ${version.number}`, version.confirmedAt ? formatWhen(version.confirmedAt) : 'Not confirmed',
+    changes || (edited ? NONE : 'The uploaded policy'), version.editedClauseIds.join(', ') || NONE, wordingOf(version),
+    version.intentNote ?? NONE,
+  ];
+}
+
+/** Policy and versions: every version with its confirmation, what it changed and whose wording it used. */
+function versionsSection(project: Project): ReportSection {
+  const title = 'Policy and versions';
+  if (project.versions.length === 0) return { title, aiWritten: false, body: 'No policy uploaded yet.' };
+  const confirmed = latestConfirmed(project);
+  const latest = confirmed ? `Version ${confirmed.number} is the latest confirmed reading.` : 'No reading is confirmed yet.';
+  const body = `${project.pdfName ?? 'The policy'} has ${plural(project.versions.length, 'version')}. ${latest}`;
+  const columns = ['Version', 'Confirmed', 'What the change does', 'Clauses changed', 'Wording', 'Your note'];
+  return { title, aiWritten: false, body, table: { columns, rows: project.versions.map(versionRow) } };
+}
+
+/** Says where the test citizens live, or which list they were built from. */
+function populationSentence(project: Project, context: ReportContext): string {
+  const population = project.population;
+  if (population?.mode === 'private') {
+    return ` They were built from your own list of ${plural(population.rowCount, 'person', 'people')} (${population.fileName}).`;
+  }
+  const names = (population?.states ?? []).map((code) => context.stateNames[code] ?? code);
+  return names.length > 0 ? ` They live in ${names.join(', ')}.` : '';
+}
+
+/** Counts one group of journeys by outcome, as a table row ending with the total. */
+function outcomeRow(label: string, journeys: Journey[]): string[] {
+  const counts = countOutcomes(journeys);
+  return [label, ...OUTCOMES.map((outcome) => String(counts[outcome])), String(journeys.length)];
+}
+
+/** Counts the run's outcomes for each kind of test citizen, then for everyone. */
+function originTable(project: Project, run: Run): ReportTable {
+  const originOf = new Map(project.suite.map((citizen) => [citizen.id, citizen.origin]));
+  const groups = ORIGINS.map((origin) => ({ origin, journeys: run.journeys.filter((j) => originOf.get(j.citizenId) === origin) }));
+  const rows = groups.filter((group) => group.journeys.length > 0).map((group) => outcomeRow(ORIGIN_WORDS[group.origin], group.journeys));
+  const columns = ['Test citizens', ...OUTCOMES.map((outcome) => OUTCOME_WORDS[outcome]), 'Total'];
+  return { columns, rows: [...rows, outcomeRow('Everyone', run.journeys)] };
+}
+
+/** Who was tested: the latest run's citizens by where they came from and their outcome, and the data behind them. */
+function testedSection(project: Project, context: ReportContext): ReportSection {
+  const title = 'Who was tested';
+  const sources = listOf(context.dataSources.map((source) => `Data source: ${source}`));
+  const run = project.runs.at(-1);
+  if (!run) return { title, aiWritten: false, body: NOT_TESTED, ...sources };
+  const unfinished = run.status === 'done' ? '' : ' This run did not finish.';
+  const body = `We tested ${plural(run.journeys.length, 'citizen')} on version ${run.version}.${populationSentence(project, context)}${unfinished}`;
+  return { title, aiWritten: false, body, ...sources, table: originTable(project, run) };
+}
+
+/** Describes one issue as a table row; a judgement issue says it needs the officer's judgement. */
+function issueRow(issue: Issue): string[] {
+  const judgement = issue.type === 'judgement' ? ' (Needs your judgement)' : '';
+  const clause = issue.clauseId ? `Clause ${issue.clauseId}` : NONE;
+  return [issue.id, SEVERITY_WORDS[issue.severity], clause, `${issue.title}${judgement}`, STATUS_WORDS[issue.status], String(issue.witnessIds.length)];
+}
+
+/** Issues by severity: how many of each severity and how many are fixed, then every issue, most severe first. */
+function issuesSection(project: Project): ReportSection {
+  const title = 'Issues by severity';
+  const { issues } = project;
+  if (issues.length === 0) return { title, aiWritten: false, body: project.runs.length > 0 ? 'No issues found.' : NOT_TESTED };
+  const bySeverity = SEVERITIES.map((severity) => `${issues.filter((issue) => issue.severity === severity).length} ${severity}`);
+  const fixed = issues.filter((issue) => issue.status === 'fixed').length;
+  const body = `${plural(issues.length, 'issue')}: ${bySeverity.join(', ')}. ${fixed} ${fixed === 1 ? 'is' : 'are'} fixed.`;
+  const columns = ['Issue', 'Severity', 'Clause', 'What happens', 'Status', 'People affected'];
+  return { title, aiWritten: false, body, table: { columns, rows: sortIssues(issues).map(issueRow) } };
+}
+
+/** Pairs each open issue, most severe first, with its first witness still in the suite; at most 3. */
+function pickExamples(project: Project): { issue: Issue; citizen: Citizen }[] {
+  const open = sortIssues(project.issues.filter((issue) => issue.status !== 'fixed'));
+  return open.flatMap((issue) => {
+    const citizen = issue.witnessIds.map((id) => project.suite.find((candidate) => candidate.id === id)).find((found) => found !== undefined);
+    return citizen ? [{ issue, citizen }] : [];
+  }).slice(0, EXAMPLE_LIMIT);
+}
+
+/** Describes one witness by code labels and the outcome runJourney gives on the version, never by name or raw value. */
+function exampleRow(issue: Issue, citizen: Citizen, version: PolicyVersion): string[] {
+  const journey = runJourney(version.model, version.number, citizen);
+  const clauseId = journey.blockedBy?.clauseId ?? journey.unknownCause?.clauseId;
+  const about = describeCitizen(citizen).join('; ') || 'No notable facts';
+  return [issue.id, citizen.id, about, OUTCOME_WORDS[journey.outcome], clauseId ? `Clause ${clauseId}` : NONE];
+}
+
+/** Examples: one test person for each of up to 3 open issues, most severe first, on the latest confirmed version. */
+function examplesSection(project: Project): ReportSection {
+  const title = 'Examples';
+  const version = latestConfirmed(project);
+  if (project.runs.length === 0 || !version) return { title, aiWritten: false, body: NOT_TESTED };
+  const rows = pickExamples(project).map(({ issue, citizen }) => exampleRow(issue, citizen, version));
+  if (rows.length === 0) return { title, aiWritten: false, body: 'No open issue has a test person to show.' };
+  const body = `One test person for each of the most severe open issues, described by code from their facts. The rules engine gave each outcome on version ${version.number}.`;
+  return { title, aiWritten: false, body, table: { columns: ['Issue', 'Test person', 'About them', 'Outcome', 'Clause'], rows } };
+}
+
+/** Says how the officer decided a retest's side effects and intended changes; nothing when it had none. */
+function decisionLines(result: RetestResult): string[] {
+  const needed = result.counts.side_effect + result.counts.intended_change;
+  if (needed === 0) return [];
+  const decisions = result.decisions ?? [];
+  const kept = decisions.filter((decision) => decision.decision === 'approve').length;
+  const waiting = needed - decisions.length;
+  return [`${changeName(result)}: ${kept} marked as intended, ${decisions.length - kept} asked to undo, ${waiting} waiting for your decision.`];
+}
+
+/** Changes and retest results: each retest's counts in the UI words, and the decisions still to make. */
+function retestsSection(project: Project): ReportSection {
+  const title = 'Changes and retest results';
+  if (project.retests.length === 0) return { title, aiWritten: false, body: 'No changes retested yet.' };
+  const body = 'Each change was retested by replaying every test citizen on the old and the new version, with no AI.';
+  const columns = ['Change', ...TRANSITIONS.map((kind) => TRANSITION_WORDS[kind]), 'New issues'];
+  const rows = project.retests.map((r) => [changeName(r), ...TRANSITIONS.map((kind) => String(r.counts[kind])), String(r.newIssueKeys.length)]);
+  return { title, aiWritten: false, body, ...listOf(project.retests.flatMap(decisionLines)), table: { columns, rows } };
+}
+
+/** Describes one level of a factor as it follows "Someone who". */
+function levelWords(factor: FactorKey, level: string, context: ReportContext): string {
+  if (factor === 'state') return `lives in ${context.stateNames[level] ?? level}`;
+  return LEVEL_WORDS[factor][level] ?? `${factor} ${level}`;
+}
+
+/** Describes a situation no test person reached, as in "Someone who earns exactly the limit and can't reach a counter." */
+function describeSituation({ a, b }: Situation, context: ReportContext): string {
+  return `Someone who ${levelWords(a.factor, a.level, context)} and ${levelWords(b.factor, b.level, context)}.`;
+}
+
+/** What we did not test: the latest run's situations with no test person, and the clauses the reading couldn't test. */
+function untestedSection(project: Project, context: ReportContext): ReportSection {
+  const title = 'What we did not test';
+  const clauses = untestedClauses(project);
+  const run = project.runs.at(-1);
+  if (!run) return { title, aiWritten: false, body: NOT_TESTED, ...listOf(clauses) };
+  const { total, covered, noData, uncovered } = run.coverage;
+  const unmeasured = noData > 0
+    ? ` ${plural(noData, 'more situation')} could not be measured, because nobody knows whether those people can use the app.` : '';
+  const body = `Test citizens reached ${covered} of ${plural(total, 'situation')}.${unmeasured}`;
+  return { title, aiWritten: false, body, ...listOf([...uncovered.map((s) => describeSituation(s, context)), ...clauses]) };
+}
+
+/** Sign-off record: every confirmation and decision with its date and time, oldest first. */
+function signOffSection(project: Project): ReportSection {
+  const title = 'Sign-off record';
+  const records = signOffs(project);
+  if (records.length === 0) return { title, aiWritten: false, body: 'Nothing signed off yet.' };
+  const rows = records.map((record) => [formatWhen(record.at), record.what]);
+  return { title, aiWritten: false, body: 'Every confirmation and decision you made, oldest first.', table: { columns: ['When', 'What'], rows } };
+}
+
+/** Builds the report's 9 sections, in order, from the project as it is now. */
+export function buildSections(project: Project, context: ReportContext): ReportSection[] {
+  return [
+    summarySection(project), versionsSection(project), testedSection(project, context), issuesSection(project),
+    examplesSection(project), retestsSection(project), untestedSection(project, context),
+    { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: [...LIMITS] },
+    signOffSection(project),
+  ];
+}
