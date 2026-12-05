@@ -23,7 +23,7 @@ export function ClauseQuote({ clauseId, text, page, version, compact = false, cl
   return (
     <div className={['pt-3', className].filter(Boolean).join(' ')}>
       <figure className={['relative rounded-control border border-quote-frame bg-policy-paper', size.frame].join(' ')}>
-        <figcaption className="absolute -top-3 left-3 inline-flex h-5.5 items-center rounded-tag border border-quote-frame bg-clause-tab px-2 text-caption font-semibold whitespace-nowrap text-ink">
+        <figcaption className="absolute -top-3 left-3 inline-flex h-5.5 items-center rounded-tag border border-quote-frame bg-clause-tab px-2 font-num text-caption font-semibold whitespace-nowrap text-ink">
           {clauseLabel(clauseId, page, version)}
         </figcaption>
         <blockquote>

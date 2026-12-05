@@ -7,10 +7,12 @@ import { useCellUpdateMotion } from './useCellUpdateMotion';
 
 // One Situation Map cell: a button that shows how many citizens were tested in this situation and the worst outcome
 // any of them met, as icon plus word. An empty cell says "Not tested yet". The tint sits on its own layer so it can fade.
+// The selected cell's 2 px ring is its border plus an ::after layer, so it paints above the tint.
 
 const CELL_CLASS = [
   'relative isolate flex cursor-pointer flex-col items-start justify-between overflow-hidden rounded-control border bg-panel p-2 text-left design:p-3',
-  'hover:border-control aria-pressed:border-signboard aria-pressed:shadow-[inset_0_0_0_1px_var(--color-signboard)]',
+  'hover:border-control aria-pressed:border-signboard',
+  'aria-pressed:after:pointer-events-none aria-pressed:after:absolute aria-pressed:after:inset-0 aria-pressed:after:shadow-[inset_0_0_0_1px_var(--color-signboard)]',
 ].join(' ');
 
 interface SituationCellButtonProps {
