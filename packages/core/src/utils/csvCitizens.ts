@@ -8,7 +8,8 @@ import { pickName } from './malaysianNames.js';
 // is left for the officer to map. Cells are read leniently: RM amounts, ya/tidak, state names, Malay
 // household words. Every citizen has all ten facts: a mapped, readable cell is from data; a blank cell, an
 // unmapped fact, or a word that reads as unknown (such as janda) is unknown. A blank household income, or
-// any non-blank cell that can't be read, rejects the whole row.
+// any non-blank cell that can't be read, rejects the whole row. A row with every cell blank is skipped: no
+// citizen and no rejection, and the rows after it keep their own row numbers.
 
 export type NormalisedValue = { ok: true; value: FactValue } | { ok: false; reason: string };
 export interface RejectedRow { row: number; reason: string }
@@ -208,11 +209,17 @@ function rowCitizen(row: number, facts: Fact[]): Citizen {
   };
 }
 
-/** Turns CSV rows into citizens with a header-to-fact mapping; rows are numbered from 1, after the header. */
+/** Tells whether every cell of a row is empty or spaces, as a blank line or a line of only commas is. */
+export function isBlankRow(cells: string[]): boolean {
+  return cells.every(cell => cell.trim() === '');
+}
+
+/** Turns CSV rows into citizens with a header-to-fact mapping; rows are numbered from 1, after the header, and blank rows are skipped. */
 export function rowsToCitizens(rows: string[][], headers: string[], mapping: Record<string, FactKey>): RowsOutcome {
   const columns = columnsByFact(headers, mapping);
   const outcome: RowsOutcome = { citizens: [], rejected: [] };
   rows.forEach((cells, index) => {
+    if (isBlankRow(cells)) return;
     const row = index + 1;
     const read = readRow(cells, columns);
     if (read.ok) outcome.citizens.push(rowCitizen(row, read.facts));

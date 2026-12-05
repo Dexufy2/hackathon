@@ -176,9 +176,9 @@ describe('POST /api/projects/:id/population/csv', () => {
     expect(await readProjectFile(id)).not.toContain('RM 4,200');
   });
 
-  it('trims header cells', async () => {
+  it('trims header cells, taking the first non-blank line as the header', async () => {
     const { id } = await makeConfirmedProject();
-    const res = await uploadCsv(id, ' Gaji , Umur \n3000,40\n');
+    const res = await uploadCsv(id, '\n,\n Gaji , Umur \n3000,40\n');
     expect(await res.json()).toMatchObject({ headers: ['Gaji', 'Umur'], guessedMapping: { Gaji: 'householdIncome', Umur: 'age' } });
   });
 
@@ -204,12 +204,13 @@ describe('POST /api/projects/:id/population/csv', () => {
     expect(await res.json()).toEqual({ error: 'This file is too large. The limit is 5 MB.' });
   });
 
-  it('refuses more than 20,000 rows and accepts exactly 20,000', async () => {
+  it('refuses more than 20,000 rows and accepts exactly 20,000, not counting blank lines', async () => {
     const { id } = await makeConfirmedProject();
     const refused = await uploadCsv(id, csvWithRows(20_001));
     expect(refused.status).toBe(400);
     expect(await refused.json()).toEqual({ error: 'This file has more than 20,000 rows. Please split it.' });
     expect((await uploadCsv(id, csvWithRows(20_000))).status).toBe(200);
+    expect((await uploadCsv(id, `${csvWithRows(10_000)}\n,\n${'3000\n'.repeat(10_000)}\n\n`)).status).toBe(200);
   });
 
   it('refuses a file with no rows to test, counting a line of only commas as empty', async () => {
@@ -278,7 +279,34 @@ describe('PUT /api/projects/:id/population/private', () => {
     expect((await reload(id)).population).toBeUndefined();
   });
 
-  it('replaces the stored rows when a file is uploaded again, leaving the population as it was', async () => {
+  it('keeps each row number matching its data line when blank lines sit between rows', async () => {
+    const { id } = await makeConfirmedProject();
+    const upload = await uploadCsv(id, 'Gaji,Umur\n3000,40\n\n4000,abc\n,\n5000,\n\n', 'gaps.csv');
+    expect(await upload.json()).toMatchObject({ preview: [['3000', '40'], [''], ['4000', 'abc'], ['', ''], ['5000', '']] });
+    const res = await putJson(id, 'private', { mapping: { Gaji: 'householdIncome', Umur: 'age' } });
+    expect(await res.json()).toEqual({
+      rowCount: 3, accepted: 2,
+      rejected: [{ row: 3, reason: 'Age "abc" can\'t be read' }],
+      missingByColumn: { Gaji: 0, Umur: 1 },
+    });
+    expect((await reload(id)).population).toMatchObject({ mode: 'private', fileName: 'gaps.csv', rowCount: 3 });
+  });
+
+  it('clears a saved private population when a new file is uploaded, so the new file is mapped again', async () => {
+    const { id } = await makeConfirmedProject();
+    await uploadCsv(id, messyCsv, 'messy.csv');
+    expect((await putJson(id, 'private', { mapping: MESSY_MAPPING })).status).toBe(200);
+    expect((await uploadCsv(id, 'Gaji,Umur\n3000,40\n', 'second.csv')).status).toBe(200);
+    expect((await reload(id)).population).toBeUndefined();
+    const stale = await putJson(id, 'private', { mapping: MESSY_MAPPING });
+    expect(stale.status).toBe(400);
+    expect(await stale.json()).toEqual({ error: 'This file has no column called "pendapatan".' });
+    const res = await putJson(id, 'private', { mapping: { Gaji: 'householdIncome' } });
+    expect(await res.json()).toMatchObject({ rowCount: 1, accepted: 1 });
+    expect((await reload(id)).population).toEqual({ mode: 'private', fileName: 'second.csv', rowCount: 1, mapping: { Gaji: 'householdIncome' } });
+  });
+
+  it('replaces the stored rows when a file is uploaded again, leaving a public population as it was', async () => {
     const { id } = await makeConfirmedProject();
     await putJson(id, 'public', { states: ['SWK'] });
     await uploadCsv(id, messyCsv, 'messy.csv');

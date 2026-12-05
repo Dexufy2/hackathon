@@ -1,13 +1,14 @@
 import {
-  FactKeySchema, fail, guessMapping, ok, rowsToCitizens,
-  type FactKey, type Population, type RejectedRow, type Result,
+  FactKeySchema, fail, guessMapping, isBlankRow, ok, rowsToCitizens,
+  type FactKey, type Population, type Project, type RejectedRow, type Result,
 } from '@civic/core';
 import { parseCsv, type CsvFile } from '../../services/csvParser.js';
 import { loadProject, updateProject } from '../../services/projectStore.js';
 import { loadRows, saveRows } from '../../services/uploadStore.js';
 
 // Private population: the officer uploads their own CSV, then says which column holds which fact. The rows
-// stay in the upload store; the project keeps only the file name, the row count and the mapping.
+// stay in the upload store; the project keeps only the file name, the row count and the mapping. A new upload
+// clears a saved private population, so the new file is always mapped before it is used.
 
 export interface CsvPreview { headers: string[]; guessedMapping: Record<string, FactKey>; preview: string[][] }
 export interface MappingSummary { rowCount: number; accepted: number; rejected: RejectedRow[]; missingByColumn: Record<string, number> }
@@ -15,12 +16,18 @@ export interface MappingSummary { rowCount: number; accepted: number; rejected: 
 const PREVIEW_ROWS = 5;
 const NO_INCOME = 'Pick the column that holds household income.';
 
+/** Drops a saved private population, whose mapping belongs to the file being replaced; a public one stays. */
+function forgetPrivatePopulation(project: Project): Result<Project> {
+  return ok(project.population?.mode === 'private' ? { ...project, population: undefined } : project);
+}
+
 /** Reads an uploaded CSV, keeps its rows for the project, and returns its headers, a guessed mapping and the first rows. */
 export async function uploadPopulationCsv(projectId: string, file: CsvFile): Promise<Result<CsvPreview>> {
   const table = parseCsv(file);
   if (!table.ok) return table;
-  const loaded = await loadProject(projectId);
-  if (!loaded.ok) return loaded;
+  // Cleared before the new rows are saved, so an old mapping never meets new rows, even if the save fails.
+  const cleared = await updateProject(projectId, forgetPrivatePopulation);
+  if (!cleared.ok) return cleared;
   const { headers, rows } = table.data;
   const saved = await saveRows(projectId, { fileName: file.name, headers, rows });
   if (!saved.ok) return saved;
@@ -45,7 +52,7 @@ function countBlank(rows: string[][], column: number): number {
   return rows.filter((row) => (row[column] ?? '').trim() === '').length;
 }
 
-/** Counts the blank cells in each mapped column. */
+/** Counts the blank cells in each mapped column of the given rows. */
 function countMissing(headers: string[], rows: string[][], mapping: Record<string, FactKey>): Record<string, number> {
   return Object.fromEntries(Object.keys(mapping).map((column) => [column, countBlank(rows, headers.indexOf(column))]));
 }
@@ -60,8 +67,10 @@ export async function mapPrivateColumns(projectId: string, mapping: Record<strin
   const checked = checkMapping(headers, mapping);
   if (!checked.ok) return checked;
   const read = rowsToCitizens(rows, headers, checked.data);
-  const population: Population = { mode: 'private', fileName, rowCount: rows.length, mapping: checked.data };
+  // Blank rows are kept in the store so row numbers match the file, but they are not rows to test.
+  const filled = rows.filter((row) => !isBlankRow(row));
+  const population: Population = { mode: 'private', fileName, rowCount: filled.length, mapping: checked.data };
   const saved = await updateProject(projectId, (project) => ok({ ...project, population }));
   if (!saved.ok) return saved;
-  return ok({ rowCount: rows.length, accepted: read.citizens.length, rejected: read.rejected, missingByColumn: countMissing(headers, rows, checked.data) });
+  return ok({ rowCount: filled.length, accepted: read.citizens.length, rejected: read.rejected, missingByColumn: countMissing(headers, filled, checked.data) });
 }

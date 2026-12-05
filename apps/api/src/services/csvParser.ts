@@ -1,9 +1,10 @@
 import Papa from 'papaparse';
-import { fail, ok, type Result } from '@civic/core';
+import { fail, isBlankRow, ok, type Result } from '@civic/core';
 import { failFromError } from '../utils/errorParser.js';
 
 // Reads an uploaded CSV into a header row and data rows with papaparse. Every cell stays text; the
-// officer's mapping and @civic/core decide what each cell means.
+// officer's mapping and @civic/core decide what each cell means. Blank lines between rows are kept, so data
+// row N is always the Nth row after the header; @civic/core skips them. Blank lines at the end are dropped.
 
 export interface CsvFile { name: string; bytes: Uint8Array }
 export interface CsvTable { headers: string[]; rows: string[][] }
@@ -15,18 +16,29 @@ const TOO_LARGE = 'This file is too large. The limit is 5 MB.';
 const TOO_MANY_ROWS = 'This file has more than 20,000 rows. Please split it.';
 const NO_ROWS = 'This file has no rows to test.';
 
-/** Splits CSV text into rows of cells; 'greedy' also drops lines of only commas or spaces. */
+/** Splits CSV text into rows of cells, keeping blank lines so every row keeps its line number. */
 function parseLines(text: string): string[][] {
   // papaparse lists quote and delimiter problems in errors but still returns every row it could read;
   // a one-column file always reports an undetectable delimiter, so errors are not treated as fatal.
-  return Papa.parse<string[]>(text, { header: false, skipEmptyLines: 'greedy' }).data;
+  return Papa.parse<string[]>(text, { header: false, skipEmptyLines: false }).data;
 }
 
-/** Splits parsed lines into trimmed headers and data rows, refusing a file with no data rows or too many. */
+/** Drops the blank lines at the end of a file, such as the [''] papaparse reads after the last line break. */
+function dropTrailingBlanks(lines: string[][]): string[][] {
+  let end = lines.length;
+  while (end > 0 && isBlankRow(lines[end - 1] ?? [])) end -= 1;
+  return lines.slice(0, end);
+}
+
+/** Splits lines into trimmed headers, from the first non-blank line, and the data rows after it; only non-blank rows count. */
 function toTable(lines: string[][]): Result<CsvTable> {
-  const [headerRow, ...rows] = lines;
-  if (!headerRow || rows.length === 0) return fail(NO_ROWS, 'no_rows');
-  if (rows.length > MAX_DATA_ROWS) return fail(TOO_MANY_ROWS, 'too_many_rows');
+  const kept = dropTrailingBlanks(lines);
+  const headerAt = kept.findIndex((line) => !isBlankRow(line));
+  const headerRow = kept[headerAt];
+  const rows = kept.slice(headerAt + 1);
+  const filled = rows.filter((row) => !isBlankRow(row)).length;
+  if (!headerRow || filled === 0) return fail(NO_ROWS, 'no_rows');
+  if (filled > MAX_DATA_ROWS) return fail(TOO_MANY_ROWS, 'too_many_rows');
   return ok({ headers: headerRow.map((cell) => cell.trim()), rows });
 }
 

@@ -50,4 +50,4 @@ export { FACT_LABELS } from './utils/factLabels.js';
 export type { ShareRange, HouseholdRange } from './utils/impactEstimate.js';
 export { estimateShareBelow, estimateHouseholds } from './utils/impactEstimate.js';
 export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitizens.js';
-export { normaliseValue, guessMapping, rowsToCitizens } from './utils/csvCitizens.js';
+export { normaliseValue, guessMapping, isBlankRow, rowsToCitizens } from './utils/csvCitizens.js';

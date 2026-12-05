@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fail, ok, type AiCall, type Project, type Result } from '@civic/core';
 import { config } from '../config/env.js';
 import { failFromError } from '../utils/errorParser.js';
+import { errorCodeOf, writeFileAtomic } from './atomicFile.js';
 
 // Saved projects: one JSON file per project in `${dataDir}/projects`, written through a temp file and a rename.
 
@@ -16,27 +16,10 @@ const updateQueues = new Map<string, Promise<unknown>>();
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const NOT_FOUND = 'This project no longer exists.';
 const DAMAGED = 'This project file is damaged.';
-const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /** Returns the folder that holds every project file. */
 function projectsDir(): string {
   return join(config.dataDir, 'projects');
-}
-
-/** Reads the error code of a failed file call, such as 'ENOENT'. */
-function errorCodeOf(cause: unknown): string {
-  return (cause as { code?: string } | null)?.code ?? '';
-}
-
-/** Moves the temp file over the project file, retrying briefly while Windows holds the target open. */
-async function replaceFile(from: string, to: string, retriesLeft = 4): Promise<void> {
-  try {
-    await rename(from, to);
-  } catch (cause) {
-    if (retriesLeft === 0 || !BUSY_CODES.has(errorCodeOf(cause))) throw cause;
-    await sleep(50);
-    await replaceFile(from, to, retriesLeft - 1);
-  }
 }
 
 /** Checks the fields a project list relies on, so a damaged file can never break the list. */
@@ -70,16 +53,7 @@ export async function loadProject(id: string): Promise<Result<Project>> {
 /** Writes a project to a temp file in the same folder, then renames it, so a crash never leaves half a file. */
 export async function saveProject(p: Project): Promise<Result<true>> {
   if (!SAFE_ID.test(p.id)) return fail(NOT_FOUND, 'not_found');
-  const temp = join(projectsDir(), `.${p.id}.${randomUUID()}.tmp`);
-  try {
-    await mkdir(projectsDir(), { recursive: true });
-    await writeFile(temp, JSON.stringify(p, null, 2), 'utf8');
-    await replaceFile(temp, join(projectsDir(), `${p.id}.json`));
-    return ok(true);
-  } catch (cause) {
-    await rm(temp, { force: true }).catch(() => undefined);
-    return failFromError(cause);
-  }
+  return writeFileAtomic(join(projectsDir(), `${p.id}.json`), JSON.stringify(p, null, 2));
 }
 
 /** Loads a project, applies a change and saves the result; a failed or throwing change saves nothing. */

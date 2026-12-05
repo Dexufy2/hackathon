@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Citizen, FactKey } from '../types/citizen.js';
 import { CitizenSchema, FactKeySchema } from '../types/citizen.js';
-import { guessMapping, normaliseValue, rowsToCitizens } from './csvCitizens.js';
+import { guessMapping, isBlankRow, normaliseValue, rowsToCitizens } from './csvCitizens.js';
 import { pickName } from './malaysianNames.js';
 
 /** Finds one fact of a citizen by key. */
@@ -136,5 +136,19 @@ describe('rowsToCitizens', () => {
   it('uses the first column when two columns map to the same fact', () => {
     const r = rowsToCitizens([['3900', '9999']], ['gaji', 'income'], { gaji: 'householdIncome', income: 'householdIncome' });
     expect(factOf(r.citizens[0], 'householdIncome')?.value).toBe(3900);
+  });
+
+  it('skips a blank row without a citizen or a rejection, and later rows keep their file row numbers', () => {
+    const rows = [['3900', 'Ya'], ['', ''], [' '], ['4100', 'abc'], ['4200', 'Tidak']];
+    const r = rowsToCitizens(rows, ['pendapatan', 'boleh_guna_app'], { pendapatan: 'householdIncome', boleh_guna_app: 'appAccess' });
+    expect(r.rejected).toEqual([{ row: 4, reason: 'Can use the app "abc" can\'t be read' }]);
+    expect(r.citizens.map(citizen => citizen.id)).toEqual(['CZ-ROW-0001', 'CZ-ROW-0005']);
+    expect(r.citizens[1]).toMatchObject({ name: pickName(5).name, story: 'From your list, row 5.' });
+  });
+});
+
+describe('isBlankRow', () => {
+  it('reads a row as blank only when every cell is empty or spaces', () => {
+    expect([[], [''], ['', ' '], ['', '0'], ['x']].map(isBlankRow)).toEqual([true, true, true, false, false]);
   });
 });

@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { fail, ok, type Result } from '@civic/core';
 import { config } from '../config/env.js';
 import { failFromError } from '../utils/errorParser.js';
+import { errorCodeOf, writeFileAtomic } from './atomicFile.js';
 
 // A project's uploaded CSV rows: one JSON file per project in `${dataDir}/uploads`, written through a temp file
 // and a rename. Raw rows stay here, never in the project file, and are never sent to the AI.
@@ -21,27 +20,10 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const NOT_FOUND = 'This project no longer exists.';
 const NO_UPLOAD = 'Upload a CSV file first.';
 const DAMAGED = 'This uploaded file is damaged. Please upload it again.';
-const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /** Returns the folder that holds every project's uploaded rows. */
 function uploadsDir(): string {
   return join(config.dataDir, 'uploads');
-}
-
-/** Reads the error code of a failed file call, such as 'ENOENT'. */
-function errorCodeOf(cause: unknown): string {
-  return (cause as { code?: string } | null)?.code ?? '';
-}
-
-/** Moves the temp file over the rows file, retrying briefly while Windows holds the target open. */
-async function replaceFile(from: string, to: string, retriesLeft = 4): Promise<void> {
-  try {
-    await rename(from, to);
-  } catch (cause) {
-    if (retriesLeft === 0 || !BUSY_CODES.has(errorCodeOf(cause))) throw cause;
-    await sleep(50);
-    await replaceFile(from, to, retriesLeft - 1);
-  }
 }
 
 /** Parses a rows file's text; text that is not JSON or not rows-shaped reads as damaged. */
@@ -57,16 +39,7 @@ function parseRows(text: string): Result<StoredRows> {
 /** Saves a project's uploaded rows, replacing any earlier upload; never throws. */
 export async function saveRows(projectId: string, upload: StoredRows): Promise<Result<true>> {
   if (!SAFE_ID.test(projectId)) return fail(NOT_FOUND, 'not_found');
-  const temp = join(uploadsDir(), `.${projectId}.${randomUUID()}.tmp`);
-  try {
-    await mkdir(uploadsDir(), { recursive: true });
-    await writeFile(temp, JSON.stringify(upload), 'utf8');
-    await replaceFile(temp, join(uploadsDir(), `${projectId}.json`));
-    return ok(true);
-  } catch (cause) {
-    await rm(temp, { force: true }).catch(() => undefined);
-    return failFromError(cause);
-  }
+  return writeFileAtomic(join(uploadsDir(), `${projectId}.json`), JSON.stringify(upload));
 }
 
 /** Reads a project's uploaded rows; no upload yet, or an id that could leave the data folder, reads as no upload. */
