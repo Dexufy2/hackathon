@@ -14,7 +14,7 @@ const MappingSchema = z.record(z.string(), z.string());
 
 // Kinds a workflow can fail with. A missing confirmed reading or a missing upload is a step to do first: 409.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
-  invalid_input: 400, not_csv: 400, too_large: 400, too_many_rows: 400, no_rows: 400,
+  invalid_input: 400, not_csv: 400, too_large: 400, too_many_rows: 400, no_rows: 400, broken_quote: 400,
   not_found: 404, conflict: 409, no_upload: 409, damaged: 500, invalid_data: 500,
 };
 

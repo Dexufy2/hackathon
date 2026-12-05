@@ -222,6 +222,27 @@ describe('POST /api/projects/:id/population/csv', () => {
     }
   });
 
+  it('refuses a file with a quote mark that is not closed, naming the row, and keeps nothing', async () => {
+    const { id } = await makeConfirmedProject();
+    const files: [string, string][] = [
+      ['pendapatan,nama\n3000,"Mat" Ali\n4000,Siti\n5000,Abu\n', 'Row 1'],
+      ['pendapatan,umur\n3000,40\n"4000,50\n5000,60\n6000,70\n', 'Row 2'],
+    ];
+    for (const [content, line] of files) {
+      const res = await uploadCsv(id, content);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: `${line} has a quote mark that is not closed. Fix it in your spreadsheet and upload again.` });
+    }
+    expect((await putJson(id, 'private', { mapping: { pendapatan: 'householdIncome' } })).status).toBe(409);
+  });
+
+  it('reads every row of a file that mixes line endings', async () => {
+    const { id } = await makeConfirmedProject();
+    await uploadCsv(id, 'pendapatan,umur\r\n3000,40\n4000,50\n5000,60\r\n6000,70\r\n', 'mixed.csv');
+    const res = await putJson(id, 'private', { mapping: { pendapatan: 'householdIncome', umur: 'age' } });
+    expect(await res.json()).toEqual({ rowCount: 4, accepted: 4, rejected: [], missingByColumn: { pendapatan: 0, umur: 0 } });
+  });
+
   it('answers 404 and keeps nothing for a project that does not exist', async () => {
     const res = await uploadCsv('p-missing', messyCsv);
     expect(res.status).toBe(404);
