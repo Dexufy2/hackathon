@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { createProject, listProjects, loadProject } from '../../services/projectStore.js';
+import { createExample } from './exampleSeed.js';
 
-// Project routes: create a project, list every project, or open one.
+// Project routes: create a project or the ready-made example, list every project, or open one.
 
 export const projectRoutes = new Hono();
 
@@ -19,6 +20,12 @@ function readName(body: unknown): string {
 
 projectRoutes.post('/', async (c) => {
   const created = await createProject(readName(await c.req.json().catch(() => null)));
+  return created.ok ? c.json(created.data, 201) : c.json({ error: created.error }, statusFor(created.kind));
+});
+
+// The ready-made SKAS 2026 example, copied from the committed fixture with no AI call.
+projectRoutes.post('/example', async (c) => {
+  const created = await createExample();
   return created.ok ? c.json(created.data, 201) : c.json({ error: created.error }, statusFor(created.kind));
 });
 

@@ -1,0 +1,1809 @@
+{
+  "id": "skas-2026-example",
+  "name": "SKAS 2026 example",
+  "createdAt": "2026-12-05T01:00:00.000Z",
+  "isExample": true,
+  "pdfName": "policy.pdf",
+  "versions": [
+    {
+      "number": 1,
+      "model": {
+        "family": "household_cash_aid",
+        "clauses": [
+          {
+            "id": "4",
+            "page": 1,
+            "text": "Category 1 Household: a household with a monthly gross household income below RM4,670 receives RM1,100."
+          },
+          {
+            "id": "10",
+            "page": 2,
+            "text": "The recipient must acknowledge the SKAS claim request once in the S Pay Global app. No one may acknowledge on the recipient's behalf."
+          }
+        ],
+        "readings": [
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Households earning under RM4,670 a month are covered.",
+            "quotes": [
+              "monthly gross household income below RM4,670"
+            ],
+            "ruleIds": [
+              "R4"
+            ]
+          },
+          {
+            "clauseId": "10",
+            "status": "rule",
+            "plainSummary": "Recipients must acknowledge the claim once themselves, using only the ways listed.",
+            "quotes": [
+              "acknowledge the SKAS claim request once in the S Pay Global app"
+            ],
+            "ruleIds": [
+              "R10"
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "id": "R4",
+            "clauseId": "4",
+            "quote": "monthly gross household income below RM4,670",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Household",
+            "conditions": [
+              {
+                "field": "householdIncome",
+                "op": "<",
+                "value": 4670
+              }
+            ]
+          },
+          {
+            "id": "R10",
+            "clauseId": "10",
+            "quote": "acknowledge the SKAS claim request once in the S Pay Global app",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 1,
+            "channels": [
+              "app"
+            ],
+            "proxyAllowed": false
+          }
+        ],
+        "questions": []
+      },
+      "confirmedAt": "2026-12-05T01:05:00.000Z",
+      "editedClauseIds": []
+    },
+    {
+      "number": 2,
+      "model": {
+        "family": "household_cash_aid",
+        "clauses": [
+          {
+            "id": "4",
+            "page": 1,
+            "text": "Category 1 Household: a household with a monthly gross household income below RM4,670 receives RM1,100."
+          },
+          {
+            "id": "10",
+            "page": 2,
+            "text": "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may acknowledge on the recipient's behalf."
+          }
+        ],
+        "readings": [
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Households earning under RM4,670 a month are covered.",
+            "quotes": [
+              "monthly gross household income below RM4,670"
+            ],
+            "ruleIds": [
+              "R4"
+            ]
+          },
+          {
+            "clauseId": "10",
+            "status": "rule",
+            "plainSummary": "Recipients must acknowledge the claim once themselves, using only the ways listed.",
+            "quotes": [
+              "acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre"
+            ],
+            "ruleIds": [
+              "R10"
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "id": "R4",
+            "clauseId": "4",
+            "quote": "monthly gross household income below RM4,670",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Household",
+            "conditions": [
+              {
+                "field": "householdIncome",
+                "op": "<",
+                "value": 4670
+              }
+            ]
+          },
+          {
+            "id": "R10",
+            "clauseId": "10",
+            "quote": "acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 1,
+            "channels": [
+              "counter"
+            ],
+            "proxyAllowed": false
+          }
+        ],
+        "questions": []
+      },
+      "confirmedAt": "2026-12-05T01:20:00.000Z",
+      "intent": [
+        "add_route"
+      ],
+      "intentNote": "Add another way to complete a step",
+      "editedClauseIds": [
+        "10"
+      ]
+    },
+    {
+      "number": 3,
+      "model": {
+        "family": "household_cash_aid",
+        "clauses": [
+          {
+            "id": "4",
+            "page": 1,
+            "text": "Category 1 Household: a household with a monthly gross household income below RM4,670 receives RM1,100."
+          },
+          {
+            "id": "10",
+            "page": 2,
+            "text": "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may acknowledge on the recipient's behalf."
+          }
+        ],
+        "readings": [
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Households earning under RM4,670 a month are covered.",
+            "quotes": [
+              "monthly gross household income below RM4,670"
+            ],
+            "ruleIds": [
+              "R4"
+            ]
+          },
+          {
+            "clauseId": "10",
+            "status": "rule",
+            "plainSummary": "Recipients must acknowledge the claim once themselves, using only the ways listed.",
+            "quotes": [
+              "acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre"
+            ],
+            "ruleIds": [
+              "R10"
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "id": "R4",
+            "clauseId": "4",
+            "quote": "monthly gross household income below RM4,670",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Household",
+            "conditions": [
+              {
+                "field": "householdIncome",
+                "op": "<",
+                "value": 4670
+              }
+            ]
+          },
+          {
+            "id": "R10",
+            "clauseId": "10",
+            "quote": "acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 1,
+            "channels": [
+              "app",
+              "counter"
+            ],
+            "proxyAllowed": false
+          }
+        ],
+        "questions": []
+      },
+      "confirmedAt": "2026-12-05T01:35:00.000Z",
+      "intent": [
+        "add_route"
+      ],
+      "intentNote": "Add another way to complete a step",
+      "editedClauseIds": [
+        "10"
+      ]
+    }
+  ],
+  "population": {
+    "mode": "public",
+    "states": [
+      "SWK",
+      "SGR"
+    ]
+  },
+  "suite": [
+    {
+      "id": "CZ-0001",
+      "name": "Nur Aisyah binti Hamzah",
+      "story": "Nur Aisyah binti Hamzah, 22, earns RM3,900 a month.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 3900,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0002",
+      "name": "Lim Wei Jie",
+      "story": "Lim Wei Jie, 29, earns RM3,900 a month: can't use the app, can't reach a counter.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SGR",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 3900,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 29,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "single_parent",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0003",
+      "name": "Linda anak Ngelai",
+      "story": "Linda anak Ngelai, 36, earns RM3,900 a month: app access unknown.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SGR",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 3900,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 36,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "widowed",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "unknown"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0004",
+      "name": "Rajesh a/l Muniandy",
+      "story": "Rajesh a/l Muniandy, 43, earns RM4,670 a month: can't reach a counter.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4670,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 43,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "divorced",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 3,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0005",
+      "name": "Ahmad Faiz bin Ismail",
+      "story": "Ahmad Faiz bin Ismail, 50, earns RM4,670 a month: can't use the app.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4670,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 50,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "single",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0006",
+      "name": "Tan Mei Ling",
+      "story": "Tan Mei Ling, 57, earns RM4,670 a month: app access unknown, can't reach a counter.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4670,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 57,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "unknown"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0007",
+      "name": "Ugak anak Bujang",
+      "story": "Ugak anak Bujang, 64, earns RM4,671 a month.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SGR",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4671,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 64,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "single_parent",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0008",
+      "name": "Kavitha a/p Subramaniam",
+      "story": "Kavitha a/p Subramaniam, 26, earns RM4,671 a month: can't use the app, can't reach a counter.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4671,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 26,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "widowed",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 3,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0009",
+      "name": "Siti Khadijah binti Omar",
+      "story": "Siti Khadijah binti Omar, 33, earns RM4,671 a month: app access unknown.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4671,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 33,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "divorced",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "unknown"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0010",
+      "name": "Lee Kok Hin",
+      "story": "Lee Kok Hin, 40, earns RM4,670 a month.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SGR",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4670,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 40,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "single",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H1",
+      "name": "Faridah",
+      "story": "Faridah sells kuih from a stall in Kuching and does most of her paperwork on her phone.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4669,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H2",
+      "name": "Bob",
+      "story": "Bob is a retired fisherman in Sibu whose old phone cannot run the app, though the district office is a short bus ride away.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 3900,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H3",
+      "name": "Kong Ah Seng",
+      "story": "Kong Ah Seng grows pepper near Serian, has no smartphone and lives far from any office.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 3100,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H4",
+      "name": "Mary anak Jalong",
+      "story": "Mary anak Jalong lives in a longhouse up the Rajang, and nobody has checked whether she can use the app.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4200,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H5",
+      "name": "Ravi",
+      "story": "Ravi is a clerk in Miri whose household earns exactly RM4,670 a month.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4670,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H6",
+      "name": "Nurul",
+      "story": "Nurul works shifts at a clinic in Bintulu and her household earns RM4,671 a month.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4671,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "H7",
+      "name": "Siti",
+      "story": "Siti is a young mother in Lawas who uses the app easily but cannot get to a counter.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4000,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    }
+  ],
+  "runs": [
+    {
+      "id": "run-1",
+      "version": 1,
+      "status": "done",
+      "rounds": 1,
+      "journeys": [
+        {
+          "citizenId": "CZ-0001",
+          "version": 1,
+          "outcome": "route_open",
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "pass",
+              "detail": "Can acknowledge in the app, as clause 10 allows"
+            }
+          ],
+          "routeVia": "app"
+        },
+        {
+          "citizenId": "CZ-0002",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "fail",
+              "detail": "Can't use the app and clause 10 allows no other way to acknowledge"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R10",
+            "clauseId": "10",
+            "requirement": "step:acknowledge:channel"
+          }
+        },
+        {
+          "citizenId": "CZ-0003",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "unknown",
+              "detail": "Whether they can use the app is not known, so clause 10 can't be checked"
+            }
+          ],
+          "outcome": "unknown",
+          "unknownCause": {
+            "kind": "citizen_fact",
+            "factKey": "appAccess",
+            "ruleId": "R10",
+            "clauseId": "10"
+          }
+        },
+        {
+          "citizenId": "CZ-0004",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-0005",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-0006",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-0007",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-0008",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-0009",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-0010",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "H1",
+          "version": 1,
+          "outcome": "route_open",
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM4,669 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "pass",
+              "detail": "Can acknowledge in the app, as clause 10 allows"
+            }
+          ],
+          "routeVia": "app"
+        },
+        {
+          "citizenId": "H2",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "fail",
+              "detail": "Can't use the app and clause 10 allows no other way to acknowledge"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R10",
+            "clauseId": "10",
+            "requirement": "step:acknowledge:channel"
+          }
+        },
+        {
+          "citizenId": "H3",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM3,100 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "fail",
+              "detail": "Can't use the app and clause 10 allows no other way to acknowledge"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R10",
+            "clauseId": "10",
+            "requirement": "step:acknowledge:channel"
+          }
+        },
+        {
+          "citizenId": "H4",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM4,200 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "unknown",
+              "detail": "Whether they can use the app is not known, so clause 10 can't be checked"
+            }
+          ],
+          "outcome": "unknown",
+          "unknownCause": {
+            "kind": "citizen_fact",
+            "factKey": "appAccess",
+            "ruleId": "R10",
+            "clauseId": "10"
+          }
+        },
+        {
+          "citizenId": "H5",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "H6",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "fail",
+              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "H7",
+          "version": 1,
+          "outcome": "route_open",
+          "steps": [
+            {
+              "label": "Who is covered: Household",
+              "clauseId": "4",
+              "ruleId": "R4",
+              "result": "pass",
+              "detail": "Household income RM4,000 is under the RM4,670 limit in clause 4"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10",
+              "result": "pass",
+              "detail": "Can acknowledge in the app, as clause 10 allows"
+            }
+          ],
+          "routeVia": "app"
+        }
+      ],
+      "coverage": {
+        "total": 37,
+        "covered": 30,
+        "noData": 7,
+        "uncovered": []
+      },
+      "stopReason": "All situations tested",
+      "startedAt": "2026-12-05T01:06:00.000Z",
+      "costUsd": 0
+    }
+  ],
+  "issues": [
+    {
+      "id": "CZ-001",
+      "key": "10:step:acknowledge:channel",
+      "kind": "no_route",
+      "severity": "critical",
+      "type": "confirmed",
+      "title": "No way to complete acknowledge without the app or a counter",
+      "clauseId": "10",
+      "witnessIds": [
+        "CZ-0002",
+        "H3"
+      ],
+      "firstSeenVersion": 1,
+      "status": "open",
+      "history": [
+        {
+          "version": 1,
+          "status": "new"
+        },
+        {
+          "version": 2,
+          "status": "open"
+        },
+        {
+          "version": 3,
+          "status": "open"
+        }
+      ]
+    }
+  ],
+  "retests": [
+    {
+      "fromVersion": 1,
+      "toVersion": 2,
+      "transitions": [
+        {
+          "citizenId": "CZ-0001",
+          "before": "route_open",
+          "after": "route_open",
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "CZ-0002",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "10:step:acknowledge:channel",
+          "issueKeyAfter": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "CZ-0003",
+          "before": "unknown",
+          "after": "route_open",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0004",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0005",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0006",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0007",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0008",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0009",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0010",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "H1",
+          "before": "route_open",
+          "after": "route_open",
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "H2",
+          "before": "blocked",
+          "after": "route_open",
+          "kind": "fixed",
+          "issueKeyBefore": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "H3",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "10:step:acknowledge:channel",
+          "issueKeyAfter": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "H4",
+          "before": "unknown",
+          "after": "blocked",
+          "kind": "unchanged_other",
+          "issueKeyAfter": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "H5",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "H6",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "H7",
+          "before": "route_open",
+          "after": "blocked",
+          "kind": "side_effect",
+          "issueKeyAfter": "10:step:acknowledge:channel"
+        }
+      ],
+      "newIssueKeys": [],
+      "counts": {
+        "fixed": 1,
+        "still_broken": 2,
+        "side_effect": 1,
+        "intended_change": 0,
+        "still_works": 2,
+        "unchanged_other": 11
+      }
+    },
+    {
+      "fromVersion": 2,
+      "toVersion": 3,
+      "transitions": [
+        {
+          "citizenId": "CZ-0001",
+          "before": "route_open",
+          "after": "route_open",
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "CZ-0002",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "10:step:acknowledge:channel",
+          "issueKeyAfter": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "CZ-0003",
+          "before": "route_open",
+          "after": "route_open",
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "CZ-0004",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0005",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0006",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0007",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0008",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0009",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-0010",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "H1",
+          "before": "route_open",
+          "after": "route_open",
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "H2",
+          "before": "route_open",
+          "after": "route_open",
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "H3",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "10:step:acknowledge:channel",
+          "issueKeyAfter": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "H4",
+          "before": "blocked",
+          "after": "unknown",
+          "kind": "unchanged_other",
+          "issueKeyBefore": "10:step:acknowledge:channel"
+        },
+        {
+          "citizenId": "H5",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "H6",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "H7",
+          "before": "blocked",
+          "after": "route_open",
+          "kind": "fixed",
+          "issueKeyBefore": "10:step:acknowledge:channel"
+        }
+      ],
+      "newIssueKeys": [],
+      "counts": {
+        "fixed": 1,
+        "still_broken": 2,
+        "side_effect": 0,
+        "intended_change": 0,
+        "still_works": 4,
+        "unchanged_other": 10
+      }
+    }
+  ],
+  "aiLog": [],
+  "approvals": [
+    {
+      "at": "2026-12-05T01:05:00.000Z",
+      "what": "Confirmed the reading of version 1"
+    },
+    {
+      "at": "2026-12-05T01:20:00.000Z",
+      "what": "Confirmed the reading of version 2"
+    },
+    {
+      "at": "2026-12-05T01:35:00.000Z",
+      "what": "Confirmed the reading of version 3"
+    }
+  ]
+}
