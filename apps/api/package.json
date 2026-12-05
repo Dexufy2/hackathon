@@ -14,7 +14,11 @@
     "@civic/core": "*",
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23",
+    "papaparse": "^5.7.1",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/papaparse": "^5.5.2"
   }
 }

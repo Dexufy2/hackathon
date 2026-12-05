@@ -4,6 +4,7 @@ import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { jobRoutes } from './features/jobs/index.js';
 import { policyRoutes } from './features/policy/index.js';
+import { populationRoutes } from './features/population/index.js';
 import { projectRoutes } from './features/projects/index.js';
 import { serverSettings } from './services/appSettings.js';
 import { loadDataPack } from './services/dataPackService.js';
@@ -18,6 +19,7 @@ app.use('/api/*', cors({ origin: serverSettings.webOrigin }));
 app.use('/api/*', csrf({ origin: serverSettings.webOrigin }));
 app.route('/api/projects', projectRoutes);
 app.route('/api/projects', policyRoutes);
+app.route('/api/projects', populationRoutes);
 app.route('/api/jobs', jobRoutes);
 
 app.get('/api/datapack', async (c) => {
