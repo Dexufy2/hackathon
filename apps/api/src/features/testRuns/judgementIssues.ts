@@ -3,16 +3,21 @@ import {
   type AiCall, type Citizen, type Issue, type Journey, type PolicyModel, type Result,
 } from '@civic/core';
 import { judgeUnknown, type Judgement } from '../../services/ai/citizenReasoner.js';
+import { describeForJudge } from '../../services/ai/judgeDescription.js';
 import { runLimits } from '../../services/appSettings.js';
 
 // "Needs your judgement" issues: the AI's view on journeys the rules left unknown because the policy is unclear.
-// They sit beside the confirmed issues from groupIssues and never change an outcome. One judged journey is one
-// issue, keyed by its clause and citizen, so a later run that judges the same case keeps the issue's id.
+// They sit beside the confirmed issues from groupIssues and never change an outcome. An issue is keyed by what the
+// judge sees (clause, rule, factor levels and code labels), never by a citizen id, a name or a raw value. One person
+// per key is judged, every unclear citizen with that key is a witness, and a later round or run that sees the same
+// description keeps the issue's id, status and history.
 
 export type Failure = Extract<Result<unknown>, { ok: false }>;
 export interface Case { citizen: Citizen; journey: Journey }
-export interface JudgedCase extends Case { judgement: Judgement }
-export interface JudgeRequest { model: PolicyModel; cases: Case[]; beforeCall: () => Failure | undefined; log: (call: AiCall) => void }
+export interface KeyedCase extends Case { key: string }
+export interface JudgedCase extends KeyedCase { judgement: Judgement }
+export interface JudgeRequest { model: PolicyModel; cases: KeyedCase[]; beforeCall: () => Failure | undefined; log: (call: AiCall) => void }
+export interface MergeInput { register: Issue[]; judged: JudgedCase[]; unclear: KeyedCase[]; version: number }
 interface Batch { judged: JudgedCase[]; failure?: Failure }
 
 const ASSESSMENT_WORDS: Record<Judgement['assessment'], string> = {
@@ -21,15 +26,29 @@ const ASSESSMENT_WORDS: Record<Judgement['assessment'], string> = {
   cannot_tell: "Can't tell",
 };
 
-/** Picks the cases to judge next: policy_unclear journeys not judged yet, in test order, up to the limit left. */
-export function pickUnclear(tested: Case[], judged: JudgedCase[], limit: number): Case[] {
-  const done = new Set(judged.map((item) => item.citizen.id));
-  const open = tested.filter(({ citizen, journey }) => journey.unknownCause?.kind === 'policy_unclear' && !done.has(citizen.id));
-  return open.slice(0, Math.max(0, limit - judged.length));
+/** Names the judgement issue of one case by what the judge sees: clause, rule, factor levels and code labels. */
+function judgementKey(model: PolicyModel, item: Case): string {
+  const cause = item.journey.unknownCause;
+  const { levels, labels } = describeForJudge(model, item.citizen);
+  return `${cause?.clauseId ?? ''}:judgement:${cause?.ruleId ?? ''}|${levels.join(', ')}|${labels.join('; ')}`;
+}
+
+/** Lists the policy_unclear journeys among the tested cases, in test order, each with its judgement key. */
+export function unclearCases(model: PolicyModel, tested: Case[]): KeyedCase[] {
+  return tested.filter((item) => item.journey.unknownCause?.kind === 'policy_unclear')
+    .map((item) => ({ ...item, key: judgementKey(model, item) }));
+}
+
+/** Picks the cases to judge next: the first case of each key not judged yet, up to the limit the run has left. */
+export function pickUnclear(unclear: KeyedCase[], judged: JudgedCase[], limit: number): KeyedCase[] {
+  const done = new Set(judged.map((item) => item.key));
+  const firsts = new Map<string, KeyedCase>();
+  for (const item of unclear) if (!done.has(item.key) && !firsts.has(item.key)) firsts.set(item.key, item);
+  return [...firsts.values()].slice(0, Math.max(0, limit - judged.length));
 }
 
 /** Asks the AI for its view on one case; every call it pays for goes to the log. */
-async function judgeOne(request: JudgeRequest, item: Case): Promise<Result<JudgedCase>> {
+async function judgeOne(request: JudgeRequest, item: KeyedCase): Promise<Result<JudgedCase>> {
   const judged = await judgeUnknown({ model: request.model, citizen: item.citizen, journey: item.journey }, request.log);
   if (!judged.ok) return judged;
   request.log(judged.data.call);
@@ -57,11 +76,6 @@ export async function judgeCases(request: JudgeRequest): Promise<Batch> {
   return failure ? { judged, failure } : { judged };
 }
 
-/** Names the judgement issue of one case: its clause and its citizen. */
-function judgementKey(item: Case): string {
-  return `${item.journey.unknownCause?.clauseId ?? ''}:judgement:${item.citizen.id}`;
-}
-
 /** Writes the title from code labels, as in "Clause 10 can't decide this case: can't use the app". */
 function titleFor(item: Case): string {
   const clause = `Clause ${item.journey.unknownCause?.clauseId ?? ''} can't decide this case`;
@@ -75,19 +89,27 @@ function noteFor(judgement: Judgement): string {
   return `${ASSESSMENT_WORDS[judgement.assessment]}. ${judgement.reasoning}${clauses}`;
 }
 
-/** Creates the judgement issue for one judged case. */
-function createJudgement(item: JudgedCase, id: string, version: number): Issue {
+/** Lists the witnesses of each key: every unclear citizen with that key, in test order. */
+function witnessesByKey(unclear: KeyedCase[]): Map<string, string[]> {
+  const witnesses = new Map<string, string[]>();
+  for (const item of unclear) witnesses.set(item.key, [...(witnesses.get(item.key) ?? []), item.citizen.id]);
+  return witnesses;
+}
+
+/** Creates the judgement issue for one judged key. */
+function createJudgement(item: JudgedCase, id: string, witnessIds: string[], version: number): Issue {
   return {
-    id, key: judgementKey(item), kind: 'unclear_rule', severity: severityFor('unclear_rule'), type: 'judgement',
-    title: titleFor(item), clauseId: item.journey.unknownCause?.clauseId ?? '', witnessIds: [item.citizen.id],
+    id, key: item.key, kind: 'unclear_rule', severity: severityFor('unclear_rule'), type: 'judgement',
+    title: titleFor(item), clauseId: item.journey.unknownCause?.clauseId ?? '', witnessIds,
     firstSeenVersion: version, status: 'new', history: [{ version, status: 'new' }], aiNote: noteFor(item.judgement),
   };
 }
 
-/** Refreshes an earlier judgement issue with this run's view, or leaves it with no witnesses when this run didn't judge it. */
-function refreshJudgement(issue: Issue, item: JudgedCase | undefined): Issue {
-  if (!item) return { ...issue, witnessIds: [] };
-  return { ...issue, title: titleFor(item), witnessIds: [item.citizen.id], aiNote: noteFor(item.judgement) };
+/** Refreshes an earlier judgement issue: its witnesses always, its title and note only when this run judged it.
+ * Its id, status and history never change. */
+function refreshJudgement(issue: Issue, item: JudgedCase | undefined, witnessIds: string[]): Issue {
+  if (!item) return { ...issue, witnessIds };
+  return { ...issue, title: titleFor(item), witnessIds, aiNote: noteFor(item.judgement) };
 }
 
 /** Finds the highest CZ-nnn number among the issues, or 0 when there are none. */
@@ -96,12 +118,15 @@ function highestIdNumber(issues: Issue[]): number {
 }
 
 /** Adds the run's judgement issues to a grouped register: a key seen before keeps its id, a new one takes the next id. */
-export function mergeJudgements(register: Issue[], judged: JudgedCase[], version: number): Issue[] {
-  const byKey = new Map(judged.map((item) => [judgementKey(item), item]));
-  const kept = register.map((issue) => (issue.type === 'judgement' ? refreshJudgement(issue, byKey.get(issue.key)) : issue));
+export function mergeJudgements(input: MergeInput): Issue[] {
+  const { register, judged, version } = input;
+  const witnesses = witnessesByKey(input.unclear);
+  const byKey = new Map(judged.map((item) => [item.key, item]));
+  const kept = register.map((issue) => (issue.type === 'judgement'
+    ? refreshJudgement(issue, byKey.get(issue.key), witnesses.get(issue.key) ?? []) : issue));
   const known = new Set(register.map((issue) => issue.key));
   let next = highestIdNumber(register);
-  const created = judged.filter((item) => !known.has(judgementKey(item)))
-    .map((item) => createJudgement(item, `CZ-${String(++next).padStart(3, '0')}`, version));
+  const created = judged.filter((item) => !known.has(item.key))
+    .map((item) => createJudgement(item, `CZ-${String(++next).padStart(3, '0')}`, witnesses.get(item.key) ?? [], version));
   return [...kept, ...created].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
 }

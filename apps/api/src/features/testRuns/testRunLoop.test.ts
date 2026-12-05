@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +42,9 @@ const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile 
 const BEDROCK_BUSY = 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.';
 const ONLY_SWK: Population = { mode: 'public', states: ['SWK'] };
 const STUCK = { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false', hasHelper: 'true' };
+// Eight rows the rules leave unclear (no app, a helper), each with its own counter, recipient-list and deadline answers.
+const DISTINCT_UNCLEAR = ['ya', 'tidak'].flatMap((counter) => ['ya', 'tidak'].flatMap((list) =>
+  ['in_window', 'after_deadline'].map((day) => ['3000', 'tidak', counter, 'ya', list, day])));
 
 /** Builds a priced AI call for the fake services. */
 function fakeCall(costUsd = 0.01, purpose = 'test architect'): AiCall {
@@ -72,11 +76,13 @@ async function makeProject(model: PolicyModel, population: Population, extra: Pa
   return project;
 }
 
-/** Creates a private-mode project whose uploaded rows have income, app, counter and helper columns. */
+/** Creates a private-mode project whose uploaded rows have income, app, counter, helper, list and day columns; short rows leave the rest blank. */
 async function makePrivateProject(model: PolicyModel, rows: string[][]): Promise<Project> {
-  const mapping = { income: 'householdIncome', app: 'appAccess', counter: 'counterReachable', helper: 'hasHelper' } as const;
+  const mapping = {
+    income: 'householdIncome', app: 'appAccess', counter: 'counterReachable', helper: 'hasHelper', list: 'onRecipientList', day: 'actsOnDay',
+  } as const;
   const project = await makeProject(model, { mode: 'private', fileName: 'people.csv', rowCount: rows.length, mapping });
-  await uploads.saveRows(project.id, { fileName: 'people.csv', headers: ['income', 'app', 'counter', 'helper'], rows });
+  await uploads.saveRows(project.id, { fileName: 'people.csv', headers: Object.keys(mapping), rows });
   return project;
 }
 
@@ -89,6 +95,17 @@ async function play(project: Project, signal = new AbortController().signal, onE
 }
 
 interface ProgressData { round: number; citizensTested: number; issues: { confirmed: number; judgement: number }; coverage: Run['coverage']; situationCells: unknown[] }
+
+/** Makes the judge mock answer every case with the same view at the given cost. */
+function judgeAnswers(costUsd = 0.001): void {
+  mockJudge.mockResolvedValue(ok({ data: { assessment: 'cannot_tell' as const, reasoning: 'Clause 10 is silent.', clauseIds: ['10'] }, call: fakeCall(costUsd, 'citizen judgement') }));
+}
+
+/** Reads the issue ids and keys saved in a project's file right now, without waiting. */
+function savedIssueKeys(id: string): Map<string, string> {
+  const project = JSON.parse(readFileSync(join(dataDir, 'projects', `${id}.json`), 'utf8')) as Project;
+  return new Map(project.issues.map((issue) => [issue.id, issue.key]));
+}
 
 /** Loads a saved project or fails the test. */
 async function reload(id: string): Promise<Project> {
@@ -157,8 +174,8 @@ describe('runTest', () => {
     expect(run.journeys.length).toBeGreaterThan(0);
   });
 
-  it('judges at most 6 policy_unclear journeys, at most 3 at a time, as judgement issues with an AI note', async () => {
-    mockArchitect.mockResolvedValue(proposals(Array.from({ length: 8 }, (_, n) => proposed(n, STUCK))));
+  it('judges at most 6 distinct unclear cases, at most 3 at a time, as judgement issues with an AI note', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
     const flight = { now: 0, most: 0 };
     mockJudge.mockImplementation(async () => {
       flight.now += 1;
@@ -167,15 +184,18 @@ describe('runTest', () => {
       flight.now -= 1;
       return ok({ data: { assessment: 'likely_route' as const, reasoning: 'A family member may most likely help.', clauseIds: ['10'] }, call: fakeCall(0.001, 'citizen judgement') });
     });
-    const project = await makeProject(proxyUnclearModel(), ONLY_SWK);
+    const project = await makePrivateProject(proxyUnclearModel(), DISTINCT_UNCLEAR);
     const { run, progress } = await play(project);
     expect(mockJudge).toHaveBeenCalledTimes(6);
     expect(flight.most).toBeLessThanOrEqual(3);
     const judgedJourneys = mockJudge.mock.calls.map(([input]) => input.journey);
     expect(judgedJourneys.every((j) => j.unknownCause?.kind === 'policy_unclear')).toBe(true);
     const unclear = run.journeys.filter((j: Journey) => j.unknownCause?.kind === 'policy_unclear');
-    expect(unclear.length).toBeGreaterThan(6);
+    expect(unclear).toHaveLength(8);
     expect(judgedJourneys.map((j) => j.citizenId)).toEqual(unclear.slice(0, 6).map((j) => j.citizenId));
+    const keys = (await reload(project.id)).issues.filter((i) => i.type === 'judgement').map((i) => i.key);
+    expect(new Set(keys).size).toBe(6);
+    for (const key of keys) expect(key).not.toMatch(/CZ-|3000|3,000/);
     const saved = await reload(project.id);
     const judgements = saved.issues.filter((i) => i.type === 'judgement');
     expect(judgements).toHaveLength(6);
@@ -186,12 +206,27 @@ describe('runTest', () => {
     expect(saved.aiLog.filter((c) => c.purpose === 'citizen judgement')).toHaveLength(6);
   });
 
-  it('keeps every issue id unique when a later round finds a new confirmed issue', async () => {
-    mockArchitect.mockResolvedValue(proposals([proposed(1, { ...STUCK, hasHelper: 'false' })]));
-    mockJudge.mockResolvedValue(ok({ data: { assessment: 'cannot_tell' as const, reasoning: 'Clause 10 is silent.', clauseIds: ['10'] }, call: fakeCall(0.001) }));
-    const project = await makePrivateProject(proxyUnclearModel(), [['3000', 'tidak', 'tidak', 'ya']]);
+  it('judges 8 identical unclear people once, as one issue with all 8 as witnesses', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    judgeAnswers();
+    const rows = Array.from({ length: 8 }, (_, n) => [String(3000 + n * 10), 'tidak', 'tidak', 'ya']);
+    const project = await makePrivateProject(proxyUnclearModel(), rows);
     await play(project);
+    expect(mockJudge).toHaveBeenCalledTimes(1);
+    const judgements = (await reload(project.id)).issues.filter((i) => i.type === 'judgement');
+    expect(judgements).toHaveLength(1);
+    expect(judgements[0]?.witnessIds).toEqual(Array.from({ length: 8 }, (_, n) => `CZ-ROW-000${n + 1}`));
+  });
+
+  it('keeps every issue id meaning the same issue when a later round finds a new confirmed issue', async () => {
+    mockArchitect.mockResolvedValue(proposals([proposed(1, { ...STUCK, hasHelper: 'false' })]));
+    judgeAnswers();
+    const project = await makePrivateProject(proxyUnclearModel(), [['3000', 'tidak', 'tidak', 'ya']]);
+    let afterRound1 = new Map<string, string>();
+    await play(project, undefined, (e) => { if (e.type === 'progress' && (e.data as ProgressData).round === 1) afterRound1 = savedIssueKeys(project.id); });
     const { issues } = await reload(project.id);
+    expect(afterRound1.size).toBe(2);
+    for (const [id, key] of afterRound1) expect(issues.find((i) => i.id === id)?.key).toBe(key);
     expect(issues.map((i) => [i.type, i.kind]).sort()).toEqual([['confirmed', 'no_route'], ['confirmed', 'unclear_rule'], ['judgement', 'unclear_rule']]);
     expect(new Set(issues.map((i) => i.id)).size).toBe(3);
     expect(new Set(issues.map((i) => i.key)).size).toBe(3);
@@ -214,8 +249,7 @@ describe('runTest', () => {
 
   it('stops judging at the cost cap', async () => {
     mockJudge.mockResolvedValue(ok({ data: { assessment: 'likely_blocked' as const, reasoning: 'No helper rule.', clauseIds: ['10'] }, call: fakeCall(0.6) }));
-    const rows = Array.from({ length: 8 }, () => ['3000', 'tidak', 'tidak', 'ya']);
-    const project = await makePrivateProject(proxyUnclearModel(), rows);
+    const project = await makePrivateProject(proxyUnclearModel(), DISTINCT_UNCLEAR);
     const { run } = await play(project);
     expect(run).toMatchObject({ status: 'incomplete', stopReason: 'Cost limit reached', rounds: 1 });
     expect(mockJudge.mock.calls.length).toBeLessThan(6);
@@ -244,6 +278,24 @@ describe('runTest', () => {
     expect(second.suite.filter((c) => c.id === 'CZ-OFF-001')).toHaveLength(1);
     expect(second.suite.some((c) => c.id === 'OLD-0001')).toBe(false);
     expect(second.suite).toHaveLength(first.suite.length);
+  });
+
+  it('keeps judgement issue ids, history and first version across two runs', async () => {
+    mockArchitect.mockResolvedValue(proposals([proposed(1, STUCK), proposed(2, { ...STUCK, counterReachable: 'true' })]));
+    judgeAnswers();
+    const project = await makeProject(proxyUnclearModel(), ONLY_SWK);
+    await play(project);
+    const first = await reload(project.id);
+    const callsInRun1 = mockJudge.mock.calls.length;
+    await play(first);
+    const second = await reload(project.id);
+    const judgements = (p: Project) => p.issues.filter((i) => i.type === 'judgement');
+    expect(judgements(first).length).toBeGreaterThan(0);
+    expect(mockJudge.mock.calls.length).toBe(callsInRun1 * 2);
+    expect(judgements(second).map(({ id, key, status, history, firstSeenVersion }) => ({ id, key, status, history, firstSeenVersion })))
+      .toEqual(judgements(first).map(({ id, key, status, history, firstSeenVersion }) => ({ id, key, status, history, firstSeenVersion })));
+    expect(judgements(second).every((i) => i.witnessIds.length > 0)).toBe(true);
+    expect(new Set(second.issues.map((i) => i.id)).size).toBe(second.issues.length);
   });
 
   it('stops with "Cancelled" at the next check and keeps every finished journey', async () => {

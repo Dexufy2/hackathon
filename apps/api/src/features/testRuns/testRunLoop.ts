@@ -6,7 +6,7 @@ import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
 import { runLimits } from '../../services/appSettings.js';
 import { findRunningJob, startJob, type JobEvent, type JobListener } from '../../services/jobService.js';
 import { loadProject, updateProject } from '../../services/projectStore.js';
-import { judgeCases, mergeJudgements, pickUnclear, type Case, type Failure, type JudgedCase } from './judgementIssues.js';
+import { judgeCases, mergeJudgements, pickUnclear, unclearCases, type Case, type Failure, type JudgedCase } from './judgementIssues.js';
 import { checkReady, planRun, proposalsToCitizens, summariseLevels, type RunPlan } from './roundCitizens.js';
 import { situationCells } from './situationCells.js';
 
@@ -15,7 +15,7 @@ import { situationCells } from './situationCells.js';
 // it through updateProject after every round, so a crash or a failed AI call keeps every finished journey.
 
 interface RunState {
-  plan: RunPlan; signal: AbortSignal; run: Run; previous: Issue[];
+  plan: RunPlan; signal: AbortSignal; run: Run;
   tested: Case[]; judged: JudgedCase[]; issues: Issue[]; calls: AiCall[]; savedCalls: number;
 }
 interface Stop { reason: string; complete: boolean }
@@ -68,9 +68,9 @@ function testCitizens(state: RunState, citizens: Citizen[]): void {
   state.run.journeys = state.tested.map((item) => item.journey);
 }
 
-/** Judges new policy_unclear journeys, at most 6 per run; returns the failure or stop that ended judging, if any. */
+/** Judges one person per new unclear key, at most 6 per run; returns the failure or stop that ended judging, if any. */
 async function judgeNew(state: RunState): Promise<Failure | undefined> {
-  const cases = pickUnclear(state.tested, state.judged, JUDGE_LIMIT);
+  const cases = pickUnclear(unclearCases(state.plan.model, state.tested), state.judged, JUDGE_LIMIT);
   const log = (call: AiCall): void => { state.calls.push(call); };
   const batch = await judgeCases({ model: state.plan.model, cases, beforeCall: () => checkGate(state), log });
   state.judged.push(...batch.judged);
@@ -80,9 +80,11 @@ async function judgeNew(state: RunState): Promise<Failure | undefined> {
 /** Regroups every journey of the run into issues, adds the judgements, and measures coverage. */
 function refreshFindings(state: RunState, round: number): void {
   const { model, version, factors } = state.plan;
-  // Always from the issues before the run, with every journey so far, so the last round's register is the run's own.
-  const confirmed = groupIssues({ journeys: state.run.journeys, model, version, previous: state.previous });
-  state.issues = mergeJudgements(confirmed, state.judged, version);
+  // From the last round's register (the project's issues before round 1), with every journey so far: the ids
+  // the run already gave, judgement ones included, are counted and kept, so an id never moves to another issue.
+  const confirmed = groupIssues({ journeys: state.run.journeys, model, version, previous: state.issues });
+  const unclear = unclearCases(model, state.tested);
+  state.issues = mergeJudgements({ register: confirmed, judged: state.judged, unclear, version });
   state.run.coverage = measureCoverage(factors, model, state.tested.map((item) => item.citizen));
   state.run.rounds = round;
 }
@@ -157,8 +159,7 @@ async function openRun(plan: RunPlan, signal: AbortSignal): Promise<Result<RunSt
     return ok({ ...project, runs: [...project.runs, run] });
   });
   if (!opened.ok) return opened;
-  const previous = opened.data.issues;
-  return ok({ plan, signal, run, previous, tested: [], judged: [], issues: previous, calls: [], savedCalls: 0 });
+  return ok({ plan, signal, run, tested: [], judged: [], issues: opened.data.issues, calls: [], savedCalls: 0 });
 }
 
 /** Ends the run: done when it finished, incomplete when it stopped early; saves it and returns it. */

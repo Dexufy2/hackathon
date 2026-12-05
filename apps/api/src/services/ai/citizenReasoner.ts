@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import {
-  describeCitizen, levelOf, ok,
-  type AiCall, type Citizen, type ClauseId, type FactorKey, type Journey, type JourneyStep, type PolicyModel, type Result,
+  ok,
+  type AiCall, type Citizen, type ClauseId, type Journey, type JourneyStep, type PolicyModel, type Result,
 } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
+import { describeForJudge } from './judgeDescription.js';
 
 // The AI Citizen Reasoner: gives its view on one case the rules couldn't decide because the policy leaves a
 // rule unclear. The outcome stays 'unknown'; the view only raises a "Needs your judgement" issue. The citizen
@@ -19,9 +20,6 @@ const JudgementSchema = z.object({
   clauseIds: z.array(z.string()),
 });
 
-// The state is left out: no rule depends on it, and in private mode it comes from the officer's file.
-const DESCRIBED_FACTORS: FactorKey[] = ['incomeBand', 'ageBand', 'appAccess', 'counterReachable', 'hasHelper', 'onRecipientList', 'actsOnDay'];
-
 const SYSTEM = `You help a programme officer with one case that a rules engine could not decide, because the policy leaves a rule unclear.
 
 Hard rules:
@@ -29,14 +27,6 @@ Hard rules:
 2. Rely only on the policy clauses given. reasoning is two or three plain-English sentences that say which words you relied on and what stays unclear.
 3. clauseIds lists the clause numbers you relied on. Never invent a clause number.
 4. Answer only by calling the tool.`;
-
-/** Describes the person by the levels of the factors that apply, such as "incomeBand: below". */
-function describeLevels(input: JudgeInput): string[] {
-  return DESCRIBED_FACTORS.flatMap((key) => {
-    const level = levelOf(key, input.model, input.citizen);
-    return level === null ? [] : [`- ${key}: ${level}`];
-  });
-}
 
 /** Describes one journey step by its label, clause and result. Only an unknown step keeps its sentence:
  * that sentence is a fixed template, while other steps can quote the citizen's own figures. */
@@ -50,11 +40,11 @@ function describeStep(step: JourneyStep): string {
 function buildPrompt(input: JudgeInput): string {
   const { model, citizen, journey } = input;
   const rule = model.rules.find((r) => r.id === journey.unknownCause?.ruleId);
-  const labels = describeCitizen(citizen);
+  const { levels, labels } = describeForJudge(model, citizen);
   return [
     `Policy clauses:\n${model.clauses.map((c) => `Clause ${c.id}:\n${c.text}`).join('\n\n')}`,
     `The unclear rule, as read from clause ${journey.unknownCause?.clauseId ?? 'unknown'}:\n${JSON.stringify(rule ?? null)}`,
-    `The person, described by test levels:\n${describeLevels(input).join('\n')}`,
+    `The person, described by test levels:\n${levels.map((level) => `- ${level}`).join('\n')}`,
     `Labels: ${labels.length > 0 ? labels.join('; ') : 'none'}`,
     `Their journey through the rules:\n${journey.steps.map(describeStep).join('\n')}`,
     'Outcome decided by the rules engine: unknown. Give your view.',
