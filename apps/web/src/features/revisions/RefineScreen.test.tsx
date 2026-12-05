@@ -1,0 +1,172 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { fixtureCitizens, fixtureModel, runJourney, type FixSuggestion, type Issue, type PolicyVersion } from '@civic/core';
+import { RefineScreen, type RefineScreenProps } from './RefineScreen';
+
+const MODEL = fixtureModel(['app']);
+const CLAUSE = MODEL.clauses.find((clause) => clause.id === '10')!;
+const NEW_TEXT = 'Recipients must acknowledge through the S Pay Global app or at an authorised counter.';
+
+const ISSUE: Issue = {
+  id: 'CZ-001', key: '10:step:acknowledge:channel', kind: 'no_route', severity: 'critical', type: 'confirmed',
+  title: 'No way to acknowledge without the app', clauseId: '10', witnessIds: ['H2', 'H3'], firstSeenVersion: 1, status: 'open', history: [],
+};
+
+const WITNESSES = fixtureCitizens()
+  .filter((citizen) => ISSUE.witnessIds.includes(citizen.id))
+  .map((citizen) => ({ citizen, journey: runJourney(MODEL, 1, citizen) }));
+
+const SUGGESTION: FixSuggestion = {
+  issueId: 'CZ-001', clauseId: '10', newText: NEW_TEXT, expectedEffect: 'Bob can claim at a counter.',
+  tradeoff: 'Counters need staff on hand.', suggestedIntents: ['add_route'], at: '2026-12-06T06:00:00.000Z',
+};
+
+/** Draws the Refine screen for CZ-001 on version 1, with these props changed. */
+function renderRefine(change: Partial<RefineScreenProps> = {}) {
+  const props: RefineScreenProps = {
+    issue: ISSUE, clause: CLAUSE, baseVersion: 1, witnesses: WITNESSES, clauseText: () => undefined,
+    suggestion: { status: 'idle' }, onSuggest: vi.fn(), onDismissSuggestion: vi.fn(), phase: { kind: 'draft' },
+    onCreate: vi.fn(), onAnswer: vi.fn(), onRetest: vi.fn(), suiteSize: 7, ...change,
+  };
+  return { props, ...render(<RefineScreen {...props} />) };
+}
+
+/** Version 2 as the AI read it, with one question still open. */
+function readVersion(answered = false): PolicyVersion {
+  const question = { id: 'q1', clauseId: '10', text: 'Is an authorised counter any Welfare Department office?', proposedReading: 'Yes.' };
+  const model = {
+    ...MODEL,
+    clauses: MODEL.clauses.map((clause) => (clause.id === '10' ? { ...clause, text: NEW_TEXT } : clause)),
+    questions: [answered ? { ...question, answer: { kind: 'confirm' as const } } : question],
+  };
+  return { number: 2, model, intent: ['add_route'], editedClauseIds: ['10'] };
+}
+
+describe('RefineScreen', () => {
+  it('shows version 1 directly above an editable copy, and holds Create back until the change is ready', async () => {
+    const { props } = renderRefine();
+    expect(screen.getByRole('heading', { level: 2, name: 'Change to clause 10' })).toBeInTheDocument();
+    expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
+    const editor = screen.getByRole('textbox', { name: 'Your new wording' });
+    expect(editor).toHaveValue(CLAUSE.text);
+    const create = screen.getByRole('button', { name: 'Create version 2 and retest' });
+    expect(create).toBeDisabled();
+    expect(screen.getByText('Change the wording and pick what it should do.')).toBeInTheDocument();
+
+    await userEvent.clear(editor);
+    await userEvent.type(editor, NEW_TEXT);
+    expect(create).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Add another way to complete a step' }));
+    expect(create).toBeEnabled();
+    await userEvent.click(create);
+    expect(props.onCreate).toHaveBeenCalledWith(expect.objectContaining({ text: NEW_TEXT, intents: ['add_route'] }));
+  });
+
+  it('asks the three intents, with an optional note', () => {
+    renderRefine();
+    const group = screen.getByRole('group', { name: 'What should this change do?' });
+    expect(within(group).getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'Add another way to complete a step', 'Change who qualifies', 'Make the wording clearer',
+    ]);
+    expect(within(group).getByRole('textbox', { name: 'Note, if you want one' })).toBeInTheDocument();
+  });
+
+  it('keeps the editor usable while a suggestion is written, and holds Suggest a wording back', async () => {
+    const { props } = renderRefine({ suggestion: { status: 'running' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Writing a suggestion for clause 10');
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Suggest a wording' })).toBeDisabled();
+    expect(screen.getByText('A suggestion is being written.')).toBeInTheDocument();
+    expect(props.onSuggest).not.toHaveBeenCalled();
+  });
+
+  it('shows the suggestion in place of the editor, and Use this wording fills it with the AI note and its effect', async () => {
+    renderRefine({ suggestion: { status: 'shown', suggestion: SUGGESTION } });
+    const shown = screen.getByRole('group', { name: /Suggested by AI/ });
+    expect(shown).toHaveTextContent(NEW_TEXT);
+    expect(shown).toHaveTextContent('Expected effect: Bob can claim at a counter.');
+    expect(shown).toHaveTextContent('Tradeoff: Counters need staff on hand.');
+    expect(screen.queryByRole('textbox', { name: 'Your new wording' })).not.toBeInTheDocument();
+
+    await userEvent.click(within(shown).getByRole('button', { name: 'Use this wording' }));
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
+    expect(screen.getByText('Edited from a suggestion by AI. Not approved yet.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Add another way to complete a step' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Create version 2 and retest' })).toBeEnabled();
+    expect(screen.getByText('Bob can claim at a counter.')).toBeInTheDocument();
+  });
+
+  it('asks before the suggestion replaces words the officer typed', async () => {
+    const { rerender, props } = renderRefine();
+    const editor = screen.getByRole('textbox', { name: 'Your new wording' });
+    await userEvent.type(editor, ' At a counter too.');
+    rerender(<RefineScreen {...props} suggestion={{ status: 'shown', suggestion: SUGGESTION }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Use this wording' }));
+    const question = screen.getByRole('group', { name: 'Replace your wording with the suggestion?' });
+    await userEvent.click(within(question).getByRole('button', { name: 'Use the suggestion' }));
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
+  });
+
+  it('asks before dismissing a suggestion', async () => {
+    const { props } = renderRefine({ suggestion: { status: 'shown', suggestion: SUGGESTION } });
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const question = screen.getByRole('group', { name: 'Dismiss this suggestion?' });
+    expect(question).toHaveTextContent('You can press Suggest a wording again.');
+    expect(props.onDismissSuggestion).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole('button', { name: 'Dismiss the suggestion' }));
+    expect(props.onDismissSuggestion).toHaveBeenCalledOnce();
+  });
+
+  it('shows a failed suggestion in the words it was given', () => {
+    renderRefine({ suggestion: { status: 'failed', error: 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.' } });
+    expect(screen.getByRole('status')).toHaveTextContent('The AI budget for this app is used up (USD 20.00).');
+  });
+
+  it('asks before discarding the draft, and puts the clause back', async () => {
+    const { props } = renderRefine();
+    const editor = screen.getByRole('textbox', { name: 'Your new wording' });
+    await userEvent.type(editor, ' Or at a counter.');
+    expect(props.onUnsavedChange).toBeUndefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+    const question = screen.getByRole('group', { name: 'Discard your new wording for clause 10?' });
+    expect(question).toHaveTextContent('Version 1 stays as it is.');
+    expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.click(within(question).getByRole('button', { name: 'Discard the draft' }));
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(CLAUSE.text);
+  });
+
+  it('reports unsaved wording so leaving can ask first', async () => {
+    const onUnsavedChange = vi.fn();
+    renderRefine({ onUnsavedChange });
+    expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your new wording' }), ' Or at a counter.');
+    expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('shows the questions inline once read, moves focus to the first, and holds Retest until they are answered', () => {
+    const { rerender, props } = renderRefine({ phase: { kind: 'reading', version: 2 } });
+    expect(screen.getByRole('status')).toHaveTextContent('Reading version 2');
+    rerender(<RefineScreen {...props} phase={{ kind: 'read', version: readVersion(), base: { number: 1, model: MODEL, confirmedAt: 'x', editedClauseIds: [] } }} />);
+    const questions = screen.getByRole('region', { name: 'Questions about version 2' });
+    const first = within(questions).getByText('Is an authorised counter any Welfare Department office?').closest('article');
+    expect(first).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Retest version 2' })).toBeDisabled();
+    expect(screen.getByText('Answer the questions first.')).toBeInTheDocument();
+  });
+
+  it('runs the retest once every question is answered', async () => {
+    const { props } = renderRefine({ phase: { kind: 'read', version: readVersion(true) } });
+    await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
+    expect(props.onRetest).toHaveBeenCalledOnce();
+  });
+
+  it('asks before leaving with unsaved words', async () => {
+    const leave = { onLeave: vi.fn(), onStay: vi.fn() };
+    renderRefine({ leave });
+    const question = screen.getByRole('group', { name: 'Leave without saving?' });
+    expect(question).toHaveTextContent("Your new wording for clause 10 isn't saved.");
+    await userEvent.click(within(question).getByRole('button', { name: 'Leave without saving' }));
+    expect(leave.onLeave).toHaveBeenCalledOnce();
+  });
+});

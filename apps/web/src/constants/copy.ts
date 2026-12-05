@@ -350,6 +350,168 @@ export const testRunWords = {
   resumeNote: 'Resume starts a new test run. It uses AI, so it adds to Spent so far.',
 } as const;
 
+// Refine and Retest (Task 21). Counts read "1 test citizen" or "2 test citizens"; names are joined as "Siti",
+// "Siti and Ravi" or "Siti, Ravi and Bob"; a server message sits inside a sentence without its own full stop.
+
+/** Says "1 test citizen" or "2 test citizens". */
+function revisionCitizens(count: number): string {
+  return `${count} test ${count === 1 ? 'citizen' : 'citizens'}`;
+}
+
+/** Says who a retest cleared: "the test citizen", "both test citizens" or "all 3 test citizens". */
+function revisionEveryone(count: number): string {
+  if (count === 1) return 'the test citizen';
+  return count === 2 ? 'both test citizens' : `all ${count} test citizens`;
+}
+
+/** Joins names as "Siti", "Siti and Ravi" or "Siti, Ravi and Bob". */
+function revisionNames(names: string[]): string {
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** Drops a server message's closing full stop, as in "The AI took too long." → "The AI took too long". */
+function revisionClip(message: string): string {
+  return message.trim().replace(/[.!]+$/, '');
+}
+
+/** Refine: change one clause, from the officer's own words or the AI's suggestion, then make and retest a new version. */
+export const refineWords = {
+  locked: `${stepUnlockLines.refine}.`,
+  noIssue: 'No issue chosen. Open an issue and press Suggest a fix.',
+  openIssues: 'Open Issues',
+  loadFailed: (message: string) => `We couldn't open this issue: ${revisionClip(message)}. Reload the page to try again.`,
+  noClause: 'This clause is no longer in the policy, so there is nothing to change.',
+  statusLine: (clauseId: string, issueId: string) => `Changing clause ${clauseId} for ${issueId}`,
+  changeTitle: (clauseId: string) => `Change to clause ${clauseId}`,
+  forIssue: (issueId: string, title: string) => `For issue ${issueId} · ${title}`,
+  version: (number: number) => `Version ${number}`,
+  newWording: 'Your new wording',
+  draftTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number} draft`,
+  newTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number}`,
+  editedFromAi: 'Edited from a suggestion by AI. Not approved yet.',
+  suggest: 'Suggest a wording',
+  suggestUsesAi: 'Uses AI credit.',
+  suggestRunning: 'A suggestion is being written.',
+  suggesting: (clauseId: string) => `Writing a suggestion for clause ${clauseId}`,
+  suggestFailed: (message: string) => `We couldn't get a suggestion: ${revisionClip(message)}. Write your own wording, or try again.`,
+  wordingLabel: 'Suggested wording',
+  expectedEffect: 'Expected effect',
+  tradeoff: 'Tradeoff',
+  useWording: 'Use this wording',
+  editIt: 'Edit it',
+  dismiss: 'Dismiss',
+  dismissTitle: 'Dismiss this suggestion?',
+  dismissBody: 'You can press Suggest a wording again.',
+  dismissConfirm: 'Dismiss the suggestion',
+  replaceTitle: 'Replace your wording with the suggestion?',
+  replaceBody: 'The words you typed for this clause are removed.',
+  replaceConfirm: 'Use the suggestion',
+  intentQuestion: 'What should this change do?',
+  noteLabel: 'Note, if you want one',
+  create: (number: number) => `Create version ${number} and retest`,
+  createHeld: 'Change the wording and pick what it should do.',
+  discard: 'Discard draft',
+  discardTitle: (clauseId: string) => `Discard your new wording for clause ${clauseId}?`,
+  discardBody: (number: number) => `Version ${number} stays as it is.`,
+  discardConfirm: 'Discard the draft',
+  reading: (number: number) => `Reading version ${number}`,
+  readFailed: (number: number, message: string) => `We couldn't read version ${number}: ${revisionClip(message)}.`,
+  questionsTitle: (number: number) => `Questions about version ${number}`,
+  questionsLead: 'Answer these so the retest reads your wording the way you meant it.',
+  retest: (number: number) => `Retest version ${number}`,
+  answerFirst: 'Answer the questions first.',
+  confirming: (number: number) => `Confirming version ${number}`,
+  replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
+  retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
+  whoTitle: 'Who this change is for',
+  whoBlocked: (count: number, clauseId: string) => `${revisionCitizens(count)} blocked at clause ${clauseId}`,
+  whoInIssue: (count: number) => `${revisionCitizens(count)} in this issue`,
+  noWitnesses: 'No test citizen is left in this issue.',
+  willShow: 'The retest will show what changes.',
+  leaveTitle: 'Leave without saving?',
+  leaveBody: (clauseId: string) => `Your new wording for clause ${clauseId} isn't saved.`,
+  leaveConfirm: 'Leave without saving',
+  thisSuggestion: 'This suggestion',
+  thisReading: 'This reading',
+} as const;
+
+/** Retest: how every test citizen moved between two versions, the officer's calls on side effects, and Mark fixed. */
+export const retestWords = {
+  locked: `${stepUnlockLines.retest}.`,
+  statusLine: (clauseIds: string[]) => `${clauseIds.length === 1 ? 'Clause' : 'Clauses'} ${revisionNames(clauseIds)} changed`,
+  thisRetest: 'This retest',
+  thisSearch: 'This search',
+  changeTitle: (clauseIds: string[]) => `Change to ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${revisionNames(clauseIds)}`,
+  forIssues: (issueIds: string[]) => `For ${revisionNames(issueIds)}`,
+  diffTab: (clauseId: string, from: number, to: number) => `Clause ${clauseId} · version ${from} to ${to}`,
+  removed: 'Removed:',
+  added: 'Added:',
+  showBoth: 'Show both versions',
+  hideBoth: 'Hide both versions',
+  confirmed: (number: number) => `Confirmed the reading of version ${number}`,
+  fromAi: 'Edited from a suggestion by AI.',
+  note: 'Note',
+  startNext: (number: number) => `Start version ${number}`,
+  resultsTitle: (number: number) => `Retest of version ${number}`,
+  replayed: (count: number) => `Replayed the same ${revisionCitizens(count)}. Retests make no AI calls.`,
+  removes: (count: number) => `This change removes ${count} ${count === 1 ? 'household' : 'households'} that could claim before.`,
+  noLongerClaim: (names: string[]) => `${revisionNames(names)} can no longer claim.`,
+  intended: 'This is intended',
+  undo: 'Undo this change',
+  intendedTitle: 'Record this as intended?',
+  intendedBody: (name: string) => `The report will say you chose this: ${name} can no longer claim. We'll record your name and the time.`,
+  intendedConfirm: 'Record as intended',
+  undoTitle: (name: string) => `Undo this change for ${name}?`,
+  undoBody: (name: string, next: number) =>
+    `We'll record that ${name} should still be able to claim, and version ${next} will need to put it right.`,
+  undoConfirm: 'Undo this change',
+  markedIntended: 'Marked as intended',
+  askedToUndo: 'Asked to undo this change',
+  countsLabel: 'What this retest found',
+  fixed: transitionWords.fixed,
+  stillBlocked: transitionWords.still_broken,
+  sideEffects: 'Side effects of your change',
+  newIssues: 'New issues',
+  tableLabel: 'How each test citizen moved',
+  citizen: 'Citizen',
+  inVersion: (number: number) => `Version ${number}`,
+  result: 'Result',
+  showAll: (count: number) => `Show all ${count}`,
+  showFewer: 'Show fewer',
+  sameOutcome: (count: number) => `${count} more ${count === 1 ? 'test citizen' : 'test citizens'} kept the same outcome.`,
+  changedHere: 'Changed in this retest',
+  nothingChanged: (next: number) => `No test citizen's outcome changed. Check the new wording, then start version ${next}.`,
+  issuesTitle: 'Issues this change touches',
+  canClaimNow: (count: number) => {
+    const who = revisionEveryone(count);
+    return `${who.charAt(0).toUpperCase()}${who.slice(1)} can claim now`;
+  },
+  stillBlockedLine: (blocked: number, total: number) => `${blocked} of ${revisionCitizens(total)} still blocked`,
+  stillBlockedReason: 'Fix the clause for everyone still blocked first.',
+  markFixed: 'Mark fixed',
+  markTitle: (issueId: string) => `Mark ${issueId} fixed?`,
+  markConfirm: (issueId: string) => `Mark ${issueId} fixed`,
+  markBody: (version: number, names: string[]) =>
+    `The retest of version ${version} shows ${revisionEveryone(names.length)} can now claim: ${revisionNames(names)}. We'll record your name and the time in the report. If a later version blocks them again, the issue reopens.`,
+  markedFixed: (issueId: string) => `Marked ${issueId} as fixed`,
+  needsRetest: (number: number) => `Version ${number} hasn't been retested yet.`,
+  needsRetestBody: 'A retest replays the same test citizens on the new wording. It makes no AI calls.',
+  retest: (number: number) => `Retest version ${number}`,
+  replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
+  retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
+  tryAgain: shellWords.tryAgain,
+  lookForNew: 'Look for new issues',
+  lookUsesAi: 'Uses AI credit.',
+  looking: 'Looking for new issues',
+  lookFailed: (message: string) => `We couldn't look for new issues: ${revisionClip(message)}.`,
+  lookNone: 'No new issues found.',
+  lookFound: (count: number) => `Found ${count} new ${count === 1 ? 'issue' : 'issues'}. Open Issues to see ${count === 1 ? 'it' : 'them'}.`,
+  lookStopped: 'Stopped looking. Nothing was added.',
+  lookStopFailed: (message: string) => `We couldn't stop the search: ${revisionClip(message)}.`,
+  stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
+} as const;
+
 // Home (Task 17): start a test from a policy PDF or the example, and reopen a past test.
 export const homeWords = {
   start: 'Start a test',

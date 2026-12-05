@@ -1,0 +1,277 @@
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import type { Clause, ClauseId, FixSuggestion, Issue, PolicyVersion, Question } from '@civic/core';
+import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
+import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
+import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
+import { Pane } from '@components/Pane/Pane';
+import { QuestionCard, type QuestionAnswer } from '@components/QuestionCard/QuestionCard';
+import { refineWords } from '@constants/copy';
+import type { Witness } from '@domain/issues';
+import type { JobEvent } from '@domain/jobs';
+import type { VersionInput } from '@domain/revisions';
+import { ClauseEditor } from './ClauseEditor';
+import { IntentPicker, IntentSummary } from './IntentPicker';
+import { ProblemLine } from './ProblemLine';
+import { RefineActions, type LeaveQuestion } from './RefineActions';
+import { RefineWho } from './RefineWho';
+import { SuggestionSlot, type SuggestionView } from './SuggestionSlot';
+import { useRefineDraft, type RefineDraft } from './useRefineDraft';
+
+// The Refine screen, drawn from data alone. On the left, the change: the clause as it stands ("Version 1") directly
+// above the editable copy, the AI's suggestion in its slot, Suggest a wording, and what the change should do. Once the
+// draft is sent it shows the new wording read-only, the AI's reading, and any questions the reading raised, inline,
+// before the retest runs. On the right, who the change is for. RefineRoute feeds it and runs the jobs.
+
+/** Where the new version is: still a draft, being read by the AI, or read and waiting for its questions and retest. */
+export type VersionPhase =
+  | { kind: 'draft'; error?: string }
+  | { kind: 'reading'; version: number; last?: JobEvent; sent?: VersionInput }
+  | { kind: 'read'; version: PolicyVersion; base?: PolicyVersion; step?: 'confirming' | 'retesting'; error?: string };
+
+export interface RefineScreenProps {
+  issue: Issue;
+  /** The clause as it stands in the latest confirmed version. */
+  clause: Clause;
+  /** The latest confirmed version, which the change starts from. */
+  baseVersion: number;
+  witnesses: Witness[];
+  clauseText: (clauseId: ClauseId) => ClauseSource | undefined;
+  suggestion: SuggestionView;
+  onSuggest: () => void;
+  onDismissSuggestion: () => void;
+  phase: VersionPhase;
+  onCreate: (draft: RefineDraft) => void;
+  /** The question whose answer is saving. */
+  answeringId?: string;
+  /** Why the last answer didn't save, as the API said it. */
+  answerError?: string;
+  onAnswer: (questionId: string, answer: QuestionAnswer) => void;
+  onRetest: () => void;
+  suiteSize: number;
+  /** Says whether a move away would lose words: changed wording, or Clarify words not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
+  /** A move away is held: the action bar asks before leaving. */
+  leave?: LeaveQuestion | null;
+}
+
+/** Shows the change beside who it is for. */
+export function RefineScreen(props: RefineScreenProps) {
+  const { issue, clause, witnesses, clauseText, phase, onUnsavedChange } = props;
+  const draftState = useRefineDraft(clause.text);
+  const [clarifyDrafts, setClarifyDrafts] = useState<Record<string, string>>({});
+  // Only the cards on screen count: a card that went away (its version confirmed) reports nothing more, and each
+  // entry is kept under its version, so a later version reusing a question id starts clean.
+  const shownVersion = phase.kind === 'read' ? phase.version.number : 0;
+  const typedClarify = openQuestions(phase).some((question) => (clarifyDrafts[`${shownVersion}:${question.id}`] ?? '').trim() !== '');
+  const unsaved = (phase.kind === 'draft' && draftState.changed) || typedClarify;
+
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+  }, [unsaved, onUnsavedChange]);
+
+  const used = draftState.draft.usedSuggestion;
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[482px_minmax(0,1fr)] gap-gutter design:grid-cols-[532px_minmax(0,1fr)]">
+      <ChangePanel
+        {...props}
+        draftState={draftState}
+        onClarifyDraft={(id, text) => setClarifyDrafts((all) => ({ ...all, [`${shownVersion}:${id}`]: text }))}
+      />
+      <RefineWho issue={issue} witnesses={witnesses} clauseText={clauseText} expectedEffect={used?.expectedEffect} />
+    </div>
+  );
+}
+
+interface ChangePanelProps extends RefineScreenProps {
+  draftState: ReturnType<typeof useRefineDraft>;
+  onClarifyDraft: (questionId: string, text: string) => void;
+}
+
+/** The left panel: the clause, the draft or the read version, and the action bar. */
+function ChangePanel(props: ChangePanelProps) {
+  const { issue, clause, baseVersion, phase, draftState, suiteSize, onCreate, onRetest, leave } = props;
+  const headingId = useId();
+  const firstQuestion = useRef<HTMLElement>(null);
+  const retestButton = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const draftVersion = phase.kind === 'read' ? phase.version.number : baseVersion + 1;
+  const questions = openQuestions(phase);
+  const unanswered = questions.filter((question) => !question.answer).length;
+  const before = quoteBefore(phase, clause, baseVersion);
+  useFocusOnceRead(phase, questions.length > 0 ? firstQuestion : retestButton);
+
+  return (
+    <Pane
+      aria-labelledby={headingId}
+      header={
+        <>
+          <h2 id={headingId} className="text-title text-ink">{refineWords.changeTitle(before.clauseId)}</h2>
+          <p className="truncate text-meta text-ink-muted">{refineWords.forIssue(issue.id, issue.title)}</p>
+        </>
+      }
+      actions={
+        <RefineActions
+          clauseId={before.clauseId}
+          phase={phase}
+          draftVersion={draftVersion}
+          baseVersion={before.version}
+          ready={draftState.ready}
+          touched={draftState.touched}
+          unanswered={unanswered}
+          suiteSize={suiteSize}
+          onCreate={() => onCreate(draftState.draft)}
+          onDiscard={() => {
+            draftState.reset();
+            editor.current?.focus();
+          }}
+          onRetest={onRetest}
+          leave={leave}
+          retestRef={retestButton}
+        />
+      }
+    >
+      <p className="text-meta font-semibold text-ink-muted">{refineWords.version(before.version)}</p>
+      <ClauseQuote clauseId={before.clauseId} text={before.text} page={before.page} version={before.version} />
+      {phase.kind === 'draft' ? (
+        <DraftBody {...props} draftVersion={draftVersion} editorRef={editor} />
+      ) : (
+        <SentBody {...props} firstQuestionRef={firstQuestion} />
+      )}
+    </Pane>
+  );
+}
+
+interface DraftBodyProps extends ChangePanelProps {
+  draftVersion: number;
+  editorRef: RefObject<HTMLTextAreaElement | null>;
+}
+
+/** The draft: the suggestion slot, the editable copy, Suggest a wording and what the change should do. */
+function DraftBody({ clause, draftVersion, suggestion, onSuggest, onDismissSuggestion, draftState, editorRef }: DraftBodyProps) {
+  const { draft, setText, setIntents, setNote, takeSuggestion, changed } = draftState;
+  const intentsRef = useRef<HTMLDivElement>(null);
+  // A suggestion stands in place of the editor until its wording is taken.
+  const taken = suggestion.suggestion !== undefined && draft.usedSuggestion?.at === suggestion.suggestion.at;
+  const showing = suggestion.status === 'shown' && !taken;
+  // Words the officer typed: anything other than the clause as it stands or the suggestion they last took.
+  const typedOwn = changed && draft.text.trim() !== (draft.usedSuggestion?.newText.trim() ?? '');
+
+  /** Puts the suggestion's wording in the editor, then moves focus on: into the editor to change it, or to the intents. */
+  const take = (how: 'use' | 'edit', chosen: FixSuggestion) => {
+    takeSuggestion(chosen);
+    // The editor is drawn again once the suggestion steps aside, so focus moves after that render.
+    requestAnimationFrame(() => (how === 'edit' ? editorRef.current?.focus() : intentsRef.current?.querySelector('input')?.focus()));
+  };
+
+  return (
+    <>
+      <SuggestionSlot
+        clauseId={clause.id}
+        view={taken ? { status: 'idle' } : suggestion}
+        replacesTyping={typedOwn}
+        onTake={take}
+        onDismiss={onDismissSuggestion}
+        className="mt-3"
+      />
+      {!showing && (
+        <ClauseEditor
+          ref={editorRef}
+          clauseId={clause.id}
+          draftVersion={draftVersion}
+          value={draft.text}
+          onChange={setText}
+          fromAi={draft.usedSuggestion !== undefined}
+          className="mt-3"
+        />
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <ActionWithReason
+          label={refineWords.suggest}
+          variant="secondary"
+          size="sm"
+          disabledReason={suggestion.status === 'running' ? refineWords.suggestRunning : undefined}
+          onClick={onSuggest}
+        />
+        {suggestion.status !== 'running' && <span className="text-meta text-ink-muted">{refineWords.suggestUsesAi}</span>}
+      </div>
+      <div ref={intentsRef}>
+        <IntentPicker chosen={draft.intents} note={draft.note} onChosenChange={setIntents} onNoteChange={setNote} className="mt-4" />
+      </div>
+    </>
+  );
+}
+
+interface SentBodyProps extends ChangePanelProps {
+  firstQuestionRef: RefObject<HTMLElement | null>;
+}
+
+/** The sent version: its new wording read-only, what it should do, and the reading's questions once read. */
+function SentBody({ clause, phase, draftState, answeringId, answerError, onAnswer, onClarifyDraft, firstQuestionRef }: SentBodyProps) {
+  const { draft } = draftState;
+  const read = phase.kind === 'read' ? phase.version : undefined;
+  const sent = phase.kind === 'reading' ? phase.sent : undefined;
+  const number = read?.number ?? (phase.kind === 'reading' ? phase.version : 0);
+  const changedIds = read?.editedClauseIds ?? sent?.edits.map((edit) => edit.clauseId) ?? [clause.id];
+  const sentText = (clauseId: string) => sent?.edits.find((edit) => edit.clauseId === clauseId)?.newText ?? draft.text;
+  const fromAi = read?.aiSuggested === true || draft.usedSuggestion !== undefined || sent?.suggestionIssueId !== undefined;
+  const questions = openQuestions(phase);
+
+  return (
+    <>
+      <p className="mt-3 text-meta font-semibold text-ink-muted">{refineWords.newWording}</p>
+      {changedIds.map((clauseId) => (
+        <ClauseQuote
+          key={clauseId}
+          clauseId={clauseId}
+          text={read?.model.clauses.find((candidate) => candidate.id === clauseId)?.text ?? sentText(clauseId)}
+          version={number}
+        />
+      ))}
+      {fromAi && <p className="mt-1 text-meta text-draft-violet">{refineWords.editedFromAi}</p>}
+      <IntentSummary chosen={read?.intent ?? sent?.intents ?? draft.intents} note={read ? read.intentNote : (sent?.note ?? draft.note)} className="mt-3" />
+      {questions.length > 0 && (
+        <section aria-label={refineWords.questionsTitle(number)} className="mt-4">
+          <h3 className="text-table font-semibold text-ink">{refineWords.questionsTitle(number)}</h3>
+          <p className="text-meta text-ink-muted">{refineWords.questionsLead}</p>
+          {answerError && <ProblemLine live className="mt-2">{answerError}</ProblemLine>}
+          <div className="mt-2 grid gap-3">
+            {questions.map((question, index) => (
+              <QuestionCard
+                key={question.id}
+                ref={index === 0 ? firstQuestionRef : undefined}
+                question={question}
+                busy={answeringId === question.id}
+                onAnswer={(answer) => onAnswer(question.id, answer)}
+                onDraftChange={(text) => onClarifyDraft(question.id, text)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Moves focus to the target once, when a version the officer just sent comes back read. */
+function useFocusOnceRead(phase: VersionPhase, target: RefObject<HTMLElement | null>) {
+  const sawReading = useRef(false);
+  useEffect(() => {
+    if (phase.kind === 'reading') sawReading.current = true;
+    if (phase.kind !== 'read' || !sawReading.current) return;
+    sawReading.current = false;
+    target.current?.focus();
+  }, [phase.kind, target]);
+}
+
+/** The questions still to answer on screen: those of a read version not yet confirmed. */
+function openQuestions(phase: VersionPhase): Question[] {
+  return phase.kind === 'read' && !phase.version.confirmedAt ? phase.version.model.questions : [];
+}
+
+/** The clause as it stood before the change: the latest confirmed wording for a draft, the version before a read one. */
+function quoteBefore(phase: VersionPhase, clause: Clause, baseVersion: number) {
+  if (phase.kind !== 'read') return { clauseId: clause.id, text: clause.text, page: clause.page, version: baseVersion };
+  const clauseId = phase.version.editedClauseIds[0] ?? clause.id;
+  const old = phase.base?.model.clauses.find((candidate) => candidate.id === clauseId);
+  return { clauseId, text: old?.text ?? clause.text, page: old?.page ?? clause.page, version: phase.base?.number ?? phase.version.number - 1 };
+}

@@ -1,0 +1,138 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney,
+  type Channel, type Issue, type PolicyVersion, type Project, type RetestResult,
+} from '@civic/core';
+import { startDiscovery } from '@services/runApi';
+import { decideChange, retestVersion } from '@services/revisionApi';
+import { markIssueFixed } from '@services/issueApi';
+import { fakeBrowser, openStep, openStream, realBrowser, shell } from './routeTestKit';
+import { RetestRoute } from './RetestRoute';
+
+// Every service is mocked and EventSource is a fake the test drives, so no test ever retests or searches for real.
+vi.mock('@services/runApi', () => ({ startTestRun: vi.fn(), getRun: vi.fn(), startDiscovery: vi.fn() }));
+vi.mock('@services/revisionApi', () => ({ startVersion: vi.fn(), retestVersion: vi.fn(), decideChange: vi.fn() }));
+vi.mock('@services/issueApi', () => ({ getIssue: vi.fn(), startFix: vi.fn(), markIssueFixed: vi.fn(), listIssues: vi.fn(), askAboutIssue: vi.fn() }));
+vi.mock('@services/jobApi', async (importOriginal) => ({ ...(await importOriginal<typeof import('@services/jobApi')>()), cancelJob: vi.fn() }));
+
+const SUITE = fixtureCitizens();
+const V1 = fixtureModel(['app', 'counter']);
+const V2 = fixtureModel(['counter']);
+
+/** One version of clause 10, confirmed unless said otherwise. */
+function version(number: number, model: typeof V1, confirmed = true): PolicyVersion {
+  return {
+    number, model, editedClauseIds: number > 1 ? ['10'] : [], intent: number > 1 ? ['add_route'] : undefined,
+    ...(confirmed ? { confirmedAt: `2026-12-06T0${number}:00:00.000Z` } : {}),
+  };
+}
+
+/** Version 2 drops the app, so Siti (H7) loses her claim. */
+function retestOf(channelsBefore: Channel[], channelsAfter: Channel[]): RetestResult {
+  const run = (channels: Channel[], number: number) => SUITE.map((citizen) => runJourney(fixtureModel(channels), number, citizen));
+  return compareVersions({ before: run(channelsBefore, 1), after: run(channelsAfter, 2), intents: ['add_route'] });
+}
+
+const ISSUE: Issue = {
+  id: 'CZ-001', key: '10:step:acknowledge:channel', kind: 'no_route', severity: 'critical', type: 'confirmed',
+  title: 'No way to acknowledge without the app', clauseId: '10', witnessIds: ['H3'], firstSeenVersion: 1, status: 'open', history: [],
+};
+
+/** A project with versions 1 and 2 and the given retests. */
+function projectWith(retests: RetestResult[], change: Partial<Project> = {}): Project {
+  return {
+    id: 'p1', name: 'SKAS 2026 example', createdAt: '2026-12-06T00:00:00.000Z', isExample: true,
+    versions: [version(1, V1), version(2, V2)], suite: SUITE, runs: [], issues: [ISSUE], retests, aiLog: [], approvals: [], ...change,
+  };
+}
+
+beforeEach(fakeBrowser);
+afterEach(realBrowser);
+
+describe('RetestRoute', () => {
+  it('says what unlocks the step while it is locked', () => {
+    shell.saved = projectWith([], { versions: [version(1, V1)] });
+    openStep('retest', <RetestRoute />, { retest: 'locked' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Retest' })).toBeInTheDocument();
+    expect(screen.getByText('Change a clause to unlock.')).toBeInTheDocument();
+  });
+
+  it('never retests by itself, and retests the latest confirmed version once when pressed', async () => {
+    shell.saved = projectWith([]);
+    vi.mocked(retestVersion).mockImplementation(async () => {
+      shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
+      return ok(shell.saved.retests[0]!);
+    });
+    openStep('retest', <RetestRoute />);
+    expect(screen.getByText("Version 2 hasn't been retested yet.")).toBeInTheDocument();
+    expect(retestVersion).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
+    expect(retestVersion).toHaveBeenCalledOnce();
+    expect(retestVersion).toHaveBeenCalledWith('p1', 2);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
+    expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed');
+    expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0, 'This retest');
+  });
+
+  it("shows the API's refusal to retest in the screen's sentence, with Try again", async () => {
+    shell.saved = projectWith([]);
+    vi.mocked(retestVersion).mockResolvedValue(fail('Retest the latest confirmed version.'));
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
+    expect(await screen.findByText('The retest stopped: Retest the latest confirmed version. Press Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('records "This is intended" on the latest retest, then reloads', async () => {
+    const latest = { ...retestOf(['app', 'counter'], ['counter']), fromVersion: 2, toVersion: 3 };
+    shell.saved = projectWith([retestOf(['app'], ['app', 'counter']), latest], { versions: [version(1, V1), version(2, V1), version(3, V2)] });
+    vi.mocked(decideChange).mockResolvedValue(ok(latest));
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'This is intended' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Record this as intended?' })).getByRole('button', { name: 'Record as intended' }));
+    expect(decideChange).toHaveBeenCalledWith('p1', 1, { citizenId: 'H7', decision: 'approve' });
+    expect(shell.reload).toHaveBeenCalled();
+  });
+
+  it('marks an issue fixed after asking, and shows the API refusal as it is', async () => {
+    shell.saved = projectWith([retestOf(['app'], ['app', 'counter'])], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
+    vi.mocked(markIssueFixed).mockResolvedValue(fail('Reword the clause first. It still reads as unclear.'));
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Mark CZ-001 fixed?' })).getByRole('button', { name: 'Mark CZ-001 fixed' }));
+    expect(markIssueFixed).toHaveBeenCalledWith('p1', 'CZ-001');
+    expect(await screen.findByText('Reword the clause first. It still reads as unclear.')).toBeInTheDocument();
+  });
+
+  it('looks for new issues on the retested version, then says what it found and what it cost', async () => {
+    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
+    vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
+    expect(startDiscovery).toHaveBeenCalledWith('p1', 2);
+    const stream = openStream();
+    stream.send({ type: 'progress', message: 'Looking for new issues.' });
+    expect(screen.getByText('Looking for new issues.')).toBeInTheDocument();
+
+    const found: Issue = { ...ISSUE, id: 'CZ-002', clauseId: '4' };
+    const run = { id: 'run-2', version: 2, status: 'done' as const, rounds: 1, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] }, stopReason: '', startedAt: '', costUsd: 0.04 };
+    shell.saved = { ...shell.saved, issues: [ISSUE, found], runs: [run] };
+    stream.send({ type: 'done', data: { runId: 'run-2' } });
+    expect(await screen.findByText('Found 1 new issue. Open Issues to see it.')).toBeInTheDocument();
+    expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.04, 'This search');
+  });
+
+  it('shows a used-up AI budget in the API words', async () => {
+    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
+    vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
+    const budget = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+    openStream().send({ type: 'failed', message: budget, kind: 'budget' });
+    expect(await screen.findByText(budget)).toBeInTheDocument();
+  });
+});
