@@ -13,7 +13,7 @@ const CORE = './packages/core/src';
 const API = './apps/api/src';
 const WEB = './apps/web/src';
 
-const API_FEATURES = ['projects', 'policy', 'population', 'testRuns', 'issues', 'revisions', 'reports', 'jobs'];
+const API_FEATURES = ['projects', 'policy', 'population', 'testRuns', 'issues', 'revisions', 'reports', 'jobs', 'spend'];
 const WEB_FEATURES = ['home', 'prepare', 'population', 'testRun', 'issues', 'revisions', 'report'];
 
 /** Builds one zone per feature folder so no feature can import a sibling feature. */

@@ -2,11 +2,12 @@ import { fail, type Result } from '@civic/core';
 
 // Turns any thrown error into a plain-English message and a kind the app can act on.
 
-export type ErrorKind = 'auth_expired' | 'throttled' | 'model_denied' | 'timeout' | 'invalid_output' | 'unknown';
+export type ErrorKind = 'auth_expired' | 'throttled' | 'model_denied' | 'timeout' | 'invalid_output' | 'budget' | 'unknown';
 export interface ParsedError { message: string; kind: ErrorKind }
 
-// invalid_output is never thrown: bedrockService raises it when an AI answer is cut off or malformed.
-type ThrownKind = Exclude<ErrorKind, 'invalid_output'>;
+// invalid_output and budget are never thrown: bedrockService raises invalid_output when an AI answer is cut off or
+// malformed, and budget when the app's AI spend has reached CIVIC_SPEND_LIMIT_USD.
+type ThrownKind = Exclude<ErrorKind, 'invalid_output' | 'budget'>;
 
 // Error names from Bedrock and from the SDK's SSO credential and token providers.
 const KIND_BY_NAME = new Map<string, ThrownKind>([

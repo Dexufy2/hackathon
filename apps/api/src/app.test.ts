@@ -47,4 +47,10 @@ describe('app', () => {
     const listed = await app.request('/api/projects');
     expect(await listed.json()).toEqual([expect.objectContaining({ name: 'SKAS 2026' })]);
   });
+
+  it('mounts the spend route at /api/spend', async () => {
+    const res = await app.request('/api/spend');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ spentUsd: 0, limitUsd: expect.any(Number) });
+  });
 });

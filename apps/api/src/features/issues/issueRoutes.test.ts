@@ -31,6 +31,7 @@ const SWK: Population = { mode: 'public', states: ['SWK'] };
 const PRIVATE: Population = { mode: 'private', fileName: 'list.csv', rowCount: 7, mapping: {} };
 const KEY = '10:step:acknowledge:channel';
 const BLOCKED_MESSAGE = 'Retest first. Some citizens are still blocked by this clause.';
+const BUDGET_USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
 const SWK_IMPACT = "About 40% of Sarawak households qualify on income. This issue blocks those who also can't use the app. How many that is hasn't been measured.";
 const FIX: FixProposal = {
   clauseId: '10', newText: 'The recipient must acknowledge the claim once in the app or at an authorised counter.',
@@ -294,6 +295,14 @@ describe('POST /api/projects/:id/issues/:issueId/ask', () => {
     expect(res.status).toBe(503);
     expect((await reload(project.id)).aiLog).toEqual([spent]);
   });
+
+  it('answers 429 with the plain message when the AI budget is used up', async () => {
+    mockAsk.mockResolvedValue(fail(BUDGET_USED_UP, 'budget'));
+    const project = await makeProject([makeIssue()]);
+    const res = await post(`/api/projects/${project.id}/issues/CZ-001/ask`, { question: 'Why?' });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: BUDGET_USED_UP });
+  });
 });
 
 describe('POST /api/projects/:id/issues/:issueId/fix', () => {
@@ -332,6 +341,12 @@ describe('POST /api/projects/:id/issues/:issueId/fix', () => {
     const saved = await reload(project.id);
     expect(saved.aiLog).toEqual([spent]);
     expect(saved).not.toHaveProperty('fixSuggestions');
+  });
+
+  it('fails the job with the budget message when the AI budget is used up', async () => {
+    mockFix.mockResolvedValue(fail(BUDGET_USED_UP, 'budget'));
+    const project = await makeProject([makeIssue()]);
+    expect(await runFix(project.id, 'CZ-001')).toEqual({ type: 'failed', message: BUDGET_USED_UP, kind: 'budget' });
   });
 
   it('refuses a second fix while one is being written', async () => {

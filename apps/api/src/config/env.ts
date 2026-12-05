@@ -12,6 +12,16 @@ function readEnv(name: string, fallback: string): string {
   return value ? value : fallback;
 }
 
+/** Reads a positive number from the environment; a missing value gives the fallback, and so does any other value, with one warning. */
+function readPositiveNumber(name: string, fallback: number): number {
+  const raw = readEnv(name, '');
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (Number.isFinite(value) && value > 0) return value;
+  console.warn(`[civic-zero] ${name} must be a positive number, such as 10. Using ${fallback} instead.`);
+  return fallback;
+}
+
 export const config = {
   apiPort: Number(readEnv('API_PORT', '8787')),
   webOrigin: `http://localhost:${readEnv('WEB_PORT', '5173')}`,
@@ -27,5 +37,7 @@ export const config = {
   dataDir: readEnv('CIVIC_DATA_DIR', fileURLToPath(new URL('../../.data', import.meta.url))),
   dataPackPath: fileURLToPath(new URL('../../data/datapack-my.json', import.meta.url)),
   runCostCapUsd: 1.0,
+  // The app-wide AI budget: no Bedrock call starts once the estimated spend in spend.json reaches it.
+  spendLimitUsd: readPositiveNumber('CIVIC_SPEND_LIMIT_USD', 10),
   aiConcurrency: 3,
 } as const;

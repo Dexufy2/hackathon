@@ -1,9 +1,30 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import type { AiCall } from '@civic/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { config } from '../config/env.js';
 import { callForJson, setSendForTests } from './bedrockService.js';
+import { recordSpend, spentSoFar } from './spendLedger.js';
+
+// The running total lives in memory here: no file is touched, and the limiter tests keep their microtask timing.
+// The limit is pinned before config loads, so a CIVIC_SPEND_LIMIT_USD in the repo's .env can't change the message.
+const ledger = vi.hoisted(() => {
+  vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+  return { totalUsd: 0 };
+});
+vi.mock('./spendLedger.js', () => ({
+  spentSoFar: vi.fn(async () => ({ ok: true, data: ledger.totalUsd })),
+  recordSpend: vi.fn(async (usd: number) => {
+    ledger.totalUsd += usd;
+    return { ok: true, data: ledger.totalUsd };
+  }),
+}));
+beforeEach(() => {
+  ledger.totalUsd = 0;
+  vi.mocked(recordSpend).mockClear();
+  vi.mocked(spentSoFar).mockClear();
+});
+afterAll(() => { vi.unstubAllEnvs(); });
 
 const GreetingSchema = z.object({ greeting: z.string() });
 const request = { purpose: 'greeting', tier: 'fast' as const, system: 'Be kind.', prompt: 'Say hello.', schema: GreetingSchema, toolName: 'give_greeting', maxTokens: 300 };
@@ -131,6 +152,93 @@ describe('callForJson', () => {
   it('returns throttled when Bedrock still throttles after the SDK retries', async () => {
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
     expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
+  });
+});
+
+describe('the app-wide AI budget', () => {
+  const USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { setSendForTests(); logged.mockRestore(); });
+
+  /** The USD each recordSpend call was given, in order. */
+  function recorded(): number[] {
+    return vi.mocked(recordSpend).mock.calls.map(([usd]) => usd);
+  }
+
+  it('refuses a call once the total reaches the limit, without sending it', async () => {
+    ledger.totalUsd = config.spendLimitUsd;
+    const send = vi.fn();
+    const onSpend = vi.fn();
+    setSendForTests(send);
+    expect(await callForJson({ ...request, onSpend })).toEqual({ ok: false, error: USED_UP, kind: 'budget' });
+    expect(send).not.toHaveBeenCalled();
+    expect(recordSpend).not.toHaveBeenCalled();
+    expect(onSpend).not.toHaveBeenCalled();
+  });
+
+  it('still sends a call while the total is just under the limit', async () => {
+    ledger.totalUsd = config.spendLimitUsd - 0.0001;
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hello' })));
+    expect(await callForJson(request)).toMatchObject({ ok: true });
+  });
+
+  it('records a successful call once, at its cost', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hello' })));
+    const r = await callForJson(request);
+    expect(recorded()).toHaveLength(1);
+    expect(recorded()[0]).toBeCloseTo(ONE_ATTEMPT_USD, 10);
+    expect(r.ok && r.data.call.costUsd).toBeCloseTo(ledger.totalUsd, 10);
+  });
+
+  it('records each attempt of a retried call once, adding up to the cost of the call it returns', async () => {
+    setSendForTests(vi.fn().mockResolvedValueOnce(reply({ greeting: 42 })).mockResolvedValueOnce(reply({ greeting: 'Hello' })));
+    const r = await callForJson(request);
+    expect(recorded()).toHaveLength(2);
+    expect(r.ok && r.data.call.costUsd).toBeCloseTo(ledger.totalUsd, 10);
+  });
+
+  it('records a failed but billed attempt once, at the cost onSpend reports', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hel' }, 'max_tokens')));
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(recorded()).toHaveLength(1);
+    expect(recorded()[0]).toBeCloseTo(onSpend.mock.calls[0]?.[0].costUsd ?? Number.NaN, 10);
+  });
+
+  it('records both billed attempts when the retry is also invalid', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 42 })));
+    await callForJson(request);
+    expect(recorded()).toHaveLength(2);
+    expect(ledger.totalUsd).toBeCloseTo(2 * ONE_ATTEMPT_USD, 10);
+  });
+
+  it('records nothing when the request failed before Bedrock billed it', async () => {
+    setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
+    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
+    expect(recordSpend).not.toHaveBeenCalled();
+  });
+
+  it('checks the budget again before the retry, reporting the billed first attempt', async () => {
+    ledger.totalUsd = config.spendLimitUsd - ONE_ATTEMPT_USD / 2;
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 42 }));
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    setSendForTests(send);
+    expect(await callForJson({ ...request, onSpend })).toEqual({ ok: false, error: USED_UP, kind: 'budget' });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(recorded()).toHaveLength(1);
+    expect(onSpend).toHaveBeenCalledTimes(1);
+  });
+
+  it('frees the request slot of every refused call', async () => {
+    ledger.totalUsd = config.spendLimitUsd;
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    const refused = await Promise.all(Array.from({ length: config.aiConcurrency + 4 }, () => callForJson(request)));
+    expect(refused.every((r) => !r.ok && r.kind === 'budget')).toBe(true);
+    ledger.totalUsd = 0;
+    expect(await callForJson(request)).toMatchObject({ ok: true });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -9,6 +9,7 @@ import { populationRoutes } from './features/population/index.js';
 import { projectRoutes } from './features/projects/index.js';
 import { reportRoutes } from './features/reports/index.js';
 import { revisionRoutes } from './features/revisions/index.js';
+import { spendRoutes } from './features/spend/index.js';
 import { testRunRoutes } from './features/testRuns/index.js';
 import { serverSettings } from './services/appSettings.js';
 import { loadDataPack } from './services/dataPackService.js';
@@ -29,6 +30,7 @@ app.route('/api/projects', issueRoutes);
 app.route('/api/projects', revisionRoutes);
 app.route('/api/projects', reportRoutes);
 app.route('/api/jobs', jobRoutes);
+app.route('/api/spend', spendRoutes);
 
 app.get('/api/datapack', async (c) => {
   const pack = await loadDataPack();

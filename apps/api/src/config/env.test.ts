@@ -1,0 +1,34 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// config reads the environment when first imported, so each case stubs the variable and imports a fresh copy.
+// A stubbed value, even a blank one, is never replaced by the repo's .env file.
+let warned: ReturnType<typeof vi.spyOn>;
+
+/** Imports a fresh config with CIVIC_SPEND_LIMIT_USD set to the given text. */
+async function limitFor(value: string): Promise<number> {
+  vi.stubEnv('CIVIC_SPEND_LIMIT_USD', value);
+  vi.resetModules();
+  return (await import('./env.js')).config.spendLimitUsd;
+}
+
+beforeEach(() => { warned = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+afterEach(() => { warned.mockRestore(); vi.unstubAllEnvs(); });
+
+describe('config.spendLimitUsd', () => {
+  it('is USD 10 when CIVIC_SPEND_LIMIT_USD is not set', async () => {
+    expect(await limitFor('')).toBe(10);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('takes a positive number', async () => {
+    expect(await limitFor('2.5')).toBe(2.5);
+    expect(await limitFor(' 20 ')).toBe(20);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it.each(['abc', '0', '-1', 'Infinity', '5 dollars'])('falls back to USD 10 for %j, warning once', async (value) => {
+    expect(await limitFor(value)).toBe(10);
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(String(warned.mock.calls[0]?.[0])).toContain('CIVIC_SPEND_LIMIT_USD');
+  });
+});

@@ -7,8 +7,10 @@ import { z } from 'zod';
 import { fail, ok, type AiCall, type Result } from '@civic/core';
 import { config } from '../config/env.js';
 import { failFromError } from '../utils/errorParser.js';
+import { recordSpend, spentSoFar } from './spendLedger.js';
 
 // Bedrock JSON calls: one forced tool call per request, checked with Zod, priced, and returned as an AiCall.
+// Every send first checks the app-wide AI budget, and every billed attempt is added to its running total.
 
 export type ModelTier = 'reasoning' | 'fast';
 export type ConverseSend = (input: ConverseCommandInput) => Promise<ConverseCommandOutput>;
@@ -87,15 +89,41 @@ function freeSlot(): void {
   else inFlight -= 1;
 }
 
-/** Sends one request within a slot and times it; a schema that cannot convert or a thrown SDK error becomes a failed Result. */
-async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
-  await takeSlot();
+/** Refuses a new request once the app's estimated AI spend has reached CIVIC_SPEND_LIMIT_USD. */
+async function checkBudget(): Promise<Result<true>> {
+  const spent = await spentSoFar();
+  if (!spent.ok) return spent;
+  if (spent.data < config.spendLimitUsd) return ok(true);
+  const limit = config.spendLimitUsd.toFixed(2);
+  return fail(`The AI budget for this app is used up (USD ${limit}). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.`, 'budget');
+}
+
+/** Adds one billed attempt's estimated cost to the app's running total; a failed save is logged by the ledger's writer. */
+async function recordAttemptCost(tier: ModelTier, response: ConverseCommandOutput): Promise<void> {
+  if (!response.usage) return;
+  await recordSpend(estimateCost(tier, response.usage.inputTokens ?? 0, response.usage.outputTokens ?? 0));
+}
+
+/** Sends one request and times it; a schema that cannot convert or a thrown SDK error becomes a failed Result. */
+async function sendOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
   const started = Date.now();
   try {
     const response = await send(buildInput(req, prompt));
     return ok({ response, latencyMs: Date.now() - started });
   } catch (cause) {
     return failFromError(cause);
+  }
+}
+
+/** Within a slot: checks the budget, sends one request, and records what the reply cost, so the next caller sees it. */
+async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
+  await takeSlot();
+  try {
+    const allowed = await checkBudget();
+    if (!allowed.ok) return allowed;
+    const sent = await sendOnce(req, prompt);
+    if (sent.ok) await recordAttemptCost(req.tier, sent.data.response);
+    return sent;
   } finally {
     freeSlot();
   }
