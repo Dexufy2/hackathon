@@ -1,4 +1,4 @@
-import type { ChangeIntent, Fact, IssueStatus, Outcome, Severity, TransitionKind } from '@civic/core';
+import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, Severity, StateCode, TransitionKind } from '@civic/core';
 
 // The UI word table: the only names the screens use for core's keys (build plan, Section 1).
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
@@ -80,6 +80,14 @@ export const words = {
   noChange: 'No change',
   otherChange: 'Other change',
   notTestedYet: 'Not tested yet',
+  passed: 'Passed',
+  doesNotApply: "Doesn't apply",
+  citizen: 'citizen',
+  citizens: 'citizens',
+  clause: 'Clause',
+  page: 'page',
+  version: 'version',
+  journeyInVersion: 'Journey in version',
 } as const;
 
 // What the officer sees when a call to the API fails without the server's own message. Each says what to do next.
@@ -89,3 +97,22 @@ export const apiErrorWords = {
   serverError: 'The server ran into a problem and sent no details. Try again.',
   badResponse: "Couldn't read the server's answer. Try again.",
 } as const;
+
+// A citizen's fact values in plain words, so a stored key such as not_usable or SWK never reaches the screen.
+export const factValueWords = {
+  yes: 'Yes',
+  no: 'No',
+  unknown: 'Unknown',
+  beforeDeadline: 'Before the deadline',
+  afterDeadline: 'After the deadline',
+} as const;
+
+export const householdTypeWords: Record<HouseholdType, string> = {
+  married: 'Married', single_parent: 'Single parent', widowed: 'Widowed', divorced: 'Divorced', single: 'Single',
+};
+
+export const stateNames: Record<StateCode, string> = {
+  JHR: 'Johor', KDH: 'Kedah', KTN: 'Kelantan', MLK: 'Melaka', NSN: 'Negeri Sembilan', PHG: 'Pahang', PRK: 'Perak',
+  PLS: 'Perlis', PNG: 'Pulau Pinang', SGR: 'Selangor', TRG: 'Terengganu', KUL: 'Kuala Lumpur', PJY: 'Putrajaya',
+  SBH: 'Sabah', SWK: 'Sarawak', LBN: 'Labuan',
+};
