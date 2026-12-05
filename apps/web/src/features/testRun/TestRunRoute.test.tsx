@@ -95,23 +95,25 @@ function FakeShell({ locked = false }: { locked?: boolean }) {
   return <Outlet context={context} />;
 }
 
-/** Opens the Test step of project p1 inside the fake shell. */
-function openTestStep(locked = false) {
+/** Opens the Test step of project p1 inside the fake shell, with the history state another step may hand over. */
+function openTestStep(locked = false, state?: unknown) {
   const router = createMemoryRouter(
     [{
       path: '/projects/:id',
       element: <FakeShell locked={locked} />,
       children: [{ path: 'test', element: <TestRunRoute /> }, { path: 'issues', element: <p>The issues screen</p> }],
     }],
-    { initialEntries: ['/projects/p1/test'] },
+    { initialEntries: [{ pathname: '/projects/p1/test', state }] },
   );
   render(<RouterProvider router={router} />);
+  return router;
 }
 
 const realMatchMedia = window.matchMedia;
 
 beforeEach(() => {
   FakeEventSource.instances = [];
+  window.sessionStorage.clear();
   vi.stubGlobal('EventSource', FakeEventSource);
   // The Situation Map's motion asks matchMedia when a cell changes; jsdom has none.
   Object.defineProperty(window, 'matchMedia', {
@@ -211,6 +213,43 @@ describe('TestRunRoute', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain('A test is already running. Wait for it to finish.');
     expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
+  it('follows the job Population hands over, hiding the last run until the new one is saved, and offers Stop', async () => {
+    const earlier = runOf({ status: 'done', rounds: 3 });
+    saved = projectWith([earlier]);
+    const router = openTestStep(false, { jobId: 'j-5' });
+    expect(latestStream().url).toBe(eventsUrl('j-5'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    await act(async () => {});
+    expect(router.state.location.state).toBeNull();
+
+    saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
+    latestStream().open();
+    latestStream().send({ type: 'progress', message: 'Round 1 done: 7 citizens tested.', data: { round: 1, citizensTested: 7, issues: { confirmed: 1, judgement: 0 }, coverage: COVERAGE, situationCells: [] } });
+    expect(await screen.findByText('Kong Ah Seng, Sarawak: Blocked at clause 10.')).toBeInTheDocument();
+  });
+
+  it('picks the job up again when the officer leaves the step and comes back while the run is running', async () => {
+    saved = projectWith([runOf({ status: 'running', rounds: 1 })]);
+    const router = openTestStep(false, { jobId: 'j-5' });
+    await act(() => router.navigate('/projects/p1/issues'));
+    expect(screen.getByText('The issues screen')).toBeInTheDocument();
+    await act(() => router.navigate('/projects/p1/test'));
+    expect(FakeEventSource.instances.map((source) => source.url)).toEqual([eventsUrl('j-5'), eventsUrl('j-5')]);
+    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+  });
+
+  it('leaves a remembered job alone once the saved run is no longer running', async () => {
+    saved = projectWith([runOf({ status: 'running', rounds: 1 })]);
+    const router = openTestStep(false, { jobId: 'j-5' });
+    await act(() => router.navigate('/projects/p1/issues'));
+    saved = projectWith([runOf({ status: 'done' })]);
+    openTestStep();
+    expect(await screen.findByRole('button', { name: 'See issues' })).toBeInTheDocument();
+    expect(FakeEventSource.instances).toHaveLength(1);
   });
 
   it('reloads every few seconds while a saved run is still running and its job cannot be followed', () => {
