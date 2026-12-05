@@ -6,19 +6,25 @@ import {
   type AiCall, type Citizen, type FixSuggestion, type Issue, type Journey, type PolicyModel, type PolicyVersion, type Population,
   type Project, type RetestResult, type Transition,
 } from '@civic/core';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { proposeFix, type FixProposal } from '../../services/ai/fixProposer.js';
 import { answerAboutIssue } from '../../services/ai/issueExplainer.js';
 import { followJob, type JobEvent } from '../../services/jobService.js';
 
 vi.mock('../../services/ai/issueExplainer.js', () => ({ answerAboutIssue: vi.fn() }));
 vi.mock('../../services/ai/fixProposer.js', () => ({ proposeFix: vi.fn() }));
+// The real data pack, wrapped so one test can make it fail to load. Imported only after the env is stubbed.
+vi.mock('../../services/dataPackService.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/dataPackService.js')>();
+  return { loadDataPack: vi.fn(actual.loadDataPack) };
+});
 const mockAsk = vi.mocked(answerAboutIssue);
 const mockFix = vi.mocked(proposeFix);
 
-// config reads CIVIC_DATA_DIR when first imported, so the app and store are imported after the env is stubbed.
+// config reads CIVIC_DATA_DIR when first imported, so the app, store and data pack are imported after the env is stubbed.
 let app: typeof import('../../app.js')['app'];
 let store: typeof import('../../services/projectStore.js');
+let mockPack: MockedFunction<typeof import('../../services/dataPackService.js')['loadDataPack']>;
 let dataDir: string;
 const WEB_ORIGIN = 'http://localhost:5173';
 const SWK: Population = { mode: 'public', states: ['SWK'] };
@@ -36,6 +42,7 @@ beforeAll(async () => {
   vi.stubEnv('CIVIC_DATA_DIR', dataDir);
   app = (await import('../../app.js')).app;
   store = await import('../../services/projectStore.js');
+  mockPack = vi.mocked((await import('../../services/dataPackService.js')).loadDataPack);
 });
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -60,6 +67,13 @@ function version(number: number, model: PolicyModel = fixtureModel(['app'])): Po
 function clause4Read(status: 'unclear' | 'rule'): PolicyModel {
   const model = fixtureModel(['app']);
   return { ...model, readings: model.readings.map((reading) => (reading.clauseId === '4' ? { ...reading, status } : reading)) };
+}
+
+/** The Appendix A model with clause 4's income limit moved to the given value. */
+function incomeLimitAt(value: number): PolicyModel {
+  const model = fixtureModel(['app']);
+  const rules = model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, conditions: [{ field: 'householdIncome' as const, op: '<' as const, value }] } : rule));
+  return { ...model, rules };
 }
 
 /** Builds an issue: by default the Appendix A acknowledge issue that blocks H2 and H3. */
@@ -163,6 +177,32 @@ describe('GET /api/projects/:id/issues', () => {
     });
     const [issue] = await listIssues(project.id);
     expect(issue?.impact).toMatch(/^About 40% of Sarawak households qualify on income\. (About|Between) \d+%( and \d+%)? of Selangor households qualify on income\. This issue blocks those who also can't reach a counter\. How many that is hasn't been measured\.$/);
+  });
+
+  it('gives a range when a Sarawak income bin straddles the limit', async () => {
+    // Under RM4,700: 40 bins lie wholly under it, and the bin from RM4,670 to RM4,762 straddles it.
+    const project = await makeProject([makeIssue()], { versions: [version(1, incomeLimitAt(4700))] });
+    const [issue] = await listIssues(project.id);
+    expect(issue?.impact).toBe("Between 40% and 41% of Sarawak households qualify on income. This issue blocks those who also can't use the app. How many that is hasn't been measured.");
+  });
+
+  it('says a recipient-list issue blocks those who also are not on the list', async () => {
+    const project = await makeProject([makeIssue({ key: '10:on_recipient_list', title: 'People not on the recipient list have no way to appeal' })]);
+    const [issue] = await listIssues(project.id);
+    expect(issue?.impact).toBe("About 40% of Sarawak households qualify on income. This issue blocks those who also aren't on the recipient list. How many that is hasn't been measured.");
+  });
+
+  it('falls back to a general sentence for any other requirement', async () => {
+    const project = await makeProject([makeIssue({ key: '10:step:pay:channel', title: 'Some people are blocked by clause 10' })]);
+    const [issue] = await listIssues(project.id);
+    expect(issue?.impact).toBe("About 40% of Sarawak households qualify on income. This issue blocks some of those households. How many that is hasn't been measured.");
+  });
+
+  it('leaves the impact out when the data pack fails to load, and still lists the issues', async () => {
+    mockPack.mockResolvedValueOnce(fail('The data pack is damaged. Rebuild it with npm run datapack.', 'invalid_data'));
+    const project = await makeProject([makeIssue()]);
+    expect(await listIssues(project.id)).toEqual([makeIssue()]);
+    expect(mockPack).toHaveBeenCalled();
   });
 
   it('leaves the impact out in private mode', async () => {
@@ -317,6 +357,7 @@ describe('POST /api/projects/:id/issues/:issueId/fix', () => {
 
 describe('POST /api/projects/:id/issues/:issueId/mark-fixed', () => {
   const fixedH2: Transition = { citizenId: 'H2', before: 'blocked', after: 'route_open', kind: 'fixed', issueKeyBefore: KEY };
+  const fixedH3: Transition = { citizenId: 'H3', before: 'blocked', after: 'route_open', kind: 'fixed', issueKeyBefore: KEY };
   const stillH3: Transition = { citizenId: 'H3', before: 'blocked', after: 'blocked', kind: 'still_broken', issueKeyBefore: KEY, issueKeyAfter: KEY };
 
   it('refuses mark-fixed before a passing retest', async () => {
@@ -334,13 +375,28 @@ describe('POST /api/projects/:id/issues/:issueId/mark-fixed', () => {
   });
 
   it('marks a blocking issue fixed after a passing retest, with history and an approval', async () => {
-    const project = await makeProject([makeIssue()], { versions: [version(1), version(2)], retests: [retest(2, [fixedH2])] });
+    const project = await makeProject([makeIssue()], { versions: [version(1), version(2)], retests: [retest(2, [fixedH2, fixedH3])] });
     const res = await post(`/api/projects/${project.id}/issues/CZ-001/mark-fixed`);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ issue: { id: 'CZ-001', status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] } });
     const saved = await reload(project.id);
     expect(saved.issues[0]?.status).toBe('fixed');
     expect(saved.approvals).toEqual([{ at: expect.any(String), what: 'Marked CZ-001 as fixed' }]);
+  });
+
+  it('refuses a blocking issue whose witness the latest retest never replayed', async () => {
+    // H3 joined after that retest, for example from a discovery round, so nobody has retested them.
+    const project = await makeProject([makeIssue()], { retests: [retest(2, [fixedH2])] });
+    const res = await post(`/api/projects/${project.id}/issues/CZ-001/mark-fixed`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: BLOCKED_MESSAGE });
+  });
+
+  it('marks an issue with no witnesses left fixed after a clean retest', async () => {
+    const project = await makeProject([makeIssue({ witnessIds: [] })], { retests: [retest(2, [fixedH2, fixedH3])] });
+    const res = await post(`/api/projects/${project.id}/issues/CZ-001/mark-fixed`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ issue: { status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] } });
   });
 
   it('refuses an unclear-rule issue while the latest retest still has its key', async () => {
@@ -357,6 +413,13 @@ describe('POST /api/projects/:id/issues/:issueId/mark-fixed', () => {
     // A judgement key never appears on a transition, so only the witnesses' outcomes can show it is resolved.
     const unknownH4: Transition = { citizenId: 'H4', before: 'unknown', after: 'unknown', kind: 'unchanged_other' };
     const project = await makeProject([judgementIssue()], { retests: [retest(2, [unknownH4])] });
+    const res = await post(`/api/projects/${project.id}/issues/CZ-003/mark-fixed`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Retest first. Some citizens still get an unclear result from this clause.' });
+  });
+
+  it('refuses a judgement issue whose witness the latest retest never replayed', async () => {
+    const project = await makeProject([judgementIssue()], { retests: [retest(2, [fixedH2])] });
     const res = await post(`/api/projects/${project.id}/issues/CZ-003/mark-fixed`);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Retest first. Some citizens still get an unclear result from this clause.' });

@@ -1,6 +1,7 @@
 import {
   fail, ok, runJourney,
-  type AiCall, type Clause, type FixSuggestion, type Issue, type PolicyVersion, type Project, type Result, type Severity,
+  type AiCall, type Clause, type FixSuggestion, type Issue, type PolicyVersion, type Project, type Result, type RetestResult,
+  type Severity,
 } from '@civic/core';
 import { proposeFix } from '../../services/ai/fixProposer.js';
 import { answerAboutIssue, type IssueAnswer, type Witness } from '../../services/ai/issueExplainer.js';
@@ -134,16 +135,26 @@ export async function startFix(projectId: string, issueId: string): Promise<Resu
   return ok(startJob('fix', projectId, (emit) => fixJob(context.data, emit)));
 }
 
-/** Checks a blocking or unclear-rule issue: the latest retest leaves nobody with its key. Gives the version it was fixed in. */
-function checkRetestKey(project: Project, issue: Issue): Result<number> {
+/** Finds the latest retest when it replayed every current witness of the issue; a person added since, such as by a
+ * discovery round, was never retested. */
+function retestOfAll(project: Project, issue: Issue): RetestResult | undefined {
   const retest = project.retests.at(-1);
+  const replayed = new Set(retest?.transitions.map((t) => t.citizenId));
+  return retest && issue.witnessIds.every((id) => replayed.has(id)) ? retest : undefined;
+}
+
+/** Checks a blocking or unclear-rule issue: the latest retest replayed every witness and left nobody with its key.
+ * Gives the version it was fixed in. */
+function checkRetestKey(project: Project, issue: Issue): Result<number> {
+  const retest = retestOfAll(project, issue);
   if (!retest || retest.transitions.some((t) => t.issueKeyAfter === issue.key)) return fail(RETEST_BLOCKED, 'conflict');
   return ok(retest.toVersion);
 }
 
-/** Checks a judgement issue: the latest retest leaves none of its witnesses unknown. Gives the version it was fixed in. */
+/** Checks a judgement issue: the latest retest replayed every witness and left none of them unknown. Gives the version
+ * it was fixed in. */
 function checkRetestJudgement(project: Project, issue: Issue): Result<number> {
-  const retest = project.retests.at(-1);
+  const retest = retestOfAll(project, issue);
   const witnesses = new Set(issue.witnessIds);
   if (!retest || retest.transitions.some((t) => witnesses.has(t.citizenId) && t.after === 'unknown')) return fail(RETEST_UNCLEAR, 'conflict');
   return ok(retest.toVersion);
