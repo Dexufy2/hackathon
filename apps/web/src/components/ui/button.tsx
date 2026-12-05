@@ -1,11 +1,11 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@utils/cn"
 import { Slot } from "radix-ui"
 
 // shadcn's button in Signboard sizes: primary actions (default, lg) are 40 px, controls (sm, xs, icon-sm) 32 px, all at
-// weight 600. Focus uses the app-wide 2 px outline from index.css, which turns yellow on the rail. Sizes use px or
-// Tailwind's own text-sm, not the named scale (text-body, text-table): cn reads a named size as a colour and drops it.
+// weight 600. Focus uses the app-wide 2 px outline from index.css, which turns yellow on the rail. Classes join through
+// @utils/cn, which knows the Signboard theme, so a screen may pass a named size (text-body, text-table) in className.
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-[15px] font-semibold whitespace-nowrap select-none active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-hairline disabled:bg-disabled disabled:text-disabled-ink aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
