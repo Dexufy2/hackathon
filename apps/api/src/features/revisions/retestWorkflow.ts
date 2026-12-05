@@ -13,6 +13,7 @@ export type DecisionInput = Omit<ChangeDecision, 'at'>;
 interface VersionPair { from: PolicyVersion; to: PolicyVersion }
 
 const CONFIRM_NEW = 'Confirm the new reading first.';
+const NOT_LATEST = 'Retest the latest confirmed version.';
 const NO_SUITE = 'Run the tests first.';
 const RETEST_GONE = 'This retest no longer exists.';
 const NO_DECISION = 'Only a side effect or an intended change needs a decision.';
@@ -21,11 +22,14 @@ const NEEDS_DECISION: readonly string[] = ['side_effect', 'intended_change'];
 
 const DecisionSchema = z.object({ citizenId: z.string().min(1), decision: z.enum(['approve', 'reject']) });
 
-/** Finds the two versions a retest compares: toVersion, which must be confirmed and at least 2, and the one before it. */
+/** Finds the two versions a retest compares: toVersion, the latest confirmed version and at least 2, and the one before. */
 function findPair(project: Project, toVersion: number): Result<VersionPair> {
   const to = project.versions.find((version) => version.number === toVersion);
+  if (!to?.confirmedAt) return fail(CONFIRM_NEW, 'conflict');
+  // An older version would regroup the issues on outdated rules and let mark-fixed pass on them.
+  if (project.versions.filter((version) => version.confirmedAt).at(-1) !== to) return fail(NOT_LATEST, 'conflict');
   const from = project.versions.find((version) => version.number === toVersion - 1);
-  return to?.confirmedAt && from ? ok({ from, to }) : fail(CONFIRM_NEW, 'conflict');
+  return from ? ok({ from, to }) : fail(CONFIRM_NEW, 'conflict');
 }
 
 /** Walks every citizen of the suite through one version with runJourney. */
@@ -46,7 +50,7 @@ function applyRetest(project: Project, toVersion: number): Result<Project> {
   return ok({ ...project, issues, retests: [...project.retests, result] });
 }
 
-/** Retests a confirmed version against the one before it, with no AI call, and appends the result to the project. */
+/** Retests the latest confirmed version against the one before it, with no AI call, and appends the result. */
 export async function retest(projectId: string, toVersion: number): Promise<Result<RetestResult>> {
   const saved = await updateProject(projectId, (project) => applyRetest(project, toVersion));
   if (!saved.ok) return saved;

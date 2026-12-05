@@ -361,13 +361,33 @@ describe('POST /api/projects/:id/versions', () => {
 
 describe('POST /api/projects/:id/versions/:v/retest', () => {
   it.each([
-    ['a version that does not exist', 3],
-    ['version 1, which has nothing before it', 1],
-  ])('asks for a confirmed new reading for %s', async (_name, v) => {
-    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
+    ['a version that does not exist', [version(1, ['app']), version(2, ['app', 'counter'])], 3],
+    ['version 1, which has nothing before it', [version(1, ['app'])], 1],
+  ])('asks for a confirmed new reading for %s', async (_name, versions, v) => {
+    const project = await makeProject({ versions });
     const res = await post(`${project.id}/versions/${v}/retest`);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Confirm the new reading first.' });
+  });
+
+  it('refuses a confirmed version that is not the latest one, and changes nothing', async () => {
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter']), version(3, ['counter'])] });
+    expect(await retest(project.id, 3)).toMatchObject({ ok: true });
+    const before = await reload(project.id);
+    const res = await post(`${project.id}/versions/2/retest`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Retest the latest confirmed version.' });
+    const after = await reload(project.id);
+    expect(after.retests).toEqual(before.retests);
+    expect(after.issues).toEqual(before.issues);
+  });
+
+  it('retests the latest confirmed version while a newer draft is still unconfirmed', async () => {
+    const draft = { ...version(3, ['counter']), confirmedAt: undefined };
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter']), draft] });
+    const res = await post(`${project.id}/versions/2/retest`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ fromVersion: 1, toVersion: 2 });
   });
 
   it('asks for the new reading to be confirmed first', async () => {
@@ -389,8 +409,10 @@ describe('POST /api/projects/:id/versions/:v/retest', () => {
 describe('POST /api/projects/:id/retests/:index/decide', () => {
   /** Creates a project with versions 1 to 3 confirmed and both retests done: V3 is counter only, so H7 is a side effect. */
   async function retestedProject(): Promise<Project> {
-    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter']), version(3, ['counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
     await retest(project.id, 2);
+    const retested = await reload(project.id);
+    await store.saveProject({ ...retested, versions: [...retested.versions, version(3, ['counter'])] });
     await retest(project.id, 3);
     return project;
   }
@@ -455,11 +477,22 @@ describe('the "Suggested by AI" label', () => {
     tradeoff: 'Counters need staff.', suggestedIntents: ['add_route'], at: CONFIRMED_AT,
   };
 
-  it('marks a version whose wording is the stored AI suggestion', async () => {
+  it('marks a version when every edit is the stored AI suggestion word for word', async () => {
     const project = await makeProject({ fixSuggestions: [suggestion] });
     const made = await createVersion(project.id, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }], intents: ADD_ROUTE, suggestionIssueId: 'CZ-001' }, noop);
     expect(made).toMatchObject({ ok: true, data: { aiSuggested: true } });
     expect((await reload(project.id)).versions[1]?.aiSuggested).toBe(true);
+  });
+
+  it('never marks a version where the officer typed one of the edits', async () => {
+    const project = await makeProject({ fixSuggestions: [suggestion] });
+    const typed = { clauseId: '4', newText: 'Category 1 Household: a household with a monthly gross household income below RM5,000 receives RM1,100.' };
+    const edits = [{ clauseId: '10', newText: APP_OR_COUNTER }, typed];
+    const made = await createVersion(project.id, { edits, intents: ADD_ROUTE, suggestionIssueId: 'CZ-001' }, noop);
+    if (!made.ok) throw new Error(made.error);
+    expect(made.data.editedClauseIds).toEqual(['10', '4']);
+    expect(made.data.aiSuggested).toBeUndefined();
+    expect((await reload(project.id)).versions[1]).not.toHaveProperty('aiSuggested');
   });
 
   it.each([

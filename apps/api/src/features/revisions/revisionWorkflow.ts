@@ -113,12 +113,13 @@ async function rereadModel(model: PolicyModel, edits: ClauseEdit[], calls: AiCal
   return ok(mergeReread(rewritten, edited, read.data.data));
 }
 
-/** Tells whether an edit is the AI's stored fix word for word, so the version is marked "Suggested by AI". */
+/** Tells whether every edit is the AI's stored fix word for word, so the version is marked "Suggested by AI". */
 function usesSuggestion(project: Project, input: VersionInput): boolean {
   if (!input.suggestionIssueId) return false;
   const suggestion = project.fixSuggestions?.find((candidate) => candidate.issueId === input.suggestionIssueId);
-  // Edits are trimmed when read, so the suggestion is compared trimmed too.
-  return input.edits.some((edit) => edit.clauseId === suggestion?.clauseId && edit.newText === suggestion.newText.trim());
+  // One typed edit means the officer wrote part of the version, so it is never labelled as the AI's. Edits are trimmed
+  // when read, so the suggestion is compared trimmed too.
+  return input.edits.every((edit) => edit.clauseId === suggestion?.clauseId && edit.newText === suggestion.newText.trim());
 }
 
 /** Builds the new unconfirmed version: its model, what changed and why, and the AI label only when the AI's words were used. */
