@@ -71,9 +71,10 @@ function fixtureReread(edited: Clause[]): ReadingChunk {
   return { readings: model.readings.filter((r) => r.clauseId === '10'), rules: model.rules.filter((r) => r.clauseId === '10'), questions: [] };
 }
 
-/** Builds a confirmed version of the Appendix A policy whose acknowledge step allows the given channels. */
-function version(number: number, channels: Channel[], intent: ChangeIntent[] = ADD_ROUTE, model?: PolicyModel): PolicyVersion {
-  return { number, model: model ?? fixtureModel(channels), editedClauseIds: number > 1 ? ['10'] : [], intent, confirmedAt: CONFIRMED_AT };
+/** Builds a confirmed Appendix A version allowing the given channels; after version 1 it adds a route unless told otherwise. */
+function version(number: number, channels: Channel[], change: { intent?: ChangeIntent[]; model?: PolicyModel } = {}): PolicyVersion {
+  const intent = change.intent ?? (number > 1 ? ADD_ROUTE : []);
+  return { number, model: change.model ?? fixtureModel(channels), editedClauseIds: number > 1 ? ['10'] : [], intent, confirmedAt: CONFIRMED_AT };
 }
 
 /** Creates a saved project: confirmed version 1 (app only), the citizens, and the issues they find on version 1. */
@@ -83,7 +84,7 @@ async function makeProject(extra: Partial<Project> = {}, suite: Citizen[] = fixt
   const model = fixtureModel(['app']);
   const issues = groupIssues({ journeys: suite.map((citizen) => runJourney(model, 1, citizen)), model, version: 1, previous: [] });
   const project: Project = {
-    ...created.data, versions: [version(1, ['app'], [])], population: { mode: 'public', states: ['SWK'] }, suite, issues, ...extra,
+    ...created.data, versions: [version(1, ['app'])], population: { mode: 'public', states: ['SWK'] }, suite, issues, ...extra,
   };
   await store.saveProject(project);
   return project;
@@ -167,7 +168,7 @@ describe('createVersion and retest', () => {
   });
 
   it('makes no Bedrock call at all during a retest', async () => {
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
     const sent = vi.fn();
     bedrock.setSendForTests(sent);
     const res = await post(`${project.id}/versions/2/retest`);
@@ -179,7 +180,7 @@ describe('createVersion and retest', () => {
   });
 
   it('replays the whole suite on both versions', async () => {
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
     const result = await retest(project.id, 2);
     expect(result.ok && result.data.transitions.map((t) => t.citizenId)).toEqual(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7']);
   });
@@ -190,14 +191,14 @@ describe('createVersion and retest', () => {
       type: 'judgement', title: "Clause 10 can't decide this case: can't use the app", clauseId: '10', witnessIds: ['H2', 'H3'],
       firstSeenVersion: 1, status: 'new', history: [{ version: 1, status: 'new' }], aiNote: "Can't tell. Clause 10 is silent.",
     };
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
     await store.saveProject({ ...project, issues: [...project.issues, judgement] });
     expect(await retest(project.id, 2)).toMatchObject({ ok: true });
     expect((await reload(project.id)).issues.find((issue) => issue.id === 'CZ-002')).toEqual(judgement);
   });
 
   it('appends a new result for each retest', async () => {
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
     await retest(project.id, 2);
     await retest(project.id, 2);
     expect((await reload(project.id)).retests).toHaveLength(2);
@@ -363,7 +364,7 @@ describe('POST /api/projects/:id/versions/:v/retest', () => {
     ['a version that does not exist', 3],
     ['version 1, which has nothing before it', 1],
   ])('asks for a confirmed new reading for %s', async (_name, v) => {
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
     const res = await post(`${project.id}/versions/${v}/retest`);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Confirm the new reading first.' });
@@ -378,7 +379,7 @@ describe('POST /api/projects/:id/versions/:v/retest', () => {
   });
 
   it('asks for a test run first when nobody has been tested', async () => {
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter'])] }, []);
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] }, []);
     const res = await post(`${project.id}/versions/2/retest`);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Run the tests first.' });
@@ -388,7 +389,7 @@ describe('POST /api/projects/:id/versions/:v/retest', () => {
 describe('POST /api/projects/:id/retests/:index/decide', () => {
   /** Creates a project with versions 1 to 3 confirmed and both retests done: V3 is counter only, so H7 is a side effect. */
   async function retestedProject(): Promise<Project> {
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app', 'counter']), version(3, ['counter'])] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter']), version(3, ['counter'])] });
     await retest(project.id, 2);
     await retest(project.id, 3);
     return project;
@@ -413,7 +414,7 @@ describe('POST /api/projects/:id/retests/:index/decide', () => {
   it('records a decision on an intended change', async () => {
     const lowered = fixtureModel(['app']);
     const model = { ...lowered, rules: lowered.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, conditions: [{ field: 'householdIncome' as const, op: '<' as const, value: 4500 }] } : rule)) };
-    const project = await makeProject({ versions: [version(1, ['app'], []), version(2, ['app'], ['change_eligibility'], model)] });
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app'], { intent: ['change_eligibility'], model })] });
     const result = await retest(project.id, 2);
     expect(result.ok && result.data.transitions.find((t) => t.citizenId === 'H1')?.kind).toBe('intended_change');
     const res = await post(`${project.id}/retests/0/decide`, { citizenId: 'H1', decision: 'approve' });

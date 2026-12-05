@@ -72,8 +72,7 @@ function asProposed(citizen: Citizen, proposal: ProposedCitizen): Citizen {
   return { ...citizen, name: proposal.name, story: proposal.story, origin: 'architect', facts: citizen.facts.map(neverFromData) };
 }
 
-/** Turns the AI's proposals into citizens numbered from ids.first (1 when not given) after the prefix, as in CZ-R2-0001;
- * only their levels set any fact. */
+/** Turns the AI's proposals into citizens numbered from ids.first (default 1), as in CZ-R2-0001; only levels set facts. */
 export function proposalsToCitizens(proposals: ProposedCitizen[], plan: RunPlan, ids: CitizenIds): Citizen[] {
   // Rows hold only the factors the AI chose levels for, as pairwise rows hold only the factors in play.
   const cases = proposals.map((proposal) => proposal.levels as Record<FactorKey, string>);

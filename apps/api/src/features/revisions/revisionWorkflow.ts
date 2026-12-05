@@ -88,9 +88,9 @@ function withNewWording(model: PolicyModel, edits: ClauseEdit[]): PolicyModel {
   return { ...model, clauses: model.clauses.map((clause) => ({ ...clause, text: wording.get(clause.id) ?? clause.text })) };
 }
 
-/** Swaps in the reread of the edited clauses: their readings, rules and questions. Every other clause keeps its reading
- * and rules, its rule ids never move, and its answered questions stay with the version that asked them. */
+/** Swaps in the reread of the edited clauses; every other clause keeps its reading, rules and rule ids. */
 function mergeReread(model: PolicyModel, edited: Clause[], raw: ReadingChunk): PolicyModel {
+  // The answered questions of unedited clauses stay with the version that asked them: Confirm would resend them to the AI.
   const cleaned = cleanChunk(edited, raw);
   // cleanChunk runs checkReading on the edited clauses; assembleModel adds placeholders and questions for skipped or
   // unclear ones, as in the first reading.
@@ -122,8 +122,8 @@ function usesSuggestion(project: Project, input: VersionInput): boolean {
 }
 
 /** Builds the new unconfirmed version: its model, what changed and why, and the AI label only when the AI's words were used. */
-function buildVersion(project: Project, number: number, model: PolicyModel, input: VersionInput): PolicyVersion {
-  const version: PolicyVersion = { number, model, intent: input.intents, editedClauseIds: input.edits.map((edit) => edit.clauseId) };
+function buildVersion(project: Project, input: VersionInput, read: Pick<PolicyVersion, 'number' | 'model'>): PolicyVersion {
+  const version: PolicyVersion = { ...read, intent: input.intents, editedClauseIds: input.edits.map((edit) => edit.clauseId) };
   if (input.note) version.intentNote = input.note;
   if (usesSuggestion(project, input)) version.aiSuggested = true;
   return version;
@@ -136,9 +136,9 @@ function appendVersion(project: Project, base: number, version: PolicyVersion): 
   return ok({ ...project, versions: [...project.versions, version] });
 }
 
-/** Makes a new unconfirmed version from the latest confirmed one: copies it, swaps in the new wording and rereads only
- * the edited clauses. A failed reread saves only its AI calls. */
+/** Makes a new unconfirmed version from the latest confirmed one by rereading only the edited clauses. */
 export async function createVersion(projectId: string, input: VersionInput, emit: JobListener): Promise<Result<PolicyVersion>> {
+  // A failed reread saves only its AI calls.
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
   const base = checkEditable(loaded.data, input.edits);
@@ -150,7 +150,7 @@ export async function createVersion(projectId: string, input: VersionInput, emit
   const logged = await appendAiCalls(projectId, calls); // spend is saved even when the reread fails
   if (!model.ok) return model;
   if (!logged.ok) return logged;
-  const version = buildVersion(loaded.data, base.data.number + 1, model.data, input);
+  const version = buildVersion(loaded.data, input, { number: base.data.number + 1, model: model.data });
   const saved = await updateProject(projectId, (project) => appendVersion(project, base.data.number, version));
   return saved.ok ? ok(version) : saved;
 }

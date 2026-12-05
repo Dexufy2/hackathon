@@ -51,8 +51,7 @@ async function proposeNew(project: Project, plan: RunPlan, calls: AiCall[]): Pro
   return ok(proposalsToCitizens(proposed.data.data.citizens, plan, { round: 1, idPrefix, first: nextNumber(project.suite, idPrefix) }));
 }
 
-/** Adds the new people to the suite as it is now, replays all of it on the version, regroups the confirmed issues
- * and saves the round as a run. */
+/** Adds the new people to the suite as it is now, replays all of it on the version and saves the round as a run. */
 function applyDiscovery(project: Project, found: Found): Result<Project> {
   const checked = checkDiscoverable(project, found.plan.version);
   if (!checked.ok) return checked;
