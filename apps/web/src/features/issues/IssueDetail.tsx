@@ -14,8 +14,8 @@ import { issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
 import { IssueStatusTag, IssueTypeTag } from './IssueTags';
 
-// The open issue's panel. The pinned header names it (severity, ID, status, type, title, how many it affects) beside a
-// ghost Copy link. The body reads in the layout's order: the impact line (public mode only, the API's words), what the
+// The open issue's panel. The pinned header names it (severity, ID, status, type, title, how many test citizens still
+// in the test it affects, the same count as Who this affects) beside a ghost Copy link. The body reads in the layout's order: the impact line (public mode only, the API's words), what the
 // test can't show, the clause quote, the AI's note on a judgement issue, then Ask about this issue. The action bar holds
 // the one primary action, Suggest a fix, a link to Refine with this issue preloaded. Marking an issue fixed happens on
 // Retest, so here the status is only shown.
@@ -24,6 +24,8 @@ const BODY = 'px-4 pt-3 pb-4 design:px-5 design:pt-3.5 design:pb-4.5';
 
 export interface IssueDetailProps {
   issue: Issue;
+  /** How many of its test citizens are still in the test: the ones Who this affects shows. */
+  reach: number;
   /** The issue's clause in the latest confirmed version; null once the clause is gone. */
   clause: Clause | null;
   /** The latest confirmed version's number, for the clause tab. */
@@ -41,13 +43,14 @@ export interface IssueDetailProps {
 }
 
 /** Shows one issue's evidence, with Copy link in the header and Suggest a fix in the action bar. */
-export function IssueDetail({ issue, clause, version, impact, evidenceLimit, link, refineHref, ask }: IssueDetailProps) {
+export function IssueDetail(props: IssueDetailProps) {
+  const { issue, reach, clause, version, impact, evidenceLimit, link, refineHref, ask } = props;
   const headingId = useId();
   return (
     <Pane
       aria-labelledby={headingId}
       bodyClassName={BODY}
-      header={<IssueHeader issue={issue} headingId={headingId} link={link} />}
+      header={<IssueHeader issue={issue} reach={reach} headingId={headingId} link={link} />}
       actions={
         <Button asChild>
           <Link to={refineHref} className="no-underline">
@@ -78,11 +81,18 @@ export function IssueDetail({ issue, clause, version, impact, evidenceLimit, lin
   );
 }
 
-/** The pinned header: the issue's tags, title and reach, with Copy link on the right. */
-function IssueHeader({ issue, headingId, link }: { issue: Issue; headingId: string; link: string }) {
+interface IssueHeaderProps {
+  issue: Issue;
+  reach: number;
+  headingId: string;
+  link: string;
+}
+
+/** The pinned header: the issue's tags, title and reach, with Copy link on the right and its status line below. */
+function IssueHeader({ issue, reach, headingId, link }: IssueHeaderProps) {
   return (
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <SeverityBadge severity={issue.severity} />
           <span className="font-num text-meta text-ink-muted tabular-nums">{issue.id}</span>
@@ -94,7 +104,7 @@ function IssueHeader({ issue, headingId, link }: { issue: Issue; headingId: stri
         <h2 id={headingId} className="mt-2 text-section text-ink">
           {issue.title}
         </h2>
-        <p className="mt-0.5 text-table text-ink-muted">{issuesWords.affects(issue.witnessIds.length)}</p>
+        <p className="mt-0.5 text-table text-ink-muted">{issuesWords.affects(reach)}</p>
       </div>
       <CopyLinkButton key={issue.id} link={link} />
     </div>

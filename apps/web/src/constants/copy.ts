@@ -258,11 +258,13 @@ export const issuesWords = {
   empty: 'No issues found in what we tested. Check What we did not test before you rely on this.',
   openUntested: 'Open What we did not test',
   loadFailed: "We couldn't load the issues. Reload the page to try again.",
-  /** The list header: "5 issues", or "2 of 5 issues" while filters hide some. */
+  /** The step's Locked state, before any test has run. */
+  locked: 'Run a test to unlock.',
+  /** The list header, counting every issue whatever its status: "5 issues", or "2 of 5 issues" while filters hide some. */
   listCount: (shown: number, total: number) =>
     `${shown === total ? '' : `${shown} of `}${total} ${total === 1 ? 'issue' : 'issues'}`,
-  /** The top bar's status line: the issues still open in the latest confirmed version, as in "5 issues in version 1". */
-  statusLine: (open: number, version: number) => `${open} ${open === 1 ? 'issue' : 'issues'} in version ${version}`,
+  /** The top bar's status line, counting only the issues still open (new, open or reopened): "3 open issues in version 1". */
+  statusLine: (open: number, version: number) => `${open} open ${open === 1 ? 'issue' : 'issues'} in version ${version}`,
   filterSeverity: 'Filter by severity',
   anySeverity: 'Any severity',
   filterType: 'Filter by type',
@@ -297,6 +299,8 @@ export const issuesWords = {
   askHint: 'The AI answers from this clause and these test citizens. Each question adds a little to Spent so far.',
   writeQuestion: 'Write a question first.',
   thinking: 'Thinking about your question',
+  /** Labels the question an answer is for, shown above that answer. */
+  youAsked: 'You asked',
   /** A failed question, with the server's reason; its own full stop is dropped so the sentence reads once. */
   askFailed: (message: string) => `We couldn't get an answer: ${message.trim().replace(/[.!?]+$/, '')}. Try asking again.`,
   basedOn: (clauseIds: string[]) => `Based on ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${issueClauseList(clauseIds)}`,

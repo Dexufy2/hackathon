@@ -62,6 +62,26 @@ describe('IssuesScreen', () => {
     expect(first).toHaveAttribute('href', '/CZ-001');
   });
 
+  it('keeps the focus ring visible on the open row, inside its blue marker rather than on top of it', () => {
+    renderList('CZ-002');
+    const [closed, open] = screen.getAllByRole('link');
+    expect(open).toHaveClass('focus-visible:-outline-offset-[6px]');
+    expect(open).not.toHaveClass('focus-visible:-outline-offset-2');
+    expect(closed).toHaveClass('focus-visible:-outline-offset-2');
+  });
+
+  it('counts only the test citizens still in the test, as Who this affects does', () => {
+    render(
+      <MemoryRouter>
+        <IssuesScreen issues={ISSUES} citizensInTest={new Set(['H0', 'H1', 'H4'])} />
+      </MemoryRouter>,
+    );
+    const rows = screen.getAllByRole('link');
+    expect(within(rows[0]!).getByText('Affects 3 test citizens')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Affects 1 test citizen')).toBeInTheDocument();
+    expect(within(rows[2]!).getByText('Affects 0 test citizens')).toBeInTheDocument();
+  });
+
   it('narrows the list by type and status, says when nothing matches, and clears the filters', async () => {
     const user = userEvent.setup();
     renderList();

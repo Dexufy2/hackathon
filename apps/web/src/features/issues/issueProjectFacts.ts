@@ -4,7 +4,8 @@ import { stateNames } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 
 // What the Issues screen reads from the saved project and an issue's witnesses: the version issues are judged on, the
-// clause text a citizen card quotes, the place a public test covered, and how many issues are still open.
+// clause text a citizen card quotes, the place a public test covered, how many test citizens an issue still reaches,
+// and how many issues are still open.
 
 const OPEN_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
 
@@ -27,6 +28,20 @@ export function testedPlace(project: Project): string | undefined {
   if (population?.mode !== 'public' || population.states.length !== 1) return undefined;
   const [only] = population.states;
   return only ? stateNames[only] : undefined;
+}
+
+/** Collects the IDs of the test citizens in the project's current test suite. */
+export function citizensInTestOf(project: Project): ReadonlySet<string> {
+  return new Set(project.suite.map((citizen) => citizen.id));
+}
+
+/**
+ * Counts an issue's test citizens who are still in the test: the ones Who this affects can show, since the API skips
+ * any no longer in the suite. With no suite to check against, every test citizen the issue was found with counts.
+ */
+export function reachOf(issue: Issue, citizensInTest?: ReadonlySet<string>): number {
+  if (!citizensInTest) return issue.witnessIds.length;
+  return issue.witnessIds.filter((id) => citizensInTest.has(id)).length;
 }
 
 /** Counts the issues still open: new, open or reopened. */

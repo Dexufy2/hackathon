@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,8 @@ const DETAILS: Record<string, IssueDetail> = {
 function testedProject(): Project {
   const model = { clauses: [CLAUSE_10, CLAUSE_12] } as unknown as PolicyVersion['model'];
   return {
-    id: 'p1', name: 'SKAS 2026', createdAt: AT, isExample: false, suite: [], issues: [CRITICAL, JUDGEMENT], retests: [],
+    id: 'p1', name: 'SKAS 2026', createdAt: AT, isExample: false, issues: [CRITICAL, JUDGEMENT], retests: [],
+    suite: [citizen('H2', 'Bob'), citizen('H3', 'Kong Ah Seng'), citizen('H4', 'Aminah')],
     aiLog: [], approvals: [], runs: [], versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: AT }],
     population: { mode: 'public', states: ['SWK'] },
   };
@@ -125,7 +126,50 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(await screen.findByRole('heading', { level: 2, name: CRITICAL.title })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001');
     expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/projects/p1/issues/CZ-001');
-    expect(context.setStatusLine).toHaveBeenCalledWith('2 issues in version 1');
+    expect(context.setStatusLine).toHaveBeenCalledWith('2 open issues in version 1');
+  });
+
+  it('loads the list once, and opens the issue with its impact line already in place', async () => {
+    const user = userEvent.setup();
+    const list = deferred<Result<{ issues: ListedIssue[] }>>();
+    vi.mocked(listIssues).mockReturnValueOnce(list.promise);
+    openAt('/projects/p1/issues/CZ-001');
+    await waitFor(() => expect(getIssue).toHaveBeenCalledWith('p1', 'CZ-001'));
+    await act(async () => {});
+    expect(screen.queryByRole('heading', { level: 2, name: CRITICAL.title })).not.toBeInTheDocument();
+    list.settle(ok({ issues: [CRITICAL, JUDGEMENT] }));
+    await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
+    expect(screen.getByText(/About 40% of Sarawak households/)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: /CZ-002/ }));
+    await screen.findByRole('heading', { level: 2, name: JUDGEMENT.title });
+    expect(listIssues).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the open issue on screen, marked busy, until the next one arrives', async () => {
+    const user = userEvent.setup();
+    openAt('/projects/p1/issues/CZ-001');
+    await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
+    const next = deferred<Result<IssueDetail>>();
+    vi.mocked(getIssue).mockReturnValueOnce(next.promise);
+    await user.click(screen.getByRole('link', { name: /CZ-002/ }));
+    const shown = screen.getByRole('heading', { level: 2, name: CRITICAL.title });
+    expect(shown.closest('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryAllByRole('status').filter((line) => line.textContent?.includes('Loading'))).toHaveLength(0);
+    next.settle(ok(DETAILS['CZ-002']!));
+    expect(await screen.findByRole('heading', { level: 2, name: JUDGEMENT.title })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: CRITICAL.title })).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('counts only the test citizens still in the test, in the list and in the issue alike', async () => {
+    const reached = { ...CRITICAL, witnessIds: ['H2', 'H3', 'H9'] };
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [reached, JUDGEMENT] }));
+    vi.mocked(getIssue).mockResolvedValue(ok({ ...DETAILS['CZ-001']!, issue: reached }));
+    openAt('/projects/p1/issues/CZ-001');
+    expect(await screen.findByText('2 test citizens, both blocked at clause 10')).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: /CZ-001/ })).getByText('Affects 2 test citizens')).toBeInTheDocument();
+    expect(screen.getAllByText('Affects 2 test citizens')).toHaveLength(2);
+    expect(screen.queryByText('Affects 3 test citizens')).not.toBeInTheDocument();
   });
 
   it('reads the issue in the layout order: impact, the limit of the evidence, then the clause', async () => {
@@ -184,8 +228,66 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(await screen.findByRole('link', { name: 'Suggest a fix' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
     expect(screen.queryByRole('button', { name: /Mark/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
-    expect(await screen.findByText('Link copied')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
+    expect(screen.getAllByRole('status').some((line) => line.textContent === 'Link copied')).toBe(true);
     expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/projects/p1/issues/CZ-001`);
+  });
+
+  it('says how to copy the link by hand when the browser refuses, on its own line below the title', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Not allowed'));
+    openAt('/projects/p1/issues/CZ-001');
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    const line = await screen.findByText("Couldn't copy the link. Copy it from the address bar.");
+    expect(line).toHaveAttribute('role', 'status');
+    expect(line).toHaveClass('col-span-2');
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+  });
+
+  it('holds Ask back when the clause is gone, since the AI has no clause to answer from', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getIssue).mockResolvedValue(ok({ ...DETAILS['CZ-001']!, clause: null }));
+    openAt('/projects/p1/issues/CZ-001');
+    await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'Why?');
+    const ask = screen.getByRole('button', { name: 'Ask' });
+    expect(ask).toBeDisabled();
+    expect(ask).toHaveAccessibleDescription('This clause is no longer in the policy.');
+  });
+
+  it('ties each answer to its question, drops it when a new question goes, and brings it into view', async () => {
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    const scrolled = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true, writable: true });
+    try {
+      const user = userEvent.setup();
+      vi.mocked(askAboutIssue).mockResolvedValueOnce(ok({ answer: 'Bob could, at a counter.', clauseIds: ['10'] }));
+      openAt('/projects/p1/issues/CZ-001');
+      await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+      const box = screen.getByRole('textbox', { name: 'Your question' });
+      await user.type(box, 'Who could claim?');
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      const answer = await screen.findByText('Bob could, at a counter.');
+      const block = answer.closest('[aria-live="polite"]') as HTMLElement;
+      expect(block).not.toBeNull();
+      expect(within(block).getByText('You asked')).toBeInTheDocument();
+      expect(within(block).getByText('Who could claim?')).toBeInTheDocument();
+      expect(scrolled.mock.contexts.some((element) => (element as Element).contains(answer))).toBe(true);
+
+      const next = deferred<Result<IssueAnswer>>();
+      vi.mocked(askAboutIssue).mockReturnValueOnce(next.promise);
+      await user.clear(box);
+      await user.type(box, 'And Kong?');
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      expect(screen.queryByText('Bob could, at a counter.')).not.toBeInTheDocument();
+      next.settle(fail('The AI service is busy.'));
+      expect(await screen.findByText("We couldn't get an answer: The AI service is busy. Try asking again.")).toBeInTheDocument();
+      expect(screen.queryByText('Bob could, at a counter.')).not.toBeInTheDocument();
+      expect(screen.queryByText('You asked')).not.toBeInTheDocument();
+    } finally {
+      if (before) Object.defineProperty(Element.prototype, 'scrollIntoView', before);
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 
   it('holds Ask back while the box is empty and while a question is with the AI, then shows the answer as the AI’s', async () => {

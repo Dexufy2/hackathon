@@ -5,12 +5,16 @@ import { askAboutIssue } from '@services/issueApi';
 
 // "Ask about this issue": the question being typed, whether it is with the AI, and the answer or failure, kept per
 // issue. The detail stays mounted while the officer moves between issues, so nothing typed or answered for one issue
-// shows on another, and an answer that lands after they moved on is filed under the issue it was asked about.
-// Every question is billed, answered or not, so the project and the spend are reloaded after each one.
+// shows on another, and an answer that lands after they moved on is filed under the issue it was asked about. Each
+// answer keeps the question it answers, and sending a new question drops the last answer and failure at once, so an
+// answer never sits under a question it wasn't for. Every question is billed, answered or not, so the project and the
+// spend are reloaded after each one.
 
 export interface AskState {
   draft: string;
   asking: boolean;
+  /** The question last sent: the one being thought about, or the one the answer or failure is for. */
+  question?: string;
   answer?: IssueAnswer;
   error?: string;
 }
@@ -39,7 +43,7 @@ export function useAskAboutIssue(projectId: string, issueId: string, reload: () 
     const question = state.draft.trim();
     if (!question || inFlight.current.has(id)) return;
     inFlight.current.add(id);
-    update(id, { asking: true, error: undefined });
+    update(id, { asking: true, question, answer: undefined, error: undefined });
     void askAboutIssue(projectId, id, question).then((result) => {
       inFlight.current.delete(id);
       update(id, result.ok ? { asking: false, answer: result.data } : { asking: false, error: result.error });

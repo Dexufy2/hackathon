@@ -8,9 +8,11 @@ import { issuesWords } from '@constants/copy';
 import type { IssueAnswer } from '@domain/issues';
 
 // "Ask about this issue", collapsed at the end of the issue's evidence. Opened, it is a question box and Ask; the
-// answer shows below inside the Suggested by AI frame, with the clauses it relied on. Ask is held back while the box
-// is empty and while a question is with the AI. A failure is put in the layout's sentence, except a used-up AI budget,
-// whose own message already says what to do and shows as it is.
+// answer shows below, under the question it answers, inside the Suggested by AI frame with the clauses it relied on.
+// A new answer is brought into view inside the panel and read out politely. Ask is held back while the box is empty,
+// while a question is with the AI, and for good when the issue's clause is gone, since the AI answers from it. A
+// failure is put in the layout's sentence, except a used-up AI budget, whose own message already says what to do and
+// shows as it is.
 
 // The API's fixed opening for a used-up AI budget (apps/api/src/services/bedrockService.ts). The web client passes no
 // HTTP status, so the 429 is known by its words.
@@ -23,23 +25,35 @@ interface AskAboutIssueProps {
   onAsk: () => void;
   /** True while the question is with the AI. */
   asking: boolean;
+  /** The question last sent, shown above its answer. */
+  question?: string;
   answer?: IssueAnswer;
   /** Why the last question got no answer, as the server said it. */
   error?: string;
+  /** Why no question can be asked about this issue at all, such as its clause being gone; Ask is held back with it. */
+  heldReason?: string;
 }
 
-/** Shows the collapsed Ask section: the question box, Ask, the thinking or failure line, and the answer. */
-export function AskAboutIssue({ draft, onDraftChange, onAsk, asking, answer, error }: AskAboutIssueProps) {
+/** Shows the collapsed Ask section: the question box, Ask, the thinking or failure line, and the answer to the question. */
+export function AskAboutIssue(props: AskAboutIssueProps) {
+  const { draft, onDraftChange, onAsk, asking, question, answer, error, heldReason } = props;
   const [open, setOpen] = useState(() => Boolean(draft || answer || asking || error));
   const panelId = useId();
   const fieldId = useId();
   const hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const openedByHand = useRef(false);
+  const answerBlock = useRef<HTMLDivElement>(null);
+  const answerSeen = useRef(answer);
   useEffect(() => {
     if (open && openedByHand.current) field.current?.focus();
     openedByHand.current = false;
   }, [open]);
+  useEffect(() => {
+    if (!answer || answer === answerSeen.current) return;
+    answerSeen.current = answer;
+    answerBlock.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [answer]);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section>
@@ -81,7 +95,7 @@ export function AskAboutIssue({ draft, onDraftChange, onAsk, asking, answer, err
           variant="secondary"
           size="sm"
           busy={asking}
-          disabledReason={draft.trim() ? undefined : issuesWords.writeQuestion}
+          disabledReason={heldReason ?? (draft.trim() ? undefined : issuesWords.writeQuestion)}
           onClick={onAsk}
         />
         <JobProgressLine
@@ -91,16 +105,26 @@ export function AskAboutIssue({ draft, onDraftChange, onAsk, asking, answer, err
           runningText={issuesWords.thinking}
           failedText={failureLine}
         />
-        {answer && (
-          <RecordChange value={answer.answer} className="mt-3 block">
-            <AiSuggestion>
-              <p className="text-body text-ink">{answer.answer}</p>
-              {answer.clauseIds.length > 0 && (
-                <p className="mt-2 text-meta text-ink-muted">{issuesWords.basedOn(answer.clauseIds)}</p>
+        <div aria-live="polite">
+          {answer && (
+            <div ref={answerBlock} className="mt-3">
+              {question && (
+                <>
+                  <p className="text-meta font-semibold text-ink-muted">{issuesWords.youAsked}</p>
+                  <p className="mt-0.5 text-table break-words whitespace-pre-line text-ink">{question}</p>
+                </>
               )}
-            </AiSuggestion>
-          </RecordChange>
-        )}
+              <RecordChange value={answer.answer} className="mt-2 block">
+                <AiSuggestion>
+                  <p className="text-body text-ink">{answer.answer}</p>
+                  {answer.clauseIds.length > 0 && (
+                    <p className="mt-2 text-meta text-ink-muted">{issuesWords.basedOn(answer.clauseIds)}</p>
+                  )}
+                </AiSuggestion>
+              </RecordChange>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );
