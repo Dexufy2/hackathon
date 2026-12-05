@@ -10,12 +10,14 @@
   "scripts": {
     "dev": "concurrently -n api,web \"npm -w apps/api run dev\" \"npm -w apps/web run dev\"",
     "test": "npm --workspaces run test --if-present",
-    "typecheck": "npm --workspaces run typecheck --if-present && tsc --noEmit -p scripts",
+    "typecheck": "npm --workspaces run typecheck --if-present && tsc --noEmit -p scripts && tsc --noEmit -p e2e",
     "lint": "eslint .",
-    "datapack": "tsx scripts/buildDataPack.ts"
+    "datapack": "tsx scripts/buildDataPack.ts",
+    "e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.19.0",
     "concurrently": "^10.1.0",
     "eslint": "^9.39.5",
