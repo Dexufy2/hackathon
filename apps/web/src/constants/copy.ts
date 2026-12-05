@@ -1,0 +1,91 @@
+import type { ChangeIntent, Fact, IssueStatus, Outcome, Severity, TransitionKind } from '@civic/core';
+
+// The UI word table: the only names the screens use for core's keys (build plan, Section 1).
+// Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
+// writing its own, so one idea has one word everywhere.
+
+/** The seven steps, always shown in this order. */
+export const stepOrder = ['prepare', 'population', 'test', 'issues', 'refine', 'retest', 'report'] as const;
+export type StepKey = (typeof stepOrder)[number];
+export type StepState = 'done' | 'current' | 'ready' | 'locked';
+
+export const stepNames: Record<StepKey, string> = {
+  prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Retest', report: 'Report',
+};
+
+// The one line under a locked step that says what unlocks it. Prepare comes first, so nothing ever locks it.
+export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
+  population: 'Confirm the reading to unlock',
+  test: 'Choose the test population to unlock',
+  issues: 'Run a test to unlock',
+  refine: 'Find an issue to unlock',
+  retest: 'Change a clause to unlock',
+  report: 'Retest a fix to unlock',
+};
+
+export const stepStateWords: Record<StepState, string> = {
+  done: 'Done', current: 'You are here', ready: 'Ready', locked: 'Locked',
+};
+
+// Outcomes. Excluded is never "ineligible": the policy simply does not cover that person.
+export const outcomeWords: Record<Outcome, string> = {
+  route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unknown',
+};
+
+export const severityWords: Record<Severity, string> = { critical: 'Critical', medium: 'Medium', low: 'Low' };
+
+export type FactSource = Fact['source'];
+export const factSourceWords: Record<FactSource, string> = {
+  data: 'From data', assumed: 'Assumed for this test', unknown: 'Unknown',
+};
+
+// How a citizen moved in a retest. Core's catch-all unchanged_other has no single word: the report splits it into
+// "No change" (the same outcome) and "Other change" (such as Unknown to Blocked), so a screen does the same.
+export const transitionWords: Record<Exclude<TransitionKind, 'unchanged_other'>, string> = {
+  fixed: 'Fixed',
+  still_broken: 'Still blocked',
+  side_effect: 'Side effect of your change',
+  intended_change: 'Intended change',
+  still_works: 'Can still claim',
+};
+
+export const issueStatusWords: Record<IssueStatus, string> = { new: 'New', open: 'Open', fixed: 'Fixed', reopened: 'Reopened' };
+
+export const changeIntentWords: Record<ChangeIntent, string> = {
+  add_route: 'Add another way to complete a step',
+  change_eligibility: 'Change who qualifies',
+  clarify_wording: 'Make the wording clearer',
+};
+
+// The Situation Map's row and column headers, keyed as the API's situation cells are.
+export const incomeBandWords: Record<'below' | 'at' | 'above', string> = {
+  below: 'Under the income line', at: 'At the line', above: 'Over the line',
+};
+
+export const accessWords: Record<'app' | 'counter_only' | 'none' | 'unknown', string> = {
+  app: 'App works', counter_only: 'No app, counter nearby', none: 'No app, no counter', unknown: 'Access unknown',
+};
+
+// Single words and short labels the plan fixes. Never "vulnerability", "regression", "adversarial" or "coverage".
+export const words = {
+  issue: 'Issue',
+  issues: 'Issues',
+  edgeCase: 'Edge case',
+  whatWeTested: 'What we tested',
+  situationsTested: 'Situations tested',
+  suggestedByAi: 'Suggested by AI',
+  notApprovedYet: 'Not approved yet',
+  fixed: 'Fixed',
+  stillFixed: 'Still fixed',
+  noChange: 'No change',
+  otherChange: 'Other change',
+  notTestedYet: 'Not tested yet',
+} as const;
+
+// What the officer sees when a call to the API fails without the server's own message. Each says what to do next.
+export const apiErrorWords = {
+  timeout: 'The server took too long to answer. Try again.',
+  network: "Can't reach the Civic Zero server. Check that it's running, then try again.",
+  serverError: 'The server ran into a problem and sent no details. Try again.',
+  badResponse: "Couldn't read the server's answer. Try again.",
+} as const;

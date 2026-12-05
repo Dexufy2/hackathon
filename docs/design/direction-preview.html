@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Civic Zero design direction preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Hanken+Grotesk:wght@400;600&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Signboard: six named colours */
+    --paper-ground: #F3F5F8;
+    --panel-white: #FFFFFF;
+    --ink: #15202E;
+    --signboard: #0C4A8C;
+    --policy-paper: #FAF7F0;
+    --draft-violet: #5B3FA6;
+    /* derived */
+    --muted-ink: #3F4A5A;
+    --control-border: #7A8494;
+    --hairline: #D5DAE1;
+    --clause-tab: #E8E0CC;
+    --quote-frame: #8C8064;
+    --rail-soft: #C9D8EC;
+    --rail-focus: #FFD34D;
+    --violet-tint: #F3F0FA;
+    --violet-frame: #7C66C2;
+    /* status set */
+    --can: #17693D;      --can-tint: #E6F2EA;
+    --blocked: #B3261E;  --blocked-tint: #FCECEA;
+    --unknown: #4F5B76;  --unknown-tint: #EDF0F6;
+    --notcov: #5C636E;   --notcov-tint: #F0F1F3;
+    --side: #8A4F00;     --side-tint: #FFF3DC;
+
+    --ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+    --policy: 'Source Serif 4', Georgia, serif;
+    --num: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+
+    /* desktop-first shell widths: 1440 x 900 target */
+    --rail-w: 248px; --list-w: 288px; --side-w: 336px;
+  }
+  /* 1280 x 800 must still work */
+  @media (max-width: 1360px) { :root { --rail-w: 208px; --list-w: 248px; --side-w: 304px; } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper-ground); color: var(--ink);
+    font-family: var(--ui); font-size: 15px; line-height: 22px;
+  }
+  ::selection { background: #CFE0F5; color: var(--ink); }
+  a { color: var(--signboard); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--signboard); outline-offset: 2px; border-radius: 4px; }
+  .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+  .icon { width: 16px; height: 16px; flex: none; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  .page { max-width: 1240px; margin: 0 auto; padding: 48px 32px 0; }
+  .page.end { padding: 0 32px 64px; }
+  .doc-head h1 { font-size: 30px; line-height: 36px; font-weight: 600; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .doc-head p { margin: 0; color: var(--muted-ink); max-width: 72ch; }
+  .doc-head nav { margin-top: 12px; display: flex; gap: 16px; font-size: 14px; }
+  section.block { margin-top: 64px; }
+  section.block > h2, .mock-intro h2 { font-size: 24px; line-height: 30px; font-weight: 600; margin: 0 0 8px; }
+  section.block > p.lead, .mock-intro p { margin: 0 0 24px; color: var(--muted-ink); max-width: 76ch; }
+  h3 { font-size: 20px; line-height: 26px; font-weight: 600; margin: 32px 0 12px; }
+
+  /* swatches */
+  .swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+  .swatch { background: var(--panel-white); border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; }
+  .swatch .chip { height: 88px; border-bottom: 1px solid var(--hairline); }
+  .swatch .meta { padding: 12px; }
+  .swatch .name { font-weight: 600; }
+  .swatch .hex { font-family: var(--num); font-size: 13px; color: var(--muted-ink); }
+  .swatch .role { font-size: 13px; line-height: 18px; color: var(--muted-ink); margin-top: 4px; }
+  .derived { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; font-size: 13px; color: var(--muted-ink); }
+  .derived span { display: inline-flex; align-items: center; gap: 8px; }
+  .derived i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--control-border); display: inline-block; }
+
+  /* status table */
+  .status-table { width: 100%; border-collapse: collapse; background: var(--panel-white); border: 1px solid var(--hairline); font-size: 14px; line-height: 20px; }
+  .status-table th, .status-table td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+  .status-table th { font-weight: 600; color: var(--muted-ink); background: #F8F9FB; }
+
+  /* tags */
+  .tag {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+    border-radius: 4px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap;
+    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  }
+  .tag.can { color: var(--can); background: var(--can-tint); }
+  .tag.blocked { color: var(--blocked); background: var(--blocked-tint); }
+  .tag.unknown { color: var(--unknown); background: var(--unknown-tint); border-style: dashed; }
+  .tag.notcov { color: var(--notcov); background: var(--notcov-tint); }
+  .tag.side { color: var(--side); background: var(--side-tint); }
+  .tag.plain { color: var(--muted-ink); background: var(--panel-white); border-color: var(--hairline); font-weight: 400; }
+  .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .sev.critical { color: var(--blocked); }
+  .sev.medium { color: var(--side); }
+  .sev.low { color: var(--notcov); }
+  .fact { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--muted-ink); white-space: nowrap; font-weight: 400; }
+  .fact .icon { width: 10px; height: 10px; }
+  .specimen-row { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-top: 16px; }
+
+  /* type specimen */
+  .type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .type-card { background: var(--panel-white); border: 1px solid var(--hairline); border-radius: 10px; padding: 24px; }
+  .type-card .label { font-size: 13px; color: var(--muted-ink); margin: 0 0 12px; }
+  .type-card .big { font-size: 30px; line-height: 36px; margin: 0 0 12px; }
+  .scale { margin-top: 16px; background: var(--panel-white); border: 1px solid var(--hairline); border-radius: 10px; padding: 8px 24px; }
+  .scale div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+  .scale div:last-child { border-bottom: 0; }
+  .scale small { font-family: var(--num); font-size: 12px; color: var(--muted-ink); }
+
+  /* clause quote */
+  .clause {
+    margin: 22px 0 0; position: relative; background: var(--policy-paper);
+    border: 1px solid var(--quote-frame); border-radius: 6px; padding: 18px 18px 14px 34px;
+  }
+  .clause-tab {
+    position: absolute; top: -12px; left: 12px; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px;
+    background: var(--clause-tab); border: 1px solid var(--quote-frame); border-radius: 4px;
+    font-family: var(--ui); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink); white-space: nowrap;
+  }
+  .clause blockquote { margin: 0; }
+  .clause p, .policy-text {
+    font-family: var(--policy); font-size: 17px; line-height: 26px; font-optical-sizing: auto; margin: 0; max-width: 68ch;
+  }
+  .clause p::before { content: "\201C"; position: absolute; left: 12px; font-family: var(--policy); font-size: 32px; line-height: 40px; color: var(--quote-frame); margin-top: -6px; }
+  .clause.compact { padding: 14px 12px 10px 28px; margin-top: 18px; }
+  .clause.compact p { font-size: 15px; line-height: 22px; }
+  .clause.compact p::before { left: 9px; font-size: 26px; }
+  ins.added { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--can); background: none; }
+
+  /* buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
+    border-radius: 6px; font: 600 15px/1 var(--ui); cursor: pointer; border: 1px solid transparent; white-space: nowrap;
+  }
+  .btn.primary { background: var(--signboard); color: #fff; }
+  .btn.primary:hover { background: #093C72; }
+  .btn.secondary { background: var(--panel-white); color: var(--ink); border-color: var(--control-border); }
+  .btn.secondary:hover { background: #F6F8FA; }
+  .btn.ghost { background: transparent; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .btn.small { height: 32px; padding: 0 12px; font-size: 14px; }
+  .btn[disabled] { background: #E9ECF0; color: #5A6474; border-color: #D5DAE1; cursor: not-allowed; }
+  @media (prefers-reduced-motion: no-preference) { .btn { transition: background-color 150ms ease-out; } }
+
+  /* ===== app frame: one viewport, no page scroll ===== */
+  .mock-block { margin-top: 64px; }
+  .mock-intro { max-width: 1240px; margin: 0 auto; padding: 0 32px; }
+  .frame {
+    width: min(1440px, 100%); height: min(900px, 100vh); margin: 0 auto;
+    display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    background: var(--paper-ground); overflow: hidden;
+    border-block: 1px solid var(--control-border);
+  }
+  .rail { background: var(--signboard); color: #fff; padding: 20px 16px; display: flex; flex-direction: column; gap: 24px; min-height: 0; }
+  .rail :focus-visible { outline-color: var(--rail-focus); }
+  .brand { font-weight: 600; font-size: 17px; }
+  .project { font-size: 13px; line-height: 18px; color: var(--rail-soft); margin-top: 4px; }
+  .steps { list-style: none; margin: 0; padding: 0; }
+  .steps li { position: relative; padding-left: 36px; min-height: 52px; }
+  .steps li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 26px; bottom: 2px; width: 2px; background: #3A6BA6; }
+  .steps .marker { position: absolute; left: 0; top: 2px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; }
+  .steps .done .marker { background: #fff; color: var(--signboard); }
+  .steps .ready .marker { border: 2px solid var(--rail-soft); background: var(--signboard); }
+  .steps .locked .marker { color: var(--rail-soft); }
+  .steps a { color: #fff; text-decoration: none; display: block; font-weight: 600; line-height: 22px; padding: 3px 0; }
+  .steps .state { display: block; font-size: 12px; line-height: 16px; color: var(--rail-soft); font-weight: 400; }
+  .steps .current a { background: #fff; color: var(--signboard); border-radius: 6px; padding: 3px 10px; margin-left: -10px; }
+  .steps .current .state { color: var(--muted-ink); }
+  .steps .current .marker { background: #fff; color: var(--signboard); box-shadow: 0 0 0 3px #3A6BA6; }
+  .rail-foot { margin-top: auto; font-size: 13px; line-height: 18px; color: var(--rail-soft); }
+
+  .work { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .topbar { flex: none; height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 20px; background: var(--panel-white); border-bottom: 1px solid var(--hairline); }
+  .topbar h3 { margin: 0; font-size: 24px; line-height: 30px; }
+  .topbar .sub { color: var(--muted-ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .always { margin-left: auto; display: flex; gap: 8px; flex: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 6px; font-size: 14px; background: var(--panel-white); white-space: nowrap; }
+  .pill strong { font-weight: 600; }
+
+  .panes { flex: 1; min-height: 0; display: grid; gap: 16px; padding: 16px; }
+  .issues-panes { grid-template-columns: var(--list-w) minmax(0, 1fr) var(--side-w); }
+  .fix-panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .pane { min-height: 0; display: flex; flex-direction: column; background: var(--panel-white); border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; }
+  .pane-head { flex: none; padding: 12px 16px; border-bottom: 1px solid var(--hairline); }
+  .pane-head h4 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
+  .pane-head .sub { font-size: 13px; line-height: 18px; color: var(--muted-ink); }
+  .pane-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+  .pane-foot { flex: none; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--hairline); background: var(--panel-white); }
+  .pane h5 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
+
+  /* issue list pane */
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .select { height: 32px; min-width: 0; padding: 0 6px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--panel-white); font: 14px var(--ui); color: var(--ink); }
+  .issue-list { list-style: none; margin: 0; padding: 0; }
+  .issue-row { display: grid; gap: 4px; padding: 11px 14px; border-bottom: 1px solid var(--hairline); cursor: pointer; }
+  .issue-row:last-child { border-bottom: 0; }
+  .issue-row[aria-current="true"] { background: #EEF3FA; box-shadow: inset 0 0 0 2px var(--signboard); }
+  .issue-row .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .issue-row .title { font-weight: 600; line-height: 20px; }
+  .issue-row .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; line-height: 18px; color: var(--muted-ink); }
+  .clause-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border: 1px solid var(--quote-frame); background: var(--policy-paper); border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--ink); }
+  .list-note { padding: 12px 14px; font-size: 13px; color: var(--muted-ink); }
+
+  /* issue detail pane */
+  .detail-head .tags { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .detail-head h4 { font-size: 20px; line-height: 26px; margin: 8px 0 2px; }
+  .detail-head .sub { font-size: 14px; }
+  .detail-body { padding: 14px 20px 18px; }
+  .limit { margin: 0; font-size: 14px; line-height: 20px; color: var(--muted-ink); }
+  .ai { margin-top: 18px; border: 1.5px dashed var(--violet-frame); background: var(--violet-tint); border-radius: 10px; padding: 12px 14px; }
+  .ai-label { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 4px; background: var(--panel-white); color: var(--draft-violet); border: 1px solid var(--violet-frame); font-size: 13px; font-weight: 600; }
+  .ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ai-head .note { font-size: 13px; color: var(--muted-ink); }
+  .ai .proposed { margin-top: 10px; padding: 10px 12px; background: var(--panel-white); border: 1px solid var(--violet-frame); border-radius: 6px; }
+  .ai .proposed .cap { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted-ink); margin-bottom: 2px; }
+  .ai dl { display: grid; grid-template-columns: 112px 1fr; gap: 4px 12px; margin: 10px 0 0; font-size: 14px; line-height: 20px; }
+  .ai dt { font-weight: 600; }
+  .ai dd { margin: 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .reason { font-size: 14px; color: var(--muted-ink); }
+
+  /* who-this-affects pane */
+  .witness-list { flex: none; max-height: 166px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-bottom: 1px solid var(--hairline); }
+  .witness { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--panel-white); font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; }
+  .witness[aria-pressed="true"] { border-color: var(--signboard); box-shadow: inset 0 0 0 1px var(--signboard); background: #F4F8FD; }
+  .witness .who { flex: 0 1 auto; min-width: 0; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .witness .where { flex: 0 100 auto; font-size: 13px; line-height: 18px; color: var(--muted-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .witness .tag { flex: none; margin-left: auto; }
+  .citizen { padding: 12px 16px 16px; }
+  .citizen .name { font-size: 17px; line-height: 24px; font-weight: 600; margin: 0; }
+  .citizen .name span { font-size: 13px; font-weight: 400; color: var(--muted-ink); }
+  .facts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+  .facts li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: 14px; line-height: 20px; }
+  .facts .k { color: var(--muted-ink); }
+  .facts .v { font-weight: 600; }
+  .facts .fact { margin-left: auto; }
+  .journey-cap { margin: 14px 0 0; font-size: 14px; font-weight: 600; }
+  .journey { list-style: none; margin: 8px 0 0; padding: 0; }
+  .journey li { position: relative; padding: 0 0 12px 34px; font-size: 14px; line-height: 20px; }
+  .journey li:not(:last-child)::before { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--can); }
+  .journey li.blocked-step::before { background: repeating-linear-gradient(180deg, var(--control-border) 0 5px, transparent 5px 9px) !important; }
+  .journey .stop { position: absolute; left: 0; top: 0; width: 24px; height: 24px; }
+  .journey .step-name { font-weight: 600; }
+  .journey .clause-ref { color: var(--muted-ink); font-size: 13px; }
+  .journey .word { font-weight: 600; font-size: 13px; }
+  .journey li.blocked-step .box { margin-left: -6px; padding: 6px 8px 8px; border: 1px solid var(--blocked); background: var(--blocked-tint); border-radius: 6px; }
+
+  /* refine and retest panes */
+  .label-line { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted-ink); margin: 14px 0 0; }
+  .approved { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 6px; font-size: 13px; line-height: 18px; color: var(--muted-ink); background: #F8F9FB; }
+  fieldset.intent { margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 6px; }
+  fieldset.intent legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+  fieldset.intent label { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 26px; }
+  fieldset.intent input { width: 16px; height: 16px; accent-color: var(--signboard); margin: 0; }
+  .counts { display: flex; flex-wrap: wrap; gap: 6px 20px; padding-bottom: 10px; border-bottom: 1px solid var(--hairline); }
+  .count { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+  .count b { font-family: var(--num); font-size: 17px; line-height: 20px; font-weight: 600; }
+  .count.can { color: var(--can); } .count.blocked { color: var(--blocked); } .count.side { color: var(--side); } .count.plain { color: var(--muted-ink); }
+  .count span { color: var(--ink); }
+  .transitions { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; margin-top: 8px; }
+  .transitions th, .transitions td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--hairline); }
+  .transitions td:first-child { white-space: nowrap; }
+  .transitions .via { display: block; font-size: 13px; line-height: 18px; color: var(--muted-ink); margin-top: 2px; }
+  .transitions th { font-weight: 600; color: var(--muted-ink); position: sticky; top: 0; background: var(--panel-white); }
+  .transitions td.more { color: var(--muted-ink); white-space: normal; }
+  .settle { margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .settle .title { font-weight: 600; }
+  .confirm { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--signboard); border-radius: 10px; background: #F4F8FD; box-shadow: 0 6px 18px rgba(21, 32, 46, 0.10); }
+  .confirm h5 { font-size: 17px; line-height: 24px; margin: 0 0 4px; }
+  .confirm p { margin: 0; font-size: 15px; line-height: 22px; }
+
+  /* alternative strip */
+  .alt { background: var(--panel-white); border: 1px solid var(--hairline); border-radius: 10px; padding: 24px; }
+  .alt-swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .alt-swatches div { border: 1px solid var(--hairline); border-radius: 6px; overflow: hidden; font-size: 13px; line-height: 18px; }
+  .alt-swatches i { display: block; height: 48px; border-bottom: 1px solid var(--hairline); }
+  .alt-swatches span { display: block; padding: 8px; }
+  .alt-swatches .hex { font-family: var(--num); color: var(--muted-ink); }
+  .alt-type { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; color: #202328; }
+  .alt-type .ui { font-family: 'Hanken Grotesk', sans-serif; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
+  .alt-type .ui strong { font-size: 22px; line-height: 28px; display: block; margin-bottom: 4px; font-weight: 600; }
+  .alt-type .doc { font-family: 'Tinos', serif; font-size: 17px; line-height: 26px; }
+  .alt-type mark { background: #FFE14D; color: #202328; padding: 1px 2px; }
+  .alt-type .doc b { font-weight: 700; }
+  .alt-type .cap { display: block; font-family: 'Hanken Grotesk', sans-serif; font-size: 13px; line-height: 18px; color: #4A4F57; margin-bottom: 8px; }
+
+  footer.note { margin-top: 48px; font-size: 13px; color: var(--muted-ink); }
+
+  /* 1280 x 800: same panels, tighter padding */
+  @media (max-width: 1360px) {
+    .panes { gap: 12px; padding: 12px; }
+    .detail-body { padding: 12px 16px 14px; }
+    .ai { margin-top: 14px; }
+    .citizen { padding: 10px 14px 12px; }
+    .journey li { padding-bottom: 8px; }
+  }
+
+  /* below the 1280 target: panels stack and the page may scroll */
+  @media (max-width: 1199px) {
+    .frame { height: auto; }
+    .issues-panes, .fix-panes { grid-template-columns: minmax(0, 1fr); }
+    .pane, .pane-body, .witness-list { overflow: visible; max-height: none; }
+    .swatches, .alt-swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .type-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 900px) {
+    .page { padding: 32px 16px 0; } .page.end { padding: 0 16px 48px; } .mock-intro { padding: 0 16px; }
+    .frame { grid-template-columns: minmax(0, 1fr); }
+    .rail { padding: 12px 16px; gap: 12px; min-width: 0; }
+    .steps { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    .steps li { padding-left: 32px; min-height: 0; flex: none; }
+    .steps li::after { display: none; }
+    .rail-foot { display: none; }
+    .topbar { height: auto; flex-wrap: wrap; padding: 12px 16px; }
+    .topbar .always { flex-wrap: wrap; margin-left: 0; }
+    .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .alt-type { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-can" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m7.8 12.4 2.8 2.8 5.6-6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-blocked" viewBox="0 0 24 24"><polygon points="7.9,2 16.1,2 22,7.9 22,16.1 16.1,22 7.9,22 2,16.1 2,7.9" fill="currentColor"/><path d="m8.8 8.8 6.4 6.4m0-6.4-6.4 6.4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 2.6"/><path d="M9.6 9.6a2.5 2.5 0 0 1 4.8.9c0 1.6-2.4 2.2-2.4 2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.4" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-notcov" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-side" viewBox="0 0 24 24"><path d="M12 2.2 21.8 12 12 21.8 2.2 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 7.6v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.1" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-fixed" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7.8 12.4 2.8 2.8 5.6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-still" viewBox="0 0 24 24"><path d="M17 6.5 7 16.5l-4.5-4.5M22 9.5l-7 7-1.6-1.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-tick" viewBox="0 0 24 24"><path d="M19 7 9.5 16.5 5 12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M12 20h8.5M16.3 3.7a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pending" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#fff" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="sev-3" viewBox="0 0 24 24"><rect x="3" y="13" width="5" height="8" rx="1" fill="currentColor"/><rect x="9.5" y="8.5" width="5" height="12.5" rx="1" fill="currentColor"/><rect x="16" y="3" width="5" height="18" rx="1" fill="currentColor"/></symbol>
+    <symbol id="sev-2" viewBox="0 0 24 24"><rect x="3" y="13" width="5" height="8" rx="1" fill="currentColor"/><rect x="9.5" y="8.5" width="5" height="12.5" rx="1" fill="currentColor"/><rect x="16.75" y="3.75" width="3.5" height="16.5" rx="0.75" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="sev-1" viewBox="0 0 24 24"><rect x="3" y="13" width="5" height="8" rx="1" fill="currentColor"/><rect x="10.25" y="9.25" width="3.5" height="11" rx="0.75" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="16.75" y="3.75" width="3.5" height="16.5" rx="0.75" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="f-data" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="currentColor"/></symbol>
+    <symbol id="f-assumed" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.9" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 1.1a3.9 3.9 0 0 1 0 7.8Z" fill="currentColor"/></symbol>
+    <symbol id="f-unknown" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.6 1.4"/></symbol>
+  </defs>
+</svg>
+
+<main>
+<div class="page">
+  <header class="doc-head">
+    <h1>Civic Zero design direction: Signboard</h1>
+    <p>Calm public wayfinding for a policy: a blue step rail, sign shapes for every status, and policy text on its own paper. Desktop first: every screen fits one 1440 × 900 viewport and still works at 1280 × 800. The mocks use sample data from the SKAS 2026 test fixture.</p>
+    <nav aria-label="On this page"><a href="#issues-frame">Issues mock</a><a href="#fix-frame">Retest mock</a><a href="#alt">Alternative direction</a></nav>
+  </header>
+
+  <section class="block" aria-labelledby="pal">
+    <h2 id="pal">Palette</h2>
+    <p class="lead">Six named colours. Contrast ratios are WCAG 2.2, measured against the surface each colour is used on.</p>
+    <div class="swatches">
+      <div class="swatch"><div class="chip" style="background:#F3F5F8"></div><div class="meta"><div class="name">Paper ground</div><div class="hex">#F3F5F8</div><div class="role">App background. Ink 15.05:1</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#FFFFFF"></div><div class="meta"><div class="name">Panel white</div><div class="hex">#FFFFFF</div><div class="role">Work panels. Ink 16.43:1</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#15202E"></div><div class="meta"><div class="name">Ink</div><div class="hex">#15202E</div><div class="role">Text and icons</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#0C4A8C"></div><div class="meta"><div class="name">Signboard blue</div><div class="hex">#0C4A8C</div><div class="role">Step rail, primary actions, focus. White 8.85:1</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#FAF7F0"></div><div class="meta"><div class="name">Policy paper</div><div class="hex">#FAF7F0</div><div class="role">Quoted policy text only. Ink 15.36:1</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#5B3FA6"></div><div class="meta"><div class="name">Draft violet</div><div class="hex">#5B3FA6</div><div class="role">Suggested by AI. On white 7.76:1</div></div></div>
+    </div>
+    <div class="derived" aria-label="Derived tokens">
+      <span><i style="background:#3F4A5A"></i>Muted ink #3F4A5A, 8.22:1 on ground</span>
+      <span><i style="background:#7A8494"></i>Control border #7A8494, 3.78:1</span>
+      <span><i style="background:#D5DAE1"></i>Hairline #D5DAE1, decorative only</span>
+      <span><i style="background:#E8E0CC"></i>Clause tab #E8E0CC</span>
+      <span><i style="background:#8C8064"></i>Quote frame #8C8064, 3.64:1</span>
+      <span><i style="background:#FFD34D"></i>Focus on rail #FFD34D, 6.18:1</span>
+    </div>
+
+    <h3>Status set</h3>
+    <table class="status-table">
+      <thead><tr><th scope="col">How it shows</th><th scope="col">Shape</th><th scope="col">Text and tint</th><th scope="col">Contrast on white / tint</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-can"/></svg>Can claim</span></td><td>Solid circle, tick</td><td class="num">#17693D / #E6F2EA</td><td class="num">6.72 / 5.84</td></tr>
+        <tr><td><span class="tag blocked"><svg class="icon" aria-hidden="true"><use href="#i-blocked"/></svg>Blocked</span></td><td>Stop octagon, cross</td><td class="num">#B3261E / #FCECEA</td><td class="num">6.54 / 5.70</td></tr>
+        <tr><td><span class="tag unknown"><svg class="icon" aria-hidden="true"><use href="#i-unknown"/></svg>Unknown</span></td><td>Dashed circle, question mark</td><td class="num">#4F5B76 / #EDF0F6</td><td class="num">6.80 / 5.95</td></tr>
+        <tr><td><span class="tag notcov"><svg class="icon" aria-hidden="true"><use href="#i-notcov"/></svg>Not covered by this policy</span></td><td>Square, dash</td><td class="num">#5C636E / #F0F1F3</td><td class="num">6.06 / 5.36</td></tr>
+        <tr><td><span class="tag side"><svg class="icon" aria-hidden="true"><use href="#i-side"/></svg>Side effect of your change</span></td><td>Warning diamond, "!"</td><td class="num">#8A4F00 / #FFF3DC</td><td class="num">6.56 / 5.97</td></tr>
+        <tr><td><span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-fixed"/></svg>Fixed</span> <span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-still"/></svg>Still fixed</span></td><td>Square tick, double tick</td><td class="num">#17693D / #E6F2EA</td><td class="num">6.72 / 5.84</td></tr>
+      </tbody>
+    </table>
+    <div class="specimen-row">
+      <span class="sev critical"><svg class="icon" aria-hidden="true"><use href="#sev-3"/></svg>Critical</span>
+      <span class="sev medium"><svg class="icon" aria-hidden="true"><use href="#sev-2"/></svg>Medium</span>
+      <span class="sev low"><svg class="icon" aria-hidden="true"><use href="#sev-1"/></svg>Low</span>
+      <span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-data"/></svg>From data</span>
+      <span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-assumed"/></svg>Assumed for this test</span>
+      <span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-unknown"/></svg>Unknown</span>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="typ">
+    <h2 id="typ">Type</h2>
+    <p class="lead">One face for the app's own words, a serif only for policy text, and a mono for numbers that must line up.</p>
+    <div class="type-grid">
+      <div class="type-card">
+        <p class="label">UI text: Atkinson Hyperlegible Next</p>
+        <p class="big">Who gets blocked, and why</p>
+        <p style="margin:0">Bob can't use the app, so he can't acknowledge his claim. Il1 O0 are never confused.</p>
+      </div>
+      <div class="type-card">
+        <p class="label">Quoted policy text: Source Serif 4</p>
+        <p class="policy-text" style="font-size:22px;line-height:30px;margin-bottom:12px">Recipients must acknowledge receipt through the S Pay Global app.</p>
+        <p class="policy-text"><em>There are no fees.</em></p>
+      </div>
+      <div class="type-card">
+        <p class="label">Numbers: Atkinson Hyperlegible Mono</p>
+        <p class="big num">RM4,670 RM4,671</p>
+        <p class="num" style="margin:0">CZ-001 · H2 · 12 / 15 situations · USD 0.38</p>
+      </div>
+    </div>
+    <div class="scale" aria-label="Size scale">
+      <div><small>30 / 36 · 600</small><span style="font-size:30px;line-height:36px;font-weight:600">Impact report for SKAS 2026</span></div>
+      <div><small>24 / 30 · 600</small><span style="font-size:24px;line-height:30px;font-weight:600">Issues</span></div>
+      <div><small>20 / 26 · 600</small><span style="font-size:20px;line-height:26px;font-weight:600">No way to acknowledge the claim without the app</span></div>
+      <div><small>17 / 26 · serif</small><span class="policy-text">Payment is in three phases: 10 March, 15 May and 10 November 2026.</span></div>
+      <div><small>17 / 24 · 600</small><span style="font-size:17px;line-height:24px;font-weight:600">Who this affects</span></div>
+      <div><small>15 / 22 · body</small><span>Retest the same citizens to prove your fix worked and to catch side effects.</span></div>
+      <div><small>14 / 20 · table</small><span style="font-size:14px">Affects 2 test citizens</span></div>
+      <div><small>13 / 18 · meta</small><span style="font-size:13px;color:var(--muted-ink)">Found in version 1 on 5 Dec 2026</span></div>
+      <div><small>12 / 16 · tags</small><span style="font-size:12px;color:var(--muted-ink)">Assumed for this test</span></div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== Issues screen mock ===== -->
+<section class="mock-block" aria-labelledby="mock">
+  <div class="mock-intro">
+    <h2 id="mock">Issues screen mock</h2>
+    <p>One viewport, three panels: the issue list, the selected issue, and who it affects. Nothing scrolls at 1440 × 900. At 1280 × 800 only the issue list scrolls inside its panel; a longer witness list scrolls in its own capped region. The suggested fix is still the AI's, so it stays marked; Mark as fixed waits for a retest.</p>
+  </div>
+  <div class="frame" id="issues-frame">
+    <nav class="rail" aria-label="Steps">
+      <div>
+        <div class="brand">Civic Zero</div>
+        <div class="project">SKAS 2026, Sarawak Basic Needs Assistance</div>
+      </div>
+      <ol class="steps">
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#issues-frame">Prepare<span class="state">Done</span></a></li>
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#issues-frame">Population<span class="state">Done</span></a></li>
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#issues-frame">Test<span class="state">Done</span></a></li>
+        <li class="current"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span><a href="#issues-frame" aria-current="step">Issues<span class="state">You are here</span></a></li>
+        <li class="ready"><span class="marker"></span><a href="#fix-frame">Refine<span class="state">Ready</span></a></li>
+        <li class="locked"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><a href="#issues-frame" aria-disabled="true">Retest<span class="state">Locked. Change a clause to unlock</span></a></li>
+        <li class="locked"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><a href="#issues-frame" aria-disabled="true">Report<span class="state">Locked. Retest a fix to unlock</span></a></li>
+      </ol>
+      <div class="rail-foot">Local app. Raw rows from your own lists never leave this computer.</div>
+    </nav>
+
+    <div class="work">
+      <header class="topbar">
+        <h3>Issues</h3>
+        <span class="sub">5 issues in version 1</span>
+        <div class="always">
+          <span class="pill">Policy <strong>version 1</strong> · confirmed 5 Dec 2026</span>
+          <span class="pill">Spent so far <strong class="num">USD 0.38</strong> of <span class="num">USD 1.00</span> <span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-data"/></svg>From data</span></span>
+        </div>
+      </header>
+
+      <div class="panes issues-panes">
+        <section class="pane" aria-label="Issue list">
+          <div class="pane-head">
+            <div class="filters">
+              <select class="select" aria-label="Filter by severity"><option>Severity</option><option>Critical</option><option>Medium</option><option>Low</option></select>
+              <select class="select" aria-label="Filter by type"><option>Type</option><option>Confirmed by rules</option><option>Needs your judgement</option></select>
+              <select class="select" aria-label="Filter by status"><option>Status</option><option>New</option><option>Fixed</option></select>
+            </div>
+          </div>
+          <ul class="pane-body issue-list">
+            <li class="issue-row" aria-current="true" tabindex="0">
+              <div class="top"><span class="sev critical"><svg class="icon" aria-hidden="true"><use href="#sev-3"/></svg>Critical</span><span class="num" style="font-size:13px">CZ-001</span><span class="tag plain">New</span></div>
+              <div class="title">No way to acknowledge the claim without the app</div>
+              <div class="meta"><span class="clause-chip">Clause 10</span>2 test citizens · Confirmed by rules</div>
+            </li>
+            <li class="issue-row" tabindex="0">
+              <div class="top"><span class="sev medium"><svg class="icon" aria-hidden="true"><use href="#sev-2"/></svg>Medium</span><span class="num" style="font-size:13px">CZ-002</span><span class="tag plain">New</span></div>
+              <div class="title">Bedridden recipients aren't told how to acknowledge</div>
+              <div class="meta"><span class="clause-chip">Clause 12</span>1 test citizen · Needs your judgement</div>
+            </li>
+            <li class="issue-row" tabindex="0">
+              <div class="top"><span class="sev medium"><svg class="icon" aria-hidden="true"><use href="#sev-2"/></svg>Medium</span><span class="num" style="font-size:13px">CZ-004</span><span class="tag plain">New</span></div>
+              <div class="title">Help lines only cover problems with the app</div>
+              <div class="meta"><span class="clause-chip">Clause 13</span>2 test citizens · Needs your judgement</div>
+            </li>
+            <li class="issue-row" tabindex="0">
+              <div class="top"><span class="sev low"><svg class="icon" aria-hidden="true"><use href="#sev-1"/></svg>Low</span><span class="num" style="font-size:13px">CZ-003</span><span class="tag plain">New</span></div>
+              <div class="title">"Sarawakian" isn't defined for people born elsewhere</div>
+              <div class="meta"><span class="clause-chip">Clause 2</span>3 test citizens · Needs your judgement</div>
+            </li>
+            <li class="issue-row" tabindex="0">
+              <div class="top"><span class="sev low"><svg class="icon" aria-hidden="true"><use href="#sev-1"/></svg>Low</span><span class="num" style="font-size:13px">CZ-005</span><span class="tag plain">New</span></div>
+              <div class="title">"Eligible children" has no age limit stated</div>
+              <div class="meta"><span class="clause-chip">Clause 4</span>4 test citizens · Needs your judgement</div>
+            </li>
+          </ul>
+        </section>
+
+        <article class="pane" aria-labelledby="cz1">
+          <div class="pane-head detail-head">
+            <div class="tags">
+              <span class="sev critical"><svg class="icon" aria-hidden="true"><use href="#sev-3"/></svg>Critical</span>
+              <span class="num" style="font-size:13px">CZ-001</span>
+              <span class="tag plain">New</span>
+              <span class="tag plain">Confirmed by rules</span>
+            </div>
+            <h4 id="cz1">No way to acknowledge the claim without the app</h4>
+            <div class="sub">Affects 2 test citizens · found in version 1</div>
+          </div>
+          <div class="pane-body detail-body">
+            <p class="limit">This shows the problem can happen to people like these. It doesn't show how many Sarawak households it affects.</p>
+            <figure class="clause">
+              <figcaption class="clause-tab">Clause 10 · page 1 · version 1</figcaption>
+              <blockquote><p>Recipients must acknowledge receipt through the S Pay Global app.</p></blockquote>
+            </figure>
+            <section class="ai" aria-labelledby="ai1">
+              <div class="ai-head">
+                <span class="ai-label"><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg>Suggested by AI</span>
+                <span class="note" id="ai1">Not approved yet</span>
+              </div>
+              <div class="proposed">
+                <div class="cap">Proposed wording for clause 10</div>
+                <p class="policy-text">Recipients must acknowledge receipt through the S Pay Global app <ins class="added">or at an authorised counter</ins>.</p>
+              </div>
+              <dl>
+                <dt>Expected effect</dt><dd>Bob can acknowledge at the counter near him in Kuching.</dd>
+                <dt>Tradeoff</dt><dd>Kong Ah Seng has no counter nearby, so he stays blocked.</dd>
+              </dl>
+              <div class="actions">
+                <button class="btn secondary small">Use this wording</button>
+                <button class="btn secondary small">Edit it</button>
+                <button class="btn ghost small">Dismiss</button>
+              </div>
+            </section>
+          </div>
+          <div class="pane-foot">
+            <button class="btn primary">Fix clause 10 and retest</button>
+            <button class="btn" disabled aria-describedby="why-not">Mark as fixed</button>
+            <span class="reason" id="why-not">Retest a new version first.</span>
+          </div>
+        </article>
+
+        <aside class="pane" aria-labelledby="who">
+          <div class="pane-head">
+            <h4 id="who">Who this affects</h4>
+            <div class="sub">2 test citizens, both blocked at clause 10</div>
+          </div>
+          <div class="witness-list">
+            <button class="witness" aria-pressed="true">
+              <span class="who">Bob</span>
+              <span class="where">H2 · Kuching</span>
+              <span class="tag blocked"><svg class="icon" aria-hidden="true"><use href="#i-blocked"/></svg>Blocked</span>
+            </button>
+            <button class="witness" aria-pressed="false">
+              <span class="who">Kong Ah Seng</span>
+              <span class="where">H3 · Sibu</span>
+              <span class="tag blocked"><svg class="icon" aria-hidden="true"><use href="#i-blocked"/></svg>Blocked</span>
+            </button>
+          </div>
+          <div class="pane-body citizen" aria-label="Bob's citizen card">
+            <p class="name">Bob <span>· H2 · Kuching</span></p>
+            <ul class="facts">
+              <li><span class="k">Age</span><span class="v">68</span><span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-assumed"/></svg>Assumed for this test</span></li>
+              <li><span class="k">Income</span><span class="v">RM3,900</span><span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-assumed"/></svg>Assumed for this test</span></li>
+              <li><span class="k">Can use the app</span><span class="v">No</span><span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-assumed"/></svg>Assumed for this test</span></li>
+              <li><span class="k">Counter nearby</span><span class="v">Yes</span><span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-assumed"/></svg>Assumed for this test</span></li>
+            </ul>
+            <p class="journey-cap" id="bob-journey">Journey in version 1</p>
+            <ol class="journey" aria-labelledby="bob-journey">
+              <li><svg class="stop" aria-hidden="true" style="color:var(--can)"><use href="#i-can"/></svg><span class="step-name">On the STR 2026 list</span> <span class="clause-ref">· clause 3</span><br><span class="word" style="color:var(--can)">Passed</span></li>
+              <li><svg class="stop" aria-hidden="true" style="color:var(--can)"><use href="#i-can"/></svg><span class="step-name">Income within the limit</span> <span class="clause-ref">· clause 4</span><br><span class="word" style="color:var(--can)">Passed</span></li>
+              <li class="blocked-step" aria-current="step"><svg class="stop" aria-hidden="true" style="color:var(--blocked)"><use href="#i-blocked"/></svg>
+                <div class="box">
+                  <span class="step-name">Acknowledge in the app</span> <span class="clause-ref">· clause 10</span><br><span class="word" style="color:var(--blocked)">Blocked here: he can't use the app</span>
+                  <figure class="clause compact">
+                    <figcaption class="clause-tab">Clause 10 · page 1</figcaption>
+                    <blockquote><p>Recipients must acknowledge receipt through the S Pay Global app.</p></blockquote>
+                  </figure>
+                </div>
+              </li>
+              <li><svg class="stop" aria-hidden="true" style="color:var(--control-border)"><use href="#i-pending"/></svg><span class="step-name">Paid in three phases</span> <span class="clause-ref">· clause 8</span><br><span class="word" style="color:var(--muted-ink)">Not reached</span></li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Retest screen mock ===== -->
+<section class="mock-block" aria-labelledby="mock2">
+  <div class="mock-intro">
+    <h2 id="mock2">Retest screen mock</h2>
+    <p>Two panels: the change made in Refine on the left, now read-only, and the retest on the right. Refine uses the same split with the wording editable. Here the retest of version 2 cleared both test citizens, so Mark as fixed is enabled and asks first, inline.</p>
+  </div>
+  <div class="frame" id="fix-frame">
+    <nav class="rail" aria-label="Steps">
+      <div>
+        <div class="brand">Civic Zero</div>
+        <div class="project">SKAS 2026, Sarawak Basic Needs Assistance</div>
+      </div>
+      <ol class="steps">
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#fix-frame">Prepare<span class="state">Done</span></a></li>
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#fix-frame">Population<span class="state">Done</span></a></li>
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#fix-frame">Test<span class="state">Done</span></a></li>
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#issues-frame">Issues<span class="state">Done</span></a></li>
+        <li class="done"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span><a href="#fix-frame">Refine<span class="state">Done</span></a></li>
+        <li class="current"><span class="marker"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span><a href="#fix-frame" aria-current="step">Retest<span class="state">You are here</span></a></li>
+        <li class="ready"><span class="marker"></span><a href="#fix-frame">Report<span class="state">Ready</span></a></li>
+      </ol>
+      <div class="rail-foot">Local app. Raw rows from your own lists never leave this computer.</div>
+    </nav>
+
+    <div class="work">
+      <header class="topbar">
+        <h3>Retest</h3>
+        <span class="sub">Clause 10 changed</span>
+        <div class="always">
+          <span class="pill">Policy <strong>version 2</strong> · confirmed 6 Dec 2026</span>
+          <span class="pill">This retest <strong class="num">USD 0.03</strong></span>
+          <span class="pill">Spent so far <strong class="num">USD 0.41</strong> of <span class="num">USD 1.00</span> <span class="fact"><svg class="icon" aria-hidden="true"><use href="#f-data"/></svg>From data</span></span>
+        </div>
+      </header>
+
+      <div class="panes fix-panes">
+        <section class="pane" aria-labelledby="chg">
+          <div class="pane-head">
+            <h4 id="chg">Change to clause 10</h4>
+            <div class="sub">For issue CZ-001 · No way to acknowledge the claim without the app</div>
+          </div>
+          <div class="pane-body detail-body">
+            <p class="label-line" style="margin-top:0">Version 1</p>
+            <figure class="clause">
+              <figcaption class="clause-tab">Clause 10 · page 1 · version 1</figcaption>
+              <blockquote><p>Recipients must acknowledge receipt through the S Pay Global app.</p></blockquote>
+            </figure>
+            <p class="label-line">Version 2, your wording</p>
+            <figure class="clause">
+              <figcaption class="clause-tab">Clause 10 · version 2</figcaption>
+              <blockquote><p>Recipients must acknowledge receipt through the S Pay Global app<ins class="added">, at an authorised counter, or to a Welfare Department of Sarawak officer at a home visit</ins>.</p></blockquote>
+            </figure>
+            <div class="approved"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>Edited from a suggestion by AI. Approved by Nur Aisyah binti Rahman, 6 Dec 2026, 10:42.</div>
+            <fieldset class="intent" disabled>
+              <legend>What should this change do?</legend>
+              <label><input type="checkbox" checked> Add another way to complete a step</label>
+              <label><input type="checkbox"> Change who qualifies</label>
+              <label><input type="checkbox"> Make the wording clearer</label>
+            </fieldset>
+          </div>
+          <div class="pane-foot">
+            <button class="btn secondary">Start version 3</button>
+          </div>
+        </section>
+
+        <section class="pane" aria-labelledby="rt">
+          <div class="pane-head">
+            <h4 id="rt">Retest of version 2</h4>
+            <div class="sub">Replayed the same 7 test citizens. Retests make no AI calls.</div>
+          </div>
+          <div class="pane-body detail-body">
+            <div class="counts">
+              <div class="count can"><svg class="icon" aria-hidden="true"><use href="#i-fixed"/></svg><b>2</b><span>Fixed</span></div>
+              <div class="count blocked"><svg class="icon" aria-hidden="true"><use href="#i-blocked"/></svg><b>0</b><span>Still broken</span></div>
+              <div class="count side"><svg class="icon" aria-hidden="true"><use href="#i-side"/></svg><b>0</b><span>Side effects of your change</span></div>
+              <div class="count plain"><svg class="icon" aria-hidden="true"><use href="#i-new"/></svg><b>0</b><span>New issues</span></div>
+            </div>
+            <table class="transitions">
+              <thead><tr><th scope="col">Citizen</th><th scope="col">Version 1</th><th scope="col"><span class="visually-hidden">changed to</span></th><th scope="col">Version 2</th><th scope="col">Result</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Bob</strong> · H2</td><td><span class="tag blocked"><svg class="icon" aria-hidden="true"><use href="#i-blocked"/></svg>Blocked</span></td><td><svg class="icon" aria-hidden="true" style="color:var(--muted-ink)"><use href="#i-arrow"/></svg></td><td><span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-can"/></svg>Can claim</span><span class="via">at a counter</span></td><td><span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-fixed"/></svg>Fixed</span></td></tr>
+                <tr><td><strong>Kong Ah Seng</strong> · H3</td><td><span class="tag blocked"><svg class="icon" aria-hidden="true"><use href="#i-blocked"/></svg>Blocked</span></td><td><svg class="icon" aria-hidden="true" style="color:var(--muted-ink)"><use href="#i-arrow"/></svg></td><td><span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-can"/></svg>Can claim</span><span class="via">at a home visit</span></td><td><span class="tag can"><svg class="icon" aria-hidden="true"><use href="#i-fixed"/></svg>Fixed</span></td></tr>
+                <tr><td class="more" colspan="5">5 other test citizens: no change.</td></tr>
+              </tbody>
+            </table>
+            <div class="settle">
+              <span class="num" style="font-size:13px">CZ-001</span>
+              <span class="title">Both test citizens can claim now</span>
+              <button class="btn primary small" aria-expanded="true" aria-controls="confirm-fixed" style="margin-left:auto">Mark as fixed</button>
+            </div>
+            <div class="confirm" id="confirm-fixed" role="group" aria-labelledby="confirm-title">
+              <h5 id="confirm-title">Mark CZ-001 as fixed?</h5>
+              <p>The retest of version 2 shows both citizens can now claim: Bob at a counter, Kong Ah Seng at a home visit. We'll record your name and the time in the report. If a later version blocks them again, the issue reopens.</p>
+              <div class="actions">
+                <button class="btn primary">Mark CZ-001 as fixed</button>
+                <button class="btn secondary">Cancel</button>
+              </div>
+            </div>
+          </div>
+          <div class="pane-foot">
+            <button class="btn secondary">Look for new issues</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="page end">
+  <section class="block" aria-labelledby="alt">
+    <h2 id="alt">Alternative: Marked-up draft</h2>
+    <p class="lead">The printed draft on the officer's desk, marked with a highlighter and a red pen. Charcoal shell, white page, and yellow carries the colour instead of blue.</p>
+    <div class="alt">
+      <div class="alt-swatches">
+        <div><i style="background:#202328"></i><span>Graphite<br><span class="hex">#202328</span></span></div>
+        <div><i style="background:#FFFFFF"></i><span>Print white<br><span class="hex">#FFFFFF</span></span></div>
+        <div><i style="background:#E9EAEC"></i><span>Margin grey<br><span class="hex">#E9EAEC</span></span></div>
+        <div><i style="background:#FFE14D"></i><span>Highlighter<br><span class="hex">#FFE14D</span></span></div>
+        <div><i style="background:#B8231F"></i><span>Red pen<br><span class="hex">#B8231F</span></span></div>
+        <div><i style="background:#1F3FAE"></i><span>Ballpoint<br><span class="hex">#1F3FAE</span></span></div>
+      </div>
+      <div class="alt-type">
+        <div class="ui"><span class="cap">UI and numbers: Hanken Grotesk</span><strong>Who gets blocked, and why</strong>Bob is blocked at clause 10. Affects 2 test citizens. RM3,900 · RM3,100</div>
+        <div class="doc"><span class="cap">Policy text: Tinos</span><b>10.</b> <mark>Recipients must acknowledge receipt through the S Pay Global app.</mark></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="note">
+    Sample data for design review. Bob (H2), Kong Ah Seng (H3), their incomes and the 7-citizen fixture come from the SKAS 2026 test fixture. Ages, towns, the other issues and the version 2 wording are illustrative.
+  </footer>
+</div>
+</main>
+</body>
+</html>

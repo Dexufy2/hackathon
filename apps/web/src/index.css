@@ -1,130 +1,257 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+/* Self-hosted faces (Fontsource). UI: Atkinson Hyperlegible Next. Policy text: Source Serif 4 with its opsz axis.
+   Numbers: Atkinson Hyperlegible Mono. A face downloads only when a page uses it. */
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
+@import "@fontsource-variable/source-serif-4/opsz.css";
+@import "@fontsource-variable/source-serif-4/opsz-italic.css";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
 
+/* Signboard has one light theme, chosen for bright offices and A4 print. The class-based variant stays so the
+   dark: classes in shadcn components never switch on from the operating system's dark mode. */
 @custom-variant dark (&:is(.dark *));
 
+/* Signboard tokens (docs/design/direction-proposal.md). constants/theme.ts mirrors the colours for GSAP and SVG;
+   theme.test.ts fails if the two drift apart. static: every token ships, even before a class uses it. */
+@theme static {
+  /* The six named colours */
+  --color-paper: #F3F5F8;            /* Paper ground: app background */
+  --color-panel: #FFFFFF;            /* Panel white: work panels, tables, inputs */
+  --color-ink: #15202E;              /* Ink: text and icons */
+  --color-signboard: #0C4A8C;        /* Signboard blue: step rail, primary buttons, links, focus ring */
+  --color-policy-paper: #FAF7F0;     /* Policy paper: behind quoted policy text, and nothing else */
+  --color-draft-violet: #5B3FA6;     /* Draft violet: the "Suggested by AI" label and its dashed frame */
+
+  /* Derived from the six */
+  --color-ink-muted: #3F4A5A;        /* secondary text */
+  --color-control: #7A8494;          /* control edges and scrollbars, at least 3:1 */
+  --color-hairline: #D5DAE1;         /* decorative dividers only */
+  --color-clause-tab: #E8E0CC;       /* the tab on a quoted clause */
+  --color-quote-frame: #8C8064;      /* the frame around quoted policy text */
+  --color-violet-tint: #F3F0FA;      /* behind an AI suggestion */
+  --color-violet-frame: #7C66C2;     /* an AI suggestion's dashed frame */
+  --color-rail-soft: #C9D8EC;        /* secondary text on the blue rail */
+  --color-rail-line: #3A6BA6;        /* the line joining the step stops */
+  --color-rail-focus: #FFD34D;       /* focus ring on the blue rail */
+  --color-signboard-hover: #093C72;  /* primary button hover */
+  --color-selected: #EEF3FA;         /* the selected row */
+  --color-selected-soft: #F4F8FD;    /* a pressed choice, an inline confirmation */
+  --color-subtle: #F8F9FB;           /* table headers, the approved line */
+  --color-panel-hover: #F6F8FA;      /* secondary button hover */
+  --color-disabled: #E9ECF0;         /* disabled control fill */
+  --color-disabled-ink: #5A6474;     /* disabled control text */
+  --color-selection: #CFE0F5;        /* selected text */
+
+  /* Status set: text and icon colour, then its tint. Colour is the third signal, after the shape and the word. */
+  --color-can: #17693D;
+  --color-can-tint: #E6F2EA;
+  --color-blocked: #B3261E;
+  --color-blocked-tint: #FCECEA;
+  --color-unknown: #4F5B76;
+  --color-unknown-tint: #EDF0F6;
+  --color-not-covered: #5C636E;
+  --color-not-covered-tint: #F0F1F3;
+  --color-side-effect: #8A4F00;
+  --color-side-effect-tint: #FFF3DC;
+
+  /* Faces */
+  --font-ui: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-policy: "Source Serif 4 Variable", Georgia, serif;
+  --font-num: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+
+  /* Size scale, px size / line height. Weights are 400 and 600 only. */
+  --text-caption: 0.75rem;                    /* 12/16 tags and captions */
+  --text-caption--line-height: 1rem;
+  --text-meta: 0.8125rem;                     /* 13/18 meta */
+  --text-meta--line-height: 1.125rem;
+  --text-table: 0.875rem;                     /* 14/20 tables */
+  --text-table--line-height: 1.25rem;
+  --text-body: 0.9375rem;                     /* 15/22 body */
+  --text-body--line-height: 1.375rem;
+  --text-title: 1.0625rem;                    /* 17/24 panel, card and confirmation titles */
+  --text-title--line-height: 1.5rem;
+  --text-title--font-weight: 600;
+  --text-policy: 1.0625rem;                   /* 17/26 quoted policy text */
+  --text-policy--line-height: 1.625rem;
+  --text-policy-compact: 0.9375rem;           /* 15/22 a compact quote, such as in the CitizenCard journey */
+  --text-policy-compact--line-height: 1.375rem;
+  --text-section: 1.25rem;                    /* 20/26 section titles */
+  --text-section--line-height: 1.625rem;
+  --text-section--font-weight: 600;
+  --text-screen: 1.5rem;                      /* 24/30 screen titles */
+  --text-screen--line-height: 1.875rem;
+  --text-screen--font-weight: 600;
+  --text-report: 1.875rem;                    /* 30/36 report title */
+  --text-report--line-height: 2.25rem;
+  --text-report--font-weight: 600;
+  --text-count: 1.75rem;                      /* 28 Situation Map counts, in the number face */
+  --text-count--line-height: 2rem;
+  --text-count--font-weight: 600;
+
+  /* Radii: tags, controls, panels. Nothing else is rounded. */
+  --radius-tag: 0.25rem;
+  --radius-control: 0.375rem;
+  --radius-panel: 0.625rem;
+
+  /* Shadows sit only on overlays and inline confirmations. */
+  --shadow-overlay: 0 6px 18px rgb(21 32 46 / 0.1);
+
+  /* Quoted policy text runs at most 68 characters wide. */
+  --container-policy: 68ch;
+
+  /* Desktop first. design: from 1361px, the 1440 x 900 sizes; split: from 1200px, panels sit side by side;
+     rail: from 901px, the steps run down a side rail instead of a top band. */
+  --breakpoint-rail: 56.3125rem;
+  --breakpoint-split: 75rem;
+  --breakpoint-design: 85.0625rem;
+}
+
+/* Shell sizes that change at the 1280 x 800 size: rail, issue list, side panel and the gutter between panels. */
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+  --container-rail: var(--rail-width);
+  --container-issue-list: var(--issue-list-width);
+  --container-side-panel: var(--side-panel-width);
+  --spacing-gutter: var(--gutter);
+  --spacing-topbar: 3.5rem;
+}
+
+/* shadcn's variable names, kept so components/ui still works, mapped onto Signboard. */
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-heading: var(--font-ui);
+  --font-mono: var(--font-num);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  /* shadcn's radius steps land on Signboard's three: sm is a tag, md and lg a control, xl and up a panel. */
+  --radius-sm: var(--radius-tag);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius-panel);
+  --radius-2xl: var(--radius-panel);
+  --radius-3xl: var(--radius-panel);
+  --radius-4xl: var(--radius-panel);
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+  --rail-width: 248px;
+  --issue-list-width: 288px;
+  --side-panel-width: 336px;
+  --gutter: 16px;
+
+  --radius: 0.375rem;
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-panel);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-panel);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-signboard);
+  --primary-foreground: var(--color-panel);
+  --secondary: var(--color-paper);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-paper);
+  --muted-foreground: var(--color-ink-muted);
+  --accent: var(--color-selected);
+  --accent-foreground: var(--color-ink);
+  --destructive: var(--color-blocked);
+  --border: var(--color-hairline);
+  --input: var(--color-control);
+  --ring: var(--color-signboard);
+  --chart-1: var(--color-signboard);
+  --chart-2: var(--color-can);
+  --chart-3: var(--color-side-effect);
+  --chart-4: var(--color-blocked);
+  --chart-5: var(--color-unknown);
+  --sidebar: var(--color-signboard);
+  --sidebar-foreground: var(--color-panel);
+  --sidebar-primary: var(--color-panel);
+  --sidebar-primary-foreground: var(--color-signboard);
+  --sidebar-accent: var(--color-rail-line);
+  --sidebar-accent-foreground: var(--color-panel);
+  --sidebar-border: var(--color-rail-line);
+  --sidebar-ring: var(--color-rail-focus);
 }
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+/* 1280 x 800 must still work: narrower columns, tighter gutters. Matches the design: breakpoint. */
+@media (width < 85.0625rem) {
+  :root {
+    --rail-width: 208px;
+    --issue-list-width: 248px;
+    --side-panel-width: 304px;
+    --gutter: 12px;
+  }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
+    @apply border-border outline-ring;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-control) transparent;
+  }
   html {
     @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground text-body;
+  }
+  ::selection {
+    background-color: var(--color-selection);
+    color: var(--color-ink);
+  }
+  a {
+    color: var(--color-signboard);
+    text-underline-offset: 3px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-signboard);
+    outline-offset: 2px;
+  }
+  /* On the blue rail the ring turns yellow so it still shows. */
+  [data-surface="rail"] :focus-visible {
+    outline-color: var(--color-rail-focus);
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Reduced motion: every CSS transition and keyframe jumps to its end state. GSAP does the same through
+     gsap.matchMedia() with the queries in constants/theme.ts. */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
+  }
 }
