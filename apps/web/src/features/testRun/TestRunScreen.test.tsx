@@ -1,0 +1,228 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Run } from '@civic/core';
+import { motionQueries } from '@constants/theme';
+import type { JobEvent } from '@domain/jobs';
+import type { SituationCell } from '@domain/situation';
+import { TestRunScreen } from './TestRunScreen';
+
+// jsdom has no matchMedia, and the Situation Map's motion needs one when a cell changes (task-16d-report.md §8).
+const realMatchMedia = window.matchMedia;
+
+/** Makes window.matchMedia match only the given motion query. */
+function stubMotion(mode: 'full' | 'reduced'): void {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: query === motionQueries[mode],
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+const MODEL = fixtureModel(['app']);
+const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
+
+/** The seven fixture households, each given an age so the feed can say it. */
+function citizens(): Citizen[] {
+  return fixtureCitizens().map((citizen, index) => ({
+    ...citizen,
+    facts: [...citizen.facts, { key: 'age', value: 60 + index, source: 'assumed' }],
+  }));
+}
+
+/** One of the aged fixture households, by id. */
+function household(id: string): Citizen {
+  const found = citizens().find((citizen) => citizen.id === id);
+  if (!found) throw new Error(`No household ${id}`);
+  return found;
+}
+
+/** A saved run of version 1 over the given citizens, with the counts the API keeps. */
+function runOf(people: Citizen[], change: Partial<Run> = {}): Run {
+  return {
+    id: 'run-1', version: 1, status: 'done', rounds: 1, journeys: people.map((citizen) => runJourney(MODEL, 1, citizen)),
+    coverage: { total: 52, covered: 46, noData: 5, uncovered: [] }, stopReason: 'All situations tested',
+    startedAt: '2026-12-06T09:00:00.000Z', costUsd: 0.12, ...change,
+  };
+}
+
+/** One round's progress event, as the API's run loop sends it. */
+function progress(round: number, cells: SituationCell[], citizensTested = 38): JobEvent {
+  return {
+    type: 'progress',
+    message: `Round ${round} done: ${citizensTested} citizens tested.`,
+    data: { round, citizensTested, issues: { confirmed: 3, judgement: 1 }, coverage: { total: 52, covered: 46, noData: 5, uncovered: [] }, situationCells: cells },
+  };
+}
+
+const blockedCell: SituationCell = { income: 'below', access: 'none', count: 2, worst: 'blocked', citizenIds: ['H3'] };
+
+/** Finds a map cell's tint layer. */
+function tintOf(cell: HTMLElement): HTMLElement {
+  const tint = cell.querySelector<HTMLElement>('[data-slot="cell-tint"]');
+  if (!tint) throw new Error('The cell has no tint layer');
+  return tint;
+}
+
+describe('TestRunScreen', () => {
+  beforeEach(() => stubMotion('full'));
+  afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: realMatchMedia });
+    vi.restoreAllMocks();
+  });
+
+  it('shows the sign-in message and Resume when a run is incomplete', () => {
+    render(<TestRunScreen events={[{ type: 'failed', kind: 'auth_expired', message: 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.' }]} />);
+    expect(screen.getByText(/aws sso login --profile civic-zero/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
+  });
+
+  it('shows a run saved incomplete in one banner, with Resume and what Resume costs', async () => {
+    const onResume = vi.fn();
+    const people = citizens();
+    render(<TestRunScreen events={[]} run={runOf(people, { status: 'incomplete', stopReason: AUTH_EXPIRED })} citizens={people} model={MODEL} onResume={onResume} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(AUTH_EXPIRED);
+    expect(screen.getAllByText(/aws sso login/)).toHaveLength(1);
+    const resume = screen.getByRole('button', { name: 'Resume' });
+    expect(resume).toHaveAccessibleDescription('Resume starts a new test run. It uses AI, so it adds to Spent so far.');
+    await userEvent.click(resume);
+    expect(onResume).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+  });
+
+  it("shows a refused Resume in the server's own words", () => {
+    const people = citizens();
+    const refusal = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD to keep testing.';
+    render(<TestRunScreen events={[]} run={runOf(people, { status: 'incomplete', stopReason: 'Cancelled' })} citizens={people} resumeError={refusal} />);
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(refusal);
+  });
+
+  it('names the round being played and shows the counters from the latest round', () => {
+    const people = citizens();
+    render(
+      <TestRunScreen
+        events={[progress(1, [blockedCell])]}
+        live
+        run={runOf(people, { status: 'running', costUsd: 0.12 })}
+        citizens={people}
+        model={MODEL}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 2 of 3: looking for edge cases' })).toBeInTheDocument();
+    for (const line of ['46 of 52 situations tested', '5 with no data', '38 citizens tested', 'Issues: 3 confirmed, 1 needs your judgement']) {
+      expect(screen.getByText(line)).toBeInTheDocument();
+    }
+    expect(screen.getByText('Round 1 done: 38 citizens tested.')).toBeInTheDocument();
+  });
+
+  it('names the first round while it runs', () => {
+    render(<TestRunScreen events={[]} live run={runOf([], { status: 'running', rounds: 0, journeys: [] })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
+  });
+
+  it('shows what the run spent in ringgit at the fixed rate, tagged as assumed', () => {
+    const people = citizens();
+    render(<TestRunScreen events={[]} run={runOf(people, { costUsd: 0.12 })} citizens={people} model={MODEL} />);
+    const spent = screen.getByText('RM 0.56').closest('li');
+    expect(spent).toHaveTextContent('RM 0.56 spent');
+    expect(spent).toHaveTextContent('At RM 4.70 to USD 1');
+    expect(spent).toHaveTextContent('Assumed for this test');
+  });
+
+  it('writes one plain sentence per tested citizen, newest first', () => {
+    const people = citizens();
+    render(<TestRunScreen events={[]} run={runOf(people)} citizens={people} model={MODEL} />);
+    const feed = screen.getByRole('region', { name: 'Activity' });
+    const lines = within(feed).getAllByRole('listitem').map((item) => item.textContent);
+    expect(lines).toHaveLength(7);
+    expect(lines[0]).toMatch(/^Siti, 66, Sarawak: /);
+    expect(lines).toContain('Kong Ah Seng, 62, Sarawak: Blocked at clause 10.');
+    expect(lines.at(-1)).toMatch(/^Faridah, 60, Sarawak: /);
+  });
+
+  it('keeps only the last 50 sentences', () => {
+    const many = Array.from({ length: 60 }, (_, index) => ({ ...household('H3'), id: `CZ-${index}`, name: `Person ${index}` }));
+    render(<TestRunScreen events={[]} run={runOf(many)} citizens={many} model={MODEL} />);
+    const lines = within(screen.getByRole('region', { name: 'Activity' })).getAllByRole('listitem');
+    expect(lines).toHaveLength(50);
+    expect(lines[0]).toHaveTextContent('Person 59');
+    expect(lines.at(-1)).toHaveTextContent('Person 10');
+  });
+
+  it("lists a chosen situation's citizens, each with their outcome", async () => {
+    const people = citizens();
+    render(<TestRunScreen events={[]} run={runOf(people)} citizens={people} model={MODEL} />);
+    expect(screen.getByText("Choose a situation on the map to see who's in it.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Under the income line, No app, no counter: 1 citizen, Blocked/ }));
+    const chosen = screen.getByRole('region', { name: 'Under the income line · No app, no counter · 1 citizen' });
+    expect(within(chosen).getByText('Kong Ah Seng')).toBeInTheDocument();
+    expect(within(chosen).getByText('Blocked')).toBeInTheDocument();
+  });
+
+  it('asks before stopping, in the layout words, and holds the question while the stop is on its way', async () => {
+    const onStop = vi.fn();
+    const people = citizens();
+    const shown = (stopping: boolean) => (
+      <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onStop={onStop} stopping={stopping} />
+    );
+    const { rerender } = render(shown(false));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop test' }));
+    const question = screen.getByRole('group', { name: 'Stop the test?' });
+    expect(question).toHaveAccessibleDescription('The 46 situations tested so far are kept, and you can resume later.');
+    expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.click(within(question).getByRole('button', { name: 'Stop the test' }));
+    expect(onStop).toHaveBeenCalledOnce();
+    rerender(shown(true));
+    expect(screen.getByRole('group', { name: 'Stop the test?' })).toBeInTheDocument();
+  });
+
+  it('offers See issues, and no Stop, once the test is done', async () => {
+    const onSeeIssues = vi.fn();
+    const people = citizens();
+    render(<TestRunScreen events={[]} run={runOf(people)} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} onStop={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Stop test' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    expect(screen.getByText('Test finished. All situations tested.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'See issues' }));
+    expect(onSeeIssues).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the saved run before offering See issues when the job has just ended', () => {
+    const people = citizens();
+    render(<TestRunScreen events={[progress(1, [blockedCell]), { type: 'done', data: { runId: 'run-1' } }]} live run={runOf(people, { status: 'running' })} citizens={people} onStop={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop test' })).not.toBeInTheDocument();
+  });
+
+  it('shows every situation as not tested yet before any run', () => {
+    render(<TestRunScreen events={[]} />);
+    expect(screen.getAllByText('Not tested yet')).toHaveLength(12);
+    expect(screen.getByText('Nothing tested yet. Go to Population and press Start testing.')).toBeInTheDocument();
+  });
+
+  it('says what unlocks the step when it is locked', () => {
+    render(<TestRunScreen events={[]} locked />);
+    expect(screen.getByText('Choose who to test to unlock.')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Situations tested' })).not.toBeInTheDocument();
+  });
+
+  it('shows the first cells without motion, then fades a cell that changes later', () => {
+    const people = citizens();
+    const running = runOf([], { status: 'running', rounds: 0, journeys: [] });
+    const { rerender } = render(<TestRunScreen events={[]} live run={running} citizens={people} />);
+    rerender(<TestRunScreen events={[progress(1, [blockedCell])]} live run={running} citizens={people} />);
+    const cell = () => screen.getByRole('button', { name: /^Under the income line, No app, no counter/ });
+    expect(tintOf(cell()).style.opacity).toBe('');
+    rerender(<TestRunScreen events={[progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]} live run={running} citizens={people} />);
+    expect(tintOf(cell()).style.opacity).toBe('0');
+  });
+});

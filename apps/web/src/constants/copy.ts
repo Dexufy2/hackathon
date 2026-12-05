@@ -301,3 +301,51 @@ export const issuesWords = {
   askFailed: (message: string) => `We couldn't get an answer: ${message.trim().replace(/[.!?]+$/, '')}. Try asking again.`,
   basedOn: (clauseIds: string[]) => `Based on ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${issueClauseList(clauseIds)}`,
 } as const;
+
+/** The Test screen: the Situation Map filling as the test runs, its counters, the activity feed and the run's buttons. */
+export const testRunWords = {
+  locked: `${stepUnlockLines.test}.`,
+  /** The map panel's title, as in "Round 2 of 3: looking for edge cases"; before any round, the map's own name. */
+  roundHeader: (round: number, rounds: number) => {
+    if (round < 1) return words.situationsTested;
+    return `Round ${round} of ${rounds}: ${round === 1 ? 'checking every combination' : 'looking for edge cases'}`;
+  },
+  /** The top bar's status line while a run of this version is on screen. */
+  statusLine: (version: number) => `Testing version ${version}`,
+  progress: 'Progress',
+  situationsTested: (covered: number, total: number) => `${covered} of ${total} situations tested`,
+  noData: (count: number) => `${count} with no data`,
+  citizensTested: (count: number) => `${count} ${count === 1 ? words.citizen : words.citizens} tested`,
+  issues: (confirmed: number, judgement: number) =>
+    `Issues: ${confirmed} confirmed, ${judgement} ${judgement === 1 ? 'needs' : 'need'} your judgement`,
+  /** What the run spent in ringgit, as in "RM 0.56"; the amount is already worked out at the fixed rate. */
+  ringgit: (amount: string) => `${factValueWords.ringgit} ${amount}`,
+  spent: 'spent',
+  /** The fixed rate behind the ringgit figure, shown with its "Assumed for this test" tag. */
+  rate: (rate: string) => `At ${factValueWords.ringgit} ${rate} to USD 1`,
+  activity: 'Activity',
+  feedEmpty: 'Nothing tested yet. Go to Population and press Start testing.',
+  feedWaiting: 'Nothing tested yet.',
+  /** One feed sentence, as in "Aminah, 67, Sarawak: Blocked at clause 10." */
+  feedLine: (who: string, what: string) => `${who}: ${what}.`,
+  atClause: (outcome: string, clauseId: string) => `${outcome} at clause ${clauseId}`,
+  pickSituation: "Choose a situation on the map to see who's in it.",
+  noOneHere: 'No test citizens in this situation yet.',
+  /** The chosen situation's heading, as in "Under the income line · No app, no counter · 2 citizens". */
+  situationLine: (income: string, access: string, count: number) =>
+    `${income} · ${access} · ${count} ${count === 1 ? words.citizen : words.citizens}`,
+  running: 'Testing. The map fills in as each round finishes.',
+  /** The done line, with the run's own reason, such as "Test finished. All situations tested." */
+  finished: (reason: string) => (reason ? `Test finished. ${reason}.` : 'Test finished.'),
+  stopTest: 'Stop test',
+  stopTitle: 'Stop the test?',
+  stopBody: (covered: number | undefined) =>
+    covered === undefined
+      ? 'The situations tested so far are kept, and you can resume later.'
+      : `The ${covered} situations tested so far are kept, and you can resume later.`,
+  stopConfirm: 'Stop the test',
+  stopFailed: (message: string) => `We couldn't stop the test: ${message}`,
+  seeIssues: 'See issues',
+  resume: 'Resume',
+  resumeNote: 'Resume starts a new test run. It uses AI, so it adds to Spent so far.',
+} as const;

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import type { Issue, Run } from '@civic/core';
+import type { JobEvent } from '@domain/jobs';
+import { figuresOf, latestProgress, ringgitText, roundOf, standingOf, type RunSources } from './runView';
+
+const COVERAGE = { total: 52, covered: 46, noData: 5, uncovered: [] };
+
+/** A saved run with no journeys unless given. */
+function runOf(change: Partial<Run> = {}): Run {
+  return { id: 'run-1', version: 1, status: 'done', rounds: 2, journeys: [], coverage: COVERAGE, stopReason: '', startedAt: '', costUsd: 0, ...change };
+}
+
+/** One issue of the given type, with or without test citizens. */
+function issueOf(type: Issue['type'], witnessIds: string[], kind: Issue['kind'] = 'no_route'): Issue {
+  return { id: 'CZ-1', key: 'k', kind, severity: 'critical', type, title: 't', clauseId: '10', witnessIds, firstSeenVersion: 1, status: 'open', history: [] };
+}
+
+const progress = (round: number): JobEvent => ({
+  type: 'progress', message: `Round ${round} done`,
+  data: { round, citizensTested: 10, issues: { confirmed: 2, judgement: 1 }, coverage: COVERAGE, situationCells: [] },
+});
+
+const sources = (change: Partial<RunSources>): RunSources => ({ events: [], live: false, citizens: [], issues: [], ...change });
+
+describe('standingOf', () => {
+  it('reads a failed job as incomplete, with its message as the reason, whatever the saved run says', () => {
+    const failed: JobEvent = { type: 'failed', kind: 'connection_lost', message: 'Lost touch' };
+    expect(standingOf({ events: [failed], live: true, run: runOf() })).toEqual({ phase: 'incomplete', stopReason: 'Lost touch', jobRunning: false });
+  });
+
+  it('keeps a followed job running until it ends, even before its first event', () => {
+    expect(standingOf({ events: [], live: true, run: runOf({ status: 'incomplete' }) })).toEqual({ phase: 'running', jobRunning: true });
+  });
+
+  it('waits for the saved run once the job is done, without offering Stop', () => {
+    expect(standingOf({ events: [{ type: 'done' }], live: true, run: runOf({ status: 'running' }) })).toEqual({ phase: 'running', jobRunning: false });
+    expect(standingOf({ events: [{ type: 'done' }], live: true, run: runOf({ status: 'done' }) }).phase).toBe('done');
+  });
+
+  it("reads a saved run on its own: incomplete with its stop reason, done, running, or nothing yet", () => {
+    expect(standingOf({ events: [], live: false, run: runOf({ status: 'incomplete', stopReason: 'Cancelled' }) })).toMatchObject({ phase: 'incomplete', stopReason: 'Cancelled' });
+    expect(standingOf({ events: [], live: false, run: runOf({ status: 'done' }) }).phase).toBe('done');
+    expect(standingOf({ events: [], live: false, run: runOf({ status: 'running' }) })).toEqual({ phase: 'running', jobRunning: false });
+    expect(standingOf({ events: [], live: false })).toEqual({ phase: 'empty', jobRunning: false });
+  });
+});
+
+describe('roundOf', () => {
+  it('names the round being played while the run goes on, at most round 3', () => {
+    expect(roundOf({ phase: 'running', jobRunning: true }, latestProgress([progress(1)]), undefined)).toBe(2);
+    expect(roundOf({ phase: 'running', jobRunning: true }, latestProgress([progress(3)]), undefined)).toBe(3);
+    expect(roundOf({ phase: 'running', jobRunning: false }, undefined, runOf({ status: 'running', rounds: 0 }))).toBe(1);
+  });
+
+  it('names the last round played once the run has ended, or none before any', () => {
+    expect(roundOf({ phase: 'done', jobRunning: false }, undefined, runOf({ rounds: 2 }))).toBe(2);
+    expect(roundOf({ phase: 'incomplete', jobRunning: false }, undefined, undefined)).toBe(0);
+  });
+});
+
+describe('latestProgress', () => {
+  it('skips a progress event whose data is not a round', () => {
+    expect(latestProgress([progress(1), { type: 'progress', message: 'Looking for new issues.' }])?.round).toBe(1);
+    expect(latestProgress([{ type: 'progress', message: 'x', data: { round: 'two' } }])).toBeUndefined();
+  });
+});
+
+describe('figuresOf', () => {
+  it("takes the latest round's figures and the saved run's cost", () => {
+    const figures = figuresOf(sources({ events: [progress(1)], run: runOf({ costUsd: 0.2 }) }), latestProgress([progress(1)]));
+    expect(figures).toEqual({ coverage: COVERAGE, citizensTested: 10, issues: { confirmed: 2, judgement: 1 }, costUsd: 0.2 });
+  });
+
+  it('counts the issues a saved run still sees: those with test citizens, and wording issues', () => {
+    const journey = { citizenId: 'H1', version: 1, outcome: 'blocked' as const, steps: [] };
+    const issues = [issueOf('confirmed', ['H1']), issueOf('confirmed', []), issueOf('judgement', ['H2']), issueOf('confirmed', [], 'wording')];
+    expect(figuresOf(sources({ run: runOf({ journeys: [journey] }), issues }), undefined)?.issues).toEqual({ confirmed: 2, judgement: 1 });
+  });
+
+  it("counts no issues for a run that has tested no one yet, and nothing at all with no run", () => {
+    expect(figuresOf(sources({ run: runOf(), issues: [issueOf('confirmed', ['H1'])] }), undefined)?.issues).toEqual({ confirmed: 0, judgement: 0 });
+    expect(figuresOf(sources({}), undefined)).toBeNull();
+  });
+});
+
+describe('ringgitText', () => {
+  it('converts US dollars to ringgit at 4.7, to the sen', () => {
+    expect(ringgitText(0.12)).toBe('0.56');
+    expect(ringgitText(1)).toBe('4.70');
+    expect(ringgitText(0)).toBe('0.00');
+  });
+});
