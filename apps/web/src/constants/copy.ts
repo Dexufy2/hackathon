@@ -234,3 +234,70 @@ export const reportWords = {
   /** The run-cost pill's label after the summary job, as in "This summary USD 0.04". */
   thisSummary: 'This summary',
 } as const;
+
+/** Writes "1 test citizen" or "12 test citizens". */
+function issueTestCitizens(count: number): string {
+  return `${count} test ${count === 1 ? 'citizen' : 'citizens'}`;
+}
+
+/** Joins clause numbers in plain words: "10", "4 and 10", "2, 4 and 10". */
+function issueClauseList(clauseIds: string[]): string {
+  if (clauseIds.length < 2) return clauseIds.join('');
+  return `${clauseIds.slice(0, -1).join(', ')} and ${clauseIds.at(-1)}`;
+}
+
+// The Issues screen (Task 20): the issue list and its filters, one issue's evidence and who it affects, and asking the
+// AI about it. Issue types, statuses and severities use issueTypeWords, issueStatusWords and severityWords.
+export const issueTypeWords: Record<'confirmed' | 'judgement', string> = {
+  confirmed: 'Confirmed by rules',
+  judgement: 'Needs your judgement',
+};
+
+export const issuesWords = {
+  /** The empty state, kept as one sentence: it is matched whole. */
+  empty: 'No issues found in what we tested. Check What we did not test before you rely on this.',
+  openUntested: 'Open What we did not test',
+  loadFailed: "We couldn't load the issues. Reload the page to try again.",
+  /** The list header: "5 issues", or "2 of 5 issues" while filters hide some. */
+  listCount: (shown: number, total: number) =>
+    `${shown === total ? '' : `${shown} of `}${total} ${total === 1 ? 'issue' : 'issues'}`,
+  /** The top bar's status line: the issues still open in the latest confirmed version, as in "5 issues in version 1". */
+  statusLine: (open: number, version: number) => `${open} ${open === 1 ? 'issue' : 'issues'} in version ${version}`,
+  filterSeverity: 'Filter by severity',
+  anySeverity: 'Any severity',
+  filterType: 'Filter by type',
+  anyType: 'Any type',
+  filterStatus: 'Filter by status',
+  anyStatus: 'Any status',
+  clearFilters: 'Clear filters',
+  noMatch: (total: number) => `No issues match these filters. Press Clear filters to see all ${total}.`,
+  affects: (count: number) => `Affects ${issueTestCitizens(count)}`,
+  /** What a test can't show. With one place tested it names it, as the approved mock does for Sarawak. */
+  evidenceLimit: (place?: string) =>
+    `This shows the problem can happen to people like these. It doesn't show how many ${place ? `${place} ` : ''}households it affects.`,
+  judgementNote: "This is the AI's view. Rules couldn't decide this case.",
+  clauseGone: 'This clause is no longer in the policy.',
+  copyLink: 'Copy link',
+  linkCopied: 'Link copied',
+  copyFailed: "Couldn't copy the link. Copy it from the address bar.",
+  suggestFix: 'Suggest a fix',
+  whoThisAffects: 'Who this affects',
+  /** The witness count, adding where they are blocked when every one of them is: "2 test citizens, both blocked at clause 10". */
+  witnessCount: (count: number, blockedAtClause?: string) => {
+    if (!blockedAtClause) return issueTestCitizens(count);
+    const together = count === 1 ? '' : count === 2 ? 'both ' : 'all ';
+    return `${issueTestCitizens(count)}, ${together}blocked at clause ${blockedAtClause}`;
+  },
+  noWitnesses: "None of this issue's test citizens are in the current test.",
+  /** Names the open citizen card for screen readers, as in "Bob's citizen card". */
+  citizenCard: (name: string) => `${name}'s citizen card`,
+  ask: 'Ask about this issue',
+  question: 'Your question',
+  askButton: 'Ask',
+  askHint: 'The AI answers from this clause and these test citizens. Each question adds a little to Spent so far.',
+  writeQuestion: 'Write a question first.',
+  thinking: 'Thinking about your question',
+  /** A failed question, with the server's reason; its own full stop is dropped so the sentence reads once. */
+  askFailed: (message: string) => `We couldn't get an answer: ${message.trim().replace(/[.!?]+$/, '')}. Try asking again.`,
+  basedOn: (clauseIds: string[]) => `Based on ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${issueClauseList(clauseIds)}`,
+} as const;
