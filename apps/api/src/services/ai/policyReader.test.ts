@@ -84,4 +84,18 @@ describe('applyAnswers', () => {
     expect(prompt).toContain('Yes, at any authorised counter too.');
     expect(prompt).toContain('Clause 10');
   });
+
+  it('keeps the earlier source of a rule when a not_sure answer only sets a field to unknown, and names those fields in the prompt', async () => {
+    const unsure: Question[] = [{ id: 'Q1', clauseId: '10', text: 'May someone acknowledge for a bedridden recipient?', answer: { kind: 'not_sure' } }];
+    const send = vi.fn().mockResolvedValue(reply({
+      rules: [{ ...stepRule, proxyAllowed: 'unknown', source: 'officer' }],
+      readings: [{ clauseId: '10', status: 'rule', plainSummary: 'Acknowledge once in the app; whether someone else may is not known.', quotes: [], ruleIds: ['R10'] }],
+    }));
+    setSendForTests(send);
+    const r = await applyAnswers(model, unsure);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.data.rules).toEqual([{ ...stepRule, proxyAllowed: 'unknown', source: 'document' }]);
+    const { system } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    for (const field of ['lateOutcome', 'appealAvailable', 'proxyAllowed']) expect(system).toMatch(new RegExp(`"not_sure".*${field}`));
+  });
 });

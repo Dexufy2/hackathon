@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   ClauseReadingSchema, PolicyRuleSchema, ReadingChunkSchema, ok,
-  type AiCall, type Clause, type PolicyModel, type PolicyRule, type Question, type ReadingChunk, type Result,
+  type AiCall, type Clause, type ClauseId, type PolicyModel, type PolicyRule, type Question, type ReadingChunk, type Result,
 } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
 
@@ -39,7 +39,7 @@ ${RULE_FORMAT}
 How to use the answers:
 - "clarify": the officer's own words settle the question. Change that clause's rules and reading to match them.
 - "confirm": the proposed reading stands. Keep those rules as they are.
-- "not_sure": nobody knows yet. Write "unknown" in every field the question is about.
+- "not_sure": nobody knows yet. Keep that clause's rules, but write "unknown" in every field the question is about that accepts it: lateOutcome, appealAvailable and proxyAllowed. When the question is about something that cannot be "unknown", such as an income limit or a channel, keep that rule exactly as it is and mark the clause "unclear". Never guess a new value.
 Return the complete rules and reading for each clause the answers are about, and nothing about any other clause. Keep a rule's id when you change it. Quotes still copy the clause text word for word. Answer only by calling the tool.`;
 
 /** Formats clauses as labelled blocks of text for a prompt. */
@@ -91,22 +91,28 @@ function contentOf(rule: PolicyRule): string {
   return JSON.stringify(content);
 }
 
-/** Keeps a rule's earlier source when only its id could differ; any real change makes it the officer's. */
-function markSource(rule: PolicyRule, before: PolicyRule[]): PolicyRule {
+/**
+ * Decides a rewritten rule's source. A real change in a clause the officer clarified makes it the officer's;
+ * otherwise, as with a not_sure answer setting a field to "unknown", it keeps its earlier source.
+ */
+function markSource(rule: PolicyRule, before: PolicyRule[], clarified: Set<ClauseId>): PolicyRule {
   const same = before.find((old) => old.clauseId === rule.clauseId && contentOf(old) === contentOf(rule));
-  return { ...rule, source: same ? same.source : 'officer' };
+  if (!same && clarified.has(rule.clauseId)) return { ...rule, source: 'officer' };
+  const earlier = same ?? before.find((old) => old.clauseId === rule.clauseId && old.id === rule.id);
+  return { ...rule, source: earlier?.source ?? 'document' };
 }
 
 /** Keeps only the answered clauses' rules and readings, with each rule's source decided by code. Quotes and conditions are checked by the caller. */
 function settleUpdate(model: PolicyModel, answered: Question[], update: AnswerUpdate): AnswerUpdate {
   const touched = new Set(answered.map((question) => question.clauseId));
+  const clarified = new Set(answered.filter((question) => question.answer?.kind === 'clarify').map((question) => question.clauseId));
   return {
-    rules: update.rules.filter((rule) => touched.has(rule.clauseId)).map((rule) => markSource(rule, model.rules)),
+    rules: update.rules.filter((rule) => touched.has(rule.clauseId)).map((rule) => markSource(rule, model.rules, clarified)),
     readings: update.readings.filter((reading) => touched.has(reading.clauseId)),
   };
 }
 
-/** Asks the AI to rewrite the clauses the answers touch; rules a clarify answer changed come back as the officer's. */
+/** Asks the AI to rewrite the clauses the answers touch; only rules a clarify answer changed come back as the officer's. */
 export async function applyAnswers(model: PolicyModel, answered: Question[], onSpend?: SpendLog):
   Promise<Result<{ data: AnswerUpdate; call: AiCall }>> {
   const asked = await callForJson({

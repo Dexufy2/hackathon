@@ -1,0 +1,148 @@
+import {
+  checkReading, verifyQuote,
+  type Clause, type ClauseId, type ClauseReading, type PolicyModel, type PolicyRule,
+  type Question, type ReadingCheck, type ReadingChunk,
+} from '@civic/core';
+
+// Pure checks and assembly for AI policy readings. AI output is never trusted: code drops anything
+// outside the chunk, checks every quote and rule, asks about every doubt and numbers the questions.
+
+const UNREAD_SUMMARY = "Couldn't read this clause. Check it yourself.";
+
+/** Keeps the items that belong to one of the chunk's clauses. */
+function inChunk<T extends { clauseId: ClauseId }>(chunk: Clause[], items: T[]): T[] {
+  const ids = new Set(chunk.map((clause) => clause.id));
+  return items.filter((item) => ids.has(item.clauseId));
+}
+
+/** Keeps the first reading the AI gave for each clause. */
+function firstPerClause(readings: ClauseReading[]): ClauseReading[] {
+  const byClause = new Map<ClauseId, ClauseReading>();
+  for (const reading of readings) if (!byClause.has(reading.clauseId)) byClause.set(reading.clauseId, reading);
+  return [...byClause.values()];
+}
+
+/** Tells whether a rule can be kept: its quote is word for word in its clause, and an eligibility rule has a condition. */
+function isSoundRule(rule: PolicyRule, clauseText: string): boolean {
+  // A category with no conditions would cover everyone, so the AI's reading would decide outcomes.
+  if (rule.kind === 'eligibility' && rule.conditions.length === 0) return false;
+  return rule.quote.trim() !== '' && verifyQuote(rule.quote, clauseText);
+}
+
+/** Splits rules into the sound ones and the clauses of those that are not. */
+function checkRules(chunk: Clause[], rules: PolicyRule[]): { kept: PolicyRule[]; unsound: ClauseId[] } {
+  const texts = new Map(chunk.map((clause) => [clause.id, clause.text]));
+  const kept = rules.filter((rule) => isSoundRule(rule, texts.get(rule.clauseId) ?? ''));
+  return { kept, unsound: rules.filter((rule) => !kept.includes(rule)).map((rule) => rule.clauseId) };
+}
+
+/** Drops a reading's misquotes and marks it unclear when any quote or rule of its clause failed a check. */
+function doubtReading(reading: ClauseReading, badQuotes: ReadingCheck['badQuotes'], doubtful: Set<ClauseId>): ClauseReading {
+  if (!doubtful.has(reading.clauseId)) return reading;
+  const bad = new Set(badQuotes.filter((b) => b.clauseId === reading.clauseId).map((b) => b.quote));
+  return { ...reading, status: 'unclear', quotes: reading.quotes.filter((quote) => !bad.has(quote)) };
+}
+
+/** The question for a clause the AI skipped, or marked unclear without asking. */
+function unreadQuestion(clauseId: ClauseId): string {
+  return `We couldn't read clause ${clauseId}. What does it require?`;
+}
+
+/** The question for a clause whose rule or quote did not match its words. */
+function unmatchedQuestion(clauseId: ClauseId): string {
+  return `We couldn't match our reading of clause ${clauseId} to its words. What does it require?`;
+}
+
+/** Builds a question for each unclear reading whose clause has none, so Confirm stays locked until the officer answers. */
+function askAboutUnclear(readings: ClauseReading[], questions: Question[], textFor: (id: ClauseId) => string): Question[] {
+  const asked = new Set(questions.map((question) => question.clauseId));
+  return readings
+    .filter((reading) => reading.status === 'unclear' && !asked.has(reading.clauseId))
+    .map((reading) => ({ id: '', clauseId: reading.clauseId, text: textFor(reading.clauseId) }));
+}
+
+/** Keeps only what the AI said about these clauses: one reading each, exact quotes, sound rules, no answers; asks about doubts. */
+export function cleanChunk(chunk: Clause[], raw: ReadingChunk): ReadingChunk {
+  const check = checkReading(chunk, raw.readings);
+  const rules = checkRules(chunk, inChunk(chunk, raw.rules));
+  const doubtful = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
+  const readings = firstPerClause(inChunk(chunk, raw.readings)).map((reading) => doubtReading(reading, check.badQuotes, doubtful));
+  const questions = inChunk(chunk, raw.questions).map(({ answer: _answer, ...question }) => question);
+  const doubts = askAboutUnclear(readings.filter((reading) => doubtful.has(reading.clauseId)), questions, unmatchedQuestion);
+  return { readings, rules: rules.kept, questions: [...questions, ...doubts] };
+}
+
+/** Lists the clauses no reading answered. */
+export function findMissing(clauses: Clause[], parts: ReadingChunk[]): Clause[] {
+  const missing = new Set(checkReading(clauses, parts.flatMap((part) => part.readings)).missing);
+  return clauses.filter((clause) => missing.has(clause.id));
+}
+
+/** Builds the placeholder reading for a clause the AI skipped twice; assembleModel adds its question. */
+function markUnread(clause: Clause): ReadingChunk {
+  return {
+    readings: [{ clauseId: clause.id, status: 'unclear', plainSummary: UNREAD_SUMMARY, quotes: [], ruleIds: [] }],
+    rules: [],
+    questions: [],
+  };
+}
+
+/** Tells whether a reading is the placeholder for a clause the AI never read. */
+export function isUnread(reading: ClauseReading): boolean {
+  return reading.status === 'unclear' && reading.plainSummary === UNREAD_SUMMARY;
+}
+
+/** Removes everything a chunk says about the given clauses. */
+export function withoutClauses(part: ReadingChunk, clauseIds: Set<ClauseId>): ReadingChunk {
+  const keep = <T extends { clauseId: ClauseId }>(items: T[]): T[] => items.filter((item) => !clauseIds.has(item.clauseId));
+  return { readings: keep(part.readings), rules: keep(part.rules), questions: keep(part.questions) };
+}
+
+/** Finds a free id for a rule: its own, or its own with -2, -3 and so on. */
+function freeId(base: string, taken: Set<string>): string {
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** Renames any rule whose id is already taken, so every rule id in a model is unique. */
+export function uniqueRuleIds(rules: PolicyRule[]): PolicyRule[] {
+  const taken = new Set<string>();
+  return rules.map((rule) => {
+    const id = freeId(rule.id, taken);
+    taken.add(id);
+    return id === rule.id ? rule : { ...rule, id };
+  });
+}
+
+/** Points each reading at its clause's rules; a "rule" reading left with none becomes unclear. */
+export function linkRules(readings: ClauseReading[], rules: PolicyRule[]): ClauseReading[] {
+  return readings.map((reading) => {
+    const ruleIds = rules.filter((rule) => rule.clauseId === reading.clauseId).map((rule) => rule.id);
+    return { ...reading, ruleIds, status: reading.status === 'rule' && ruleIds.length === 0 ? 'unclear' : reading.status };
+  });
+}
+
+/** Sorts items by where their clause sits in the document, keeping the order within a clause. */
+export function byClauseOrder<T extends { clauseId: ClauseId }>(clauses: Clause[], items: T[]): T[] {
+  const position = new Map(clauses.map((clause, index) => [clause.id, index]));
+  return [...items].sort((a, b) => (position.get(a.clauseId) ?? 0) - (position.get(b.clauseId) ?? 0));
+}
+
+/** Joins the chunks into one model: unread clauses get only a placeholder, every unclear clause a question, ids are unique. */
+export function assembleModel(clauses: Clause[], parts: ReadingChunk[]): PolicyModel {
+  const unread = findMissing(clauses, parts);
+  const unreadIds = new Set(unread.map((clause) => clause.id));
+  const all = [...parts.map((part) => withoutClauses(part, unreadIds)), ...unread.map(markUnread)];
+  const rules = uniqueRuleIds(byClauseOrder(clauses, all.flatMap((part) => part.rules)));
+  const readings = linkRules(byClauseOrder(clauses, all.flatMap((part) => part.readings)), rules);
+  const asked = all.flatMap((part) => part.questions);
+  const questions = byClauseOrder(clauses, [...asked, ...askAboutUnclear(readings, asked, unreadQuestion)]);
+  return {
+    family: 'household_cash_aid',
+    clauses,
+    readings,
+    rules,
+    questions: questions.map((question, index) => ({ ...question, id: `Q${index + 1}` })),
+  };
+}

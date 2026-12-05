@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelJob, followJob, getJob, startJob, subscribe, type JobEvent } from './jobService.js';
+import { cancelJob, findRunningJob, followJob, getJob, startJob, subscribe, type JobEvent } from './jobService.js';
 
 /** Collects every event a job sends to one subscriber. */
 function collect(jobId: string): JobEvent[] {
@@ -91,5 +91,16 @@ describe('jobService', () => {
     const seen: JobEvent[] = [];
     for await (const e of followJob('j-missing')) seen.push(e);
     expect(seen).toEqual([]);
+  });
+
+  it('finds the running job of one kind for a project until it ends', async () => {
+    let finish = (): void => {};
+    const id = startJob('reading', 'p-find', () => new Promise<void>((resolve) => { finish = resolve; }));
+    expect(findRunningJob('p-find', 'reading')).toMatchObject({ id, kind: 'reading', projectId: 'p-find', status: 'running' });
+    expect(findRunningJob('p-find', 'suite')).toBeUndefined();
+    expect(findRunningJob('p-other', 'reading')).toBeUndefined();
+    finish();
+    await vi.waitFor(() => expect(getJob(id)?.status).toBe('done'));
+    expect(findRunningJob('p-find', 'reading')).toBeUndefined();
   });
 });

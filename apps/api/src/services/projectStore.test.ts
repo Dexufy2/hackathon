@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fail, ok, type AiCall } from '@civic/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // config reads CIVIC_DATA_DIR when first imported, so the store is imported after the env is stubbed.
@@ -66,5 +67,53 @@ describe('projectStore', () => {
     expect(listed.data).toContainEqual({ id: created.data.id, name: 'Listed', createdAt: created.data.createdAt, isExample: false });
     const files = await readdir(join(dataDir, 'projects'));
     expect(files.every((f) => f.endsWith('.json'))).toBe(true);
+  });
+
+  /** Creates a saved project or fails the test. */
+  async function created(name: string) {
+    const made = await store.createProject(name);
+    if (!made.ok) throw new Error(made.error);
+    return made.data;
+  }
+
+  /** Builds a priced AI call with the given purpose. */
+  function call(purpose: string): AiCall {
+    return { id: `ai-${purpose}`, purpose, modelId: 'test-model', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.001, output: null, at: '2026-12-05T00:00:00.000Z' };
+  }
+
+  it('lands every one of many concurrent updates to one project', async () => {
+    const project = await created('Busy');
+    const purposes = Array.from({ length: 10 }, (_, i) => `call ${i}`);
+    const results = await Promise.all(purposes.map((purpose) =>
+      store.updateProject(project.id, (fresh) => ok({ ...fresh, aiLog: [...fresh.aiLog, call(purpose)] }))));
+    expect(results.every((r) => r.ok)).toBe(true);
+    const saved = await store.loadProject(project.id);
+    expect(saved.ok && saved.data.aiLog.map((c) => c.purpose).sort()).toEqual([...purposes].sort());
+  });
+
+  it('saves nothing when the change fails, and returns its failure', async () => {
+    const project = await created('Unchanged');
+    const r = await store.updateProject(project.id, () => fail('This policy is already confirmed.', 'conflict'));
+    expect(r).toEqual({ ok: false, error: 'This policy is already confirmed.', kind: 'conflict' });
+    expect(await store.loadProject(project.id)).toEqual({ ok: true, data: project });
+  });
+
+  it('returns a failure for a throwing change, and the next update still lands', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const project = await created('Throws');
+    const thrown = await store.updateProject(project.id, () => { throw new Error('boom'); });
+    expect(thrown).toMatchObject({ ok: false, kind: 'unknown' });
+    const next = await store.updateProject(project.id, (fresh) => ok({ ...fresh, pdfName: 'after.pdf' }));
+    expect(next).toMatchObject({ ok: true, data: { pdfName: 'after.pdf' } });
+    logged.mockRestore();
+  });
+
+  it('appends AI calls through the queue, and saves nothing for none', async () => {
+    const project = await created('Spend');
+    expect(await store.appendAiCalls(project.id, [])).toEqual({ ok: true, data: true });
+    expect(await store.appendAiCalls(project.id, [call('a'), call('b')])).toEqual({ ok: true, data: true });
+    const saved = await store.loadProject(project.id);
+    expect(saved.ok && saved.data.aiLog.map((c) => c.purpose)).toEqual(['a', 'b']);
+    expect(await store.appendAiCalls('p-missing', [call('c')])).toMatchObject({ ok: false, kind: 'not_found' });
   });
 });

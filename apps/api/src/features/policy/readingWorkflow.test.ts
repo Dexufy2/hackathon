@@ -1,5 +1,5 @@
 import {
-  fail, ok, splitClauses, type AiCall, type Clause, type PolicyRule, type Project, type ReadingChunk,
+  fail, ok, splitClauses, type AiCall, type Clause, type PolicyRule, type ReadingChunk,
 } from '@civic/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readClauses } from '../../services/ai/policyReader.js';
@@ -15,14 +15,6 @@ const noop = (): void => {};
 function policyPages(count: number): string[] {
   const lines = Array.from({ length: count }, (_, i) => `${i + 1}. Clause ${i + 1} pays households earning below RM${i + 1}000 a month.`);
   return [['Sample Aid Policy 2026', ...lines].join('\n')];
-}
-
-/** Builds an empty project to read into. */
-function newProject(): Project {
-  return {
-    id: 'p-test', name: 'Test', createdAt: '2026-12-05T00:00:00.000Z', isExample: false,
-    versions: [], suite: [], runs: [], issues: [], retests: [], aiLog: [], approvals: [],
-  };
 }
 
 /** Builds a priced AI call for the fake reader. */
@@ -66,7 +58,7 @@ describe('runReading', () => {
 
   it('re-asks once for a missing clause and then marks it unclear', async () => {
     mockReadClauses.mockImplementation(async (chunk) => answer(without(honestReading(chunk), '7')));
-    const r = await runReading(newProject(), policyPages(8), noop);
+    const r = await runReading(policyPages(8), noop, noop);
     const seven = r.ok && r.data.readings.find((x) => x.clauseId === '7');
     expect(seven).toMatchObject({ status: 'unclear', plainSummary: UNREAD });
     expect(mockReadClauses).toHaveBeenCalledTimes(2);
@@ -80,7 +72,7 @@ describe('runReading', () => {
     mockReadClauses
       .mockImplementationOnce(async (chunk) => answer(without(honestReading(chunk), '7')))
       .mockImplementationOnce(async (chunk) => answer(honestReading(chunk)));
-    const r = await runReading(newProject(), policyPages(8), noop);
+    const r = await runReading(policyPages(8), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.readings.find((x) => x.clauseId === '7')).toMatchObject({ status: 'rule', ruleIds: ['R7'] });
     expect(r.data.questions).toEqual([]);
@@ -96,7 +88,7 @@ describe('runReading', () => {
         readings: reading.readings.map((x) => (x.clauseId === '5' ? { ...x, quotes: [fake] } : x)),
       });
     });
-    const r = await runReading(newProject(), policyPages(6), noop);
+    const r = await runReading(policyPages(6), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.rules.find((rule) => rule.clauseId === '3')).toBeUndefined();
     expect(r.data.readings.find((x) => x.clauseId === '3')).toMatchObject({ status: 'unclear', ruleIds: [] });
@@ -113,7 +105,7 @@ describe('runReading', () => {
         questions: [{ id: 'q', clauseId: '2', text: 'Is clause 2 monthly?' }],
       });
     });
-    const r = await runReading(newProject(), policyPages(6), noop);
+    const r = await runReading(policyPages(6), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.questions).toEqual([
       { id: 'Q1', clauseId: '2', text: 'Is clause 2 monthly?' },
@@ -131,7 +123,7 @@ describe('runReading', () => {
         return answer({ ...reading, readings: reading.readings.filter((x) => x.clauseId !== '7'), questions: [{ id: 'q', clauseId: '7', text: 'Old question?' }] });
       })
       .mockImplementationOnce(async (chunk) => answer(honestReading(chunk)));
-    const r = await runReading(newProject(), policyPages(8), noop);
+    const r = await runReading(policyPages(8), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.rules.filter((rule) => rule.clauseId === '7').map((rule) => rule.id)).toEqual(['R7']);
     expect(r.data.readings.filter((x) => x.clauseId === '7')).toEqual([expect.objectContaining({ status: 'rule', ruleIds: ['R7'] })]);
@@ -143,7 +135,7 @@ describe('runReading', () => {
       const reading = honestReading(chunk);
       return answer({ ...reading, readings: reading.readings.filter((x) => x.clauseId !== '7') });
     });
-    const r = await runReading(newProject(), policyPages(8), noop);
+    const r = await runReading(policyPages(8), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(mockReadClauses).toHaveBeenCalledTimes(2);
     expect(r.data.rules.some((rule) => rule.clauseId === '7')).toBe(false);
@@ -156,7 +148,7 @@ describe('runReading', () => {
       const reading = honestReading(chunk);
       return answer({ ...reading, rules: reading.rules.map((rule) => (rule.clauseId === '2' ? { ...rule, conditions: [] } : rule)) });
     });
-    const r = await runReading(newProject(), policyPages(3), noop);
+    const r = await runReading(policyPages(3), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.rules.map((rule) => rule.id)).toEqual(['R1', 'R3']);
     expect(r.data.readings.find((x) => x.clauseId === '2')).toMatchObject({ status: 'unclear', ruleIds: [] });
@@ -171,7 +163,7 @@ describe('runReading', () => {
         questions: [{ id: 'q', clauseId: '99', text: 'About an invented clause?' }],
       });
     });
-    const r = await runReading(newProject(), policyPages(4), noop);
+    const r = await runReading(policyPages(4), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.readings.map((x) => x.clauseId)).toEqual(['1', '2', '3', '4']);
     expect(r.data.rules.some((rule) => rule.clauseId === '99')).toBe(false);
@@ -188,7 +180,7 @@ describe('runReading', () => {
         questions: [{ id: 'q', clauseId: first.id, text: `Is clause ${first.id} monthly?`, answer: { kind: 'confirm' } }],
       });
     });
-    const r = await runReading(newProject(), policyPages(14), noop);
+    const r = await runReading(policyPages(14), noop, noop);
     if (!r.ok) throw new Error(r.error);
     const ids = r.data.rules.map((rule) => rule.id);
     expect(new Set(ids).size).toBe(14);
@@ -203,19 +195,19 @@ describe('runReading', () => {
     ]);
   });
 
-  it('records every AI call in the project log, including failed attempts reported through onSpend', async () => {
+  it('sends every AI call to the spend log, including failed attempts reported through onSpend', async () => {
     mockReadClauses.mockImplementation(async (chunk, _context, onSpend) => {
       onSpend?.(fakeCall('failed attempt'));
       return answer(honestReading(chunk));
     });
-    const project = newProject();
-    await runReading(project, policyPages(14), noop);
-    expect(project.aiLog.map((call) => call.purpose).sort()).toEqual(['failed attempt', 'failed attempt', 'policy reading', 'policy reading']);
+    const calls: AiCall[] = [];
+    await runReading(policyPages(14), noop, (call) => { calls.push(call); });
+    expect(calls.map((call) => call.purpose).sort()).toEqual(['failed attempt', 'failed attempt', 'policy reading', 'policy reading']);
   });
 
   it('stops with the AI error when a chunk cannot be read', async () => {
     mockReadClauses.mockResolvedValue(fail('Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.', 'auth_expired'));
-    const r = await runReading(newProject(), policyPages(4), noop);
+    const r = await runReading(policyPages(4), noop, noop);
     expect(r).toMatchObject({ ok: false, kind: 'auth_expired' });
   });
 
@@ -229,7 +221,7 @@ describe('runReading', () => {
       inFlight -= 1;
       return answer(honestReading(chunk));
     });
-    const r = await runReading(newProject(), policyPages(40), noop);
+    const r = await runReading(policyPages(40), noop, noop);
     expect(r.ok).toBe(true);
     expect(mockReadClauses.mock.calls.map(([chunk]) => chunk.length)).toEqual([12, 12, 12, 4]);
     expect(most).toBe(3);
@@ -238,7 +230,7 @@ describe('runReading', () => {
   it('reads every chunk with the title and the definitions clauses', async () => {
     mockReadClauses.mockImplementation(async (chunk) => answer(honestReading(chunk)));
     const pages = ['Bantuan Keluarga 2026\n1. Tafsiran: isi rumah means people who live together.\n2. Households earning below RM4,000 qualify.'];
-    await runReading(newProject(), pages, noop);
+    await runReading(pages, noop, noop);
     const context = mockReadClauses.mock.calls[0]?.[1];
     expect(context?.title).toBe('Bantuan Keluarga 2026');
     expect(context?.definitions.map((c) => c.id)).toEqual(['1']);

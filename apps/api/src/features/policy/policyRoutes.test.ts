@@ -105,6 +105,29 @@ async function finished(jobId: string) {
   return jobs.getJob(jobId)?.events.at(-1);
 }
 
+/** Reads a started job's id from an upload response. */
+async function jobIdOf(res: Response): Promise<string> {
+  return ((await res.json()) as { jobId: string }).jobId;
+}
+
+/** The fake reader that reads every clause honestly. */
+const honestReader: typeof readClauses = async (chunk) => ok({ data: honestReading(chunk), call: fakeCall() });
+
+/** Makes the fake reader wait until the returned release function is called, then run the given reader. */
+function holdReader(reader: typeof readClauses): () => void {
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  mockReadClauses.mockImplementation(async (...args) => { await gate; return reader(...args); });
+  return release;
+}
+
+/** The AI's answer-rewrite result with no changes. */
+function emptyUpdate() {
+  return ok({ data: { rules: [], readings: [] }, call: fakeCall('policy answers') });
+}
+
+const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
+
 describe('POST /:id/policy', () => {
   let logged: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -194,10 +217,7 @@ describe('POST /:id/policy', () => {
     });
     const res = await upload(project.id, policyPdf);
     const { jobId } = (await res.json()) as { jobId: string };
-    expect(await finished(jobId)).toEqual({
-      type: 'failed', kind: 'auth_expired',
-      message: 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.',
-    });
+    expect(await finished(jobId)).toEqual({ type: 'failed', kind: 'auth_expired', message: AUTH_EXPIRED });
     const saved = await reload(project.id);
     expect(saved.versions).toEqual([]);
     expect(saved.pdfName).toBeUndefined();
@@ -245,7 +265,10 @@ describe('PATCH /:id/questions/:qid', () => {
 });
 
 describe('POST /:id/policy/confirm', () => {
-  beforeEach(() => { mockApplyAnswers.mockReset(); });
+  beforeEach(() => {
+    mockApplyAnswers.mockReset();
+    mockApplyAnswers.mockResolvedValue(emptyUpdate());
+  });
 
   it('blocks confirm while a question is unanswered', async () => {
     const project = await makeProject(modelWithQuestions());
@@ -256,10 +279,10 @@ describe('POST /:id/policy/confirm', () => {
     expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
   });
 
-  it('confirms without an AI call when no answer is clarify', async () => {
+  it('confirms without an AI call when every answer is confirm', async () => {
     const project = await makeProject(modelWithQuestions());
     await patchAnswer(project.id, 'Q1', { kind: 'confirm' });
-    await patchAnswer(project.id, 'Q2', { kind: 'not_sure' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
     const res = await confirm(project.id);
     expect(res.status).toBe(200);
     expect(mockApplyAnswers).not.toHaveBeenCalled();
@@ -357,6 +380,144 @@ describe('POST /:id/policy/confirm', () => {
     expect((await confirm(project.id)).status).toBe(409);
     await patchAnswer(project.id, 'Q1', { kind: 'not_sure' });
     expect((await confirm(project.id)).status).toBe(200);
-    expect(mockApplyAnswers).not.toHaveBeenCalled();
+    expect(mockApplyAnswers).toHaveBeenCalledTimes(1);
+    const version = (await reload(project.id)).versions[0];
+    expect(version?.confirmedAt).toEqual(expect.any(String));
+    expect(version?.model.readings.find((r) => r.clauseId === '4')).toMatchObject({ status: 'unclear', ruleIds: [] });
+  });
+
+  it('calls the AI once when every answer is not_sure, passing those questions', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'not_sure' });
+    await patchAnswer(project.id, 'Q2', { kind: 'not_sure' });
+    expect((await confirm(project.id)).status).toBe(200);
+    expect(mockApplyAnswers).toHaveBeenCalledTimes(1);
+    expect(mockApplyAnswers.mock.calls[0]?.[1].map((q) => q.id)).toEqual(['Q1', 'Q2']);
+    expect((await reload(project.id)).versions[0]?.model.rules).toEqual(fixtureModel(['app']).rules);
+  });
+
+  it('saves a not_sure rewrite that sets a field to unknown', async () => {
+    const base = modelWithQuestions();
+    const step = base.rules.find((r) => r.clauseId === '10') as PolicyRule;
+    const deadline: PolicyRule = { id: 'R10b', clauseId: '10', quote: step.quote, source: 'document', kind: 'deadline', stepName: 'acknowledge', lateOutcome: 'excluded' };
+    const project = await makeProject({ ...base, rules: [...base.rules, deadline] });
+    await patchAnswer(project.id, 'Q1', { kind: 'not_sure' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
+    mockApplyAnswers.mockResolvedValue(ok({
+      data: {
+        rules: [step, { ...deadline, lateOutcome: 'unknown' }],
+        readings: [{ clauseId: '10', status: 'rule', plainSummary: 'Acknowledge once in the app; what happens if late is not known.', quotes: [], ruleIds: [] }],
+      },
+      call: fakeCall('policy answers'),
+    }));
+    expect((await confirm(project.id)).status).toBe(200);
+    expect(mockApplyAnswers.mock.calls[0]?.[1].map((q) => q.id)).toEqual(['Q1']);
+    const version = (await reload(project.id)).versions[0];
+    expect(version?.model.rules.find((r) => r.id === 'R10b')).toMatchObject({ kind: 'deadline', lateOutcome: 'unknown', source: 'document' });
+    expect(version?.model.readings.find((r) => r.clauseId === '10')).toMatchObject({ ruleIds: ['R10', 'R10b'] });
+    expect(version?.confirmedAt).toEqual(expect.any(String));
+  });
+
+  it('confirms a not_sure answer on an unread placeholder without 422, leaving the placeholder', async () => {
+    const base = modelWithQuestions();
+    const placeholder = { clauseId: '4', status: 'unclear' as const, plainSummary: "Couldn't read this clause. Check it yourself.", quotes: [], ruleIds: [] };
+    const project = await makeProject({
+      ...base,
+      rules: base.rules.filter((r) => r.clauseId !== '4'),
+      readings: base.readings.map((r) => (r.clauseId === '4' ? placeholder : r)),
+    });
+    await patchAnswer(project.id, 'Q1', { kind: 'confirm' });
+    await patchAnswer(project.id, 'Q2', { kind: 'not_sure' });
+    const step = base.rules.find((r) => r.clauseId === '10') as PolicyRule;
+    const invented: PolicyRule = { id: 'R4', clauseId: '4', quote: 'monthly gross household income below RM4,670', source: 'document', kind: 'eligibility', category: 'Household', conditions: [{ field: 'householdIncome', op: '<', value: 4670 }] };
+    mockApplyAnswers.mockResolvedValue(ok({
+      data: { rules: [invented], readings: [{ clauseId: '4', status: 'rule', plainSummary: 'Invented.', quotes: [], ruleIds: ['R4'] }] },
+      call: fakeCall('policy answers'),
+    }));
+    expect((await confirm(project.id)).status).toBe(200);
+    const version = (await reload(project.id)).versions[0];
+    expect(version?.model.readings.find((r) => r.clauseId === '4')).toEqual(placeholder);
+    expect(version?.model.rules).toEqual([step]);
+    expect(version?.confirmedAt).toEqual(expect.any(String));
+  });
+
+  it('refuses with 409 when an answer changes while the AI rewrites, keeping the new answer and the spend', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'Yes, at any authorised counter too.' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
+    const step = fixtureModel(['app']).rules.find((r) => r.clauseId === '10') as PolicyRule;
+    mockApplyAnswers.mockImplementation(async () => {
+      await patchAnswer(project.id, 'Q1', { kind: 'not_sure' });
+      return ok({
+        data: { rules: [step], readings: [{ clauseId: '10', status: 'rule', plainSummary: 'Acknowledge once in the app.', quotes: [], ruleIds: ['R10'] }] },
+        call: fakeCall('policy answers'),
+      });
+    });
+    const res = await confirm(project.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'This reading changed while you were confirming. Check it, then press Confirm again.' });
+    const saved = await reload(project.id);
+    expect(saved.versions[0]?.confirmedAt).toBeUndefined();
+    expect(saved.versions[0]?.model.questions[0]?.answer).toEqual({ kind: 'not_sure' });
+    expect(saved.aiLog.map((call) => call.purpose)).toEqual(['policy answers']);
+    expect(saved.approvals).toEqual([]);
+  });
+});
+
+describe('while a reading job runs', () => {
+  beforeEach(() => {
+    mockReadClauses.mockReset();
+    mockApplyAnswers.mockReset();
+    mockApplyAnswers.mockResolvedValue(emptyUpdate());
+  });
+
+  it('refuses a second upload until the first reading ends', async () => {
+    const project = await makeProject();
+    const release = holdReader(honestReader);
+    const first = await upload(project.id, policyPdf);
+    const second = await upload(project.id, policyPdf, 'again.pdf');
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: 'This policy is still being read. Wait for it to finish.' });
+    release();
+    expect(await finished(await jobIdOf(first))).toMatchObject({ type: 'done' });
+    const third = await upload(project.id, policyPdf, 'third.pdf');
+    expect(third.status).toBe(200);
+    expect(await finished(await jobIdOf(third))).toMatchObject({ type: 'done' });
+    expect((await reload(project.id)).pdfName).toBe('third.pdf');
+  });
+
+  it('keeps an approval made while a re-upload is read; the reading only saves its spend', async () => {
+    const project = await makeProject(modelWithQuestions());
+    await patchAnswer(project.id, 'Q1', { kind: 'confirm' });
+    await patchAnswer(project.id, 'Q2', { kind: 'confirm' });
+    const release = holdReader(honestReader);
+    const jobId = await jobIdOf(await upload(project.id, policyPdf, 'policy-v2.pdf'));
+    expect((await confirm(project.id)).status).toBe(200);
+    release();
+    expect(await finished(jobId)).toEqual({ type: 'failed', kind: 'conflict', message: 'This policy is already confirmed. Make changes on the Fix screen.' });
+    const saved = await reload(project.id);
+    expect(saved.versions).toHaveLength(1);
+    expect(saved.versions[0]?.confirmedAt).toEqual(expect.any(String));
+    expect(saved.versions[0]?.model.clauses).toHaveLength(2);
+    expect(saved.approvals).toEqual([{ at: saved.versions[0]?.confirmedAt, what: 'Confirmed the reading of version 1' }]);
+    expect(saved.pdfName).toBeUndefined();
+    expect(saved.aiLog.map((call) => call.purpose)).toEqual(['policy reading', 'policy reading']);
+  });
+
+  it('keeps answers saved while a reading job that then fails was running', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const release = holdReader(async (_chunk, _context, onSpend) => {
+      onSpend?.(fakeCall('failed attempt'));
+      return fail(AUTH_EXPIRED, 'auth_expired');
+    });
+    const jobId = await jobIdOf(await upload(project.id, policyPdf));
+    expect((await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'Yes, at any counter.' })).status).toBe(200);
+    release();
+    expect(await finished(jobId)).toEqual({ type: 'failed', kind: 'auth_expired', message: AUTH_EXPIRED });
+    const saved = await reload(project.id);
+    expect(saved.versions[0]?.model.questions[0]?.answer).toEqual({ kind: 'clarify', text: 'Yes, at any counter.' });
+    expect(saved.versions[0]?.model.clauses).toHaveLength(2);
+    expect(saved.aiLog.length).toBeGreaterThan(0);
+    expect(saved.aiLog.every((call) => call.purpose === 'failed attempt')).toBe(true);
   });
 });

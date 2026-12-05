@@ -2,14 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fail, ok, type Project, type Result } from '@civic/core';
+import { fail, ok, type AiCall, type Project, type Result } from '@civic/core';
 import { config } from '../config/env.js';
 import { failFromError } from '../utils/errorParser.js';
 
 // Saved projects: one JSON file per project in `${dataDir}/projects`, written through a temp file and a rename.
 
 export type ProjectSummary = Pick<Project, 'id' | 'name' | 'createdAt' | 'isExample'>;
+export type ProjectChange = (project: Project) => Result<Project>;
 
+// The last queued update per project id; each new update waits for it.
+const updateQueues = new Map<string, Promise<unknown>>();
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const NOT_FOUND = 'This project no longer exists.';
 const DAMAGED = 'This project file is damaged.';
@@ -77,6 +80,40 @@ export async function saveProject(p: Project): Promise<Result<true>> {
     await rm(temp, { force: true }).catch(() => undefined);
     return failFromError(cause);
   }
+}
+
+/** Loads a project, applies a change and saves the result; a failed or throwing change saves nothing. */
+async function changeAndSave(id: string, change: ProjectChange): Promise<Result<Project>> {
+  try {
+    const loaded = await loadProject(id);
+    if (!loaded.ok) return loaded;
+    const changed = change(loaded.data);
+    if (!changed.ok) return changed;
+    const saved = await saveProject(changed.data);
+    return saved.ok ? changed : saved;
+  } catch (cause) {
+    return failFromError(cause);
+  }
+}
+
+/**
+ * Changes one project through a per-project queue, so load → change → save never interleaves with another write
+ * to it in this process. change gets a fresh copy it may edit in place, and returns the new project or a fail
+ * Result, which saves nothing. Never throws.
+ */
+export function updateProject(id: string, change: ProjectChange): Promise<Result<Project>> {
+  const run = (): Promise<Result<Project>> => changeAndSave(id, change);
+  const current = (updateQueues.get(id) ?? Promise.resolve()).then(run, run);
+  updateQueues.set(id, current);
+  void current.then(() => { if (updateQueues.get(id) === current) updateQueues.delete(id); });
+  return current;
+}
+
+/** Appends AI calls to a project's AI log through the queue, so spend is saved whatever else happens. */
+export async function appendAiCalls(id: string, calls: AiCall[]): Promise<Result<true>> {
+  if (calls.length === 0) return ok(true);
+  const updated = await updateProject(id, (project) => ok({ ...project, aiLog: [...project.aiLog, ...calls] }));
+  return updated.ok ? ok(true) : updated;
 }
 
 /** Creates and saves an empty project with a fresh id. */

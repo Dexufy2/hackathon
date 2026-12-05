@@ -68,6 +68,12 @@ export function getJob(jobId: string): JobState | undefined {
   return job && { ...job.state, events: [...job.state.events] };
 }
 
+/** Returns a copy of a project's running job of the given kind, or undefined when none is running. */
+export function findRunningJob(projectId: string, kind: string): JobState | undefined {
+  const job = [...jobs.values()].find(({ state }) => state.projectId === projectId && state.kind === kind && state.status === 'running');
+  return job && getJob(job.state.id);
+}
+
 /** Asks a running job to stop by aborting its signal; the work decides how to finish. */
 export function cancelJob(jobId: string): void {
   jobs.get(jobId)?.controller.abort();

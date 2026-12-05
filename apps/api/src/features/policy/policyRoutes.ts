@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { QuestionSchema, fail, ok, type Result } from '@civic/core';
-import { answerQuestion, confirmReading, startReading, type Answer } from './readingWorkflow.js';
+import { answerQuestion, confirmReading, type Answer } from './confirmWorkflow.js';
+import { startReading } from './readingWorkflow.js';
 
 // Policy routes: upload a PDF to read, answer the reader's questions, and confirm the reading.
 
