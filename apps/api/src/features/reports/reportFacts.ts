@@ -26,7 +26,7 @@ export const OUTCOME_WORDS: Record<Outcome, string> = {
   route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unknown',
 };
 export const MOVE_WORDS: Record<Move, string> = {
-  fixed: 'Fixed', still_broken: 'Still broken', side_effect: 'Side effect of your change', intended_change: 'Intended change',
+  fixed: 'Fixed', still_broken: 'Still blocked', side_effect: 'Side effect of your change', intended_change: 'Intended change',
   still_works: 'Can still claim', no_change: 'No change', other_change: 'Other change',
 };
 export const SEVERITY_WORDS: Record<Severity, string> = { critical: 'Critical', medium: 'Medium', low: 'Low' };

@@ -261,7 +261,7 @@ describe('GET /api/projects/:id/report', () => {
     const section = sectionOf(await getReport((await makeTestedProject({ retests: [decided] })).id), 'Changes and retest results');
     expect(section.table).toEqual({
       columns: [
-        'Change', 'Fixed', 'Still broken', 'Side effect of your change', 'Intended change', 'Can still claim', 'No change', 'Other change',
+        'Change', 'Fixed', 'Still blocked', 'Side effect of your change', 'Intended change', 'Can still claim', 'No change', 'Other change',
         'New issues',
       ],
       rows: [['V1 to V2', '1', '1', '2', '1', '2', '0', '0', '1']],
