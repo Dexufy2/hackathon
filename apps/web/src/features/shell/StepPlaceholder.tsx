@@ -7,6 +7,11 @@ export function StepPlaceholder({ step }: { step: StepKey }) {
   return <ComingNext name={stepNames[step]} />;
 }
 
+/** Fills Home's panel area until Task 17 builds it. */
+export function HomePlaceholder() {
+  return <ComingNext name={shellWords.home} />;
+}
+
 /** Shows a screen's name and "This screen is coming next." in one quiet panel. */
 export function ComingNext({ name }: { name: string }) {
   return (

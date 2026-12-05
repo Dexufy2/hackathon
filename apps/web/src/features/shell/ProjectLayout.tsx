@@ -36,7 +36,9 @@ export function ProjectLayout() {
       spend={spendPillOf(spend)}
       // Nothing links until the project has loaded. A new key once it arrives, so the steps it unlocks on load don't
       // play the unlock motion.
-      rail={<StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} states={deriveStepStates(project, current)} />}
+      rail={
+        <StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} current={current} states={deriveStepStates(project, current)} />
+      }
     >
       {context ? <Outlet context={context} /> : <ProjectMessage error={error} onRetry={() => void reload()} />}
     </AppShell>

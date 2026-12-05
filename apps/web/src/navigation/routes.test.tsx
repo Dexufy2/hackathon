@@ -53,6 +53,8 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
     expect(screen.getByText('No project open')).toBeInTheDocument();
     expect(screen.getByText('No policy yet')).toBeInTheDocument();
+    // Home's own screen renders inside the shell, so Task 17 replaces only the child route's element.
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 2, name: 'Home' }));
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
     expect(await screen.findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of 10.00');

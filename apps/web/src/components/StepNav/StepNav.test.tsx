@@ -37,10 +37,10 @@ const NO_PROJECT: Record<StepKey, StepState> = {
 };
 
 /** Renders the rail inside a router, as the shell does. */
-function renderNav(projectId: string | null, states: Record<StepKey, StepState>) {
-  const view = render(<MemoryRouter><StepNav projectId={projectId} states={states} /></MemoryRouter>);
-  const update = (next: Record<StepKey, StepState>) => view.rerender(<MemoryRouter><StepNav projectId={projectId} states={next} /></MemoryRouter>);
-  return { ...view, update };
+function renderNav(projectId: string | null, states: Record<StepKey, StepState>, current: StepKey = 'issues') {
+  const nav = (next: Record<StepKey, StepState>) => <MemoryRouter><StepNav projectId={projectId} current={current} states={next} /></MemoryRouter>;
+  const view = render(nav(states));
+  return { ...view, update: (next: Record<StepKey, StepState>) => view.rerender(nav(next)) };
 }
 
 describe('StepNav', () => {
@@ -65,6 +65,12 @@ describe('StepNav', () => {
     expect(marked).toHaveLength(1);
   });
 
+  it('gives no aria-current to a locked step, even when its screen is open', () => {
+    renderNav('p1', { ...MIDWAY, issues: 'ready' }, 'retest');
+    expect(screen.getByText('Locked. Change a clause to unlock')).toBeInTheDocument();
+    expect(screen.getByRole('navigation').querySelectorAll('[aria-current]')).toHaveLength(0);
+  });
+
   it('shows a locked step as plain text with the line that unlocks it, not as a link', () => {
     renderNav('p1', MIDWAY);
     expect(screen.queryByRole('link', { name: /Retest/ })).not.toBeInTheDocument();
@@ -73,7 +79,7 @@ describe('StepNav', () => {
   });
 
   it('links nothing when no project is open, and gives every locked step its unlock line', () => {
-    renderNav(null, NO_PROJECT);
+    renderNav(null, NO_PROJECT, 'prepare');
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('Ready')).toBeInTheDocument();
     for (const line of [

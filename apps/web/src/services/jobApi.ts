@@ -10,7 +10,8 @@ export function eventsUrl(jobId: string): string {
   return `${apiUrl}/api/jobs/${encodeURIComponent(jobId)}/events`;
 }
 
-/** Asks a running job to stop; it then ends with a failed event of kind 'cancelled'. */
+/** Asks a running job to stop. Only a test run (ends done; the run is saved incomplete, "Cancelled") and a discovery
+ * round not yet past its start (ends failed, kind 'cancelled') listen; other jobs finish as usual. */
 export function cancelJob(jobId: string): Promise<Result<{ ok: true }>> {
   return apiSend<{ ok: true }>('POST', `/api/jobs/${encodeURIComponent(jobId)}/cancel`);
 }

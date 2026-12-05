@@ -1,12 +1,12 @@
 import { Navigate, type RouteObject } from 'react-router';
-import { FirstStepRedirect, HomePlaceholder, ProjectLayout, StepPlaceholder } from '@features/shell';
+import { FirstStepRedirect, HomeLayout, HomePlaceholder, ProjectLayout, StepPlaceholder } from '@features/shell';
 
 // Every URL of the app. Home is "/"; an open project is /projects/:id with one child route per step, and the step key
 // in each route's handle tells the shell which step is current. A bare /projects/:id opens the first step left to do.
-// Screens from Tasks 17 to 22 replace the placeholders here.
+// Both are layout routes, so the shell stays: Tasks 17 to 22 replace only the placeholder child elements here.
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <HomePlaceholder /> },
+  { path: '/', element: <HomeLayout />, children: [{ index: true, element: <HomePlaceholder /> }] },
   {
     path: '/projects/:id',
     element: <ProjectLayout />,

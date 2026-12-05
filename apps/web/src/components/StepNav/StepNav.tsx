@@ -7,17 +7,19 @@ import { useStepUnlockMotion } from './useStepUnlockMotion';
 
 // The step rail: the seven steps as stops on a vertical line. Each stop shows its state twice, as a marker shape and
 // as a word, so it never rests on colour. Done, current and ready steps link to their screens; a locked step is plain
-// text with the one line that unlocks it. A step that unlocks while the rail is on screen cross-fades its padlock away.
+// text with the one line that unlocks it. `current` is the step on screen: it gets aria-current="step" unless locked.
+// A step that unlocks while the rail is on screen cross-fades its padlock away.
 
 export interface StepNavProps {
   projectId: string | null;
+  current: StepKey;
   states: Record<StepKey, StepState>;
 }
 
-interface StepItemProps { step: StepKey; state: StepState; href: string | null; isLast: boolean }
+interface StepItemProps { step: StepKey; state: StepState; href: string | null; isOnScreen: boolean; isLast: boolean }
 
 /** Shows the seven steps in order, each with its state; with no project open nothing links. */
-export function StepNav({ projectId, states }: StepNavProps) {
+export function StepNav({ projectId, current, states }: StepNavProps) {
   const scope = useRef<HTMLElement>(null);
   useStepUnlockMotion(scope, states);
   return (
@@ -29,6 +31,7 @@ export function StepNav({ projectId, states }: StepNavProps) {
             step={step}
             state={states[step]}
             href={projectId !== null && states[step] !== 'locked' ? `/projects/${projectId}/${step}` : null}
+            isOnScreen={step === current}
             isLast={index === stepOrder.length - 1}
           />
         ))}
@@ -38,7 +41,7 @@ export function StepNav({ projectId, states }: StepNavProps) {
 }
 
 /** Shows one stop: its marker, then its name and state word as a link, or as plain text when there is nowhere to go. */
-function StepItem({ step, state, href, isLast }: StepItemProps) {
+function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
   const isCurrent = state === 'current';
   const label = (
     <>
@@ -61,7 +64,7 @@ function StepItem({ step, state, href, isLast }: StepItemProps) {
       ) : (
         <Link
           to={href}
-          aria-current={isCurrent ? 'step' : undefined}
+          aria-current={isOnScreen ? 'step' : undefined}
           className={cn(
             'block rounded-control py-[3px] leading-[22px] font-semibold text-white no-underline underline-offset-3 hover:underline',
             isCurrent && '-ml-2.5 bg-white px-2.5 text-signboard hover:no-underline',
