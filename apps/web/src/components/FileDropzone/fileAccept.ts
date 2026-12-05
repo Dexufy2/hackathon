@@ -1,0 +1,23 @@
+// Checks a file against an input's accept list in code, because a dropped file never passes through the input's own
+// filter. The list is the input's: comma-separated extensions (".pdf"), MIME types ("text/csv") or wildcards ("image/*").
+
+/** Splits an accept string such as ".pdf, .csv" into its trimmed, lower-case parts. */
+export function acceptParts(accept: string): string[] {
+  return accept
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+}
+
+/** Says whether a file matches any part of the accept list, by extension or MIME type; an empty list accepts all. */
+export function isAccepted(file: File, accept: string): boolean {
+  const parts = acceptParts(accept);
+  if (parts.length === 0) return true;
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  return parts.some((part) => {
+    if (part.startsWith('.')) return name.endsWith(part);
+    if (part.endsWith('/*')) return type.startsWith(part.slice(0, -1));
+    return type === part;
+  });
+}

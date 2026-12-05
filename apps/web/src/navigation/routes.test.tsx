@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@civic/core';
 import { routes } from './routes';
 
@@ -36,6 +36,15 @@ function openAt(url: string) {
   return router;
 }
 
+// The shell and every screen load lazily. Loading their doors once up front keeps the first test from waiting on
+// code that a busy test run is still preparing.
+beforeAll(async () => {
+  await Promise.all([
+    import('@features/shell'), import('@features/home'), import('@features/prepare'), import('@features/population'),
+    import('@features/testRun'), import('@features/issues'), import('@features/revisions'), import('@features/report'),
+  ]);
+}, 30_000);
+
 beforeEach(() => {
   projectAnswer = { status: 200, body: testedProject() };
   fetchMock.mockImplementation(fakeApi);
@@ -50,11 +59,11 @@ afterEach(() => {
 describe('routes', () => {
   it('opens Home with no project: Prepare ready, the rest locked, and the spend pill', async () => {
     openAt('/');
-    expect(screen.getByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
     expect(screen.getByText('No project open')).toBeInTheDocument();
     expect(screen.getByText('No policy yet')).toBeInTheDocument();
-    // Home's own screen renders inside the shell, so Task 17 replaces only the child route's element.
-    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 2, name: 'Home' }));
+    // Home's own screen renders inside the shell, so Task 17 replaces only the home feature's HomeRoute.
+    expect(screen.getByRole('main')).toContainElement(await screen.findByRole('heading', { level: 2, name: 'Home' }));
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
     expect(await screen.findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
@@ -71,9 +80,29 @@ describe('routes', () => {
   it('opens a chosen issue on the Issues step', async () => {
     openAt('/projects/p1/issues/CZ-001');
     expect(await screen.findByRole('heading', { level: 2, name: 'Issues' })).toBeInTheDocument();
+    expect(screen.getByText('Issue CZ-001')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(screen.getByText('Locked. Find an issue to unlock')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/', 'Home'],
+    ['/projects/p1/prepare', 'Prepare'],
+    ['/projects/p1/population', 'Population'],
+    ['/projects/p1/test', 'Test'],
+    ['/projects/p1/issues', 'Issues'],
+    ['/projects/p1/issues/CZ-001', 'Issues'],
+    ['/projects/p1/refine', 'Refine'],
+    ['/projects/p1/retest', 'Retest'],
+    ['/projects/p1/report', 'Report'],
+  ])('renders %s as its feature door’s placeholder inside the shell', async (url, name) => {
+    openAt(url);
+    const heading = await screen.findByRole('heading', { level: 2, name });
+    const main = screen.getByRole('main');
+    expect(main).toContainElement(heading);
+    expect(main).toHaveTextContent('This screen is coming next.');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
   it("says why a project can't open, and opens it on Try again", async () => {

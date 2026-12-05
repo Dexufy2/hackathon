@@ -149,3 +149,42 @@ export const stateNames: Record<StateCode, string> = {
   PLS: 'Perlis', PNG: 'Pulau Pinang', SGR: 'Selangor', TRG: 'Terengganu', KUL: 'Kuala Lumpur', PJY: 'Putrajaya',
   SBH: 'Sabah', SWK: 'Sarawak', LBN: 'Labuan',
 };
+
+// The shared screen kit (components/). Screens pass their own specific words as props; these are the fixed labels and
+// the defaults the kit falls back on.
+
+/** The safe choice of every inline confirmation. */
+export const confirmWords = { cancel: 'Cancel' } as const;
+
+/** Stopping a running job always asks first; what was done so far is kept. */
+export const stopJobWords = {
+  stop: 'Stop',
+  title: 'Stop this job?',
+  body: "What's done so far is kept.",
+  keepGoing: 'Keep going',
+} as const;
+
+/** The file drop zone on Home (policy PDF) and Population (household CSV). */
+export const fileWords = {
+  chooseFile: 'Choose a file',
+  /** The line for a refused file, built from the zone's accepted types, such as "Choose a .pdf file." */
+  wrongType: (types: string[]) => `Choose a ${types.join(' or ')} file.`,
+} as const;
+
+/** A reader's question about one clause, on Prepare and in Refine's reread. */
+export const questionWords = {
+  confirm: "Yes, that's right",
+  clarify: 'Clarify',
+  notSure: 'Not sure',
+  saveAnswer: 'Save answer',
+  clarifyLabel: 'What does this clause mean?',
+  writeFirst: 'Write what this clause means first.',
+  proposedReading: 'I read it as',
+  yourAnswer: 'Your answer',
+} as const;
+
+/** The quiet record of a person's decision, as in "Approved by Nur Aisyah, 6 Dec 2026, 14:02". */
+export const approvalWords = { by: 'by' } as const;
+
+/** Said to screen readers while static grey rows stand in for content that is loading. */
+export const loadingWords = { loading: 'Loading' } as const;

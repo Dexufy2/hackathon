@@ -1,0 +1,25 @@
+import { lazy } from 'react';
+
+// Every route element, loaded lazily through its feature's door so the app ships one small chunk per feature and the
+// first chunk holds only React, the router and the route table. Each feature exports its route element as <Name>Route;
+// the shell exports its two layouts and the redirect into an opened project.
+
+export const HomeLayout = lazy(() => import('@features/shell').then((door) => ({ default: door.HomeLayout })));
+export const ProjectLayout = lazy(() => import('@features/shell').then((door) => ({ default: door.ProjectLayout })));
+export const FirstStepRedirect = lazy(() =>
+  import('@features/shell').then((door) => ({ default: door.FirstStepRedirect })),
+);
+
+export const HomeRoute = lazy(() => import('@features/home').then((door) => ({ default: door.HomeRoute })));
+export const PrepareRoute = lazy(() => import('@features/prepare').then((door) => ({ default: door.PrepareRoute })));
+export const PopulationRoute = lazy(() =>
+  import('@features/population').then((door) => ({ default: door.PopulationRoute })),
+);
+export const TestRunRoute = lazy(() => import('@features/testRun').then((door) => ({ default: door.TestRunRoute })));
+export const IssuesRoute = lazy(() => import('@features/issues').then((door) => ({ default: door.IssuesRoute })));
+export const IssueDetailRoute = lazy(() =>
+  import('@features/issues').then((door) => ({ default: door.IssueDetailRoute })),
+);
+export const RefineRoute = lazy(() => import('@features/revisions').then((door) => ({ default: door.RefineRoute })));
+export const RetestRoute = lazy(() => import('@features/revisions').then((door) => ({ default: door.RetestRoute })));
+export const ReportRoute = lazy(() => import('@features/report').then((door) => ({ default: door.ReportRoute })));
