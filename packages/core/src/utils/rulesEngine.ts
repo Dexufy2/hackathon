@@ -16,7 +16,7 @@ export interface RuleVerdict { result: Check; via?: Channel; unknownCause?: Unkn
 export interface ConditionCheck { condition: Condition; result: Check; actual: number | string }
 export interface CategoryCheck { result: Check; checks: ConditionCheck[]; unknownFact?: FactKey }
 
-type NumCondition = Exclude<Condition, { field: 'householdType' }>;
+export type NumCondition = Exclude<Condition, { field: 'householdType' }>;
 type Usability = { state: 'yes' | 'no' | 'policy_unclear' } | { state: 'fact_unknown'; factKey: FactKey };
 
 const COMPARE: Record<NumCondition['op'], (actual: number, limit: number) => boolean> = {
