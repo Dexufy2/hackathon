@@ -18,7 +18,12 @@ export function uploadPopulationCsv(projectId: string, file: File): Promise<Resu
   return apiSend<CsvPreview>('POST', projectPath(projectId, 'population', 'csv'), form);
 }
 
-/** Says which fact each CSV column holds, turns the rows into test citizens and returns the quality check. */
+/** Checks the uploaded rows with a column mapping and returns the quality check, saving nothing. */
+export function checkPrivateColumns(projectId: string, mapping: Record<string, string>): Promise<Result<MappingSummary>> {
+  return apiSend<MappingSummary>('POST', projectPath(projectId, 'population', 'private', 'check'), { mapping });
+}
+
+/** Saves the uploaded rows with a column mapping as the list to test, and returns the quality check. */
 export function mapPrivateColumns(projectId: string, mapping: Record<string, string>): Promise<Result<MappingSummary>> {
   return apiSend<MappingSummary>('PUT', projectPath(projectId, 'population', 'private'), { mapping });
 }

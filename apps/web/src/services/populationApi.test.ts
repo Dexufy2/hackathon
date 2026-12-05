@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiUrl } from '@config/env';
-import { choosePublicStates, getDataPack, mapPrivateColumns, uploadPopulationCsv } from './populationApi';
+import { checkPrivateColumns, choosePublicStates, getDataPack, mapPrivateColumns, uploadPopulationCsv } from './populationApi';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -44,6 +44,14 @@ describe('populationApi', () => {
     expect(url).toBe(`${apiUrl}/api/projects/p1/population/private`);
     expect(init?.method).toBe('PUT');
     expect(init?.body).toBe(JSON.stringify({ mapping: { income: 'monthlyIncome' } }));
+  });
+
+  it('sends a column mapping to check, which saves nothing, as a POST', async () => {
+    await checkPrivateColumns('p1', { income: 'householdIncome' });
+    const [url, init] = sent();
+    expect(url).toBe(`${apiUrl}/api/projects/p1/population/private/check`);
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ mapping: { income: 'householdIncome' } }));
   });
 
   it('reads the data pack', async () => {

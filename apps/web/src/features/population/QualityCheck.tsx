@@ -108,8 +108,10 @@ function UseList({ list }: { list: OwnListView }) {
   );
 }
 
-/** Says why Use this list can't be pressed yet, or nothing when it can; after a failed check, pressing it tries again. */
+/** Says why Use this list can't be pressed yet, or nothing when it can; after a failed check, pressing it tries again.
+ * While a new file uploads over the list it waits, so the old list is never saved over the new rows. */
 function whyUseListWaits(list: OwnListView): string | undefined {
+  if (list.uploading !== null) return w.waitForUpload;
   if (!hasIncomeColumn(list.mapping)) return w.pickIncome;
   if (list.check.status === 'checking' || list.check.status === 'idle') return w.waitForCheck;
   if (list.check.status === 'done' && list.check.summary.accepted === 0) return w.noneUsable;

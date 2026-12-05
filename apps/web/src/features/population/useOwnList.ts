@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FactKey, Population, Project, Result } from '@civic/core';
-import { mapPrivateColumns, uploadPopulationCsv } from '@services/populationApi';
+import { checkPrivateColumns, mapPrivateColumns, uploadPopulationCsv } from '@services/populationApi';
 import type { ListCheck, OwnListView } from './populationTypes';
 
 // The officer's own list: upload the CSV to the local API, say what each column holds, and check the rows. The file goes
-// only to the local API, which keeps the rows on this computer. The API's only way to check a mapping also saves it
-// (PUT /population/private), so each check saves the current mapping; "Use this list" checks and saves it once more,
-// then reloads the project so the rail shows Test ready. A newer step always wins over an answer still on its way.
+// only to the local API, which keeps the rows on this computer. Checks save nothing (POST /population/private/check);
+// only "Use this list" saves the list (PUT /population/private), then reloads the project so the rail shows Test ready.
+// A list counts as in use only while the project holds it with this mapping and some of its rows can be used. A newer
+// check or Use this list always wins over an answer still on its way.
 
-type ListState = Omit<OwnListView, 'onUpload' | 'onMappingChange' | 'onUseList' | 'onRecheck' | 'onClear'>;
+type ListState = Omit<OwnListView, 'onUpload' | 'onMappingChange' | 'onUseList' | 'onRecheck' | 'onSetAside'>;
 
 const EMPTY: ListState = {
-  fileName: null, preview: null, mapping: {}, savedRows: null, uploading: null, uploadError: null,
+  fileName: null, columns: [], preview: null, mapping: {}, savedRows: null, uploading: null, uploadError: null,
   check: { status: 'idle' }, inUse: false, using: false, useError: null,
 };
 
@@ -25,10 +26,11 @@ function checkFor(mapping: Record<string, FactKey>): ListCheck {
   return hasIncomeColumn(mapping) ? { status: 'checking' } : { status: 'idle' };
 }
 
-/** Starts from the list saved on an earlier visit, which is in use and gets checked again, or from nothing. */
+/** Starts from the list saved on an earlier visit, not in use until its check finds usable rows, or from nothing. */
 function savedListState(saved: Population | undefined): ListState {
   if (saved?.mode !== 'private') return EMPTY;
-  return { ...EMPTY, fileName: saved.fileName, mapping: saved.mapping, savedRows: saved.rowCount, check: checkFor(saved.mapping), inUse: true };
+  const { fileName, mapping, rowCount } = saved;
+  return { ...EMPTY, fileName, columns: Object.keys(mapping), mapping, savedRows: rowCount, check: checkFor(mapping) };
 }
 
 /** Sets or clears the fact one column holds, leaving the other columns as they are. */
@@ -39,18 +41,24 @@ function withFact(mapping: Record<string, FactKey>, column: string, fact: FactKe
   return next;
 }
 
-/** Holds the own list's file, mapping and quality check, and the officer's actions on them. */
+/** Holds the own list's file, columns, mapping and quality check, and the officer's actions on them. */
 export function useOwnList(projectId: string, saved: Population | undefined, reload: () => Promise<Result<Project>>): OwnListView {
   const [state, setState] = useState<ListState>(() => savedListState(saved));
   const [savedMapping] = useState(() => (saved?.mode === 'private' ? saved.mapping : null));
   const latest = useRef(0);
+  // True while the mapping on screen is the one the project holds, so a check of it can say the list is in use.
+  const mappingSaved = useRef(savedMapping !== null);
 
-  /** Checks the rows with a mapping and shows the summary, unless a newer step has started since. */
+  /** Checks the rows with a mapping, saving nothing, and shows the summary unless a newer step has started since. */
   const runCheck = useCallback((mapping: Record<string, FactKey>) => {
     const run = ++latest.current;
-    void mapPrivateColumns(projectId, mapping).then((result) => {
+    void checkPrivateColumns(projectId, mapping).then((result) => {
       if (run !== latest.current) return;
-      setState((current) => ({ ...current, check: result.ok ? { status: 'done', summary: result.data } : { status: 'failed', error: result.error } }));
+      setState((current) => ({
+        ...current,
+        check: result.ok ? { status: 'done', summary: result.data } : { status: 'failed', error: result.error },
+        inUse: mappingSaved.current && result.ok && result.data.accepted > 0,
+      }));
     });
   }, [projectId]);
 
@@ -59,25 +67,29 @@ export function useOwnList(projectId: string, saved: Population | undefined, rel
     if (savedMapping && hasIncomeColumn(savedMapping)) runCheck(savedMapping);
   }, [savedMapping, runCheck]);
 
-  /** Uploads a CSV, then shows its columns with the API's guessed mapping and checks the rows. */
+  /** Uploads a CSV, then shows its columns with the API's guessed mapping and checks the rows. A list already loaded
+   * stays on show until the upload answers, and stays as it was if the upload fails. */
   const onUpload = (file: File) => {
-    const run = ++latest.current;
     setState((current) => ({ ...current, uploading: file.name, uploadError: null }));
-    void uploadPopulationCsv(projectId, file).then((result) => {
-      if (run !== latest.current) return;
+    void uploadPopulationCsv(projectId, file).then(async (result) => {
       if (!result.ok) {
         setState((current) => ({ ...current, uploading: null, uploadError: result.error }));
         return;
       }
+      latest.current += 1;
+      mappingSaved.current = false;
       const mapping = result.data.guessedMapping;
-      setState({ ...EMPTY, fileName: file.name, preview: result.data, mapping, check: checkFor(mapping) });
+      setState({ ...EMPTY, fileName: file.name, columns: result.data.headers, preview: result.data, mapping, check: checkFor(mapping) });
       if (hasIncomeColumn(mapping)) runCheck(mapping);
+      // The API drops a saved private list when a new file arrives, so the rail must see the project again.
+      await reload();
     });
   };
 
   /** Changes what one column holds; the list is no longer in use until the officer presses Use this list again. */
   const onMappingChange = (column: string, fact: FactKey | null) => {
     const mapping = withFact(state.mapping, column, fact);
+    mappingSaved.current = false;
     setState((current) => ({ ...current, mapping, check: checkFor(mapping), inUse: false, useError: null }));
     if (hasIncomeColumn(mapping)) runCheck(mapping);
     else latest.current += 1;
@@ -93,6 +105,7 @@ export function useOwnList(projectId: string, saved: Population | undefined, rel
         setState((current) => ({ ...current, using: false, useError: result.error }));
         return;
       }
+      mappingSaved.current = true;
       setState((current) => ({ ...current, using: false, inUse: result.data.accepted > 0, check: { status: 'done', summary: result.data } }));
       await reload();
     });
@@ -104,11 +117,11 @@ export function useOwnList(projectId: string, saved: Population | undefined, rel
     if (hasIncomeColumn(state.mapping)) runCheck(state.mapping);
   };
 
-  /** Forgets the file and its mapping on this screen; any answer still on its way is dropped. */
-  const onClear = useCallback(() => {
-    latest.current += 1;
-    setState(EMPTY);
+  /** Keeps the list loaded but no longer the one to test: the places chosen next replace it at Start testing. */
+  const onSetAside = useCallback(() => {
+    mappingSaved.current = false;
+    setState((current) => ({ ...current, inUse: false }));
   }, []);
 
-  return { ...state, onUpload, onMappingChange, onUseList, onRecheck, onClear };
+  return { ...state, onUpload, onMappingChange, onUseList, onRecheck, onSetAside };
 }

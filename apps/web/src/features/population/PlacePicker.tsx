@@ -99,7 +99,8 @@ interface PlaceToggleProps {
   onFocusPlace?: (code: StateCode) => void;
 }
 
-/** Draws one place as a toggle tile: its code and name, with a tick and the Signboard ring while it is chosen. */
+/** Draws one place as a toggle tile: its code and name, with a tick and the Signboard ring while it is chosen. The
+ * visible code and name are its accessible name too, as in "SWK Sarawak". */
 function PlaceToggle({ tile, pressed, onToggle, onFocusPlace }: PlaceToggleProps) {
   const name = stateNames[tile.code];
   const point = () => onFocusPlace?.(tile.code);
@@ -107,7 +108,6 @@ function PlaceToggle({ tile, pressed, onToggle, onFocusPlace }: PlaceToggleProps
     <button
       type="button"
       aria-pressed={pressed}
-      aria-label={name}
       title={name}
       style={{ gridRowStart: tile.row, gridColumnStart: tile.column }}
       onMouseEnter={point}
@@ -124,7 +124,7 @@ function PlaceToggle({ tile, pressed, onToggle, onFocusPlace }: PlaceToggleProps
       <span className={['flex items-center justify-between font-num text-meta font-semibold', pressed ? 'text-signboard' : 'text-ink'].join(' ')}>
         {tile.code}
         {pressed && <Check aria-hidden="true" strokeWidth={3} className="size-3.5 shrink-0" />}
-      </span>
+      </span>{' '}
       <span className="line-clamp-2 text-caption text-ink-muted">{name}</span>
     </button>
   );

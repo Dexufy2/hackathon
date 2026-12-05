@@ -38,17 +38,21 @@ export type ListCheck =
 /** The own-list choice: the uploaded file, its mapping and its quality check, with what the officer can do to them. */
 export interface OwnListView {
   fileName: string | null;
+  /** The list's columns, in file order: an upload's headers, or a saved list's mapped columns. A column set to
+   * "Not used" keeps its row. */
+  columns: string[];
   /** The upload's headers, guessed mapping and first rows; null for a list saved on an earlier visit. */
   preview: CsvPreview | null;
   /** Which fact each used column holds; columns left out are not used. */
   mapping: Record<string, FactKey>;
   /** The row count saved with a list from an earlier visit. */
   savedRows: number | null;
-  /** The name of the file being uploaded. */
+  /** The name of the file being uploaded; a list already loaded stays on show, and can't change, until it answers. */
   uploading: string | null;
   uploadError: string | null;
   check: ListCheck;
-  /** True once the officer pressed Use this list for the current mapping. */
+  /** True once the project holds this list with this mapping and some rows can be used: after Use this list, or after
+   * the check of a list saved on an earlier visit. A check of any other mapping saves nothing and never sets it. */
   inUse: boolean;
   using: boolean;
   useError: string | null;
@@ -57,8 +61,14 @@ export interface OwnListView {
   onMappingChange: (column: string, fact: FactKey | null) => void;
   onUseList: () => void;
   onRecheck: () => void;
-  /** Forgets the file and its mapping on this screen, so another file can be uploaded. */
-  onClear: () => void;
+  /** Sets the list aside when the officer switches to public data: it stays loaded, but is no longer the one to test. */
+  onSetAside: () => void;
+}
+
+/** What switching mode does, asked before the switch: the words, and whether it removes the officer's choice. */
+export interface SwitchConsequence {
+  words: string;
+  removes: boolean;
 }
 
 /** Starting a test run from this screen. */

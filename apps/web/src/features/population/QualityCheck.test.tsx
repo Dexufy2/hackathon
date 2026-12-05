@@ -13,9 +13,9 @@ const SUMMARY: MappingSummary = {
 /** A loaded own list with a household income column and spy handlers, changed by the given fields. */
 function ownList(fields: Partial<OwnListView> = {}): OwnListView {
   return {
-    fileName: 'households.csv', preview: null, mapping: { pendapatan: 'householdIncome' }, savedRows: null, uploading: null, uploadError: null,
+    fileName: 'households.csv', columns: ['pendapatan'], preview: null, mapping: { pendapatan: 'householdIncome' }, savedRows: null, uploading: null, uploadError: null,
     check: { status: 'done', summary: SUMMARY }, inUse: false, using: false, useError: null,
-    onUpload: vi.fn(), onMappingChange: vi.fn(), onUseList: vi.fn(), onRecheck: vi.fn(), onClear: vi.fn(),
+    onUpload: vi.fn(), onMappingChange: vi.fn(), onUseList: vi.fn(), onRecheck: vi.fn(), onSetAside: vi.fn(),
     ...fields,
   };
 }
@@ -49,6 +49,9 @@ describe('QualityCheck', () => {
     rerender(<QualityCheck list={ownList({ check: { status: 'checking' }, savedRows: 1240 })} />);
     expect(screen.getByText('Checking 1,240 rows')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use this list' })).toHaveAccessibleDescription('Wait for the check to finish.');
+
+    rerender(<QualityCheck list={ownList({ uploading: 'second.csv' })} />);
+    expect(screen.getByRole('button', { name: 'Use this list' })).toHaveAccessibleDescription('Wait for the upload to finish.');
   });
 
   it('shows a failed check in the server\'s words, with Try again', async () => {

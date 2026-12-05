@@ -643,8 +643,10 @@ export const populationWords = {
   switchToPublic: 'Switch to Public data',
   /** Asked before leaving Public data with places chosen, as in "Your 3 chosen places are cleared." */
   placesCleared: (count: number) => (count === 1 ? 'Your 1 chosen place is cleared.' : `Your ${populationCount(count)} chosen places are cleared.`),
-  /** Asked before leaving Our own list with a file loaded, as in "households.csv and its mapping are cleared from this project." */
-  listCleared: (fileName: string) => `${fileName} and its mapping are cleared from this project.`,
+  /** Asked before leaving Our own list with a file loaded. The list stays saved until places are saved at Start testing,
+   * and the stored rows stay until another file is uploaded. */
+  listSetAside: (fileName: string) =>
+    `The places you choose replace ${fileName} for the next test. The file stays on this computer until you upload another.`,
 
   // Places and their official figures
   places: 'Places',
@@ -682,13 +684,8 @@ export const populationWords = {
   internetAccess: 'Internet access',
   internetShare: (percent: number) => `${percent}% of households`,
   noFigure: 'No figure in the data',
+  /** Heads the evidence's unknown lines, which come with the figures from @civic/core (EVIDENCE_UNKNOWNS). */
   whatWeDontKnow: "What we don't know",
-  /** The unknowns the API lists for every place; noIncomeLimit is added when the policy sets none. */
-  unknowns: {
-    appUse: 'How many of these households can use the app',
-    counterDistance: 'How far people live from a counter',
-    noIncomeLimit: 'The policy sets no income limit',
-  },
   /** DOSM's data catalogues, named in plain words; the link keeps the full address. */
   sourceNames: {
     income: 'DOSM household income survey',
@@ -730,6 +727,7 @@ export const populationWords = {
   listInUse: 'This list is in use.',
   noneUsable: 'None of these rows can be used. Check what each column holds.',
   waitForCheck: 'Wait for the check to finish.',
+  waitForUpload: 'Wait for the upload to finish.',
   uploadFirst: 'Upload your list first.',
   choosePlaceFirst: 'Choose a place first.',
   useListFirst: 'Press Use this list first.',

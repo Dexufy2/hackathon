@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { StateCode } from '@civic/core';
 import { PopulationScreen, type PopulationScreenProps } from './PopulationScreen';
+import type { MappingSummary } from '@domain/population';
 import type { OwnListView, PlaceEvidence, StartView } from './populationTypes';
 
 /** One place's figures, enough for the evidence panel to name it. */
@@ -13,12 +14,18 @@ function evidence(code: StateCode, count: number): PlaceEvidence {
   };
 }
 
+/** A finished quality check of 1,240 rows, the given number of them usable. */
+function checked(accepted: number): OwnListView['check'] {
+  const summary: MappingSummary = { rowCount: 1240, accepted, rejected: [], missingByColumn: {} };
+  return { status: 'done', summary };
+}
+
 /** An own list with nothing loaded and spy handlers, changed by the given fields. */
 function ownList(fields: Partial<OwnListView> = {}): OwnListView {
   return {
-    fileName: null, preview: null, mapping: {}, savedRows: null, uploading: null, uploadError: null,
+    fileName: null, columns: [], preview: null, mapping: {}, savedRows: null, uploading: null, uploadError: null,
     check: { status: 'idle' }, inUse: false, using: false, useError: null,
-    onUpload: vi.fn(), onMappingChange: vi.fn(), onUseList: vi.fn(), onRecheck: vi.fn(), onClear: vi.fn(),
+    onUpload: vi.fn(), onMappingChange: vi.fn(), onUseList: vi.fn(), onRecheck: vi.fn(), onSetAside: vi.fn(),
     ...fields,
   };
 }
@@ -60,9 +67,20 @@ describe('PopulationScreen', () => {
   it('starts the evidence on the first chosen place, then follows the place pointed at', async () => {
     render(<PopulationScreen {...props()} />);
     expect(screen.getByRole('heading', { name: 'Selangor (SGR)' })).toBeInTheDocument();
-    await userEvent.hover(screen.getByRole('button', { name: 'Sabah' }));
+    await userEvent.hover(screen.getByRole('button', { name: /Sabah/ }));
     expect(screen.getByRole('heading', { name: 'Sabah (SBH)' })).toBeInTheDocument();
     expect(screen.getByText('806,300 households')).toBeInTheDocument();
+  });
+
+  it('forgets the place pointed at when Clear empties the choice, so the panel asks for a place again', async () => {
+    const view = props();
+    const { rerender } = render(<PopulationScreen {...view} />);
+    await userEvent.hover(screen.getByRole('button', { name: /Sabah/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(view.places.onChange).toHaveBeenLastCalledWith([]);
+    rerender(<PopulationScreen {...props({ places: { ...view.places, selected: [] } })} />);
+    expect(screen.getByText('Point at a place to see its official figures.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sabah (SBH)' })).not.toBeInTheDocument();
   });
 
   it('says plainly that Start testing uses AI credit, and starts at once when nothing would be replaced', async () => {
@@ -112,6 +130,7 @@ describe('PopulationScreen', () => {
 
     await userEvent.click(within(question).getByRole('button', { name: 'Switch to Our own list' }));
     expect(view.onModeChange).toHaveBeenCalledWith('private');
+    expect(screen.getByRole('radio', { name: /Our own list/ })).toHaveFocus();
   });
 
   it('switches at once when the current mode holds no choice yet', async () => {
@@ -121,23 +140,43 @@ describe('PopulationScreen', () => {
     expect(view.onModeChange).toHaveBeenCalledWith('private');
   });
 
-  it('asks before switching back to Public data clears the loaded list', async () => {
+  it('says plainly what switching back to Public data does to the loaded list, then focuses Public data', async () => {
     const view = props({ mode: 'private', ownList: ownList({ fileName: 'households.csv' }) });
     render(<PopulationScreen {...view} />);
     await userEvent.click(screen.getByRole('radio', { name: /Public data/ }));
-    expect(screen.getByRole('group', { name: 'Switch to Public data?' })).toHaveAccessibleDescription('households.csv and its mapping are cleared from this project.');
+    const question = screen.getByRole('group', { name: 'Switch to Public data?' });
+    expect(question).toHaveAccessibleDescription(
+      'The places you choose replace households.csv for the next test. The file stays on this computer until you upload another.',
+    );
+    expect(question).toHaveAttribute('data-tone', 'default');
+    await userEvent.click(within(question).getByRole('button', { name: 'Switch to Public data' }));
+    expect(view.onModeChange).toHaveBeenCalledWith('public');
+    expect(screen.getByRole('radio', { name: /Public data/ })).toHaveFocus();
   });
 
-  it('shows the list and its quality check for Our own list, with Start testing held until the list is used', () => {
+  it('shows the list and its quality check for Our own list, with Start testing held until a checked list with usable rows is in use', () => {
     const { rerender } = render(<PopulationScreen {...props({ mode: 'private' })} />);
     expect(screen.getByRole('button', { name: 'Drop your list here as a CSV, or choose a file' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Quality check' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Upload your list first.');
+    const start = () => screen.getByRole('button', { name: 'Start testing' });
+    expect(start()).toHaveAccessibleDescription('Upload your list first.');
 
-    rerender(<PopulationScreen {...props({ mode: 'private', ownList: ownList({ fileName: 'households.csv' }) })} />);
-    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Press Use this list first.');
+    const loaded = { fileName: 'households.csv', columns: ['pendapatan'] };
+    const cases: [Partial<OwnListView>, string][] = [
+      [{ ...loaded, uploading: 'second.csv', inUse: true, check: checked(1240) }, 'Wait for the upload to finish.'],
+      [{ ...loaded, check: { status: 'idle' } }, 'Pick the column that holds household income.'],
+      [{ ...loaded, check: { status: 'checking' } }, 'Wait for the check to finish.'],
+      [{ ...loaded, inUse: true, check: checked(0) }, 'None of these rows can be used. Check what each column holds.'],
+      [{ ...loaded, check: checked(1228) }, 'Press Use this list first.'],
+      [{ ...loaded, inUse: true, check: { status: 'failed', error: 'The check failed.' } }, 'Press Use this list first.'],
+    ];
+    for (const [fields, reason] of cases) {
+      rerender(<PopulationScreen {...props({ mode: 'private', ownList: ownList(fields) })} />);
+      expect(start()).toBeDisabled();
+      expect(start()).toHaveAccessibleDescription(reason);
+    }
 
-    rerender(<PopulationScreen {...props({ mode: 'private', ownList: ownList({ fileName: 'households.csv', inUse: true }) })} />);
-    expect(screen.getByRole('button', { name: 'Start testing' })).toBeEnabled();
+    rerender(<PopulationScreen {...props({ mode: 'private', ownList: ownList({ ...loaded, inUse: true, check: checked(1228) }) })} />);
+    expect(start()).toBeEnabled();
   });
 });

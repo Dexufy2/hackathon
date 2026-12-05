@@ -7,15 +7,16 @@ import type { OwnListView } from './populationTypes';
 /** An own list with nothing loaded and spy handlers, changed by the given fields. */
 function ownList(fields: Partial<OwnListView> = {}): OwnListView {
   return {
-    fileName: null, preview: null, mapping: {}, savedRows: null, uploading: null, uploadError: null,
+    fileName: null, columns: [], preview: null, mapping: {}, savedRows: null, uploading: null, uploadError: null,
     check: { status: 'idle' }, inUse: false, using: false, useError: null,
-    onUpload: vi.fn(), onMappingChange: vi.fn(), onUseList: vi.fn(), onRecheck: vi.fn(), onClear: vi.fn(),
+    onUpload: vi.fn(), onMappingChange: vi.fn(), onUseList: vi.fn(), onRecheck: vi.fn(), onSetAside: vi.fn(),
     ...fields,
   };
 }
 
 const LOADED = ownList({
   fileName: 'households.csv',
+  columns: ['Nama', 'Pendapatan isi rumah', 'Negeri'],
   preview: {
     headers: ['Nama', 'Pendapatan isi rumah', 'Negeri'],
     guessedMapping: { 'Pendapatan isi rumah': 'householdIncome', Negeri: 'state' },
@@ -64,25 +65,59 @@ describe('CsvMapping', () => {
     expect(LOADED.onMappingChange).toHaveBeenLastCalledWith('Negeri', null);
   });
 
-  it('collapses the drop zone to a file line, and asks before replacing the list', async () => {
-    render(<CsvMapping list={LOADED} />);
+  it('collapses the drop zone to a file line; Replace the list takes the new file first, then asks before uploading it', async () => {
+    const list = ownList({ ...LOADED, onUpload: vi.fn() });
+    const { container } = render(<CsvMapping list={list} />);
     expect(screen.queryByRole('button', { name: 'Drop your list here as a CSV, or choose a file' })).not.toBeInTheDocument();
     expect(screen.getByText('households.csv')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the list' }));
+    const replace = screen.getByRole('button', { name: 'Replace the list' });
+    await userEvent.click(replace);
+    expect(screen.queryByRole('group', { name: 'Replace households.csv?' })).not.toBeInTheDocument();
+    const second = new File(['Gaji\n3000'], 'second.csv', { type: 'text/csv' });
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, second);
+
     const question = screen.getByRole('group', { name: 'Replace households.csv?' });
     expect(question).toHaveAccessibleDescription('Its 1,240 rows and your column mapping are removed from this computer.');
     expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    expect(LOADED.onClear).not.toHaveBeenCalled();
+    expect(list.onUpload).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole('button', { name: 'Replace the list' }));
-    expect(LOADED.onClear).toHaveBeenCalledOnce();
+    expect(list.onUpload).toHaveBeenCalledExactlyOnceWith(second);
+    expect(replace).toHaveFocus();
   });
 
-  it('shows a list saved on an earlier visit by its mapped columns, without samples', () => {
-    render(<CsvMapping list={ownList({ fileName: 'households.csv', savedRows: 1240, mapping: { pendapatan: 'householdIncome' } })} />);
+  it('drops the new file on Cancel, and refuses a file that is not a CSV without asking', async () => {
+    const list = ownList({ ...LOADED, onUpload: vi.fn() });
+    const { container } = render(<CsvMapping list={list} />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File(['a'], 'second.csv', { type: 'text/csv' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Replace households.csv?' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Replace the list' })).toHaveFocus();
+
+    await userEvent.upload(input, new File(['a'], 'notes.txt', { type: 'text/plain' }), { applyAccept: false });
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't read this file as a CSV. Save it as CSV and upload it again.");
+    expect(screen.queryByRole('group', { name: /Replace/ })).not.toBeInTheDocument();
+    expect(list.onUpload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the loaded list on show while a new file uploads, holding its mapping, and says when the upload fails', () => {
+    const { rerender } = render(<CsvMapping list={ownList({ ...LOADED, uploading: 'second.csv' })} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Uploading second.csv');
+    expect(screen.getByRole('combobox', { name: 'What it holds: Negeri' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Replace the list' })).toHaveAttribute('aria-busy', 'true');
+
+    rerender(<CsvMapping list={ownList({ ...LOADED, uploadError: 'This file is too large. The limit is 5 MB.' })} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('This file is too large. The limit is 5 MB.');
+    expect(screen.getByText('households.csv')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'What it holds: Negeri' })).toBeEnabled();
+  });
+
+  it('shows a list saved on an earlier visit by its columns, without samples, keeping a column set to Not used', () => {
+    render(<CsvMapping list={ownList({ fileName: 'households.csv', columns: ['pendapatan', 'umur'], savedRows: 1240, mapping: { pendapatan: 'householdIncome' } })} />);
     expect(screen.getByText('1,240 rows saved for this project.')).toBeInTheDocument();
     expect(screen.getByText('Sample values show only right after an upload.')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'What it holds: pendapatan' })).toHaveDisplayValue('Household income');
+    expect(screen.getByRole('combobox', { name: 'What it holds: umur' })).toHaveDisplayValue('Not used');
     expect(screen.queryByRole('columnheader', { name: 'Sample values' })).not.toBeInTheDocument();
   });
 });

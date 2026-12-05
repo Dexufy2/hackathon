@@ -1,20 +1,23 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { FileSpreadsheet } from 'lucide-react';
+import { FileSpreadsheet, OctagonAlert } from 'lucide-react';
 import { FACT_LABELS, FactKeySchema, type FactKey } from '@civic/core';
+import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { FileDropzone } from '@components/FileDropzone/FileDropzone';
+import { isAccepted } from '@components/FileDropzone/fileAccept';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Pane } from '@components/Pane/Pane';
-import { Button } from '@components/ui/button';
 import { populationWords } from '@constants/copy';
 import type { OwnListView } from './populationTypes';
 
 // The own-list panel: a CSV drop zone, which shrinks to a file line once the list is loaded, then a table saying what
 // each column holds: the column, a few sample values and a dropdown of fact names in plain words, pre-filled with the
-// API's guessMapping. Replacing a loaded list asks first. The rows themselves stay on this computer: the file goes only
-// to the local API.
+// API's guessMapping. Replacing a loaded list starts from the new file, then asks; confirming uploads it, which
+// overwrites the stored rows and drops the saved mapping. If that upload fails, the old list stays. The rows themselves
+// stay on this computer: the file goes only to the local API.
 
 const w = populationWords;
 const SAMPLE_COUNT = 3;
+const CSV = '.csv';
 
 export interface CsvMappingProps {
   list: OwnListView;
@@ -42,7 +45,7 @@ export function CsvMapping({ list, action }: CsvMappingProps) {
         <MappingTable list={list} />
       ) : (
         <FileDropzone
-          accept=".csv"
+          accept={CSV}
           prompt={w.dropPrompt}
           onFile={list.onUpload}
           busy={list.uploading !== null}
@@ -56,50 +59,86 @@ export function CsvMapping({ list, action }: CsvMappingProps) {
   );
 }
 
-/** Shows the loaded file's name, the saved row count for an earlier list, and Replace the list with its question. */
+/** Shows the loaded file's name, the saved row count for an earlier list, and Replace the list: it opens the file
+ * picker, then asks before the new file is uploaded over the old one, and says how the upload went. */
 function FileLine({ fileName, list }: { fileName: string; list: OwnListView }) {
-  const [asking, setAsking] = useState(false);
+  const [next, setNext] = useState<File | null>(null);
+  const [refused, setRefused] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const confirmId = useId();
   const rows = list.check.status === 'done' ? list.check.summary.rowCount : list.savedRows;
+
+  /** Holds a picked CSV until the officer confirms the replacement; another file type is refused with the plain line. */
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    const accepted = isAccepted(file, CSV);
+    setRefused(!accepted);
+    setNext(accepted ? file : null);
+  };
+
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
       <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       <span className="min-w-0 truncate text-body font-semibold text-ink">{fileName}</span>
       {list.preview === null && list.savedRows !== null && <span className="text-table text-ink-muted">{w.savedRows(list.savedRows)}</span>}
-      <Button
+      <ActionWithReason
         ref={trigger}
-        variant="outline"
+        label={w.replaceList}
+        variant="secondary"
         size="sm"
         className="ml-auto"
-        aria-expanded={asking}
+        busy={list.uploading !== null}
+        aria-expanded={next !== null}
         aria-controls={confirmId}
-        onClick={() => setAsking(true)}
-      >
-        {w.replaceList}
-      </Button>
+        onClick={() => picker.current?.click()}
+      />
+      <input
+        ref={picker}
+        type="file"
+        accept={CSV}
+        hidden
+        tabIndex={-1}
+        onChange={(event) => {
+          pick(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+      />
+      <UploadLine uploading={list.uploading} error={refused ? w.notCsv : list.uploadError} />
       <InlineConfirm
         id={confirmId}
-        open={asking}
+        open={next !== null}
         title={w.replaceTitle(fileName)}
         body={w.replaceBody(rows)}
         confirmLabel={w.replaceList}
         tone="destructive"
         returnFocusRef={trigger}
-        onCancel={() => setAsking(false)}
+        onCancel={() => setNext(null)}
         onConfirm={() => {
-          setAsking(false);
-          list.onClear();
+          if (next) list.onUpload(next);
+          setNext(null);
         }}
       />
     </div>
   );
 }
 
+/** Says which file is uploading over the loaded list, or why it couldn't be, on a line of its own. */
+function UploadLine({ uploading, error }: { uploading: string | null; error: string | null }) {
+  if (uploading !== null) return <p role="status" className="basis-full text-table text-ink-muted">{w.uploading(uploading)}</p>;
+  if (error === null) return null;
+  return (
+    <p role="alert" className="flex basis-full items-start gap-2 text-table font-semibold text-blocked">
+      <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      {error}
+    </p>
+  );
+}
+
 /** Lists each column with its sample values and the fact it holds; a list saved earlier shows its mapped columns only. */
 function MappingTable({ list }: { list: OwnListView }) {
-  const { preview } = list;
-  const columns = preview ? preview.headers : Object.keys(list.mapping);
+  const { preview, columns } = list;
+  const held = list.uploading !== null;
   return (
     <>
       {!preview && <p className="px-4 pt-3 text-table text-ink-muted">{w.samplesGone}</p>}
@@ -118,7 +157,7 @@ function MappingTable({ list }: { list: OwnListView }) {
               <th scope="row" className="truncate px-4 py-2 text-left font-semibold text-ink" title={column}>{column}</th>
               {preview && <SamplesCell samples={samplesOf(preview.preview, index)} />}
               <td className="px-4 py-2">
-                <FactSelect column={column} fact={factOf(list.mapping, column)} onChange={(fact) => list.onMappingChange(column, fact)} />
+                <FactSelect column={column} fact={factOf(list.mapping, column)} disabled={held} onChange={(fact) => list.onMappingChange(column, fact)} />
               </td>
             </tr>
           ))}
@@ -148,17 +187,26 @@ function SamplesCell({ samples }: { samples: string }) {
   );
 }
 
+interface FactSelectProps {
+  column: string;
+  fact: FactKey | null;
+  /** True while a new file uploads over this list, so the mapping can't change under it. */
+  disabled: boolean;
+  onChange: (fact: FactKey | null) => void;
+}
+
 /** Offers "Not used" and every fact in plain words, as a native dropdown named after its column. */
-function FactSelect({ column, fact, onChange }: { column: string; fact: FactKey | null; onChange: (fact: FactKey | null) => void }) {
+function FactSelect({ column, fact, disabled, onChange }: FactSelectProps) {
   return (
     <select
       aria-label={`${w.factHeader}: ${column}`}
       value={fact ?? ''}
+      disabled={disabled}
       onChange={(event) => {
         const picked = FactKeySchema.safeParse(event.target.value);
         onChange(picked.success ? picked.data : null);
       }}
-      className="h-8 w-full min-w-0 cursor-pointer rounded-control border border-control bg-panel px-2 text-table text-ink"
+      className="h-8 w-full min-w-0 cursor-pointer rounded-control border border-control bg-panel px-2 text-table text-ink disabled:cursor-progress disabled:bg-disabled disabled:text-disabled-ink"
     >
       <option value="">{w.notUsed}</option>
       {FactKeySchema.options.map((key) => (

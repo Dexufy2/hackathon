@@ -29,10 +29,10 @@ export function PopulationRoute() {
 
   useEffect(() => setStatusLine(populationWords.heading), [setStatusLine]);
 
-  /** Switches mode, clearing the other mode's choice on this screen: the chosen places, or the loaded list. */
+  /** Switches mode: going to the own list clears the chosen places; going to public data sets the list aside, loaded. */
   const changeMode = (next: PopulationMode) => {
     if (next === 'private') setSelected([]);
-    else ownList.onClear();
+    else ownList.onSetAside();
     setMode(next);
   };
 

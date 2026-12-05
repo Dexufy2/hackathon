@@ -27,12 +27,14 @@ describe('PlacePicker', () => {
     render(<PlacePicker selected={['SGR']} onChange={spy} />);
     const map = screen.getByRole('group', { name: 'Places in Malaysia' });
     expect(within(map).getAllByRole('button')).toHaveLength(16);
-    expect(screen.getByRole('button', { name: 'Selangor' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Sarawak' })).toHaveAttribute('aria-pressed', 'false');
+    // Each tile is named by what it shows, its code and its name, so a voice command can use either.
+    expect(screen.getByRole('button', { name: 'SWK Sarawak' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Selangor/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Sarawak/ })).toHaveAttribute('aria-pressed', 'false');
 
-    await user.click(screen.getByRole('button', { name: 'Sarawak' }));
+    await user.click(screen.getByRole('button', { name: /Sarawak/ }));
     expect(spy).toHaveBeenLastCalledWith(['SGR', 'SWK']);
-    await user.click(screen.getByRole('button', { name: 'Selangor' }));
+    await user.click(screen.getByRole('button', { name: /Selangor/ }));
     expect(spy).toHaveBeenLastCalledWith([]);
   });
 
@@ -58,11 +60,11 @@ describe('PlacePicker', () => {
   it('names the place the officer points at, keyboard-focuses or clicks, so its figures can show', async () => {
     const onFocusPlace = vi.fn();
     render(<PlacePicker selected={[]} onChange={spy} onFocusPlace={onFocusPlace} />);
-    await user.hover(screen.getByRole('button', { name: 'Sabah' }));
+    await user.hover(screen.getByRole('button', { name: /Sabah/ }));
     expect(onFocusPlace).toHaveBeenLastCalledWith('SBH');
-    act(() => screen.getByRole('button', { name: 'Labuan' }).focus());
+    act(() => screen.getByRole('button', { name: /Labuan/ }).focus());
     expect(onFocusPlace).toHaveBeenLastCalledWith('LBN');
-    await user.click(screen.getByRole('button', { name: 'Johor' }));
+    await user.click(screen.getByRole('button', { name: /Johor/ }));
     expect(onFocusPlace).toHaveBeenLastCalledWith('JHR');
   });
 });

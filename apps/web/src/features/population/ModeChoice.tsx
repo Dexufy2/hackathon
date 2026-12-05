@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from 'react';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { populationWords } from '@constants/copy';
-import type { PopulationMode } from './populationTypes';
+import type { PopulationMode, SwitchConsequence } from './populationTypes';
 
 // The choice at the top of Population: two radio cards, Public data or Our own list, each with its one line. Switching
-// away from a mode that already holds a choice (chosen places, a loaded list) asks first, because that choice is
-// cleared; the radio stays where it was until the officer confirms.
+// away from a mode that already holds a choice (chosen places, a loaded list) asks first, saying what the switch does;
+// the radio stays where it was until the officer confirms, and then takes focus.
 
 const w = populationWords;
 
@@ -16,14 +16,14 @@ const MODES: { mode: PopulationMode; title: string; line: string; switchLabel: s
 
 export interface ModeChoiceProps {
   mode: PopulationMode;
-  /** What leaving the current mode clears, such as "Your 3 chosen places are cleared."; null when nothing would be lost. */
-  clears: string | null;
+  /** What leaving the current mode does, such as "Your 3 chosen places are cleared."; null when it holds no choice yet. */
+  consequence: SwitchConsequence | null;
   /** Called with the new mode once it is chosen, and confirmed when something would be cleared. */
   onChange: (mode: PopulationMode) => void;
 }
 
-/** Shows the two mode cards and, when switching would clear a choice, the question that confirms it. */
-export function ModeChoice({ mode, clears, onChange }: ModeChoiceProps) {
+/** Shows the two mode cards and, when the current mode holds a choice, the question that confirms switching. */
+export function ModeChoice({ mode, consequence, onChange }: ModeChoiceProps) {
   const [asking, setAsking] = useState<PopulationMode | null>(null);
   const publicRadio = useRef<HTMLInputElement>(null);
   const privateRadio = useRef<HTMLInputElement>(null);
@@ -32,10 +32,10 @@ export function ModeChoice({ mode, clears, onChange }: ModeChoiceProps) {
   const name = useId();
   const target = MODES.find((option) => option.mode === asking);
 
-  /** Switches at once, or first asks when the current mode's choice would be cleared. */
+  /** Switches at once, or first asks when the current mode holds a choice. */
   const choose = (next: PopulationMode) => {
     if (next === mode) return;
-    if (clears) setAsking(next);
+    if (consequence) setAsking(next);
     else onChange(next);
   };
 
@@ -69,9 +69,9 @@ export function ModeChoice({ mode, clears, onChange }: ModeChoiceProps) {
         id={confirmId}
         open={target !== undefined}
         title={target ? `${target.switchLabel}?` : ''}
-        body={clears ?? undefined}
+        body={consequence?.words}
         confirmLabel={target?.switchLabel ?? ''}
-        tone="destructive"
+        tone={consequence?.removes ? 'destructive' : 'default'}
         returnFocusRef={asking === 'private' ? privateRadio : publicRadio}
         onCancel={() => setAsking(null)}
         onConfirm={() => {

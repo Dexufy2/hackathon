@@ -10,7 +10,7 @@ import { ModeChoice } from './ModeChoice';
 import { PlacePicker } from './PlacePicker';
 import { QualityCheck } from './QualityCheck';
 import { StartTesting } from './StartTesting';
-import type { OwnListView, PlacesView, PopulationMode, StartView } from './populationTypes';
+import type { OwnListView, PlacesView, PopulationMode, StartView, SwitchConsequence } from './populationTypes';
 
 // The Population screen, drawn from props alone: the mode choice across the top, then two panels. Public data shows the
 // place picker (744, or 676 at 1280) beside the evidence panel (400, or 360); Our own list shows the CSV mapping beside
@@ -34,14 +34,20 @@ export function PopulationScreen({ locked, onOpenPrepare, mode, onModeChange, pl
   const [focused, setFocused] = useState<StateCode | null>(null);
   if (locked) return <LockedPopulation onOpenPrepare={onOpenPrepare} />;
 
+  /** Changes the chosen places; emptying them also forgets the place pointed at, so the panel asks for one again. */
+  const changePlaces = (next: StateCode[]) => {
+    if (next.length === 0) setFocused(null);
+    places.onChange(next);
+  };
+
   const startButton = <StartTesting {...start} disabledReason={startWaitsFor(mode, places, ownList)} />;
   return (
     <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-gutter">
-      <ModeChoice mode={mode} clears={clearedBySwitching(mode, places, ownList)} onChange={onModeChange} />
+      <ModeChoice mode={mode} consequence={switchConsequence(mode, places, ownList)} onChange={onModeChange} />
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_360px] gap-gutter design:grid-cols-[minmax(0,1fr)_400px]">
         {mode === 'public' ? (
           <>
-            <PlacePicker selected={places.selected} onChange={places.onChange} onFocusPlace={setFocused} action={startButton} />
+            <PlacePicker selected={places.selected} onChange={changePlaces} onFocusPlace={setFocused} action={startButton} />
             <EvidencePanel place={focused ?? places.selected[0] ?? null} figures={places.figures} onRetry={places.onRetryFigures} />
           </>
         ) : (
@@ -67,15 +73,22 @@ function LockedPopulation({ onOpenPrepare }: { onOpenPrepare?: () => void }) {
   );
 }
 
-/** Says why Start testing must wait: no place chosen, no list uploaded, or the list not yet in use. */
+/** Says why Start testing must wait: no place chosen; or no list, an upload or check still running, no usable rows,
+ * or the list not yet in use. A list runs only once its check has finished and found rows to use. */
 function startWaitsFor(mode: PopulationMode, places: PlacesView, ownList: OwnListView): string | undefined {
   if (mode === 'public') return places.selected.length === 0 ? w.choosePlaceFirst : undefined;
+  const { check } = ownList;
   if (ownList.fileName === null) return w.uploadFirst;
-  return ownList.inUse ? undefined : w.useListFirst;
+  if (ownList.uploading !== null) return w.waitForUpload;
+  if (check.status === 'idle') return w.pickIncome;
+  if (check.status === 'checking') return w.waitForCheck;
+  if (check.status === 'done' && check.summary.accepted === 0) return w.noneUsable;
+  return ownList.inUse && check.status === 'done' ? undefined : w.useListFirst;
 }
 
-/** Says what switching away from the current mode would clear, or null when it holds no choice yet. */
-function clearedBySwitching(mode: PopulationMode, places: PlacesView, ownList: OwnListView): string | null {
-  if (mode === 'public') return places.selected.length > 0 ? w.placesCleared(places.selected.length) : null;
-  return ownList.fileName !== null ? w.listCleared(ownList.fileName) : null;
+/** Says what switching away from the current mode does, or null when the mode holds no choice yet. Leaving public data
+ * clears the chosen places; leaving the own list only sets it aside. */
+function switchConsequence(mode: PopulationMode, places: PlacesView, ownList: OwnListView): SwitchConsequence | null {
+  if (mode === 'public') return places.selected.length > 0 ? { words: w.placesCleared(places.selected.length), removes: true } : null;
+  return ownList.fileName !== null ? { words: w.listSetAside(ownList.fileName), removes: false } : null;
 }

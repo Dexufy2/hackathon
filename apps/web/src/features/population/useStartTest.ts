@@ -8,7 +8,8 @@ import type { PopulationMode, StartView } from './populationTypes';
 // Starts a test run from Population. For public data it first saves the chosen places (PUT /population/public); an own
 // list was already saved by "Use this list". Then it starts the run, which spends AI credit, reloads the project so the
 // shell knows Test is open, and hands the job id on. Any failure, such as the AI budget being used up, keeps the
-// server's words as they are. A second press while starting does nothing.
+// server's words as they are; once the places are saved the project is reloaded even when the run can't start, so the
+// rail matches what the project now holds. A second press while starting does nothing.
 
 export interface StartTestInput {
   project: Project;
@@ -24,13 +25,19 @@ function replacesSuite(project: Project): boolean {
   return project.suite.length > 0 || project.runs.some((run) => run.status !== 'running');
 }
 
+/** What starting did: the run's start, and whether the project's population changed on the way. */
+interface StartOutcome {
+  started: Result<JobStarted>;
+  placesSaved: boolean;
+}
+
 /** Saves the chosen places when testing public data, then starts the run; the first failure stops it. */
-async function startRun(projectId: string, mode: PopulationMode, selected: StateCode[]): Promise<Result<JobStarted>> {
+async function startRun(projectId: string, mode: PopulationMode, selected: StateCode[]): Promise<StartOutcome> {
   if (mode === 'public') {
     const chosen = await choosePublicStates(projectId, selected);
-    if (!chosen.ok) return chosen;
+    if (!chosen.ok) return { started: chosen, placesSaved: false };
   }
-  return startTestRun(projectId);
+  return { started: await startTestRun(projectId), placesSaved: mode === 'public' };
 }
 
 /** Holds Start testing's state: busy while starting, the failure to show, and whether starting asks first. */
@@ -45,11 +52,12 @@ export function useStartTest({ project, mode, selected, reload, onStarted }: Sta
     starting.current = true;
     setBusy(true);
     setError(null);
-    const started = await startRun(project.id, mode, selected);
+    const { started, placesSaved } = await startRun(project.id, mode, selected);
     if (!started.ok) {
       starting.current = false;
       setBusy(false);
       setError(started.error);
+      if (placesSaved) await reload();
       return;
     }
     await reload();

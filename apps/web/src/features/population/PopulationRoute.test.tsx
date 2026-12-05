@@ -4,17 +4,18 @@ import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-r
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Citizen, DataPack, Project, Result, StateData } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
-import { choosePublicStates, getDataPack, mapPrivateColumns, uploadPopulationCsv } from '@services/populationApi';
+import { checkPrivateColumns, choosePublicStates, getDataPack, mapPrivateColumns, uploadPopulationCsv } from '@services/populationApi';
 import { startTestRun } from '@services/runApi';
 import { PopulationRoute } from './PopulationRoute';
 
 // Every service is mocked: these tests never reach the API, so no test run starts and no AI credit is spent.
 vi.mock('@services/populationApi', () => ({
-  choosePublicStates: vi.fn(), uploadPopulationCsv: vi.fn(), mapPrivateColumns: vi.fn(), getDataPack: vi.fn(),
+  choosePublicStates: vi.fn(), uploadPopulationCsv: vi.fn(), checkPrivateColumns: vi.fn(), mapPrivateColumns: vi.fn(), getDataPack: vi.fn(),
 }));
 vi.mock('@services/runApi', () => ({ startTestRun: vi.fn(), getRun: vi.fn(), startDiscovery: vi.fn() }));
 
 const AT = '2026-12-06T09:00:00.000Z';
+const SAVED_LIST = { mode: 'private', fileName: 'households.csv', rowCount: 1240, mapping: { pendapatan: 'householdIncome' } } as const;
 const fetchGuard = vi.fn(() => Promise.reject(new Error('Tests never reach the network.')));
 
 /** Sarawak in the data pack: 656,300 households and income bins rising by RM100 a step. */
@@ -77,7 +78,7 @@ afterEach(() => {
 describe('PopulationRoute', () => {
   it('starts from the saved places, shows their figures, and sets the top bar line', async () => {
     const { context } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
-    expect(screen.getByRole('button', { name: 'Sarawak' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Sarawak/ })).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByText('About 5 in 10 households here earn under RM4,670 a month')).toBeInTheDocument();
     expect(screen.getByText('656,300 households')).toBeInTheDocument();
     expect(context.setStatusLine).toHaveBeenCalledWith('Choose who to test');
@@ -95,13 +96,14 @@ describe('PopulationRoute', () => {
     expect(order).toEqual([...order].sort((a, b) => (a ?? 0) - (b ?? 0)));
   });
 
-  it('shows the server\'s words when the run can\'t start, and stays on Population', async () => {
+  it('shows the server\'s words when the run can\'t start, stays on Population, and reloads the places it saved', async () => {
     vi.mocked(startTestRun).mockResolvedValue({ ok: false, error: 'The AI budget is used up: USD 1.00 of USD 1.00 spent. Raise the limit to test again.' });
     const { reload } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
     await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The AI budget is used up: USD 1.00 of USD 1.00 spent. Raise the limit to test again.');
-    expect(reload).not.toHaveBeenCalled();
+    expect(choosePublicStates).toHaveBeenCalledWith('p1', ['SWK']);
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(screen.queryByText(/Test screen/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start testing' })).toBeEnabled();
   });
@@ -126,11 +128,13 @@ describe('PopulationRoute', () => {
     expect(await screen.findByText('Test screen for job-1')).toBeInTheDocument();
   });
 
-  it('tests the organisation\'s own list: upload, check, use, then start without saving places', async () => {
+  it('tests the organisation\'s own list: upload, check without saving, use, then start without saving places', async () => {
     vi.mocked(uploadPopulationCsv).mockResolvedValue({
       ok: true, data: { headers: ['Nama', 'Pendapatan'], guessedMapping: { Pendapatan: 'householdIncome' }, preview: [['Aminah', '3900']] },
     });
-    vi.mocked(mapPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1228, rejected: [{ row: 14, reason: 'Household income is blank.' }], missingByColumn: {} } });
+    const summary = { rowCount: 1240, accepted: 1228, rejected: [{ row: 14, reason: 'Household income is blank.' }], missingByColumn: {} };
+    vi.mocked(checkPrivateColumns).mockResolvedValue({ ok: true, data: summary });
+    vi.mocked(mapPrivateColumns).mockResolvedValue({ ok: true, data: summary });
     const { reload } = openPopulation(project());
 
     await userEvent.click(screen.getByRole('radio', { name: /Our own list/ }));
@@ -139,26 +143,107 @@ describe('PopulationRoute', () => {
 
     expect(uploadPopulationCsv).toHaveBeenCalledWith('p1', file);
     expect(await screen.findByText("1,240 rows. 1 row can't be used")).toBeInTheDocument();
-    expect(mapPrivateColumns).toHaveBeenLastCalledWith('p1', { Pendapatan: 'householdIncome' });
+    expect(checkPrivateColumns).toHaveBeenLastCalledWith('p1', { Pendapatan: 'householdIncome' });
+    expect(mapPrivateColumns).not.toHaveBeenCalled();
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Press Use this list first.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Use this list' }));
     expect(await screen.findByText('This list is in use.')).toBeInTheDocument();
-    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(mapPrivateColumns).toHaveBeenCalledExactlyOnceWith('p1', { Pendapatan: 'householdIncome' });
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
 
     await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
     expect(await screen.findByText('Test screen for job-1')).toBeInTheDocument();
     expect(choosePublicStates).not.toHaveBeenCalled();
   });
 
-  it('checks a list saved on an earlier visit again on arrival, and keeps it in use', async () => {
-    vi.mocked(mapPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1240, rejected: [], missingByColumn: {} } });
-    openPopulation(project({ population: { mode: 'private', fileName: 'households.csv', rowCount: 1240, mapping: { pendapatan: 'householdIncome' } } }));
+  it('checks a list saved on an earlier visit again on arrival, saving nothing, and only then says it is in use', async () => {
+    vi.mocked(checkPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1240, rejected: [], missingByColumn: {} } });
+    openPopulation(project({ population: SAVED_LIST }));
     expect(screen.getByRole('radio', { name: /Our own list/ })).toBeChecked();
     expect(screen.getByText('Checking 1,240 rows')).toBeInTheDocument();
+    expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Wait for the check to finish.');
+
     expect(await screen.findByText('1,240 rows. All of them can be used')).toBeInTheDocument();
-    expect(mapPrivateColumns).toHaveBeenCalledWith('p1', { pendapatan: 'householdIncome' });
+    expect(screen.getByText('This list is in use.')).toBeInTheDocument();
+    expect(checkPrivateColumns).toHaveBeenCalledWith('p1', { pendapatan: 'householdIncome' });
+    expect(mapPrivateColumns).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Start testing' })).toBeEnabled();
+  });
+
+  it('never calls a saved list with no usable rows in use, and holds Start testing back', async () => {
+    vi.mocked(checkPrivateColumns).mockResolvedValue({
+      ok: true, data: { rowCount: 2, accepted: 0, rejected: [{ row: 1, reason: 'Household income is blank.' }, { row: 2, reason: 'Household income is blank.' }], missingByColumn: {} },
+    });
+    openPopulation(project({ population: SAVED_LIST }));
+
+    expect(await screen.findByText("2 rows. 2 rows can't be used")).toBeInTheDocument();
+    expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use this list' })).toHaveAccessibleDescription('None of these rows can be used. Check what each column holds.');
+    expect(screen.getByRole('button', { name: 'Start testing' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('None of these rows can be used. Check what each column holds.');
+  });
+
+  it('keeps a saved list\'s column on show when it is set to Not used', async () => {
+    vi.mocked(checkPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1240, rejected: [], missingByColumn: {} } });
+    openPopulation(project({ population: SAVED_LIST }));
+    await screen.findByText('This list is in use.');
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'What it holds: pendapatan' }), 'Not used');
+    expect(screen.getByRole('combobox', { name: 'What it holds: pendapatan' })).toHaveDisplayValue('Not used');
+    expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Pick the column that holds household income.').length).toBeGreaterThan(0);
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'What it holds: pendapatan' }), 'Household income');
+    expect(await screen.findByText('1,240 rows. All of them can be used')).toBeInTheDocument();
+    expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
+    expect(mapPrivateColumns).not.toHaveBeenCalled();
+  });
+
+  it('replaces a list from the new file: a failed upload keeps the old list, a good one shows the new file', async () => {
+    vi.mocked(checkPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1240, rejected: [], missingByColumn: {} } });
+    vi.mocked(uploadPopulationCsv).mockResolvedValueOnce({ ok: false, error: 'This file is too large. The limit is 5 MB.' });
+    const { reload } = openPopulation(project({ population: SAVED_LIST }));
+    await screen.findByText('This list is in use.');
+    const input = () => document.querySelector('input[type="file"]') as HTMLInputElement;
+    const replaceWith = async (file: File) => {
+      await userEvent.upload(input(), file);
+      await userEvent.click(within(screen.getByRole('group', { name: 'Replace households.csv?' })).getByRole('button', { name: 'Replace the list' }));
+    };
+
+    await replaceWith(new File(['x'], 'huge.csv', { type: 'text/csv' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This file is too large. The limit is 5 MB.');
+    expect(screen.getByText('households.csv')).toBeInTheDocument();
+    expect(screen.getByText('This list is in use.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'What it holds: pendapatan' })).toBeEnabled();
+    expect(reload).not.toHaveBeenCalled();
+
+    vi.mocked(uploadPopulationCsv).mockResolvedValueOnce({ ok: true, data: { headers: ['Gaji'], guessedMapping: { Gaji: 'householdIncome' }, preview: [['3000']] } });
+    await replaceWith(new File(['Gaji\n3000'], 'second.csv', { type: 'text/csv' }));
+    expect(await screen.findByText('second.csv')).toBeInTheDocument();
+    expect(screen.queryByText('households.csv')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replace the list' })).toHaveFocus();
+    expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
+    await waitFor(() => expect(checkPrivateColumns).toHaveBeenLastCalledWith('p1', { Gaji: 'householdIncome' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(mapPrivateColumns).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list loaded when the officer switches to public data, no longer in use', async () => {
+    vi.mocked(checkPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1240, rejected: [], missingByColumn: {} } });
+    openPopulation(project({ population: SAVED_LIST }));
+    await screen.findByText('This list is in use.');
+
+    await userEvent.click(screen.getByRole('radio', { name: /Public data/ }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Switch to Public data?' })).getByRole('button', { name: 'Switch to Public data' }));
+    expect(screen.getByRole('radio', { name: /Public data/ })).toHaveFocus();
+    await userEvent.click(screen.getByRole('radio', { name: /Our own list/ }));
+
+    expect(screen.getByText('households.csv')).toBeInTheDocument();
+    expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Press Use this list first.');
   });
 
   it('shows the locked line, and reads no figures, until the reading is confirmed', async () => {
