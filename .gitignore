@@ -1,0 +1,28 @@
+# Secrets (Law 15)
+.env
+.env.*
+!.env.example
+*.pem
+*.keystore
+google-services.json
+GoogleService-Info.plist
+*.db
+*.sqlite
+*.sqlite3
+
+# Dependencies and builds
+node_modules
+dist
+coverage
+*.tsbuildinfo
+
+# Runtime project data
+apps/api/.data
+
+# Test output
+test-results
+playwright-report
+
+# Tooling scratch
+.superpowers
+.DS_Store
