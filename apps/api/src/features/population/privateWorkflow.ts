@@ -8,7 +8,8 @@ import { loadRows, saveRows } from '../../services/uploadStore.js';
 
 // Private population: the officer uploads their own CSV, then says which column holds which fact. The rows
 // stay in the upload store; the project keeps only the file name, the row count and the mapping. A new upload
-// clears a saved private population, so the new file is always mapped before it is used.
+// clears a saved private population, so the new file is always mapped before it is used. A mapping can be
+// checked without saving it, and saved once the officer chooses the list; both run the same reading.
 
 export interface CsvPreview { headers: string[]; guessedMapping: Record<string, FactKey>; preview: string[][] }
 export interface MappingSummary { rowCount: number; accepted: number; rejected: RejectedRow[]; missingByColumn: Record<string, number> }
@@ -57,8 +58,11 @@ function countMissing(headers: string[], rows: string[][], mapping: Record<strin
   return Object.fromEntries(Object.keys(mapping).map((column) => [column, countBlank(rows, headers.indexOf(column))]));
 }
 
-/** Reads the stored rows with the officer's mapping, saves the private population, and sums up what was read. */
-export async function mapPrivateColumns(projectId: string, mapping: Record<string, string>): Promise<Result<MappingSummary>> {
+/** The private population a mapping would save, and the quality summary of the rows it reads. */
+interface PrivateList { population: Population; summary: MappingSummary }
+
+/** Reads the stored rows with the officer's mapping and sums up what was read, saving nothing. */
+async function readPrivateList(projectId: string, mapping: Record<string, string>): Promise<Result<PrivateList>> {
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
   const upload = await loadRows(projectId);
@@ -69,8 +73,22 @@ export async function mapPrivateColumns(projectId: string, mapping: Record<strin
   const read = rowsToCitizens(rows, headers, checked.data);
   // Blank rows are kept in the store so row numbers match the file, but they are not rows to test.
   const filled = rows.filter((row) => !isBlankRow(row));
-  const population: Population = { mode: 'private', fileName, rowCount: filled.length, mapping: checked.data };
-  const saved = await updateProject(projectId, (project) => ok({ ...project, population }));
-  if (!saved.ok) return saved;
-  return ok({ rowCount: filled.length, accepted: read.citizens.length, rejected: read.rejected, missingByColumn: countMissing(headers, filled, checked.data) });
+  return ok({
+    population: { mode: 'private', fileName, rowCount: filled.length, mapping: checked.data },
+    summary: { rowCount: filled.length, accepted: read.citizens.length, rejected: read.rejected, missingByColumn: countMissing(headers, filled, checked.data) },
+  });
+}
+
+/** Checks the stored rows with the officer's mapping and sums up what was read, leaving the project as it was. */
+export async function checkPrivateColumns(projectId: string, mapping: Record<string, string>): Promise<Result<MappingSummary>> {
+  const list = await readPrivateList(projectId, mapping);
+  return list.ok ? ok(list.data.summary) : list;
+}
+
+/** Checks the stored rows with the officer's mapping, saves them as the private population, and sums up what was read. */
+export async function mapPrivateColumns(projectId: string, mapping: Record<string, string>): Promise<Result<MappingSummary>> {
+  const list = await readPrivateList(projectId, mapping);
+  if (!list.ok) return list;
+  const saved = await updateProject(projectId, (project) => ok({ ...project, population: list.data.population }));
+  return saved.ok ? ok(list.data.summary) : saved;
 }

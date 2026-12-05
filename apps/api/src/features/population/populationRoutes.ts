@@ -2,10 +2,11 @@ import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { StateCodeSchema, fail, ok, type Result, type StateCode } from '@civic/core';
-import { mapPrivateColumns, uploadPopulationCsv } from './privateWorkflow.js';
+import { checkPrivateColumns, mapPrivateColumns, uploadPopulationCsv, type MappingSummary } from './privateWorkflow.js';
 import { choosePublicStates } from './publicWorkflow.js';
 
-// Population routes: pick public DOSM states, or upload a private CSV and say which column holds which fact.
+// Population routes: pick public DOSM states, or upload a private CSV and say which column holds which fact. A
+// mapping can be checked first (POST .../private/check, which saves nothing) and saved once chosen (PUT .../private).
 
 const PICK_STATE = 'Pick at least one state or territory.';
 const NO_FILE = 'Please choose a CSV file to upload.';
@@ -44,6 +45,14 @@ function readMapping(body: unknown): Result<Record<string, string>> {
   return parsed.success ? ok(parsed.data) : fail(PICK_COLUMNS, 'invalid_input');
 }
 
+type MappingWorkflow = (projectId: string, mapping: Record<string, string>) => Promise<Result<MappingSummary>>;
+
+/** Reads the mapping from a request body and runs a mapping workflow on it: the check alone, or the check that saves. */
+async function runMapping(projectId: string, body: unknown, workflow: MappingWorkflow): Promise<Result<MappingSummary>> {
+  const mapping = readMapping(body);
+  return mapping.ok ? workflow(projectId, mapping.data) : mapping;
+}
+
 populationRoutes.put('/:id/population/public', async (c) => {
   const states = readStates(await c.req.json().catch(() => null));
   if (!states.ok) return c.json({ error: states.error }, 400);
@@ -59,9 +68,12 @@ populationRoutes.post('/:id/population/csv', async (c) => {
   return uploaded.ok ? c.json(uploaded.data) : c.json({ error: uploaded.error }, statusFor(uploaded.kind));
 });
 
+populationRoutes.post('/:id/population/private/check', async (c) => {
+  const checked = await runMapping(c.req.param('id'), await c.req.json().catch(() => null), checkPrivateColumns);
+  return checked.ok ? c.json(checked.data) : c.json({ error: checked.error }, statusFor(checked.kind));
+});
+
 populationRoutes.put('/:id/population/private', async (c) => {
-  const mapping = readMapping(await c.req.json().catch(() => null));
-  if (!mapping.ok) return c.json({ error: mapping.error }, 400);
-  const mapped = await mapPrivateColumns(c.req.param('id'), mapping.data);
+  const mapped = await runMapping(c.req.param('id'), await c.req.json().catch(() => null), mapPrivateColumns);
   return mapped.ok ? c.json(mapped.data) : c.json({ error: mapped.error }, statusFor(mapped.kind));
 });

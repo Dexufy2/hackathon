@@ -66,6 +66,13 @@ async function putJson(projectId: string, route: string, body: unknown): Promise
   });
 }
 
+/** Sends a JSON POST from the web app to a population route. */
+async function postJson(projectId: string, route: string, body: unknown): Promise<Response> {
+  return app.request(`/api/projects/${projectId}/population/${route}`, {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', origin: WEB_ORIGIN },
+  });
+}
+
 /** Uploads a CSV from the web app as the multipart `file` field. */
 async function uploadCsv(projectId: string, content: string, name = 'people.csv'): Promise<Response> {
   const form = new FormData();
@@ -352,5 +359,55 @@ describe('PUT /api/projects/:id/population/private', () => {
   it('answers 404 for a project that does not exist', async () => {
     const res = await putJson('p-missing', 'private', { mapping: MESSY_MAPPING });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/projects/:id/population/private/check', () => {
+  it('answers with the same summary as saving would, and saves nothing', async () => {
+    const { id } = await makeConfirmedProject();
+    await uploadCsv(id, messyCsv, 'messy.csv');
+    const before = await readProjectFile(id);
+    const res = await postJson(id, 'private/check', { mapping: MESSY_MAPPING });
+    expect(res.status).toBe(200);
+    const summary = await res.json();
+    expect(summary).toEqual({
+      rowCount: 7, accepted: 6,
+      rejected: [{ row: 1, reason: 'Household income is empty' }],
+      missingByColumn: { pendapatan: 1, boleh_guna_app: 1 },
+    });
+    expect(await readProjectFile(id)).toBe(before);
+    expect((await reload(id)).population).toBeUndefined();
+    expect(await (await putJson(id, 'private', { mapping: MESSY_MAPPING })).json()).toEqual(summary);
+  });
+
+  it('leaves a saved private list and its mapping as they were', async () => {
+    const { id } = await makeConfirmedProject();
+    await uploadCsv(id, messyCsv, 'messy.csv');
+    await putJson(id, 'private', { mapping: MESSY_MAPPING });
+    const res = await postJson(id, 'private/check', { mapping: { pendapatan: 'householdIncome' } });
+    expect(await res.json()).toMatchObject({ rowCount: 7, accepted: 6, missingByColumn: { pendapatan: 1 } });
+    expect((await reload(id)).population).toEqual({ mode: 'private', fileName: 'messy.csv', rowCount: 7, mapping: MESSY_MAPPING });
+  });
+
+  it('leaves a saved public population as it was', async () => {
+    const { id } = await makeConfirmedProject();
+    await putJson(id, 'public', { states: ['SWK'] });
+    await uploadCsv(id, messyCsv, 'messy.csv');
+    expect((await postJson(id, 'private/check', { mapping: MESSY_MAPPING })).status).toBe(200);
+    expect((await reload(id)).population).toEqual({ mode: 'public', states: ['SWK'] });
+  });
+
+  it('refuses what saving refuses, in the same words', async () => {
+    const { id } = await makeConfirmedProject();
+    const noUpload = await postJson(id, 'private/check', { mapping: MESSY_MAPPING });
+    expect(noUpload.status).toBe(409);
+    expect(await noUpload.json()).toEqual({ error: 'Upload a CSV file first.' });
+    await uploadCsv(id, messyCsv, 'messy.csv');
+    const noIncome = await postJson(id, 'private/check', { mapping: { boleh_guna_app: 'appAccess' } });
+    expect(noIncome.status).toBe(400);
+    expect(await noIncome.json()).toEqual({ error: 'Pick the column that holds household income.' });
+    const shapeless = await postJson(id, 'private/check', { mapping: 'pendapatan' });
+    expect(await shapeless.json()).toEqual({ error: 'Choose what each column holds.' });
+    expect((await postJson('p-missing', 'private/check', { mapping: MESSY_MAPPING })).status).toBe(404);
   });
 });

@@ -49,5 +49,7 @@ export { compareVersions } from './utils/retestCompare.js';
 export { FACT_LABELS } from './utils/factLabels.js';
 export type { ShareRange, HouseholdRange } from './utils/impactEstimate.js';
 export { estimateShareBelow, estimateHouseholds } from './utils/impactEstimate.js';
+export type { IncomeLimit, StateEvidence } from './utils/stateEvidence.js';
+export { EVIDENCE_UNKNOWNS, confirmedModel, findIncomeLimit, describeState } from './utils/stateEvidence.js';
 export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitizens.js';
 export { normaliseValue, guessMapping, isBlankRow, rowsToCitizens } from './utils/csvCitizens.js';
