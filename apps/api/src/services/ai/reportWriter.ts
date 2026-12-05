@@ -5,7 +5,7 @@ import { callForJson } from '../bedrockService.js';
 // The AI Report Writer: writes the impact report's summary and recommendations from facts code has already built from
 // the project. It sees counts, issue titles, clause ids, version numbers and intents, data source names, sign-off lines
 // and the limits list: never a citizen's name, story, raw facts or row, and never the officer's own notes. Every other
-// part of the report is built by code.
+// part of the report is built by code, and every number the AI writes must be one of the facts' numbers.
 
 export interface ReportFacts {
   versions: { number: number; confirmed: boolean; changes: string[]; clausesChanged: string[] }[];
@@ -18,15 +18,11 @@ export interface ReportFacts {
   approvals: string[];
   limits: string[];
 }
-export type ReportText = z.infer<typeof ReportSchema>;
+export interface ReportText { summary: string; recommendations: string[] }
 type SpendLog = (call: AiCall) => void;
 
 const NO_SUMMARY = "The AI didn't write a summary. Please try again.";
-
-const ReportSchema = z.object({
-  summary: z.string(),
-  recommendations: z.array(z.string()),
-});
+const DIGITS = /\d+/g;
 
 const SYSTEM = `You write the summary of an impact report on a government household cash-aid policy, for the programme officer who tested it.
 
@@ -42,6 +38,18 @@ function buildPrompt(facts: ReportFacts): string {
   return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\nWrite the summary and the recommendations.`;
 }
 
+/** Builds the answer schema: a summary and recommendations whose every digit sequence is one of the facts' numbers.
+ * A foreign number fails the check, so callForJson asks once more with the numbers named. */
+function reportSchema(facts: ReportFacts): z.ZodType<ReportText> {
+  const known = new Set(JSON.stringify(facts).match(DIGITS));
+  return z.object({ summary: z.string(), recommendations: z.array(z.string()) }).superRefine((text, ctx) => {
+    const written = [text.summary, ...text.recommendations].join(' ').match(DIGITS) ?? [];
+    const foreign = [...new Set(written.filter((digits) => !known.has(digits)))];
+    if (foreign.length === 0) return;
+    ctx.addIssue({ code: 'custom', message: `These numbers are not in the facts: ${foreign.join(', ')}. Use only numbers from the facts.` });
+  });
+}
+
 /** Trims the summary and each recommendation and drops empty recommendations; an empty summary is refused. */
 function cleanText(text: ReportText): Result<ReportText> {
   const summary = text.summary.trim();
@@ -53,7 +61,7 @@ function cleanText(text: ReportText): Result<ReportText> {
 export async function writeReport(facts: ReportFacts, onSpend?: SpendLog): Promise<Result<{ data: ReportText; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'impact report', tier: 'reasoning', system: SYSTEM, prompt: buildPrompt(facts),
-    schema: ReportSchema, toolName: 'write_report', maxTokens: 2000, onSpend,
+    schema: reportSchema(facts), toolName: 'write_report', maxTokens: 2000, onSpend,
   });
   if (!asked.ok) return asked;
   const { data, call } = asked.data;

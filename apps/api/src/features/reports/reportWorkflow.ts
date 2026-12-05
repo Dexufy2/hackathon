@@ -3,18 +3,23 @@ import { writeReport, type ReportFacts, type ReportText } from '../../services/a
 import { loadDataPack } from '../../services/dataPackService.js';
 import { findRunningJob, startJob, type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
-import { buildFacts, plural, type ReportContext } from './reportFacts.js';
+import { buildFacts, hashFacts, plural, type ReportContext } from './reportFacts.js';
 import { buildSections, type ReportSection } from './reportSections.js';
 
 // The Report screen's work: build the 9 sections live from the project, and write the AI summary as a job. The AI sees
 // only facts code built from the project: counts, issue titles, clause ids, versions, data source names, sign-off lines
 // and the limits, never a citizen or the officer's notes. Every write goes through updateProject or appendAiCalls, so
-// every billed AI call reaches the AI log.
+// every billed AI call reaches the AI log. The saved summary keeps a hash of its facts, so a later change shows it is stale.
 
-export interface Report { sections: ReportSection[]; writtenAt?: string }
+export interface Report { sections: ReportSection[]; writtenAt?: string; stale: boolean }
+interface Written { text: ReportText; calls: AiCall[]; factsHash: string }
 
 const REPORT_JOB = 'report';
+// The testRuns feature's job kinds (testRuns/testJobs.ts): a full test run and a discovery round, which also saves a run.
+// A feature never imports a sibling, so they are named here.
+const TEST_JOBS = ['run', 'discover'];
 const NO_RUN = 'Run the tests first.';
+const WAIT_FOR_RUN = 'Wait for the test run to finish.';
 const STILL_WRITING = 'The summary is already being written. Wait for it to finish.';
 
 /** Names a DOSM source by its table, as in "DOSM table hies_state_percentile (2024)". */
@@ -36,20 +41,25 @@ async function loadContext(project: Project): Promise<ReportContext> {
   return { dataSources: findDataSources(project.population, states), stateNames: Object.fromEntries(states.map((s) => [s.code, s.name])) };
 }
 
-/** Builds a project's report from the project as it is now; writtenAt is there only once the summary is written. */
+/** Builds a project's report as it is now. Once the summary is written it carries writtenAt, and stale says whether the
+ * facts it was written from have changed since; a summary saved without a hash can't be checked, so it reads as stale. */
 export async function loadReport(projectId: string): Promise<Result<Report>> {
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
   const project = loaded.data;
-  const sections = buildSections(project, await loadContext(project));
-  return ok(project.report?.summary === undefined ? { sections } : { sections, writtenAt: project.report.at });
+  const context = await loadContext(project);
+  const sections = buildSections(project, context);
+  const report = project.report;
+  if (report?.summary === undefined) return ok({ sections, stale: false });
+  return ok({ sections, writtenAt: report.at, stale: report.factsHash !== hashFacts(buildFacts(project, context)) });
 }
 
-/** Keeps the AI summary and recommendations as the project's report, with a plain markdown copy, and adds the AI calls. */
-function storeReport(project: Project, text: ReportText, calls: AiCall[]): Project {
+/** Keeps the AI summary and recommendations as the project's report, with a plain markdown copy and the hash of the
+ * facts they were written from, and adds the AI calls. */
+function storeReport(project: Project, { text, calls, factsHash }: Written): Project {
   const bullets = text.recommendations.map((line) => `- ${line}`).join('\n');
   const markdown = bullets ? `${text.summary}\n\n${bullets}` : text.summary;
-  const report = { markdown, at: new Date().toISOString(), summary: text.summary, recommendations: text.recommendations };
+  const report = { markdown, at: new Date().toISOString(), summary: text.summary, recommendations: text.recommendations, factsHash };
   return { ...project, report, aiLog: [...project.aiLog, ...calls] };
 }
 
@@ -63,18 +73,27 @@ async function reportJob(projectId: string, facts: ReportFacts, emit: JobListene
     return emit({ type: 'failed', message: written.error, kind: written.kind ?? 'unknown' });
   }
   const { data, call } = written.data;
-  const saved = await updateProject(projectId, (project) => ok(storeReport(project, data, [...calls, call])));
+  const done: Written = { text: data, calls: [...calls, call], factsHash: hashFacts(facts) };
+  const saved = await updateProject(projectId, (project) => ok(storeReport(project, done)));
   if (!saved.ok) return emit({ type: 'failed', message: saved.error, kind: saved.kind ?? 'unknown' });
   emit({ type: 'done', data: { writtenAt: saved.data.report?.at } });
 }
 
-/** Checks the project has been tested, then starts the job that writes the summary; gives its job id. */
+/** Says why no summary may be written now: a test run still going, nobody tested yet, or a summary already being
+ * written; nothing means one may. */
+function whyNotWrite(project: Project): Result<never> | undefined {
+  if (TEST_JOBS.some((kind) => findRunningJob(project.id, kind))) return fail(WAIT_FOR_RUN, 'conflict');
+  if ((project.runs.at(-1)?.journeys.length ?? 0) === 0) return fail(NO_RUN, 'conflict');
+  return findRunningJob(project.id, REPORT_JOB) ? fail(STILL_WRITING, 'conflict') : undefined;
+}
+
+/** Checks the project's tests are finished, then starts the job that writes the summary; gives its job id. */
 export async function startReport(projectId: string): Promise<Result<string>> {
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
-  if (loaded.data.runs.length === 0) return fail(NO_RUN, 'conflict');
   const facts = buildFacts(loaded.data, await loadContext(loaded.data));
-  // Checked after the last await, so two presses at once can never start two report jobs.
-  if (findRunningJob(projectId, REPORT_JOB)) return fail(STILL_WRITING, 'conflict');
+  // Checked after the last await, so neither a test run nor a second press can start in between.
+  const refused = whyNotWrite(loaded.data);
+  if (refused) return refused;
   return ok(startJob(REPORT_JOB, projectId, (emit) => reportJob(projectId, facts, emit)));
 }

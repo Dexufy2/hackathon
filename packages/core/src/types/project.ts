@@ -29,7 +29,8 @@ export interface Project {
   pdfName?: string; versions: PolicyVersion[]; population?: Population;
   suite: Citizen[]; runs: Run[]; issues: Issue[]; retests: RetestResult[];
   aiLog: AiCall[]; approvals: { at: string; what: string }[];
-  // The AI-written summary and recommendations; markdown is the same text as a plain copy.
-  report?: { markdown: string; at: string; summary?: string; recommendations?: string[] };
+  // The AI-written summary and recommendations; markdown is the same text as a plain copy. factsHash fingerprints the
+  // facts the AI was given, so a later change to the results shows the summary is out of date.
+  report?: { markdown: string; at: string; summary?: string; recommendations?: string[]; factsHash?: string };
   fixSuggestions?: FixSuggestion[];                  // the latest one per issue
 }

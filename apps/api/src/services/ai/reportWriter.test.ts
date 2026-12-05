@@ -65,6 +65,31 @@ describe('writeReport', () => {
     expect(onSpend.mock.calls[0]?.[0]).toMatchObject({ purpose: 'impact report', inputTokens: 1000, output: { failed: 'invalid_output' } });
   });
 
+  it('accepts only numbers found in the facts, ids and clause numbers included', async () => {
+    const text = { summary: 'Clause 10 blocks 2 of 7 citizens; CZ-001 is open.', recommendations: ['Reach the 1 situation not tested.'] };
+    setSendForTests(vi.fn().mockResolvedValue(reply(text)));
+    expect(await writeReport(facts)).toMatchObject({ ok: true, data: { data: text } });
+  });
+
+  it('asks again when the AI writes a number that is not in the facts, naming it', async () => {
+    const send = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'About 40% of 4,670 households are blocked.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(TEXT));
+    setSendForTests(send);
+    const r = await writeReport(facts);
+    expect(r).toMatchObject({ ok: true, data: { data: { summary: 'Clause 10 blocks 2 people.' }, call: { inputTokens: 2000 } } });
+    const { prompt } = promptsOf(send.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(prompt).toContain('These numbers are not in the facts: 40, 4, 670.');
+  });
+
+  it('refuses a foreign number twice, and still reports both billed attempts', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ summary: 'Clause 10 blocks 2 people.', recommendations: ['Check the 99 others.'] })));
+    const onSpend = vi.fn();
+    const r = await writeReport(facts, onSpend);
+    expect(r).toEqual({ ok: false, error: 'The AI answer did not match the expected format.', kind: 'invalid_output' });
+    expect(onSpend).toHaveBeenCalledTimes(2);
+  });
+
   it('fails with the error kind when the call fails', async () => {
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
     expect(await writeReport(facts)).toMatchObject({ ok: false, kind: 'throttled' });

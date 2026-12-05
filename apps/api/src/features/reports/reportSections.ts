@@ -4,8 +4,8 @@ import {
   type Situation,
 } from '@civic/core';
 import {
-  INTENT_WORDS, LIMITS, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, STATUS_WORDS, TRANSITION_WORDS, TRANSITIONS,
-  changeName, countOutcomes, latestConfirmed, plural, signOffs, sortIssues, untestedClauses, type ReportContext,
+  INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, STATUS_WORDS,
+  buildLimits, changeName, countMoves, countOutcomes, latestConfirmed, plural, signOffs, sortIssues, untestedClauses, type ReportContext,
 } from './reportFacts.js';
 
 // The impact report's 9 sections, built by code from the project each time it is read, so every number comes from the
@@ -176,13 +176,19 @@ function decisionLines(result: RetestResult): string[] {
   return [`${changeName(result)}: ${kept} marked as intended, ${decisions.length - kept} asked to undo, ${waiting} waiting for your decision.`];
 }
 
+/** Counts one retest's moves in the UI words, as a table row ending with its new issues. */
+function retestRow(result: RetestResult): string[] {
+  const moves = countMoves(result);
+  return [changeName(result), ...MOVES.map((move) => String(moves[move])), String(result.newIssueKeys.length)];
+}
+
 /** Changes and retest results: each retest's counts in the UI words, and the decisions still to make. */
 function retestsSection(project: Project): ReportSection {
   const title = 'Changes and retest results';
   if (project.retests.length === 0) return { title, aiWritten: false, body: 'No changes retested yet.' };
   const body = 'Each change was retested by replaying every test citizen on the old and the new version, with no AI.';
-  const columns = ['Change', ...TRANSITIONS.map((kind) => TRANSITION_WORDS[kind]), 'New issues'];
-  const rows = project.retests.map((r) => [changeName(r), ...TRANSITIONS.map((kind) => String(r.counts[kind])), String(r.newIssueKeys.length)]);
+  const columns = ['Change', ...MOVES.map((move) => MOVE_WORDS[move]), 'New issues'];
+  const rows = project.retests.map(retestRow);
   return { title, aiWritten: false, body, ...listOf(project.retests.flatMap(decisionLines)), table: { columns, rows } };
 }
 
@@ -224,7 +230,7 @@ export function buildSections(project: Project, context: ReportContext): ReportS
   return [
     summarySection(project), versionsSection(project), testedSection(project, context), issuesSection(project),
     examplesSection(project), retestsSection(project), untestedSection(project, context),
-    { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: [...LIMITS] },
+    { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: buildLimits(project) },
     signOffSection(project),
   ];
 }

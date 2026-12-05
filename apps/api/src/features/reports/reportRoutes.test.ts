@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  compareVersions, fixtureCitizens, fixtureModel, runJourney,
-  type Citizen, type Fact, type Issue, type PolicyModel, type PolicyVersion, type Population, type Project, type Run,
+  compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
+  type Citizen, type Fact, type Issue, type PolicyModel, type PolicyVersion, type Population, type Project, type Run, type Transition,
 } from '@civic/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { followJob, type JobEvent } from '../../services/jobService.js';
+import type { ReportFacts } from '../../services/ai/reportWriter.js';
+import { followJob, startJob, type JobEvent } from '../../services/jobService.js';
 
 // The real report writer runs here with only the network call faked, so the prompt it sends can be read.
 // config reads CIVIC_DATA_DIR when first imported, so the app, store and Bedrock service are imported after the env is stubbed.
@@ -25,10 +26,16 @@ const TITLES = [
   'What we did not test', 'Limits of the evidence', 'Sign-off record',
 ];
 const SWK: Population = { mode: 'public', states: ['SWK'] };
+const SYNTHETIC_LIMIT = 'Every test citizen is synthetic, with a made-up name. None of them is a real person.';
+const LIST_LIMIT = "People built from your own list carry the figures from its rows under made-up names. Nobody's real claim was checked.";
+const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share of households is approximate.';
+const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
+const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
+const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
 const AI_TEXT = { summary: '  Two issues are still open. Clause 10 still blocks one person.  ', recommendations: [' Add a counter route to clause 10. ', '  '] };
 
 interface Section { title: string; aiWritten: boolean; body: string; list?: string[]; table?: { columns: string[]; rows: string[][] } }
-interface ReportBody { sections: Section[]; writtenAt?: string }
+interface ReportBody { sections: Section[]; writtenAt?: string; stale: boolean }
 
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'civic-report-'));
@@ -142,6 +149,12 @@ async function getReport(projectId: string): Promise<ReportBody> {
   return (await res.json()) as ReportBody;
 }
 
+/** Reads the facts JSON out of the prompt sent to Bedrock. */
+function factsSent(input: ConverseCommandInput | undefined): ReportFacts {
+  const prompt = input?.messages?.[0]?.content?.[0]?.text ?? '';
+  return JSON.parse(prompt.slice(prompt.indexOf('{'), prompt.lastIndexOf('}') + 1)) as ReportFacts;
+}
+
 /** Finds one section of a report by its title. */
 function sectionOf(report: ReportBody, title: string): Section {
   const section = report.sections.find((candidate) => candidate.title === title);
@@ -182,6 +195,7 @@ describe('GET /api/projects/:id/report', () => {
   it('leaves the summary empty and gives no writtenAt until the summary is written', async () => {
     const report = await getReport((await makeTestedProject()).id);
     expect(report).not.toHaveProperty('writtenAt');
+    expect(report.stale).toBe(false);
     expect(report.sections[0]).toEqual({ title: 'Summary', aiWritten: true, body: '' });
   });
 
@@ -246,16 +260,35 @@ describe('GET /api/projects/:id/report', () => {
     };
     const section = sectionOf(await getReport((await makeTestedProject({ retests: [decided] })).id), 'Changes and retest results');
     expect(section.table).toEqual({
-      columns: ['Change', 'Fixed', 'Still broken', 'Side effect of your change', 'Intended change', 'Still can claim', 'No change', 'New issues'],
-      rows: [['V1 to V2', '1', '1', '2', '1', '2', '0', '1']],
+      columns: [
+        'Change', 'Fixed', 'Still broken', 'Side effect of your change', 'Intended change', 'Can still claim', 'No change', 'Other change',
+        'New issues',
+      ],
+      rows: [['V1 to V2', '1', '1', '2', '1', '2', '0', '0', '1']],
     });
     expect(section.list).toEqual(['V1 to V2: 1 marked as intended, 1 asked to undo, 1 waiting for your decision.']);
   });
 
   it('counts a real retest of the tested project', async () => {
     const section = sectionOf(await getReport((await makeTestedProject()).id), 'Changes and retest results');
-    expect(section.table?.rows).toEqual([['V1 to V2', '1', '1', '0', '0', '2', '3', '0']]);
+    expect(section.table?.rows).toEqual([['V1 to V2', '1', '1', '0', '0', '2', '3', '0', '0']]);
     expect(section).not.toHaveProperty('list');
+  });
+
+  it('counts a move such as Unknown to Blocked as Other change, never No change, here and in the AI facts', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const transitions: Transition[] = [
+      { citizenId: 'H4', before: 'unknown', after: 'blocked', kind: 'unchanged_other', issueKeyAfter: '10:step:acknowledge:channel' },
+      { citizenId: 'H5', before: 'excluded', after: 'excluded', kind: 'unchanged_other' },
+      { citizenId: 'H1', before: 'route_open', after: 'route_open', kind: 'still_works' },
+    ];
+    const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 1, unchanged_other: 2 };
+    const project = await makeTestedProject({ retests: [{ fromVersion: 1, toVersion: 2, transitions, newIssueKeys: [], counts }] });
+    const section = sectionOf(await getReport(project.id), 'Changes and retest results');
+    expect(section.table?.rows).toEqual([['V1 to V2', '0', '0', '0', '0', '1', '1', '1', '0']]);
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(factsSent(sent[0]).retests[0]?.counts).toMatchObject({ 'Can still claim': 1, 'No change': 1, 'Other change': 1 });
   });
 
   it('says what was not tested: situations with no test person and clauses with no rule', async () => {
@@ -264,10 +297,16 @@ describe('GET /api/projects/:id/report', () => {
     expect(section.list).toEqual(["Someone who earns exactly the limit and can't reach a counter.", 'Clause 12 has no rule a computer can check.']);
   });
 
-  it('gives the fixed limits of the evidence', async () => {
+  it('gives the limits of a public run: synthetic citizens and DOSM bins, with no AI line when the AI proposed nobody', async () => {
     const section = sectionOf(await getReport((await makeTestedProject()).id), 'Limits of the evidence');
-    expect(section.list).toHaveLength(5);
-    expect(section.list?.join(' ')).toMatch(/synthetic.*DOSM.*Assumed for this test.*Unknown.*rules engine/);
+    expect(section.list).toEqual([SYNTHETIC_LIMIT, DOSM_LIMIT, UNKNOWN_LIMIT, RULES_LIMIT]);
+  });
+
+  it('adds the AI line to the limits once the AI proposed someone', async () => {
+    const proposed: Citizen = { ...fixtureCitizens()[0]!, id: 'CZ-R2-0001', origin: 'architect', round: 2 };
+    const project = await makeTestedProject({ suite: [...fixtureCitizens(), proposed] });
+    const section = sectionOf(await getReport(project.id), 'Limits of the evidence');
+    expect(section.list).toEqual([SYNTHETIC_LIMIT, DOSM_LIMIT, AI_LIMIT, UNKNOWN_LIMIT, RULES_LIMIT]);
   });
 
   it('records every sign-off with its date, oldest first, adding confirmations the approvals miss', async () => {
@@ -311,14 +350,74 @@ describe('POST /api/projects/:id/report', () => {
     expect(saved.report).toEqual({
       markdown: 'Two issues are still open. Clause 10 still blocks one person.\n\n- Add a counter route to clause 10.', at: expect.any(String),
       summary: 'Two issues are still open. Clause 10 still blocks one person.', recommendations: ['Add a counter route to clause 10.'],
+      factsHash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(saved.aiLog).toHaveLength(1);
     expect(saved.aiLog[0]).toMatchObject({ purpose: 'impact report', modelId: 'global.anthropic.claude-sonnet-4-6', inputTokens: 1000, outputTokens: 200 });
     const report = await getReport(project.id);
     expect(report.writtenAt).toBe(saved.report?.at);
+    expect(report.stale).toBe(false);
     expect(report.sections[0]).toEqual({
       title: 'Summary', aiWritten: true, body: 'Two issues are still open. Clause 10 still blocks one person.', list: ['Add a counter route to clause 10.'],
     });
+  });
+
+  it('refuses a summary with a number that is not in the facts, after one retry, and logs both billed attempts', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ summary: 'About 99 households are blocked.', recommendations: ['Fix clause 10.'] }));
+    bedrock.setSendForTests(send);
+    const project = await makeTestedProject();
+    expect(await runReport(project.id)).toEqual({ type: 'failed', message: 'The AI answer did not match the expected format.', kind: 'invalid_output' });
+    expect(send).toHaveBeenCalledTimes(2);
+    const retry = (send.mock.calls[1]?.[0] as ConverseCommandInput).messages?.[0]?.content?.[0]?.text ?? '';
+    expect(retry).toContain('These numbers are not in the facts: 99.');
+    const saved = await reload(project.id);
+    expect(saved).not.toHaveProperty('report');
+    expect(saved.aiLog).toHaveLength(2);
+    expect(saved.aiLog.every((call) => call.purpose === 'impact report' && call.costUsd > 0)).toBe(true);
+  });
+
+  it('marks the summary stale once the results change, and fresh again once it is rewritten', async () => {
+    bedrock.setSendForTests(vi.fn().mockResolvedValue(reply(AI_TEXT)));
+    const project = await makeTestedProject();
+    await runReport(project.id);
+    expect((await getReport(project.id)).stale).toBe(false);
+    await store.updateProject(project.id, (current) => ok({ ...current, approvals: [...current.approvals, { at: T3, what: 'Marked CZ-001 as fixed' }] }));
+    expect((await getReport(project.id)).stale).toBe(true);
+    await runReport(project.id);
+    expect((await getReport(project.id)).stale).toBe(false);
+    const counts = { fixed: 1, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+    await store.updateProject(project.id, (current) => ok({ ...current, retests: [...current.retests, { fromVersion: 2, toVersion: 3, transitions: [], newIssueKeys: [], counts }] }));
+    expect((await getReport(project.id)).stale).toBe(true);
+  });
+
+  it('reads a summary saved without a facts hash as stale, since it cannot be checked', async () => {
+    const report = { markdown: 'Old summary.', at: T3, summary: 'Old summary.', recommendations: [] };
+    const body = await getReport((await makeTestedProject({ report })).id);
+    expect(body).toMatchObject({ writtenAt: T3, stale: true });
+  });
+
+  it.each(['run', 'discover'])('waits for a running %s job before writing, without calling the AI', async (kind) => {
+    const send = vi.fn();
+    bedrock.setSendForTests(send);
+    const project = await makeTestedProject();
+    let finish = (): void => {};
+    const testJob = startJob(kind, project.id, () => new Promise<void>((resolve) => { finish = resolve; }));
+    const res = await postReport(project.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Wait for the test run to finish.' });
+    expect(send).not.toHaveBeenCalled();
+    finish();
+    expect((await eventsOf(testJob)).at(-1)).toEqual({ type: 'done' });
+  });
+
+  it('asks for a test run first when the latest run tested nobody', async () => {
+    const send = vi.fn();
+    bedrock.setSendForTests(send);
+    const project = await makeTestedProject({ runs: [makeRun(fixtureCitizens()), { ...makeRun([]), id: 'run-2' }] });
+    const res = await postReport(project.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Run the tests first.' });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('fails the job with a plain message and still logs the billed call', async () => {
@@ -381,6 +480,21 @@ describe('the report prompt', () => {
       ],
     };
   }
+
+  it('gives the limits of a private list: real figures under made-up names, never synthetic, and no DOSM line', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const proposed: Citizen = { ...privateRow(2), id: 'CZ-R2-0001', origin: 'architect', round: 2, facts: fixtureCitizens()[0]!.facts };
+    const suite = [privateRow(2), privateRow(3), proposed];
+    const project = await saveProject({
+      versions: twoVersions(), suite, runs: [makeRun(suite)], population: { mode: 'private', fileName: 'list.csv', rowCount: 2, mapping: {} },
+    });
+    const limits = [LIST_LIMIT, AI_LIMIT, UNKNOWN_LIMIT, RULES_LIMIT];
+    expect(sectionOf(await getReport(project.id), 'Limits of the evidence').list).toEqual(limits);
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(factsSent(sent[0]).limits).toEqual(limits);
+    expect(JSON.stringify(sent)).not.toMatch(/synthetic|DOSM/);
+  });
 
   it('sends only code-built facts: never a name, raw value, row id, file name, note or AI note', async () => {
     const sent: ConverseCommandInput[] = [];

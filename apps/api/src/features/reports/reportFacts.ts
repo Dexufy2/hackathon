@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   ChangeIntent, Issue, IssueStatus, Journey, Outcome, PolicyVersion, Project, RetestResult, Severity, TransitionKind,
 } from '@civic/core';
@@ -11,19 +12,22 @@ import type { ReportFacts } from '../../services/ai/reportWriter.js';
 // What the data pack adds: the names of the data behind the population, and state names by code.
 export interface ReportContext { dataSources: string[]; stateNames: Record<string, string> }
 export interface SignOff { at: string; what: string }
+// How one citizen moved in a retest. Core's catch-all unchanged_other splits into no_change (the same outcome) and
+// other_change (another move, such as Unknown to Blocked).
+export type Move = Exclude<TransitionKind, 'unchanged_other'> | 'no_change' | 'other_change';
 
 const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, medium: 1, low: 2 };
 // A citizen from a private list is numbered by its row; the AI never sees which row.
 const PRIVATE_ROW_ID = /CZ-ROW-\d+/g;
 
 export const OUTCOMES: Outcome[] = ['route_open', 'blocked', 'excluded', 'unknown'];
-export const TRANSITIONS: TransitionKind[] = ['fixed', 'still_broken', 'side_effect', 'intended_change', 'still_works', 'unchanged_other'];
+export const MOVES: Move[] = ['fixed', 'still_broken', 'side_effect', 'intended_change', 'still_works', 'no_change', 'other_change'];
 export const OUTCOME_WORDS: Record<Outcome, string> = {
   route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unknown',
 };
-export const TRANSITION_WORDS: Record<TransitionKind, string> = {
+export const MOVE_WORDS: Record<Move, string> = {
   fixed: 'Fixed', still_broken: 'Still broken', side_effect: 'Side effect of your change', intended_change: 'Intended change',
-  still_works: 'Still can claim', unchanged_other: 'No change',
+  still_works: 'Can still claim', no_change: 'No change', other_change: 'Other change',
 };
 export const SEVERITY_WORDS: Record<Severity, string> = { critical: 'Critical', medium: 'Medium', low: 'Low' };
 export const STATUS_WORDS: Record<IssueStatus, string> = { new: 'New', open: 'Open', fixed: 'Fixed', reopened: 'Reopened' };
@@ -31,14 +35,13 @@ export const INTENT_WORDS: Record<ChangeIntent, string> = {
   add_route: 'Add another way to complete a step', change_eligibility: 'Change who qualifies', clarify_wording: 'Make the wording clearer',
 };
 
-// The fixed limits of the evidence, the same in every report.
-export const LIMITS: readonly string[] = [
-  'Every test citizen is synthetic and has a made-up name.',
-  'DOSM income figures come in percentile bins, so every share of households is approximate.',
-  'People the AI proposed are marked Assumed for this test. Their facts do not come from data.',
-  'A fact nobody knows is marked Unknown and counted. It is never guessed.',
-  'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.',
-];
+// The limits of the evidence; buildLimits keeps the ones that hold for the project.
+const SYNTHETIC_LIMIT = 'Every test citizen is synthetic, with a made-up name. None of them is a real person.';
+const LIST_LIMIT = "People built from your own list carry the figures from its rows under made-up names. Nobody's real claim was checked.";
+const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share of households is approximate.';
+const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
+const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
+const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
 
 /** Writes a count with its noun, as in "1 issue" or "2 issues". */
 export function plural(count: number, one: string, many = `${one}s`): string {
@@ -61,6 +64,24 @@ export function countOutcomes(journeys: Journey[]): Record<Outcome, number> {
   const counts: Record<Outcome, number> = { route_open: 0, blocked: 0, excluded: 0, unknown: 0 };
   for (const journey of journeys) counts[journey.outcome] += 1;
   return counts;
+}
+
+/** Lists the limits that hold for the project: who its test citizens are, whether DOSM data was used, whether the AI
+ * proposed anyone, and how unknown facts and outcomes were handled. */
+export function buildLimits(project: Project): string[] {
+  const mode = project.population?.mode;
+  const aiProposed = project.suite.some((citizen) => citizen.origin === 'architect');
+  return [
+    mode === 'private' ? LIST_LIMIT : SYNTHETIC_LIMIT, ...(mode === 'public' ? [DOSM_LIMIT] : []),
+    ...(aiProposed ? [AI_LIMIT] : []), UNKNOWN_LIMIT, RULES_LIMIT,
+  ];
+}
+
+/** Counts a retest's moves; the catch-all splits by whether each person's outcome stayed the same. */
+export function countMoves(result: RetestResult): Record<Move, number> {
+  const other = result.transitions.filter((t) => t.kind === 'unchanged_other' && t.before !== t.after).length;
+  const { unchanged_other: catchAll, ...named } = result.counts;
+  return { ...named, no_change: catchAll - other, other_change: other };
 }
 
 /** Names a retest's change, as in "V1 to V2". */
@@ -96,7 +117,8 @@ function issueFact(issue: Issue): ReportFacts['issues'][number] {
 
 /** Gives the facts of one retest: its change and the count of each kind of move, in the UI words. */
 function retestFact(result: RetestResult): ReportFacts['retests'][number] {
-  const counts = Object.fromEntries(TRANSITIONS.map((kind) => [TRANSITION_WORDS[kind], result.counts[kind]]));
+  const moves = countMoves(result);
+  const counts = Object.fromEntries(MOVES.map((move) => [MOVE_WORDS[move], moves[move]]));
   return { change: changeName(result), counts, newIssues: result.newIssueKeys.length };
 }
 
@@ -123,6 +145,11 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     versions, ...runFacts(project), clausesNotTested: untestedClauses(project), issues: sortIssues(project.issues).map(issueFact),
     retests: project.retests.map(retestFact), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
-    limits: [...LIMITS],
+    limits: buildLimits(project),
   };
+}
+
+/** Fingerprints the facts the AI is given, so a saved summary can tell when the results have changed since. */
+export function hashFacts(facts: ReportFacts): string {
+  return createHash('sha256').update(JSON.stringify(facts)).digest('hex');
 }
