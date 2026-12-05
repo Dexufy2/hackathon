@@ -24,8 +24,8 @@ function blockedKey(journey: Journey): string | undefined {
 
 /** Builds the transition for one citizen present in both versions. */
 function buildTransition(before: Journey, after: Journey, intents: ChangeIntent[]): Transition {
-  const issueKeyBefore = blockedKey(before);
-  const issueKeyAfter = blockedKey(after);
+  const issueKeyBefore = issueKeyOf(before);
+  const issueKeyAfter = issueKeyOf(after);
   return {
     citizenId: before.citizenId, before: before.outcome, after: after.outcome,
     kind: classify(before.outcome, after.outcome, intents),

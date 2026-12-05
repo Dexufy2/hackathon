@@ -126,7 +126,8 @@ export function groupIssues(input: GroupInput): Issue[] {
   const found = new Map(candidates.filter(c => c.witnessIds.length > 0).map(c => [c.key, c]));
   const kept = previous.map(issue => {
     const candidate = issue.type === 'confirmed' ? found.get(issue.key) : undefined;
-    return candidate ? updateIssue(issue, candidate, input) : issue;
+    if (candidate) return updateIssue(issue, candidate, input);
+    return issue.type === 'confirmed' ? { ...issue, witnessIds: [] } : issue;
   });
   const known = new Set(previous.filter(i => i.type === 'confirmed').map(i => i.key));
   let next = highestIdNumber(previous);

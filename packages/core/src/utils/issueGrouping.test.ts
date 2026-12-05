@@ -93,7 +93,7 @@ describe('groupIssues', () => {
   it('keeps a previous issue with no witnesses, status unchanged', () => {
     const previous = [baseIssue({ status: 'open' })];
     const issues = groupIssues({ journeys: [], model: fixtureModel(['app', 'counter']), version: 2, previous });
-    expect(issues).toEqual(previous);
+    expect(issues).toEqual([{ ...previous[0], witnessIds: [] }]);
   });
   it('passes judgement issues through and continues ids after them', () => {
     const judgement = baseIssue({ id: 'CZ-004', key: 'J1', type: 'judgement', kind: 'unclear_rule', severity: 'medium', witnessIds: ['H4'], aiNote: 'note' });

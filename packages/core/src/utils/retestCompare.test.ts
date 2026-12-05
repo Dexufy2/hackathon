@@ -33,6 +33,12 @@ describe('compareVersions', () => {
     expect(compareVersions({ before, after, intents: ['change_eligibility'] }).transitions[0]?.kind).toBe('intended_change');
     expect(compareVersions({ before, after, intents: ['add_route'] }).transitions[0]?.kind).toBe('side_effect');
   });
+  it('carries the unclear key for a policy_unclear citizen', () => {
+    const unclear: Journey = { ...journey('A', 'unknown'), unknownCause: { kind: 'policy_unclear', clauseId: '10', ruleId: 'R10' } };
+    const r = compareVersions({ before: [journey('A', 'route_open')], after: [unclear], intents: [] });
+    expect(r.transitions[0]?.issueKeyAfter).toBe('10:unclear:R10');
+    expect(r.newIssueKeys).toEqual([]);
+  });
   it('skips citizens present in only one list', () => {
     const r = compareVersions({ before: [journey('A', 'route_open')], after: [journey('B', 'route_open')], intents: [] });
     expect(r.transitions).toEqual([]);
