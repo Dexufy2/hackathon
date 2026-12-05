@@ -33,7 +33,7 @@ export const INTENT_WORDS: Record<ChangeIntent, string> = {
 
 // The fixed limits of the evidence, the same in every report.
 export const LIMITS: readonly string[] = [
-  'Every test citizen is synthetic. None of them is a real person.',
+  'Every test citizen is synthetic and has a made-up name.',
   'DOSM income figures come in percentile bins, so every share of households is approximate.',
   'People the AI proposed are marked Assumed for this test. Their facts do not come from data.',
   'A fact nobody knows is marked Unknown and counted. It is never guessed.',

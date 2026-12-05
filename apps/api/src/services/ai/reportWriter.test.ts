@@ -26,7 +26,7 @@ const facts: ReportFacts = {
   retests: [],
   dataSources: ['DOSM table hies_state_percentile (2024)'],
   approvals: ['Confirmed the reading of version 1'],
-  limits: ['Every test citizen is synthetic. None of them is a real person.'],
+  limits: ['Every test citizen is synthetic and has a made-up name.'],
 };
 const TEXT = { summary: '  Clause 10 blocks 2 people.  ', recommendations: ['  Add a counter route to clause 10.  ', ' '] };
 
