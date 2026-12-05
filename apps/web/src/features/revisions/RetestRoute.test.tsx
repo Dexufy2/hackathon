@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -48,10 +48,13 @@ function projectWith(retests: RetestResult[], change: Partial<Project> = {}): Pr
   };
 }
 
+// Each flow chains fake jobs and reloads; under a full parallel run they need more than the 1 s default.
+configure({ asyncUtilTimeout: 4000 });
+
 beforeEach(fakeBrowser);
 afterEach(realBrowser);
 
-describe('RetestRoute', () => {
+describe('RetestRoute', { timeout: 20000 }, () => {
   it('says what unlocks the step while it is locked', () => {
     shell.saved = projectWith([], { versions: [version(1, V1)] });
     openStep('retest', <RetestRoute />, { retest: 'locked' });
@@ -74,8 +77,8 @@ describe('RetestRoute', () => {
     expect(retestVersion).toHaveBeenCalledWith('p1', 2);
     expect(await screen.findByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
-    expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed');
-    expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0, 'This retest');
+    await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed'));
+    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0, 'This retest'));
   });
 
   it("shows the API's refusal to retest in the screen's sentence, with Try again", async () => {
@@ -123,7 +126,7 @@ describe('RetestRoute', () => {
     shell.saved = { ...shell.saved, issues: [ISSUE, found], runs: [run] };
     stream.send({ type: 'done', data: { runId: 'run-2' } });
     expect(await screen.findByText('Found 1 new issue. Open Issues to see it.')).toBeInTheDocument();
-    expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.04, 'This search');
+    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.04, 'This search'));
   });
 
   it('shows a used-up AI budget in the API words', async () => {

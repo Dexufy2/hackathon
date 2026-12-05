@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -52,6 +52,9 @@ function call(id: string, costUsd: number): AiCall {
 
 const RETEST = { fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts: {} } as unknown as RetestResult;
 
+// The flow tests chain several fake jobs and reloads; under a full parallel run they need more than the 1 s default.
+configure({ asyncUtilTimeout: 4000 });
+
 beforeEach(() => {
   fakeBrowser();
   vi.mocked(getIssue).mockResolvedValue(ok({
@@ -65,12 +68,13 @@ afterEach(realBrowser);
 async function createVersion2() {
   const editor = await screen.findByRole('textbox', { name: 'Your new wording' });
   await userEvent.clear(editor);
-  await userEvent.type(editor, NEW_TEXT);
+  await userEvent.click(editor);
+  await userEvent.paste(NEW_TEXT);
   await userEvent.click(screen.getByRole('checkbox', { name: 'Add another way to complete a step' }));
   await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
 }
 
-describe('RefineRoute', () => {
+describe('RefineRoute', { timeout: 20000 }, () => {
   it('says what unlocks the step while it is locked', () => {
     shell.saved = projectWith({ issues: [] });
     openStep('refine', <RefineRoute />, { refine: 'locked' });
@@ -91,7 +95,7 @@ describe('RefineRoute', () => {
     expect(await screen.findByRole('textbox', { name: 'Your new wording' })).toHaveValue(CLAUSE.text);
     expect(screen.getByRole('heading', { level: 2, name: 'Change to clause 10' })).toBeInTheDocument();
     expect(getIssue).toHaveBeenCalledWith('p1', 'CZ-001');
-    expect(shell.setStatusLine).toHaveBeenLastCalledWith('Changing clause 10 for CZ-001');
+    await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Changing clause 10 for CZ-001'));
     expect(screen.getByText('2 test citizens blocked at clause 10')).toBeInTheDocument();
   });
 
