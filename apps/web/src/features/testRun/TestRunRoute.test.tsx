@@ -202,6 +202,19 @@ describe('TestRunRoute', () => {
     expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
   });
 
+  it("hides the earlier run when the API names a job whose new run isn't saved yet, as when the reload overtakes the save", async () => {
+    const earlier = runOf({ status: 'done', rounds: 3 });
+    shellHolds = projectWith([earlier]);
+    saved = projectWith([earlier]);
+    runningJob('j-7');
+    openTestStep();
+    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    await streamFor('j-7');
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
+    expect(screen.queryByText('Test finished. All situations tested.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+  });
+
   it('decides from the reloaded project when no test is running, though the shell still says one is', async () => {
     shellHolds = projectWith([runOf({ status: 'running' })]);
     saved = projectWith([runOf({ status: 'done' })]);

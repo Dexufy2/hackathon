@@ -41,6 +41,11 @@ describe('findRunJob', () => {
     expect(await findRunJob('p1')).toEqual({ ok: true, data: null });
   });
 
+  it('fails on an answer that names no job, so a caller never follows a job without an id', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'p1' }), { status: 200 }));
+    expect(await findRunJob('p1')).toMatchObject({ ok: false, kind: 'bad_response' });
+  });
+
   it("fails when the API can't be asked, so a caller never mistakes that for no test running", async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     expect(await findRunJob('p1')).toMatchObject({ ok: false, kind: 'network' });
