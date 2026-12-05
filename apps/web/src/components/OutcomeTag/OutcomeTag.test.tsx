@@ -26,17 +26,28 @@ describe('OutcomeTag', () => {
     const outcomes: Outcome[] = ['route_open', 'blocked', 'excluded', 'unknown'];
     const shapes = outcomes.map((outcome) => {
       const { unmount } = render(<OutcomeTag outcome={outcome} />);
-      const shape = iconIn(screen.getByText(/./)).getAttribute('class');
+      const shape = iconIn(screen.getByText(/./)).innerHTML;
       unmount();
       return shape;
     });
     expect(new Set(shapes).size).toBe(outcomes.length);
   });
 
-  it('keeps Unknown readable without colour: a question-mark shape, a dashed edge and the word', () => {
+  // The approved signs: a solid circle with a tick, a stop-sign octagon, a square with a dash, a dashed circle with a "?".
+  it.each<[Outcome, string]>([
+    ['route_open', 'circle[fill="currentColor"]'],
+    ['blocked', 'polygon[fill="currentColor"]'],
+    ['excluded', 'rect[fill="none"]'],
+    ['unknown', 'circle[stroke-dasharray]'],
+  ])('draws the approved sign for %s', (outcome, shape) => {
+    render(<OutcomeTag outcome={outcome} />);
+    expect(iconIn(screen.getByText(/./)).querySelector(shape)).not.toBeNull();
+  });
+
+  it('keeps Unknown readable without colour: a dashed sign, a dashed edge and the word', () => {
     render(<OutcomeTag outcome="unknown" />);
     const tag = screen.getByText('Unknown');
-    expect(iconIn(tag).getAttribute('class')).toMatch(/question/);
+    expect(iconIn(tag).querySelector('circle[stroke-dasharray]')).not.toBeNull();
     expect(tag.className).toMatch(/border-dashed/);
   });
 });

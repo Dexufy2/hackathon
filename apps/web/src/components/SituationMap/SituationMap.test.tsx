@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import gsap from 'gsap';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { motionQueries } from '@constants/theme';
+import { motion, motionQueries } from '@constants/theme';
 import type { SituationCell } from '@domain/situation';
 import { SituationMap } from './SituationMap';
 
@@ -35,10 +36,21 @@ function tintOf(cell: HTMLElement): HTMLElement {
 
 const blockedCell: SituationCell = { income: 'below', access: 'none', count: 2, worst: 'blocked', citizenIds: ['a', 'b'] };
 
+/** Draws the map with only the blocked cell, at the given count. */
+function mapWithCount(count: number) {
+  return <SituationMap cells={[{ ...blockedCell, count }]} onSelect={() => {}} />;
+}
+
+/** Finds the blocked cell's tint layer, whatever its count. */
+function blockedTint(): HTMLElement {
+  return tintOf(screen.getByRole('button', { name: /^Under the income line, No app, no counter/ }));
+}
+
 describe('SituationMap', () => {
   beforeEach(() => stubMotion('full'));
   afterEach(() => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: realMatchMedia });
+    vi.restoreAllMocks();
   });
 
   it('shows Blocked with an icon and the word, not colour alone', () => {
@@ -72,6 +84,13 @@ describe('SituationMap', () => {
     expect(cell.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  it('shows Unknown with its dashed sign, so the cue holds without colour', () => {
+    const unsure: SituationCell = { income: 'at', access: 'unknown', count: 1, worst: 'unknown', citizenIds: ['d'] };
+    render(<SituationMap cells={[unsure]} onSelect={() => {}} />);
+    const cell = screen.getByRole('button', { name: 'At the line, Access unknown: 1 citizen, Unknown' });
+    expect(cell.querySelector('svg circle[stroke-dasharray]')).not.toBeNull();
+  });
+
   it('hands the chosen cell to onSelect and marks the selected one as pressed', async () => {
     const onSelect = vi.fn();
     const user = userEvent.setup();
@@ -101,18 +120,33 @@ describe('SituationMap', () => {
     expect(tintOf(cell).style.opacity).toBe('');
   });
 
-  it('fades the tint in when a cell changes', () => {
-    const { rerender } = render(<SituationMap cells={[blockedCell]} onSelect={() => {}} />);
-    rerender(<SituationMap cells={[{ ...blockedCell, count: 3, citizenIds: ['a', 'b', 'c'] }]} onSelect={() => {}} />);
-    const cell = screen.getByRole('button', { name: /No app, no counter: 3 citizens, Blocked/ });
-    expect(Number(tintOf(cell).style.opacity)).toBeLessThan(1);
+  it('fades the tint in from nothing when a cell changes', () => {
+    const { rerender } = render(mapWithCount(2));
+    rerender(mapWithCount(3));
+    expect(screen.getByRole('button', { name: /No app, no counter: 3 citizens, Blocked/ })).toBeInTheDocument();
+    expect(blockedTint().style.opacity).toBe('0');
   });
 
   it('jumps straight to the end state under reduced motion', () => {
     stubMotion('reduced');
-    const { rerender } = render(<SituationMap cells={[blockedCell]} onSelect={() => {}} />);
-    rerender(<SituationMap cells={[{ ...blockedCell, count: 3, citizenIds: ['a', 'b', 'c'] }]} onSelect={() => {}} />);
-    const cell = screen.getByRole('button', { name: /No app, no counter: 3 citizens, Blocked/ });
-    expect(['', '1']).toContain(tintOf(cell).style.opacity);
+    const { rerender } = render(mapWithCount(2));
+    rerender(mapWithCount(3));
+    expect(blockedTint().style.opacity).toBe('1');
+  });
+
+  it('plays at most once a second; a change inside that second shows at once, without motion', () => {
+    let elapsed = 0;
+    const realNow = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => realNow() + elapsed);
+    const { rerender } = render(mapWithCount(2));
+    rerender(mapWithCount(3));
+    for (const tween of gsap.getTweensOf(blockedTint())) tween.progress(1);
+    expect(blockedTint().style.opacity).toBe('1');
+    rerender(mapWithCount(4));
+    expect(screen.getByRole('button', { name: /No app, no counter: 4 citizens/ })).toBeInTheDocument();
+    expect(blockedTint().style.opacity).toBe('1');
+    elapsed += motion.cellUpdate.minIntervalMs;
+    rerender(mapWithCount(5));
+    expect(blockedTint().style.opacity).toBe('0');
   });
 });

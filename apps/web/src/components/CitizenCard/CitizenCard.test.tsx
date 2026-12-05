@@ -31,6 +31,12 @@ describe('CitizenCard', () => {
     expect(within(failing).getByText(/Clause 10 · page 2/)).toBeInTheDocument();
   });
 
+  it('names the quoted clause in the UI face, since numbers inside text stay in it', () => {
+    const bob = household('H2');
+    render(<CitizenCard citizen={bob} journey={runJourney(v1, 1, bob)} clauseText={clauseText} />);
+    expect(screen.getByText('Clause 10 · page 2')).not.toHaveClass('font-num');
+  });
+
   it('marks only the failing step as current, and says the others passed', () => {
     const bob = household('H2');
     render(<CitizenCard citizen={bob} journey={runJourney(v1, 1, bob)} clauseText={clauseText} />);

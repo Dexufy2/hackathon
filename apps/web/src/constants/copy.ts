@@ -134,6 +134,8 @@ export const factValueWords = {
   unknown: 'Unknown',
   beforeDeadline: 'Before the deadline',
   afterDeadline: 'After the deadline',
+  /** Written before an amount of money, as in "RM3,900". */
+  ringgit: 'RM',
 } as const;
 
 export const householdTypeWords: Record<HouseholdType, string> = {
