@@ -11,15 +11,27 @@ function toLines(pages: string[]): Line[] {
     page.split(/\r?\n/).map(text => ({ text: text.trim(), page: index + 1 })).filter(line => line.text !== ''));
 }
 
-/** Tells whether a number is the next sibling of the previous clause or one of its ancestors, or its first child. */
+const MAX_GAP = 3;
+
+/** Tells whether a candidate is the first child (x.1) of the previous clause. */
+function isFirstChild(prev: number[], next: number[]): boolean {
+  return next.length === prev.length + 1 && next[next.length - 1] === 1 && next.slice(0, -1).join('.') === prev.join('.');
+}
+
+/** Tells whether a candidate is a later sibling, or ancestor sibling, up to MAX_GAP ahead. */
+function isNearSibling(prev: number[], next: number[]): boolean {
+  if (next.length > prev.length) return false;
+  const level = next.length - 1;
+  const jump = (next[level] ?? 0) - (prev[level] ?? 0);
+  return prev.slice(0, level).join('.') === next.slice(0, level).join('.') && jump >= 1 && jump <= MAX_GAP;
+}
+
+/** Tells whether a number plausibly follows the previous clause; the first clause may be 1 to 3. */
 function continuesSequence(previous: string | undefined, candidate: string): boolean {
-  if (previous === undefined) return candidate === '1';
+  if (previous === undefined) return /^[1-3]$/.test(candidate);
   const prev = previous.split('.').map(Number);
   const next = candidate.split('.').map(Number);
-  if (next.length === prev.length + 1) return next.slice(0, -1).join('.') === prev.join('.') && next[next.length - 1] === 1;
-  if (next.length > prev.length) return false;
-  const bumped = [...prev.slice(0, next.length - 1), (prev[next.length - 1] ?? 0) + 1];
-  return bumped.join('.') === next.join('.');
+  return isFirstChild(prev, next) || isNearSibling(prev, next);
 }
 
 /** Returns the clause number a line starts, or undefined when it is body text. */

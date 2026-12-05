@@ -26,4 +26,13 @@ describe('splitClauses', () => {
     expect(d.map(x => x.id)).toEqual(['1', '2']);
     expect(d[0]?.text).toContain('2026 was the year.');
   });
+  it('keeps a clause that follows a small numbering gap', () => {
+    expect(splitClauses(['1. A\n2. B\n4. D']).map(x => x.id)).toEqual(['1', '2', '4']);
+  });
+  it('starts at clause 2 or 3 when earlier clauses are missing', () => {
+    expect(splitClauses(['3. Third\ntext\n4. Fourth']).map(x => x.id)).toEqual(['3', '4']);
+  });
+  it('does not start on a year or date at the top', () => {
+    expect(splitClauses(['2026 was a hard year\n10 March payment\n\nMore text']).map(x => x.id)).toEqual(['P1', 'P2']);
+  });
 });
