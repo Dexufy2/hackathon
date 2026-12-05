@@ -1,4 +1,4 @@
-import type { Clause, ClauseId, ClauseReading, PolicyModel, PolicyVersion, Question } from '@civic/core';
+import type { Clause, ClauseId, ClauseReading, PolicyModel, PolicyVersion, Project, Question } from '@civic/core';
 
 // What Prepare reads off one policy version: how many clauses were really read, each clause's mark on the check bar,
 // the questions still open, and the PDF's pages. Pure, so the screen and its tests share one answer.
@@ -51,4 +51,14 @@ export function clausesOnPage(model: PolicyModel, page: number): Clause[] {
 /** Picks the version Prepare shows: the reading of the uploaded PDF, which is always the first version. */
 export function readingVersion(versions: PolicyVersion[]): PolicyVersion | null {
   return versions[0] ?? null;
+}
+
+/** Tells whether a project's reading is confirmed, as a fresh fetch shows it after a Confirm whose answer was lost. */
+export function isReadingConfirmed(project: Project): boolean {
+  return Boolean(readingVersion(project.versions)?.confirmedAt);
+}
+
+/** Tells whether Confirm will call the AI: it rewrites every clause answered Clarify or Not sure. */
+export function confirmUsesAi(model: PolicyModel): boolean {
+  return model.questions.some((question) => question.answer?.kind === 'clarify' || question.answer?.kind === 'not_sure');
 }

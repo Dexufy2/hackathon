@@ -7,8 +7,9 @@ import { UploadDropzone } from './UploadDropzone';
 import type { TestListStatus, TestRow } from './useTestList';
 
 // The Home screen, inside the shell whose top bar already says "Test a policy before it reaches people": Start on the
-// left (744 px, 676 at 1280) with the policy PDF drop zone as the main action and "Open the SKAS 2026 example" under
-// it, and "Your tests" on the right (400 px, 360 at 1280). It only draws what it is given; HomeRoute does the work.
+// left (744 px, 676 at 1280) with the policy PDF drop zone as the main action, the line saying its reading uses AI,
+// and "Open the SKAS 2026 example" under it; "Your tests" on the right (400 px, 360 at 1280). It only draws what it is
+// given; HomeRoute does the work.
 
 export interface HomeScreenProps {
   tests: TestRow[];
@@ -29,6 +30,7 @@ export function HomeScreen(props: HomeScreenProps) {
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_360px] gap-gutter design:grid-cols-[minmax(0,1fr)_400px]">
       <Pane aria-labelledby="home-start" header={<h2 id="home-start" className="text-title text-ink">{homeWords.start}</h2>}>
         <UploadDropzone onFile={props.onFile} uploading={props.uploading} error={props.uploadError} />
+        <p className="mt-2 text-table text-ink-muted">{homeWords.readingUsesAi}</p>
         <div className="mt-6 grid justify-items-start gap-1">
           <ActionWithReason
             label={homeWords.openExample}

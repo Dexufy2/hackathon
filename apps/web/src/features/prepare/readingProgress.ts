@@ -1,28 +1,43 @@
 import { prepareWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
 
-// Turns the reading job's events into the bar's one line. The API reports "Found 13 clauses. Reading them now.", then
-// "Read 12 clauses." per chunk of at most 12, so the line can say which clauses are being read now, as in
-// "Reading clauses 1 to 12". Any other message (such as re-reading skipped clauses) is shown as the API wrote it.
+// Turns the reading job's events into the bar's one line. The API says "Found 13 clauses. Reading them now.", then
+// "Read 12 clauses." as each chunk finishes. Chunks are read at the same time and can finish in any order, so the
+// line only counts, as in "Read 1 of 13 clauses". A second pass for skipped clauses ("Reading 2 skipped clauses
+// again.") is counted on its own, so the count never runs past what was found. Any other message shows as written.
 
-const CHUNK_SIZE = 12;
 const FOUND = /^Found (\d+) clauses?\b/;
+const AGAIN = /^Reading (\d+) skipped clauses? again\b/;
 const READ = /^Read (\d+) clauses?\b/;
+
+/** One pass of the reading: how many clauses it reads, how many are read, and whether it re-reads skipped ones. */
+interface Pass {
+  total: number;
+  read: number;
+  again: boolean;
+}
 
 /** Writes the reading's progress line from its events, or undefined before the first progress event. */
 export function readingProgress(events: JobEvent[]): string | undefined {
-  let found: number | undefined;
-  let read = 0;
+  let pass: Pass | undefined;
   let last: string | undefined;
   for (const event of events) {
     if (event.type !== 'progress') continue;
     last = event.message;
-    const foundMatch = FOUND.exec(event.message);
-    const readMatch = READ.exec(event.message);
-    if (foundMatch) found = Number(foundMatch[1]);
-    if (readMatch) read += Number(readMatch[1]);
+    pass = nextPass(pass, event.message);
   }
-  const expected = last !== undefined && (FOUND.test(last) || READ.test(last));
-  if (found === undefined || !expected || read >= found) return last;
-  return prepareWords.readingRange(read + 1, Math.min(read + CHUNK_SIZE, found));
+  if (!pass) return last;
+  const read = Math.min(pass.read, pass.total);
+  if (pass.again) return read === 0 ? last : prepareWords.readSkipped(read, pass.total);
+  return read === 0 ? prepareWords.readingCount(pass.total) : prepareWords.readCount(read, pass.total);
+}
+
+/** Moves the count on by one message: Found or a re-read starts a pass, and each Read adds its chunk to it. */
+function nextPass(pass: Pass | undefined, message: string): Pass | undefined {
+  const found = FOUND.exec(message);
+  if (found) return { total: Number(found[1]), read: 0, again: false };
+  const again = AGAIN.exec(message);
+  if (again) return { total: Number(again[1]), read: 0, again: true };
+  const read = READ.exec(message);
+  return read && pass ? { ...pass, read: pass.read + Number(read[1]) } : pass;
 }

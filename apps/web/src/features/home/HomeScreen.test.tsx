@@ -19,12 +19,13 @@ function renderHome(fields: Partial<HomeScreenProps> = {}) {
 }
 
 describe('HomeScreen', () => {
-  it('offers the policy PDF drop zone first, then the example', async () => {
+  it('offers the policy PDF drop zone first, says its reading uses AI, then offers the example', async () => {
     const onOpenExample = vi.fn();
     renderHome({ onOpenExample });
     const buttons = screen.getAllByRole('button');
     expect(buttons[0]).toHaveAccessibleName('Drop a policy PDF here, or choose a file');
     expect(buttons[1]).toHaveAccessibleName('Open the SKAS 2026 example');
+    expect(screen.getByText('Reading the PDF uses AI, so it adds to Spent so far.')).toBeInTheDocument();
     await userEvent.click(buttons[1]!);
     expect(onOpenExample).toHaveBeenCalledOnce();
   });

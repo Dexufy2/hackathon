@@ -3,20 +3,23 @@ import { flushSync } from 'react-dom';
 import type { ClauseId, PolicyVersion } from '@civic/core';
 import { Banner } from '@components/Banner/Banner';
 import { EmptyState } from '@components/EmptyState/EmptyState';
+import { isAccepted } from '@components/FileDropzone/fileAccept';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import type { QuestionAnswer } from '@components/QuestionCard/QuestionCard';
 import { Button } from '@components/ui/button';
-import { prepareWords } from '@constants/copy';
+import { homeWords, prepareWords } from '@constants/copy';
 import { PdfPagePane } from './PdfPagePane';
 import { ReadingCheckBar, type BarJob } from './ReadingCheckBar';
 import { ReadingPane, type ReadingFilter } from './ReadingPane';
+import { scrollIntoPanel } from './scrollIntoPanel';
 
 // The Prepare screen: the reading check bar across the top, then the PDF's page (400 px, 336 at 1280) beside what the
 // reader understood of each clause and its questions. It only draws what it is given and reports what the officer
 // does; PrepareRoute fetches, saves and follows the reading job. Before anything is read, one panel holds the state:
-// the reading under way, a refused file (such as a scan) with "Choose another file", or where to start.
+// the reading under way, a refused file (such as a scan) with "Choose another file", or where to start. A file chosen
+// here that is not a PDF is refused on the spot with Home's line, before anything is sent.
 
 const PDF_ACCEPT = '.pdf,application/pdf';
 
@@ -39,7 +42,11 @@ export interface PrepareScreenProps {
   /** The question whose answer is being saved. */
   saving?: string;
   answerError?: { questionId: string; message: string };
+  /** The clauses whose questions hold Clarify words that aren't saved; Confirm waits for them. */
+  unsavedClauses?: string[];
   confirming?: boolean;
+  /** While a Confirm that timed out is checked again. */
+  stillConfirming?: boolean;
   confirmError?: string;
   leave?: LeaveQuestion | null;
   onAnswer: (questionId: string, answer: QuestionAnswer) => void;
@@ -47,8 +54,11 @@ export interface PrepareScreenProps {
   onConfirm: () => void;
   /** A PDF the officer chose here: after a refused file, to replace the PDF, or to try a failed reading again. */
   onFile: (file: File) => void;
-  /** Tries a failed reading again; returns false when there is no file to try, so the screen asks for one. */
-  onRetry: () => boolean;
+  /** Sends the last file chosen here again, after a failed reading. */
+  onRetry: () => void;
+  /** Whether there is a file to send again. Without one, a failed reading of a new project asks for a file, and a
+   * failed replacement offers only "Replace the PDF", which asks first. */
+  canRetry?: boolean;
   onNext: () => void;
 }
 
@@ -56,9 +66,19 @@ export interface PrepareScreenProps {
 export function PrepareScreen(props: PrepareScreenProps) {
   const { version, job } = props;
   const picker = useRef<HTMLInputElement>(null);
+  const [wrongType, setWrongType] = useState(false);
   const view = useClauseView(version);
   const confirmed = version?.confirmedAt ? { what: props.confirmedWhat ?? prepareWords.confirmed, at: version.confirmedAt } : undefined;
+  const refusal = wrongType ? homeWords.wrongType : props.uploadError;
+  /** Opens the file picker for a new policy PDF. */
   const chooseFile = () => picker.current?.click();
+  /** Takes a file from the picker: a PDF goes to onFile, anything else is refused with Home's line. */
+  const takeFile = (file: File) => {
+    const accepted = isAccepted(file, PDF_ACCEPT);
+    setWrongType(!accepted);
+    if (accepted) props.onFile(file);
+  };
+  const retry = props.canRetry ? props.onRetry : version ? undefined : chooseFile;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-gutter">
@@ -66,13 +86,15 @@ export function PrepareScreen(props: PrepareScreenProps) {
         model={version?.model ?? null}
         confirmed={confirmed}
         job={job}
+        unsavedClauses={props.unsavedClauses}
         confirming={props.confirming}
+        stillConfirming={props.stillConfirming}
         onChip={view.goToClause}
         onConfirm={props.onConfirm}
-        onRetry={() => props.onRetry() || chooseFile()}
+        onRetry={retry}
         onNext={props.onNext}
       />
-      <Notices {...props} />
+      <Notices {...props} uploadError={refusal} />
       {version ? (
         <div className="grid min-h-0 flex-1 grid-cols-[336px_minmax(0,1fr)] gap-gutter design:grid-cols-[400px_minmax(0,1fr)]">
           <PdfPagePane
@@ -91,6 +113,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
             onFocusClause={view.focusClause}
             registerClause={view.registerClause}
             saving={props.saving}
+            confirming={props.confirming}
             answerError={props.answerError}
             onAnswer={props.onAnswer}
             onDraftChange={props.onDraftChange}
@@ -98,7 +121,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
         </div>
       ) : (
         <div className="min-h-0 flex-1">
-          <NoReadingPane job={job} uploadError={props.uploadError} onChooseFile={chooseFile} />
+          <NoReadingPane job={job} uploadError={refusal} onChooseFile={chooseFile} />
         </div>
       )}
       <input
@@ -110,7 +133,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
-          if (file) props.onFile(file);
+          if (file) takeFile(file);
         }}
       />
     </div>
@@ -151,8 +174,8 @@ function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
   );
   const body = (() => {
     if (job.state === 'running') return <LoadingRows rows={4} />;
-    if (uploadError) return <EmptyState title={uploadError} action={chooseAnother} />;
-    if (job.state === 'failed') return <EmptyState title={prepareWords.nothingRead} />;
+    if (uploadError) return <EmptyState title={uploadError} body={prepareWords.readingUsesAi} action={chooseAnother} />;
+    if (job.state === 'failed') return <EmptyState title={prepareWords.nothingRead} body={prepareWords.readingUsesAi} />;
     return <EmptyState title={prepareWords.empty} />;
   })();
   return (
@@ -192,9 +215,11 @@ function useClauseView(version: PolicyVersion | null) {
         focusClause(clauseId);
       });
       const target = targets.current.get(clauseId);
-      target?.scrollIntoView?.({ block: 'start' });
-      target?.focus({ preventScroll: true });
+      if (!target) return;
+      scrollIntoPanel(target);
+      target.focus({ preventScroll: true });
     },
+    /** Keeps each clause's row, so its chip can find it; a row that goes is forgotten. */
     registerClause: (clauseId: ClauseId, element: HTMLElement | null) => {
       if (element) targets.current.set(clauseId, element);
       else targets.current.delete(clauseId);

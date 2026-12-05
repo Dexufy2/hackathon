@@ -1,19 +1,14 @@
 import { readFileSync } from 'node:fs';
-import type { Page, Request, Route } from '@playwright/test';
 import {
   PolicyModelSchema, splitClauses,
-  type Clause, type ClauseReading, type PolicyModel, type PolicyRule, type PolicyVersion, type Project, type Question,
+  type Clause, type ClauseReading, type PolicyModel, type PolicyRule, type Project, type Question,
 } from '@civic/core';
 
-// A fresh upload whose reading job is mocked in the browser, so no flow ever starts the real reading job or calls the
-// AI. The SKAS 2026 sample text is split by core's own splitClauses into its 13 clauses on two pages, read into a
-// PolicyModel that core's schema checks, with two questions: one the reader proposes an answer for, one it doesn't.
-// Every call for the mocked project, and the job's event stream, is answered here; other GETs reach the real API, and
-// any other write to the API is refused and recorded, so a slip can never spend AI credit.
+// The reading a fresh upload gets in the e2e flows, in place of the real reading job (mockApi.ts serves it). The SKAS
+// 2026 sample text is split by core's own splitClauses into its 13 clauses on two pages, read into a PolicyModel that
+// core's schema checks, with two questions: one the reader proposes an answer for, one it doesn't.
 
 export const FRESH_ID = 'p-e2e-fresh';
-export const FRESH_JOB = 'job-e2e-reading';
-const WEB_ORIGIN = 'http://localhost:5173';
 const SOURCE = new URL('../apps/api/fixtures/skas-2026/policy-source.txt', import.meta.url);
 /** The sample's own PDF, used as the file the officer drops. Its upload is mocked, so it is never read. */
 export const SAMPLE_PDF = new URL('../apps/api/fixtures/skas-2026/policy.pdf', import.meta.url);
@@ -84,103 +79,9 @@ export function freshModel(): PolicyModel {
 }
 
 /** A new project as POST /api/projects answers, before any PDF. */
-function emptyProject(): Project {
+export function freshProject(): Project {
   return {
     id: FRESH_ID, name: 'skas-2026', createdAt: '2026-12-06T08:00:00.000Z', isExample: false,
     versions: [], suite: [], runs: [], issues: [], retests: [], aiLog: [], approvals: [],
   };
-}
-
-/** The reading job's events as the API sends them, one `data:` line each; `retry` keeps the reconnect quick. */
-function eventStream(finished: boolean): string {
-  const events = [{ type: 'progress', message: 'Found 13 clauses. Reading them now.' }];
-  if (finished) {
-    events.push({ type: 'progress', message: 'Read 12 clauses.' }, { type: 'progress', message: 'Read 1 clause.' });
-  }
-  const lines = events.map((event) => `data: ${JSON.stringify(event)}\n\n`);
-  const done = finished ? [`data: ${JSON.stringify({ type: 'done', data: { clauses: 13, read: 13, questions: 2 } })}\n\n`] : [];
-  return ['retry: 1500\n\n', ...lines, ...done].join('');
-}
-
-const CORS = { 'access-control-allow-origin': WEB_ORIGIN, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,OPTIONS' };
-
-/** Answers with JSON and the CORS headers the real API would send. */
-function json(route: Route, body: unknown, status = 200): Promise<void> {
-  return route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
-}
-
-/** The mocked server's state for one test: the project as it is now, and how the job stream has been served. */
-export interface FreshReading {
-  project: Project;
-  /** Writes that reached no mock and were refused, as "METHOD path". */
-  refused: string[];
-  /** How many times the browser opened the job's event stream. */
-  streamOpens: number;
-  /** Set, the next policy upload is refused with this message, as the API refuses a scanned PDF. */
-  refuseNextUpload?: string;
-}
-
-/** Installs the mocks for a fresh upload of the sample and returns their live state. */
-export async function mockFreshReading(page: Page): Promise<FreshReading> {
-  const state: FreshReading = { project: emptyProject(), refused: [], streamOpens: 0 };
-  await page.route('**/api/**', (route) => answer(route, route.request(), state));
-  return state;
-}
-
-/** Answers one API call: the mocked project and job, real GETs for everything else, and refuses any other write. */
-async function answer(route: Route, request: Request, state: FreshReading): Promise<void> {
-  const method = request.method();
-  const path = new URL(request.url()).pathname;
-  const base = `/api/projects/${FRESH_ID}`;
-  if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
-  if (method === 'POST' && path === '/api/projects') return json(route, state.project, 201);
-  if (method === 'GET' && path === base) return json(route, state.project);
-  if (method === 'POST' && path === `${base}/policy`) return startReading(route, state);
-  if (method === 'GET' && path === `/api/jobs/${FRESH_JOB}/events`) return serveEvents(route, state);
-  if (method === 'PATCH' && path.startsWith(`${base}/questions/`)) return saveAnswer(route, request, state);
-  if (method === 'POST' && path === `${base}/policy/confirm`) return confirm(route, state);
-  if (method === 'GET') return route.continue();
-  state.refused.push(`${method} ${path}`);
-  return route.abort();
-}
-
-/** Starts the reading job, or refuses this one upload with the test's message and the API's 400 { error }. */
-function startReading(route: Route, state: FreshReading): Promise<void> {
-  const refusal = state.refuseNextUpload;
-  if (refusal === undefined) return json(route, { jobId: FRESH_JOB });
-  state.refuseNextUpload = undefined;
-  return json(route, { error: refusal }, 400);
-}
-
-/** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1. */
-function serveEvents(route: Route, state: FreshReading): Promise<void> {
-  state.streamOpens += 1;
-  const finished = state.streamOpens > 1;
-  if (finished && state.project.versions.length === 0) {
-    state.project = { ...state.project, pdfName: 'skas-2026.pdf', versions: [{ number: 1, model: freshModel(), editedClauseIds: [] }] };
-  }
-  return route.fulfill({ status: 200, headers: { ...CORS, 'cache-control': 'no-cache' }, contentType: 'text/event-stream', body: eventStream(finished) });
-}
-
-/** Saves an answer on the mocked version 1, as PATCH /questions/:qid does, and returns the question. */
-function saveAnswer(route: Route, request: Request, state: FreshReading): Promise<void> {
-  const questionId = new URL(request.url()).pathname.split('/').at(-1);
-  const version = state.project.versions[0];
-  const question = version?.model.questions.find((q) => q.id === questionId);
-  if (!version || !question) return json(route, { error: 'This question no longer exists.' }, 404);
-  question.answer = request.postDataJSON() as NonNullable<Question['answer']>;
-  return json(route, question);
-}
-
-/** Confirms the mocked version 1 with no AI call, as the API does when every answer is "Yes, that's right". */
-function confirm(route: Route, state: FreshReading): Promise<void> {
-  const version = state.project.versions[0];
-  if (!version || version.model.questions.some((q) => !q.answer)) return json(route, { error: 'Answer every question first.' }, 409);
-  const confirmed: PolicyVersion = { ...version, confirmedAt: '2026-12-06T08:10:00.000Z' };
-  state.project = {
-    ...state.project,
-    versions: [confirmed],
-    approvals: [{ at: confirmed.confirmedAt ?? '', what: 'Confirmed the reading of version 1' }],
-  };
-  return json(route, confirmed);
 }

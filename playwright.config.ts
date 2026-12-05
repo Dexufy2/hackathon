@@ -2,10 +2,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-// End-to-end flows in a real browser against the dev servers (web 5173, API 8787). A server already running on those
-// ports is reused as it is; one started here keeps its projects in a temp folder, never in apps/api/.data. Every flow
-// runs at the design size, 1440 × 900, and again at 1280 × 800, the smallest desktop the layout must still fit.
-// Flows never start a real AI job: anything that would call Bedrock is mocked with page.route inside the spec.
+// End-to-end flows in a real browser against the dev servers (web 5173, API 8787). Every flow runs at the design size,
+// 1440 × 900, and again at 1280 × 800, the smallest desktop the layout must still fit.
+//
+// A dev server already running on those ports is reused as it is (reuseExistingServer), with its own data folder:
+// CIVIC_DATA_DIR below only reaches a server this config starts itself, which keeps its projects in a temp folder,
+// never in apps/api/.data. So the flows must never write to the server: each mocks the API with page.route
+// (e2e/mockApi.ts), answering every write itself, refusing and recording any write it doesn't know, and calling no AI.
+// Only reads it doesn't mock, such as the spend, reach the server.
 
 const E2E_DATA_DIR = join(tmpdir(), 'civic-zero-e2e-data');
 

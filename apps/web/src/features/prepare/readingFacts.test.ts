@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PolicyModel } from '@civic/core';
-import { clausesOnPage, countRead, markOf, openQuestions, pagesOf, readingVersion } from './readingFacts';
+import type { PolicyModel, Project } from '@civic/core';
+import { clausesOnPage, confirmUsesAi, countRead, isReadingConfirmed, markOf, openQuestions, pagesOf, readingVersion } from './readingFacts';
 
 const MODEL: PolicyModel = {
   family: 'household_cash_aid',
@@ -46,5 +46,20 @@ describe('readingFacts', () => {
     const v2 = { number: 2, model: MODEL, editedClauseIds: ['2'] };
     expect(readingVersion([v1, v2])).toBe(v1);
     expect(readingVersion([])).toBeNull();
+  });
+
+  it('tells when Confirm will call the AI: an answer is Clarify or Not sure', () => {
+    expect(confirmUsesAi(MODEL)).toBe(true);
+    const confirmOnly = { ...MODEL, questions: [{ id: 'Q3', clauseId: '3', text: 'Who?', answer: { kind: 'confirm' as const } }] };
+    expect(confirmUsesAi(confirmOnly)).toBe(false);
+  });
+
+  it('tells whether a fetched project shows its reading confirmed', () => {
+    const project = (confirmedAt?: string): Project => ({
+      id: 'p1', name: 'SKAS', createdAt: '2026-12-06T00:00:00.000Z', isExample: false, suite: [], runs: [], issues: [], retests: [],
+      aiLog: [], approvals: [], versions: [{ number: 1, model: MODEL, editedClauseIds: [], ...(confirmedAt ? { confirmedAt } : {}) }],
+    });
+    expect(isReadingConfirmed(project())).toBe(false);
+    expect(isReadingConfirmed(project('2026-12-06T01:00:00.000Z'))).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Check, Circle, CircleQuestionMark, type LucideIcon } from 'lucide-react';
 import type { ClauseId, PolicyModel } from '@civic/core';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
@@ -7,13 +8,14 @@ import { RecordChange } from '@components/RecordChange/RecordChange';
 import { Button } from '@components/ui/button';
 import { prepareWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
-import { countRead, markOf, openQuestions, type ClauseMark } from './readingFacts';
+import { confirmUsesAi, countRead, markOf, openQuestions, type ClauseMark } from './readingFacts';
 
 // The reading check bar across the top of Prepare: how many clauses were read, one chip per clause (✓ a rule, ○ no
 // rule needed, ? needs your answer) that takes the officer to its clause, the legend, and the always-reachable
-// "2 questions left" with "Confirm this reading", held back with its reason until nothing is left to answer. While the
-// policy is read it shows the job's progress line instead of the chips; a failed reading shows why, with Try again.
-// Once the reading is confirmed, the bar shows that record and the way on to Population.
+// "2 questions left" with "Confirm this reading", held back with its reason until nothing is left to answer and no
+// Clarify words wait unsaved. When an answer is Clarify or Not sure, a line says Confirm uses AI. While the policy is
+// read it shows the job's progress line instead of the chips; a failed reading shows why, with Try again when there is
+// something to try. Once the reading is confirmed, the bar shows that record and the way on to Population.
 
 const MARKS: Record<ClauseMark, { Icon: LucideIcon; chip: string; icon: string }> = {
   rule: { Icon: Check, chip: 'border-hairline bg-panel', icon: 'text-can' },
@@ -36,10 +38,15 @@ export interface ReadingCheckBarProps {
   /** Set once the reading is confirmed: the record's words and time. */
   confirmed?: { what: string; at?: string };
   job: BarJob;
+  /** The clauses whose questions hold Clarify words that aren't saved; Confirm waits for them. */
+  unsavedClauses?: string[];
   confirming?: boolean;
+  /** While a timed-out Confirm is checked, Confirm waits with "Still confirming the reading…". */
+  stillConfirming?: boolean;
   onChip: (clauseId: ClauseId) => void;
   onConfirm: () => void;
-  onRetry: () => void;
+  /** Given, a failed reading offers Try again. */
+  onRetry?: () => void;
   onNext: () => void;
 }
 
@@ -59,8 +66,8 @@ export function ReadingCheckBar(props: ReadingCheckBarProps) {
   );
 }
 
-/** Shows the reading job's line: its progress while running, or why it stopped with Try again. */
-function JobLine({ job, onRetry }: { job: BarJob; onRetry: () => void }) {
+/** Shows the reading job's line: its progress while running, or why it stopped, with Try again when given. */
+function JobLine({ job, onRetry }: { job: BarJob; onRetry?: () => void }) {
   if (job.state === 'idle') return null;
   const last: JobEvent | undefined = job.state === 'failed' ? job.failed : job.line ? { type: 'progress', message: job.line } : undefined;
   return (
@@ -70,7 +77,7 @@ function JobLine({ job, onRetry }: { job: BarJob; onRetry: () => void }) {
       runningText={prepareWords.reading}
       failedText={prepareWords.readingStopped}
       actions={
-        job.state === 'failed' && (
+        job.state === 'failed' && onRetry && (
           <Button variant="outline" size="sm" onClick={onRetry}>
             {prepareWords.tryAgain}
           </Button>
@@ -137,29 +144,49 @@ function Legend() {
 }
 
 /** Shows "2 questions left" and Confirm this reading, held back with the reason until it can run. */
-function ConfirmAction({ model, job, confirming = false, onConfirm }: ReadingCheckBarProps) {
+function ConfirmAction({ model, job, unsavedClauses = [], confirming = false, stillConfirming = false, onConfirm }: ReadingCheckBarProps) {
+  const noteId = useId();
   const open = model ? openQuestions(model).length : 0;
-  const reason = holdReason(model, job, open);
+  const reason = holdReason({ model, job, open, unsavedClauses, stillConfirming });
+  const aiNote = !reason && model && confirmUsesAi(model) ? prepareWords.confirmUsesAi : undefined;
   return (
     <div className="flex flex-none items-start gap-4">
       {model && job.state !== 'running' && (
         <p className="pt-2.5 text-table font-semibold tabular-nums text-ink">{prepareWords.questionsLeft(open)}</p>
       )}
-      <ActionWithReason
-        label={prepareWords.confirm}
-        disabledReason={reason}
-        busy={confirming}
-        onClick={onConfirm}
-        className="flex-col items-end"
-      />
+      <div className="grid justify-items-end gap-1">
+        <ActionWithReason
+          label={prepareWords.confirm}
+          disabledReason={reason}
+          busy={confirming}
+          onClick={onConfirm}
+          aria-describedby={aiNote ? noteId : undefined}
+          className="max-w-[230px] flex-col items-end text-right"
+        />
+        {aiNote && (
+          <p id={noteId} className="max-w-[230px] text-right text-table text-ink-muted">
+            {aiNote}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
 
+interface HoldFacts {
+  model: PolicyModel | null;
+  job: BarJob;
+  open: number;
+  unsavedClauses: string[];
+  stillConfirming: boolean;
+}
+
 /** Says why Confirm can't run yet, or undefined when it can. */
-function holdReason(model: PolicyModel | null, job: BarJob, open: number): string | undefined {
+function holdReason({ model, job, open, unsavedClauses, stillConfirming }: HoldFacts): string | undefined {
   if (job.state === 'running') return prepareWords.waitForReading;
   if (!model) return prepareWords.noPdfYet;
+  if (stillConfirming) return prepareWords.stillConfirming;
+  if (unsavedClauses.length > 0) return prepareWords.saveFirst(unsavedClauses);
   return open > 0 ? prepareWords.answerFirst(open) : undefined;
 }
 

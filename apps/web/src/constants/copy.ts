@@ -516,6 +516,9 @@ export const retestWords = {
   stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
 } as const;
 
+/** Said wherever a press sends a policy PDF to be read, since the reading is an AI call. */
+const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
+
 // Home (Task 17): start a test from a policy PDF or the example, and reopen a past test.
 export const homeWords = {
   start: 'Start a test',
@@ -523,6 +526,7 @@ export const homeWords = {
   wrongType: 'Only PDF files can be tested for now.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
   uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
+  readingUsesAi: READING_USES_AI,
   openExample: 'Open the SKAS 2026 example',
   exampleNote: 'A finished example to look around in.',
   exampleFailed: "We couldn't open the example. Check the app is running, then try again.",
@@ -554,10 +558,24 @@ export const prepareWords = {
   questionsToAnswer: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} to answer`,
   confirm: 'Confirm this reading',
   answerFirst: (count: number) => (count === 1 ? 'Answer the last question first.' : `Answer the ${count} questions first.`),
+  /** Confirm held while Clarify words are typed but not saved, as in "Save or clear your answer for clause 6 first." */
+  saveFirst: (clauseIds: string[]) =>
+    clauseIds.length === 1
+      ? `Save or clear your answer for clause ${prepareClauseList(clauseIds)} first.`
+      : `Save or clear your answers for clauses ${prepareClauseList(clauseIds)} first.`,
+  /** Beside Confirm when an answer is Clarify or Not sure: Confirm then rewrites those clauses with AI. */
+  confirmUsesAi: 'Confirming uses AI, so it adds to Spent so far.',
+  /** Confirm's answer didn't arrive in time; the screen checks the project again for a while. */
+  stillConfirming: 'Still confirming the reading…',
+  confirmUnknown: "We couldn't tell whether the reading was confirmed. Check the app is running, then try again.",
   waitForReading: 'Wait for the reading to finish.',
   noPdfYet: 'Upload a policy PDF first.',
   reading: 'Reading the policy',
-  readingRange: (from: number, to: number) => (from === to ? `Reading clause ${from}` : `Reading clauses ${from} to ${to}`),
+  /** The reading's progress. The API reads chunks of clauses at the same time, so only counts are certain. */
+  readingCount: (total: number) => `Reading ${total} ${total === 1 ? 'clause' : 'clauses'}`,
+  readCount: (read: number, total: number) => `Read ${read} of ${total} ${total === 1 ? 'clause' : 'clauses'}`,
+  readSkipped: (read: number, total: number) => `Read ${read} of ${total} skipped ${total === 1 ? 'clause' : 'clauses'}`,
+  readingUsesAi: READING_USES_AI,
   /** A failed reading, with the job's reason; its own full stop is dropped so the sentence reads once. */
   readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
   tryAgain: 'Try again',
@@ -569,6 +587,9 @@ export const prepareWords = {
   show: 'Show',
   all: 'All',
   questions: (count: number) => `Questions (${count})`,
+  noQuestions: 'The reader asked no questions.',
+  /** The reading panel's scrolling body, for keyboard users. */
+  readingBody: 'Clauses as understood',
   fromDocument: 'From the document',
   fromAnswer: 'From your answer',
   policyPdf: 'Policy PDF',
@@ -578,7 +599,7 @@ export const prepareWords = {
   nextPage: 'Next page',
   replacePdf: 'Replace the PDF',
   replaceTitle: 'Replace the policy PDF?',
-  replaceBody: 'The reading, your answers and every later step of this project are cleared.',
+  replaceBody: `The reading, your answers and every later step of this project are cleared. ${READING_USES_AI}`,
   confirmed: 'Reading confirmed',
   goToPopulation: 'Go to Population',
   leaveTitle: 'Leave without saving?',

@@ -1,0 +1,157 @@
+import { readFileSync } from 'node:fs';
+import type { Page, Request, Route } from '@playwright/test';
+import type { PolicyVersion, Project, Question } from '@civic/core';
+import { FRESH_ID, freshModel, freshProject } from './freshReading.js';
+
+// The API as the e2e flows see it, mocked in the browser so no flow writes to the real server or calls the AI. It
+// holds its own projects: the list Home shows, the SKAS 2026 example (made from the committed fixture, as the API's
+// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Other GETs, such as the spend, reach the
+// real API; any other write is refused and recorded, so a slip can never spend AI credit or leave a project behind.
+
+export const EXAMPLE_ID = 'p-e2e-example';
+const FRESH_JOB = 'job-e2e-reading';
+const WEB_ORIGIN = 'http://localhost:5173';
+const EXAMPLE_FIXTURE = new URL('../apps/api/fixtures/skas-2026/project.json', import.meta.url);
+const CORS = { 'access-control-allow-origin': WEB_ORIGIN, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,OPTIONS' };
+
+/** The mocked server's state for one test. */
+export interface MockApi {
+  /** The fresh project as it is now; listed once Home has created it. */
+  project: Project;
+  created: boolean;
+  /** The example, once it has been made. */
+  example?: Project;
+  /** How many times POST /api/projects/example ran. */
+  examplesMade: number;
+  /** Writes that reached no mock and were refused, as "METHOD path". */
+  refused: string[];
+  /** How many times the browser opened the reading job's event stream. */
+  streamOpens: number;
+  /** Set, the next policy upload is refused with this message, as the API refuses a scanned PDF. */
+  refuseNextUpload?: string;
+}
+
+/** Installs the mocked API on a page and returns its live state. */
+export async function mockApi(page: Page): Promise<MockApi> {
+  const state: MockApi = { project: freshProject(), created: false, examplesMade: 0, refused: [], streamOpens: 0 };
+  await page.route('**/api/**', (route) => answer(route, route.request(), state));
+  return state;
+}
+
+/** Answers with JSON and the CORS headers the real API would send. */
+function json(route: Route, body: unknown, status = 200): Promise<void> {
+  return route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+/** Answers one API call: the mocked projects and job, real GETs for anything else, and refuses any other write. */
+async function answer(route: Route, request: Request, state: MockApi): Promise<void> {
+  const method = request.method();
+  const path = new URL(request.url()).pathname;
+  if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+  if (path === '/api/projects' || path.startsWith('/api/projects/')) return answerProjects(route, request, state);
+  if (method === 'GET' && path === `/api/jobs/${FRESH_JOB}/events`) return serveEvents(route, state);
+  if (method === 'GET') return route.continue();
+  return refuse(route, state);
+}
+
+/** Answers the project routes from the mock's own projects; a project it doesn't hold is not found. */
+function answerProjects(route: Route, request: Request, state: MockApi): Promise<void> {
+  const method = request.method();
+  const path = new URL(request.url()).pathname;
+  const fresh = `/api/projects/${FRESH_ID}`;
+  if (method === 'GET' && path === '/api/projects') return json(route, listed(state));
+  if (method === 'POST' && path === '/api/projects') return createFresh(route, state);
+  if (method === 'POST' && path === '/api/projects/example') return makeExample(route, state);
+  if (method === 'GET' && path === `/api/projects/${EXAMPLE_ID}` && state.example) return json(route, state.example);
+  if (method === 'GET' && path === fresh) return json(route, state.project);
+  if (method === 'POST' && path === `${fresh}/policy`) return startReading(route, state);
+  if (method === 'PATCH' && path.startsWith(`${fresh}/questions/`)) return saveAnswer(route, request, state);
+  if (method === 'POST' && path === `${fresh}/policy/confirm`) return confirm(route, state);
+  if (method === 'GET') return json(route, { error: "This project doesn't exist." }, 404);
+  return refuse(route, state);
+}
+
+/** Refuses a write no mock answers, and records it so the test can fail on it. */
+function refuse(route: Route, state: MockApi): Promise<void> {
+  const request = route.request();
+  state.refused.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  return route.abort();
+}
+
+/** Lists the mock's projects as GET /api/projects does: newest first, summary fields only. */
+function listed(state: MockApi): Pick<Project, 'id' | 'name' | 'createdAt' | 'isExample'>[] {
+  const projects = [...(state.created ? [state.project] : []), ...(state.example ? [state.example] : [])];
+  return projects
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(({ id, name, createdAt, isExample }) => ({ id, name, createdAt, isExample }));
+}
+
+/** Creates the fresh project, as POST /api/projects does. */
+function createFresh(route: Route, state: MockApi): Promise<void> {
+  state.created = true;
+  return json(route, state.project, 201);
+}
+
+/** Makes the example from the committed fixture under the mock's id, as the API's exampleSeed.ts copies it. */
+function makeExample(route: Route, state: MockApi): Promise<void> {
+  const template = JSON.parse(readFileSync(EXAMPLE_FIXTURE, 'utf8')) as Project;
+  state.example = { ...template, id: EXAMPLE_ID, name: 'SKAS 2026 example', createdAt: '2026-12-06T07:00:00.000Z', isExample: true };
+  state.examplesMade += 1;
+  return json(route, state.example, 201);
+}
+
+/** Starts the reading job, or refuses this one upload with the test's message and the API's 400 { error }. */
+function startReading(route: Route, state: MockApi): Promise<void> {
+  const refusal = state.refuseNextUpload;
+  if (refusal === undefined) return json(route, { jobId: FRESH_JOB });
+  state.refuseNextUpload = undefined;
+  return json(route, { error: refusal }, 400);
+}
+
+/**
+ * The reading job's events as the API sends them, one `data:` line each; `retry` keeps the reconnect quick. The API
+ * reads its two chunks (12 clauses and 1) at the same time, so the one-clause chunk can finish first, as it does here.
+ */
+function eventStream(finished: boolean): string {
+  const events = [{ type: 'progress', message: 'Found 13 clauses. Reading them now.' }, { type: 'progress', message: 'Read 1 clause.' }];
+  if (finished) events.push({ type: 'progress', message: 'Read 12 clauses.' });
+  const lines = events.map((event) => `data: ${JSON.stringify(event)}\n\n`);
+  const done = finished ? [`data: ${JSON.stringify({ type: 'done', data: { clauses: 13, read: 13, questions: 2 } })}\n\n`] : [];
+  return ['retry: 1500\n\n', ...lines, ...done].join('');
+}
+
+/** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1. */
+function serveEvents(route: Route, state: MockApi): Promise<void> {
+  state.streamOpens += 1;
+  const finished = state.streamOpens > 1;
+  if (finished && state.project.versions.length === 0) {
+    state.project = { ...state.project, pdfName: 'skas-2026.pdf', versions: [{ number: 1, model: freshModel(), editedClauseIds: [] }] };
+  }
+  return route.fulfill({ status: 200, headers: { ...CORS, 'cache-control': 'no-cache' }, contentType: 'text/event-stream', body: eventStream(finished) });
+}
+
+/** Saves an answer on the mocked version 1, as PATCH /questions/:qid does, and returns the question. */
+function saveAnswer(route: Route, request: Request, state: MockApi): Promise<void> {
+  const questionId = new URL(request.url()).pathname.split('/').at(-1);
+  const version = state.project.versions[0];
+  const question = version?.model.questions.find((q) => q.id === questionId);
+  if (!version || !question) return json(route, { error: 'This question no longer exists.' }, 404);
+  question.answer = request.postDataJSON() as NonNullable<Question['answer']>;
+  return json(route, question);
+}
+
+/**
+ * Confirms the mocked version 1 in place of the API. The flows answer one question with Clarify, so the real API would
+ * first rewrite that clause with the AI; the mock makes no AI call and confirms the reading as it stands.
+ */
+function confirm(route: Route, state: MockApi): Promise<void> {
+  const version = state.project.versions[0];
+  if (!version || version.model.questions.some((q) => !q.answer)) return json(route, { error: 'Answer every question first.' }, 409);
+  const confirmed: PolicyVersion = { ...version, confirmedAt: '2026-12-06T08:10:00.000Z' };
+  state.project = {
+    ...state.project,
+    versions: [confirmed],
+    approvals: [{ at: confirmed.confirmedAt ?? '', what: 'Confirmed the reading of version 1' }],
+  };
+  return json(route, confirmed);
+}

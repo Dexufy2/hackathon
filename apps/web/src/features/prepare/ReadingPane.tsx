@@ -1,15 +1,18 @@
 import { OctagonAlert } from 'lucide-react';
 import type { ClauseId, PolicyVersion, Question } from '@civic/core';
+import { EmptyState } from '@components/EmptyState/EmptyState';
 import { Pane } from '@components/Pane/Pane';
 import { QuestionCard, type QuestionAnswer } from '@components/QuestionCard/QuestionCard';
 import { Button } from '@components/ui/button';
 import { prepareWords } from '@constants/copy';
+import { cn } from '@utils/cn';
 import { CLAUSE_COLUMNS, ClauseRow } from './ClauseRow';
 import { questionsAbout } from './readingFacts';
 
-// The "What I understood" panel: one ClauseRow per clause, and a QuestionCard in the same grid for each question the
-// officer can still answer. The header shows the clause count and the All | Questions filter. Once the reading is
-// confirmed every clause is a ClauseRow with its answers shown, since answers can no longer change.
+// The "What I understood" panel: one ClauseRow per clause, showing what the reader understood, and under a clause with
+// questions its QuestionCards, in the understanding column of the same grid, so the officer reads the uncertain clause
+// before answering. The header shows the clause count and the All | Questions filter. Once the reading is confirmed
+// the cards go and each ClauseRow shows its answers, since answers can no longer change.
 
 export type ReadingFilter = 'all' | 'questions';
 
@@ -19,10 +22,12 @@ export interface ReadingPaneProps {
   onFilter: (filter: ReadingFilter) => void;
   focusedClause?: ClauseId;
   onFocusClause: (clauseId: ClauseId) => void;
-  /** Hands the screen each clause's focus target (its row, or its first question), so a chip can move focus there. */
+  /** Hands the screen each clause's row, so a chip can move focus there. */
   registerClause: (clauseId: ClauseId, element: HTMLElement | null) => void;
   /** The question whose answer is being saved. */
   saving?: string;
+  /** While Confirm runs: every card ignores presses. */
+  confirming?: boolean;
   answerError?: { questionId: string; message: string };
   onAnswer: (questionId: string, answer: QuestionAnswer) => void;
   onDraftChange: (questionId: string, text: string) => void;
@@ -46,27 +51,26 @@ export function ReadingPane(props: ReadingPaneProps) {
           <FilterToggle filter={filter} questions={model.questions.length} onFilter={onFilter} />
         </div>
       }
+      bodyLabel={prepareWords.readingBody}
       bodyClassName="px-4 py-2"
     >
+      {clauses.length === 0 && filter === 'questions' && <EmptyState title={prepareWords.noQuestions} />}
       <ol className="grid gap-4">
         {clauses.map((clause) => {
           const questions = questionsAbout(model, clause.id);
           return (
             <li key={clause.id}>
-              {asking && questions.length > 0 ? (
-                <ClauseQuestions {...props} clause={clause} questions={questions} />
-              ) : (
-                <ClauseRow
-                  ref={(element) => props.registerClause(clause.id, element)}
-                  clause={clause}
-                  reading={model.readings.find((reading) => reading.clauseId === clause.id)}
-                  rules={model.rules.filter((rule) => rule.clauseId === clause.id)}
-                  version={version.number}
-                  answered={questions.filter((question) => question.answer)}
-                  focused={props.focusedClause === clause.id}
-                  onFocus={() => props.onFocusClause(clause.id)}
-                />
-              )}
+              <ClauseRow
+                ref={(element) => props.registerClause(clause.id, element)}
+                clause={clause}
+                reading={model.readings.find((reading) => reading.clauseId === clause.id)}
+                rules={model.rules.filter((rule) => rule.clauseId === clause.id)}
+                version={version.number}
+                answered={asking ? [] : questions.filter((question) => question.answer)}
+                focused={props.focusedClause === clause.id}
+                onFocus={() => props.onFocusClause(clause.id)}
+              />
+              {asking && questions.length > 0 && <ClauseQuestions {...props} clauseId={clause.id} questions={questions} />}
             </li>
           );
         })}
@@ -75,35 +79,31 @@ export function ReadingPane(props: ReadingPaneProps) {
   );
 }
 
-type ClauseQuestionsProps = ReadingPaneProps & { clause: PolicyVersion['model']['clauses'][number]; questions: Question[] };
+type ClauseQuestionsProps = ReadingPaneProps & { clauseId: ClauseId; questions: Question[] };
 
-/** Shows the QuestionCards for one clause on the ClauseRow grid; the first card is the clause's focus target. */
-function ClauseQuestions({ clause, questions, saving, answerError, onAnswer, onDraftChange, registerClause, focusedClause, onFocusClause }: ClauseQuestionsProps) {
+/** Shows one clause's QuestionCards under its row, in the understanding column, so the grid stays lined up. */
+function ClauseQuestions({ clauseId, questions, saving, confirming = false, answerError, onAnswer, onDraftChange, onFocusClause }: ClauseQuestionsProps) {
   return (
-    <div
-      data-focused={focusedClause === clause.id}
-      onFocus={() => onFocusClause(clause.id)}
-      className="-mx-2 grid gap-4 rounded-control px-2 pb-3 data-[focused=true]:bg-selected-soft"
-    >
-      {questions.map((question, index) => (
-        <div key={question.id}>
-          <QuestionCard
-            ref={index === 0 ? (element) => registerClause(clause.id, element) : undefined}
-            question={question}
-            clause={{ text: clause.text, page: clause.page }}
-            columns={CLAUSE_COLUMNS}
-            busy={saving === question.id}
-            onAnswer={(answer) => onAnswer(question.id, answer)}
-            onDraftChange={(text) => onDraftChange(question.id, text)}
-          />
-          {answerError?.questionId === question.id && (
-            <p role="alert" className="mt-2 flex items-start gap-2 text-table font-semibold text-blocked">
-              <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              {answerError.message}
-            </p>
-          )}
-        </div>
-      ))}
+    <div onFocus={() => onFocusClause(clauseId)} className={cn('-mx-2 grid gap-x-5 px-2 pb-3', CLAUSE_COLUMNS)}>
+      <div className="col-start-2 grid min-w-0 gap-4">
+        {questions.map((question) => (
+          <div key={question.id}>
+            <QuestionCard
+              question={question}
+              busy={confirming || saving === question.id}
+              onAnswer={(answer) => onAnswer(question.id, answer)}
+              onDraftChange={(text) => onDraftChange(question.id, text)}
+              className="rounded-control border border-hairline bg-panel p-3"
+            />
+            {answerError?.questionId === question.id && (
+              <p role="alert" className="mt-2 flex items-start gap-2 text-table font-semibold text-blocked">
+                <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                {answerError.message}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

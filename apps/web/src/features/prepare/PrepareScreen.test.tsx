@@ -49,7 +49,8 @@ function props(fields: Partial<PrepareScreenProps> = {}): PrepareScreenProps {
     onDraftChange: vi.fn(),
     onConfirm: vi.fn(),
     onFile: vi.fn(),
-    onRetry: vi.fn(() => true),
+    onRetry: vi.fn(),
+    canRetry: true,
     onNext: vi.fn(),
     ...fields,
   };
@@ -127,13 +128,14 @@ describe('PrepareScreen', () => {
     const { container } = render(<PrepareScreen {...props({ version: null, uploadError: SCANNED, onFile })} />);
     expect(screen.getByText(SCANNED)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeInTheDocument();
+    expect(screen.getByText('Reading the PDF uses AI, so it adds to Spent so far.')).toBeInTheDocument();
     const pdf = new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' });
     await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, pdf);
     expect(onFile).toHaveBeenCalledWith(pdf);
   });
 
   it('says why a reading stopped, with Try again', async () => {
-    const onRetry = vi.fn(() => true);
+    const onRetry = vi.fn();
     const failed = { type: 'failed' as const, kind: 'ai_failed', message: 'The AI service is busy.' };
     render(<PrepareScreen {...props({ version: null, job: { state: 'failed', failed }, onRetry })} />);
     expect(bar().getByText('The reading stopped: The AI service is busy.')).toBeInTheDocument();
@@ -164,7 +166,9 @@ describe('PrepareScreen', () => {
     render(<PrepareScreen {...props()} />);
     await user.click(screen.getByRole('button', { name: 'Replace the PDF' }));
     const ask = screen.getByRole('group', { name: 'Replace the policy PDF?' });
-    expect(within(ask).getByText('The reading, your answers and every later step of this project are cleared.')).toBeInTheDocument();
+    expect(within(ask).getByText(
+      'The reading, your answers and every later step of this project are cleared. Reading the PDF uses AI, so it adds to Spent so far.',
+    )).toBeInTheDocument();
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Replace the PDF' })).toHaveFocus();
   });
@@ -177,5 +181,63 @@ describe('PrepareScreen', () => {
     expect(within(ask).getByText("Your answer for clause 4 isn't saved.")).toBeInTheDocument();
     await userEvent.click(within(ask).getByRole('button', { name: 'Leave without saving' }));
     expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('holds Confirm while Clarify words are typed but not saved, naming the clause', () => {
+    const answered = OPEN.map((question): Question => ({ ...question, answer: { kind: 'confirm' } }));
+    render(<PrepareScreen {...props({ version: version({ model: model(answered) }), unsavedClauses: ['4'] })} />);
+    expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription('Save or clear your answer for clause 4 first.');
+  });
+
+  it('says Confirm uses AI when an answer is Clarify or Not sure, and not otherwise', () => {
+    const withNotSure = OPEN.map((question): Question => ({ ...question, answer: { kind: 'not_sure' } }));
+    const { unmount } = render(<PrepareScreen {...props({ version: version({ model: model(withNotSure) }) })} />);
+    const note = 'Confirming uses AI, so it adds to Spent so far.';
+    expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription(note);
+    unmount();
+    const confirmOnly = OPEN.map((question): Question => ({ ...question, answer: { kind: 'confirm' } }));
+    render(<PrepareScreen {...props({ version: version({ model: model(confirmOnly) }) })} />);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
+  it('holds Confirm and the answers while a timed-out Confirm is checked', () => {
+    const answered = OPEN.map((question): Question => ({ ...question, answer: { kind: 'not_sure' } }));
+    render(<PrepareScreen {...props({ version: version({ model: model(answered) }), confirming: true, stillConfirming: true })} />);
+    expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription('Still confirming the reading…');
+    for (const notSure of screen.getAllByRole('button', { name: 'Not sure' })) expect(notSure).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('shows what was understood of a clause beside its open question', () => {
+    render(<PrepareScreen {...props()} />);
+    const clause = screen.getByRole('article', { name: 'Clause 3' });
+    expect(within(clause).getByText('The deadline date is unclear.')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: OPEN[0]!.text })).toBeInTheDocument();
+    expect(screen.queryAllByText(/^Your answer:/)).toHaveLength(0);
+  });
+
+  it("refuses a file that is not a PDF from its own picker, with Home's line", async () => {
+    const onFile = vi.fn();
+    const { container } = render(<PrepareScreen {...props({ version: null, uploadError: SCANNED, onFile })} />);
+    const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+    await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, notes, { applyAccept: false });
+    expect(onFile).not.toHaveBeenCalled();
+    expect(screen.getByText('Only PDF files can be tested for now.')).toBeInTheDocument();
+  });
+
+  it('says calmly when there are no questions to show, and lets the keyboard scroll the clauses', async () => {
+    render(<PrepareScreen {...props({ version: version({ model: model([]) }) })} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Questions (0)' }));
+    expect(screen.getByText('The reader asked no questions.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Clauses as understood' })).toHaveAttribute('tabindex', '0');
+  });
+
+  it('offers Try again on a failed reading only when there is a file to send again, or nothing read to replace', () => {
+    const failed = { type: 'failed' as const, kind: 'connection_lost', message: 'The live link to the reading broke.' };
+    const { unmount } = render(<PrepareScreen {...props({ job: { state: 'failed', failed }, canRetry: false })} />);
+    expect(bar().queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replace the PDF' })).toBeInTheDocument();
+    unmount();
+    render(<PrepareScreen {...props({ version: null, job: { state: 'failed', failed }, canRetry: false })} />);
+    expect(bar().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

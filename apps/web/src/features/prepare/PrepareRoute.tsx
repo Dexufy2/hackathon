@@ -10,7 +10,8 @@ import { useReadingJob } from './useReadingJob';
 
 // The Prepare step's route element: reads the open project from the shell, follows the reading job, saves answers,
 // confirms the reading and guards unsaved words, then draws PrepareScreen with all of it. After Confirm it opens
-// Population, which the confirmed reading unlocks.
+// Population, which the confirmed reading unlocks. While Confirm runs the guard stands down: the cards are busy, and
+// once the reading is confirmed no answer can be saved anyway.
 
 /** Wires the open project, the reading job and the officer's answers into the Prepare screen. */
 export function PrepareRoute() {
@@ -20,7 +21,8 @@ export function PrepareRoute() {
   const answers = useAnswers(project.id, reload);
   const version = readingVersion(project.versions);
   const asking = version && !version.confirmedAt ? version.model.questions : [];
-  const leave = useLeaveGuard(answers.unsavedClauses(asking));
+  const unsaved = answers.unsavedClauses(asking);
+  const leave = useLeaveGuard(answers.confirming ? [] : unsaved);
   const open = version && !version.confirmedAt ? openQuestions(version.model).length : 0;
   const busy = reading.job.state === 'running';
   const populationPath = `/projects/${encodeURIComponent(project.id)}/population`;
@@ -39,7 +41,9 @@ export function PrepareRoute() {
       uploadError={reading.uploadError}
       saving={answers.saving}
       answerError={answers.answerError}
+      unsavedClauses={unsaved}
       confirming={answers.confirming}
+      stillConfirming={answers.stillConfirming}
       confirmError={answers.confirmError}
       leave={leave}
       onAnswer={(questionId, answer) => void answers.answer(questionId, answer)}
@@ -49,6 +53,7 @@ export function PrepareRoute() {
       }}
       onFile={(file) => void reading.upload(file)}
       onRetry={reading.retry}
+      canRetry={reading.canRetry}
       onNext={() => navigate(populationPath)}
     />
   );
