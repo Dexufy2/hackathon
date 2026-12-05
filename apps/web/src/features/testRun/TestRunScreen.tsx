@@ -10,7 +10,7 @@ import { ActivityFeed } from './ActivityFeed';
 import { feedLines } from './feedSentences';
 import { RunActions } from './RunActions';
 import { RunCounters } from './RunCounters';
-import { cellsOf, figuresOf, latestProgress, latestProgressEvent, roundOf, standingOf, TEST_ROUNDS } from './runView';
+import { cellsOf, figuresOf, headerOf, latestProgress, latestProgressEvent, standingOf } from './runView';
 import { SituationPanel } from './SituationPanel';
 
 // The Test screen, drawn from what it is given: the Situation Map (784 | 360 at 1440, 716 | 320 at 1280) beside the
@@ -48,7 +48,7 @@ export function TestRunScreen(props: TestRunScreenProps) {
   const { events, live = false, run, citizens = [], model, issues = [] } = props;
   const sources = { events, live, run, citizens, model, issues };
   const standing = standingOf(sources);
-  const progress = latestProgress(events);
+  const progress = latestProgress(events, run);
   const figures = figuresOf(sources, progress);
   const stopped = standing.phase === 'incomplete';
 
@@ -57,7 +57,7 @@ export function TestRunScreen(props: TestRunScreenProps) {
       {stopped && <Banner tone="warning" title={standing.stopReason || jobWords.stoppedEarly} />}
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_320px] gap-gutter design:grid-cols-[minmax(0,1fr)_360px]">
         <SituationPanel
-          title={testRunWords.roundHeader(roundOf(standing, progress, run), TEST_ROUNDS)}
+          title={headerOf(standing, progress, run)}
           cells={cellsOf(sources, progress)}
           runKey={run?.id ?? 'new'}
           selected={selected}
@@ -71,7 +71,7 @@ export function TestRunScreen(props: TestRunScreenProps) {
           actions={standing.phase === 'empty' ? undefined : (
             <RunActions
               standing={standing}
-              lastProgress={latestProgressEvent(events)}
+              lastProgress={latestProgressEvent(events, run)}
               covered={figures?.coverage?.covered}
               doneReason={run?.stopReason}
               onStop={props.onStop}

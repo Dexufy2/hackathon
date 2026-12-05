@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Run } from '@civic/core';
@@ -30,6 +30,11 @@ function stubMotion(mode: 'full' | 'reduced'): void {
 
 const MODEL = fixtureModel(['app']);
 const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
+// The API's own words (apps/api/src/services/bedrockService.ts), saved as the run's stop reason when the budget runs out.
+const BUDGET_USED_UP = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+const CONNECTION_LOST: JobEvent = {
+  type: 'failed', kind: 'connection_lost', message: "Lost touch with the server, so this job stopped updating. Check that it's running, then reload the page.",
+};
 
 /** The seven fixture households, each given an age so the feed can say it. */
 function citizens(): Citizen[] {
@@ -97,13 +102,39 @@ describe('TestRunScreen', () => {
     await userEvent.click(resume);
     expect(onResume).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Test stopped in round 2 of 3' })).toBeInTheDocument();
+  });
+
+  it("shows a run the AI budget stopped in the API's own words, with Resume", () => {
+    const people = citizens();
+    render(<TestRunScreen events={[]} run={runOf(people, { status: 'incomplete', rounds: 2, stopReason: BUDGET_USED_UP })} citizens={people} model={MODEL} onResume={() => {}} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(BUDGET_USED_UP);
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
+    expect(screen.getByRole('heading', { level: 2, name: 'Test stopped in round 3 of 3' })).toBeInTheDocument();
   });
 
   it("shows a refused Resume in the server's own words", () => {
     const people = citizens();
-    const refusal = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD to keep testing.';
+    const refusal = 'A test is already running. Wait for it to finish.';
     render(<TestRunScreen events={[]} run={runOf(people, { status: 'incomplete', stopReason: 'Cancelled' })} citizens={people} resumeError={refusal} />);
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(refusal);
+  });
+
+  it('goes by the saved run when a replayed round is behind it, so the counts never go backwards', () => {
+    const people = citizens();
+    render(<TestRunScreen events={[progress(1, [blockedCell], 10)]} live run={runOf(people, { status: 'running', rounds: 2 })} citizens={people} model={MODEL} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 3 of 3: looking for edge cases' })).toBeInTheDocument();
+    expect(screen.getByText('7 citizens tested')).toBeInTheDocument();
+    expect(screen.queryByText('Round 1 done: 10 citizens tested.')).not.toBeInTheDocument();
+  });
+
+  it('keeps a run going when the connection is lost: no stop banner, no Resume, no Stop, and a line saying so', () => {
+    const people = citizens();
+    render(<TestRunScreen events={[progress(1, [blockedCell]), CONNECTION_LOST]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onStop={() => {}} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Lost touch with the server');
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 2 of 3: looking for edge cases' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop test' })).not.toBeInTheDocument();
   });
 
   it('names the round being played and shows the counters from the latest round', () => {
@@ -168,6 +199,18 @@ describe('TestRunScreen', () => {
     expect(within(chosen).getByText('Blocked')).toBeInTheDocument();
   });
 
+  it('announces the chosen situation, and keeps it chosen when a live update changes its count', async () => {
+    const people = citizens();
+    const shown = (events: JobEvent[]) => <TestRunScreen events={events} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} />;
+    const { rerender } = render(shown([progress(1, [blockedCell])]));
+    await userEvent.click(screen.getByRole('button', { name: /^Under the income line, No app, no counter: 2 citizens/ }));
+    const announced = screen.getByText('Under the income line · No app, no counter · 2 citizens', { selector: 'p' });
+    expect(announced).toHaveAttribute('aria-live', 'polite');
+    rerender(shown([progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]));
+    expect(screen.getByRole('region', { name: 'Under the income line · No app, no counter · 3 citizens' })).toBeInTheDocument();
+    expect(announced).toHaveTextContent('Under the income line · No app, no counter · 3 citizens');
+  });
+
   it('asks before stopping, in the layout words, and holds the question while the stop is on its way', async () => {
     const onStop = vi.fn();
     const people = citizens();
@@ -185,6 +228,17 @@ describe('TestRunScreen', () => {
     expect(screen.getByRole('group', { name: 'Stop the test?' })).toBeInTheDocument();
   });
 
+  it('says "1 situation" in the stop question when one is tested', async () => {
+    const oneTested: JobEvent = {
+      type: 'progress',
+      message: 'Round 1 done: 1 citizen tested.',
+      data: { round: 1, citizensTested: 1, issues: { confirmed: 0, judgement: 0 }, coverage: { total: 52, covered: 1, noData: 0, uncovered: [] }, situationCells: [blockedCell] },
+    };
+    render(<TestRunScreen events={[oneTested]} live run={runOf([], { status: 'running', rounds: 0, journeys: [] })} onStop={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop test' }));
+    expect(screen.getByRole('group', { name: 'Stop the test?' })).toHaveAccessibleDescription('The 1 situation tested so far is kept, and you can resume later.');
+  });
+
   it('offers See issues, and no Stop, once the test is done', async () => {
     const onSeeIssues = vi.fn();
     const people = citizens();
@@ -192,6 +246,7 @@ describe('TestRunScreen', () => {
     expect(screen.queryByRole('button', { name: 'Stop test' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
     expect(screen.getByText('Test finished. All situations tested.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Test finished' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'See issues' }));
     expect(onSeeIssues).toHaveBeenCalledOnce();
   });
@@ -224,5 +279,24 @@ describe('TestRunScreen', () => {
     expect(tintOf(cell()).style.opacity).toBe('');
     rerender(<TestRunScreen events={[progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]} live run={running} citizens={people} />);
     expect(tintOf(cell()).style.opacity).toBe('0');
+  });
+
+  it('jumps a changed cell straight to its end state under reduced motion', () => {
+    stubMotion('reduced');
+    const running = runOf([], { status: 'running', rounds: 0, journeys: [] });
+    const { rerender } = render(<TestRunScreen events={[progress(1, [blockedCell])]} live run={running} />);
+    rerender(<TestRunScreen events={[progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]} live run={running} />);
+    expect(tintOf(screen.getByRole('button', { name: /^Under the income line, No app, no counter/ })).style.opacity).toBe('1');
+  });
+
+  it('keeps focus on the same map cell when the first cells draw the map afresh', () => {
+    const running = runOf([], { status: 'running', rounds: 0, journeys: [] });
+    const { rerender } = render(<TestRunScreen events={[]} live run={running} />);
+    const cell = () => screen.getByRole('button', { name: /^Under the income line, No app, no counter/ });
+    const before = cell();
+    act(() => before.focus());
+    rerender(<TestRunScreen events={[progress(1, [blockedCell])]} live run={running} />);
+    expect(cell()).not.toBe(before);
+    expect(cell()).toHaveFocus();
   });
 });

@@ -1,4 +1,5 @@
 import type { Citizen, CoverageReport, Issue, PolicyModel, Run } from '@civic/core';
+import { testRunWords } from '@constants/copy';
 import { MYR_PER_USD } from '@constants/currency';
 import type { JobEvent } from '@domain/jobs';
 import type { SituationCell } from '@domain/situation';
@@ -8,10 +9,14 @@ import { situationCellsOf } from './situationCellsOf';
 // A followed job's events are the newest word, so they come first; the saved run fills in the rest, and stands alone
 // when no job is followed. The API sends one progress event per round (apps/api/.../testRuns/testRunLoop.ts).
 // A run that stops early (signed out, budget used up, stopped by the officer) is saved incomplete with its stopReason
-// and the job still ends done; only a run that could not start or save ends in a failed event.
+// and the job still ends done; only a run that could not start or save ends in a failed event. A lost connection is
+// different: useJobEvents gives up on the stream, but the run may well be going on, so the saved run decides.
 
 /** Rounds a test run plays at most, as the API's run loop does. */
 export const TEST_ROUNDS = 3;
+
+/** The failed event's kind when useJobEvents gives up on the stream, not on the job. */
+export const CONNECTION_LOST = 'connection_lost';
 
 export type RunPhase = 'empty' | 'running' | 'done' | 'incomplete';
 
@@ -26,8 +31,9 @@ export interface RoundProgress {
   situationCells: SituationCell[];
 }
 
-/** Where the run stands; jobRunning is true only while a followed job has not ended, which is when it can be stopped. */
-export interface RunStanding { phase: RunPhase; stopReason?: string; jobRunning: boolean }
+/** Where the run stands; jobRunning is true only while a followed job has not ended, which is when it can be stopped.
+ * notice says the stream was lost, while the saved run says where the test is. */
+export interface RunStanding { phase: RunPhase; stopReason?: string; jobRunning: boolean; notice?: string }
 
 /** The counters' figures. Coverage is missing only when a job reports nothing yet and no run is saved. */
 export interface RunFigures { coverage?: CoverageReport; citizensTested: number; issues: IssueCounts; costUsd: number }
@@ -42,29 +48,44 @@ export interface RunSources {
   issues: Issue[];
 }
 
-/** Works out where the run stands: a failed job or a run saved incomplete is incomplete; a job not yet saved runs on. */
+/** Works out where the run stands: a failed job or a run saved incomplete is incomplete; a job not yet saved runs on.
+ * A lost connection leaves it to the saved run, with a notice. */
 export function standingOf({ events, live, run }: Pick<RunSources, 'events' | 'live' | 'run'>): RunStanding {
   const last = events.at(-1);
-  if (last?.type === 'failed') return { phase: 'incomplete', stopReason: last.message, jobRunning: false };
-  const jobRunning = live && last?.type !== 'done';
-  if (jobRunning) return { phase: 'running', jobRunning };
-  if (run?.status === 'incomplete') return { phase: 'incomplete', stopReason: run.stopReason, jobRunning };
-  if (run?.status === 'done') return { phase: 'done', jobRunning };
-  // A saved run still going (followed by reloads), or a job that has ended before its run was reloaded.
-  return { phase: run || live ? 'running' : 'empty', jobRunning };
+  if (last?.type === 'failed' && last.kind !== CONNECTION_LOST) return { phase: 'incomplete', stopReason: last.message, jobRunning: false };
+  if (last?.type === 'failed') return { ...savedStanding(run, live), notice: last.message };
+  if (live && last?.type !== 'done') return { phase: 'running', jobRunning: true };
+  return savedStanding(run, live);
 }
 
-/** Reads the latest round's progress from the job's events, or nothing before the first round ends. */
-export function latestProgress(events: JobEvent[]): RoundProgress | undefined {
+/** Where the saved run alone puts the test: a run still going (followed by reloads), or a job that has ended before
+ * its run was reloaded, reads as running. */
+function savedStanding(run: Run | undefined, live: boolean): RunStanding {
+  if (run?.status === 'incomplete') return { phase: 'incomplete', stopReason: run.stopReason, jobRunning: false };
+  if (run?.status === 'done') return { phase: 'done', jobRunning: false };
+  return { phase: run || live ? 'running' : 'empty', jobRunning: false };
+}
+
+/** Reads the latest round's progress from the job's events; nothing before the first round ends, nor when the saved
+ * run is further on, as when a returning screen gets the job's history replayed. */
+export function latestProgress(events: JobEvent[], run?: Run): RoundProgress | undefined {
   for (const event of [...events].reverse()) {
-    if (event.type === 'progress' && isRoundProgress(event.data)) return event.data;
+    if (event.type === 'progress' && isRoundProgress(event.data)) return isBehind(event.data, run) ? undefined : event.data;
   }
   return undefined;
 }
 
-/** The latest progress event itself, for the running line: "Round 2 done: 38 citizens tested." */
-export function latestProgressEvent(events: JobEvent[]): JobEvent | undefined {
-  return events.findLast((event) => event.type === 'progress');
+/** The latest progress event itself, for the running line: "Round 2 done: 38 citizens tested."; none when its round is
+ * behind the saved run. */
+export function latestProgressEvent(events: JobEvent[], run?: Run): JobEvent | undefined {
+  const event = events.findLast((candidate) => candidate.type === 'progress');
+  const behind = event?.type === 'progress' && isRoundProgress(event.data) && isBehind(event.data, run);
+  return behind ? undefined : event;
+}
+
+/** Tells whether a round's progress is older than the rounds the saved run already holds. */
+function isBehind(progress: RoundProgress, run: Run | undefined): boolean {
+  return run !== undefined && progress.round < run.rounds;
 }
 
 /** Gives the round the header names: the one being played while the run goes on, else the last one played; 0 for none. */
@@ -72,6 +93,15 @@ export function roundOf(standing: RunStanding, progress: RoundProgress | undefin
   const played = progress?.round ?? run?.rounds ?? 0;
   const goingOn = standing.phase === 'running' && (standing.jobRunning || run?.status === 'running');
   return goingOn ? Math.min(played + 1, TEST_ROUNDS) : played;
+}
+
+/** The map panel's title: the round being played, "Test finished", or the round a stopped test stopped in. A run stops
+ * in the round after the last one it saved, up to the last round. */
+export function headerOf(standing: RunStanding, progress: RoundProgress | undefined, run: Run | undefined): string {
+  if (standing.phase === 'done') return testRunWords.finishedHeader;
+  if (standing.phase !== 'incomplete') return testRunWords.roundHeader(roundOf(standing, progress, run), TEST_ROUNDS);
+  const played = progress?.round ?? run?.rounds ?? 0;
+  return testRunWords.stoppedHeader(Math.min(played + 1, TEST_ROUNDS), TEST_ROUNDS);
 }
 
 /** Picks the Situation Map's cells: the latest progress event's, else those worked out from the saved run. */

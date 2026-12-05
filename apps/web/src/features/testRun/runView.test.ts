@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue, Run } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
-import { figuresOf, latestProgress, ringgitText, roundOf, standingOf, type RunSources } from './runView';
+import { figuresOf, headerOf, latestProgress, latestProgressEvent, ringgitText, roundOf, standingOf, type RunSources } from './runView';
 
 const COVERAGE = { total: 52, covered: 46, noData: 5, uncovered: [] };
 
@@ -24,8 +24,14 @@ const sources = (change: Partial<RunSources>): RunSources => ({ events: [], live
 
 describe('standingOf', () => {
   it('reads a failed job as incomplete, with its message as the reason, whatever the saved run says', () => {
-    const failed: JobEvent = { type: 'failed', kind: 'connection_lost', message: 'Lost touch' };
-    expect(standingOf({ events: [failed], live: true, run: runOf() })).toEqual({ phase: 'incomplete', stopReason: 'Lost touch', jobRunning: false });
+    const failed: JobEvent = { type: 'failed', kind: 'unknown', message: 'The run could not be saved.' };
+    expect(standingOf({ events: [failed], live: true, run: runOf() })).toEqual({ phase: 'incomplete', stopReason: 'The run could not be saved.', jobRunning: false });
+  });
+
+  it('lets the saved run decide when the connection is lost, since the run may still be going, and says so', () => {
+    const lost: JobEvent = { type: 'failed', kind: 'connection_lost', message: 'Lost touch' };
+    expect(standingOf({ events: [lost], live: true, run: runOf({ status: 'running' }) })).toEqual({ phase: 'running', jobRunning: false, notice: 'Lost touch' });
+    expect(standingOf({ events: [lost], live: true, run: runOf({ status: 'incomplete', stopReason: 'Stopped' }) })).toMatchObject({ phase: 'incomplete', stopReason: 'Stopped' });
   });
 
   it('keeps a followed job running until it ends, even before its first event', () => {
@@ -62,6 +68,24 @@ describe('latestProgress', () => {
   it('skips a progress event whose data is not a round', () => {
     expect(latestProgress([progress(1), { type: 'progress', message: 'Looking for new issues.' }])?.round).toBe(1);
     expect(latestProgress([{ type: 'progress', message: 'x', data: { round: 'two' } }])).toBeUndefined();
+  });
+
+  it('gives way to the saved run when a replayed round is behind it, and keeps a round level with it', () => {
+    expect(latestProgress([progress(1)], runOf({ status: 'running', rounds: 2 }))).toBeUndefined();
+    expect(latestProgressEvent([progress(1)], runOf({ status: 'running', rounds: 2 }))).toBeUndefined();
+    expect(latestProgress([progress(2)], runOf({ status: 'running', rounds: 2 }))?.round).toBe(2);
+    expect(latestProgressEvent([progress(2)], runOf({ status: 'running', rounds: 2 }))).toEqual(progress(2));
+  });
+});
+
+describe('headerOf', () => {
+  it('names the round being played, says a finished test is finished, and names the round a stopped test stopped in', () => {
+    expect(headerOf({ phase: 'running', jobRunning: true }, latestProgress([progress(1)]), undefined)).toBe('Round 2 of 3: looking for edge cases');
+    expect(headerOf({ phase: 'done', jobRunning: false }, undefined, runOf({ rounds: 2 }))).toBe('Test finished');
+    expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, runOf({ status: 'incomplete', rounds: 1 }))).toBe('Test stopped in round 2 of 3');
+    expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, runOf({ status: 'incomplete', rounds: 3 }))).toBe('Test stopped in round 3 of 3');
+    expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, undefined)).toBe('Test stopped in round 1 of 3');
+    expect(headerOf({ phase: 'empty', jobRunning: false }, undefined, undefined)).toBe('Situations tested');
   });
 });
 

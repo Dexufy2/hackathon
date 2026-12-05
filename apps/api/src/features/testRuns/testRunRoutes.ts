@@ -2,8 +2,10 @@ import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { startDiscovery } from './discoveryRound.js';
 import { loadRun, startTestRun } from './testRunLoop.js';
+import { currentRunJob, NO_RUN_RUNNING } from './testJobs.js';
 
-// Test run routes: start a run in the background, open a saved run, and look for new issues after an edit.
+// Test run routes: start a run in the background, find the run going now, open a saved run, and look for new issues
+// after an edit.
 
 // Kinds a workflow can fail with. A missing reading, a missing population or a run already going is a step to wait for: 409.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = { not_found: 404, conflict: 409, damaged: 500 };
@@ -18,6 +20,12 @@ function statusFor(kind?: string): ContentfulStatusCode {
 testRunRoutes.post('/:id/runs', async (c) => {
   const started = await startTestRun(c.req.param('id'));
   return started.ok ? c.json({ jobId: started.data }) : c.json({ error: started.error }, statusFor(started.kind));
+});
+
+// Registered before /runs/:runId, which would otherwise read "current" as a run id.
+testRunRoutes.get('/:id/runs/current', (c) => {
+  const jobId = currentRunJob(c.req.param('id'));
+  return jobId ? c.json({ jobId }) : c.json({ error: NO_RUN_RUNNING }, 404);
 });
 
 testRunRoutes.get('/:id/runs/:runId', async (c) => {

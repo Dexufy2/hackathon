@@ -314,6 +314,10 @@ export const testRunWords = {
     if (round < 1) return words.situationsTested;
     return `Round ${round} of ${rounds}: ${round === 1 ? 'checking every combination' : 'looking for edge cases'}`;
   },
+  /** The map panel's title once the test has finished. */
+  finishedHeader: 'Test finished',
+  /** The map panel's title when the test stopped early, as in "Test stopped in round 2 of 3". */
+  stoppedHeader: (round: number, rounds: number) => `Test stopped in round ${round} of ${rounds}`,
   /** The top bar's status line while a run of this version is on screen. */
   statusLine: (version: number) => `Testing version ${version}`,
   progress: 'Progress',
@@ -343,10 +347,11 @@ export const testRunWords = {
   finished: (reason: string) => (reason ? `Test finished. ${reason}.` : 'Test finished.'),
   stopTest: 'Stop test',
   stopTitle: 'Stop the test?',
-  stopBody: (covered: number | undefined) =>
-    covered === undefined
-      ? 'The situations tested so far are kept, and you can resume later.'
-      : `The ${covered} situations tested so far are kept, and you can resume later.`,
+  stopBody: (covered: number | undefined) => {
+    if (covered === undefined) return 'The situations tested so far are kept, and you can resume later.';
+    if (covered === 1) return 'The 1 situation tested so far is kept, and you can resume later.';
+    return `The ${covered} situations tested so far are kept, and you can resume later.`;
+  },
   stopConfirm: 'Stop the test',
   stopFailed: (message: string) => `We couldn't stop the test: ${message}`,
   seeIssues: 'See issues',

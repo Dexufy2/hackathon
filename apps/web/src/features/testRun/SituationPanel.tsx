@@ -1,13 +1,16 @@
+import { useRef } from 'react';
 import type { Citizen, Run } from '@civic/core';
 import { Pane } from '@components/Pane/Pane';
 import { SituationMap } from '@components/SituationMap/SituationMap';
 import type { SituationCell, SituationKey } from '@domain/situation';
 import { hasTestedCell } from './runView';
 import { SelectedSituation } from './SelectedSituation';
+import { useFocusKeeper } from './useFocusKeeper';
 
 // The Test screen's centrepiece: the round header, the Situation Map, and under it who is in the chosen situation.
 // The map plays its update motion when a cell changes. A first fill is not a change, so the map is drawn afresh (a new
-// key) the moment a run's first tested cells arrive: they appear at once, and only the rounds after them fade in.
+// key) the moment a run's first tested cells arrive: they appear at once, and only the rounds after them fade in. A
+// cell that had focus then gets it back in the new map.
 
 interface SituationPanelProps {
   title: string;
@@ -22,14 +25,25 @@ interface SituationPanelProps {
 
 /** Shows the map under its round header, with the chosen situation's citizens below it. */
 export function SituationPanel({ title, cells, runKey, selected, onSelect, citizens, run }: SituationPanelProps) {
+  const mapRef = useRef<HTMLDivElement>(null);
+  useFocusKeeper(mapRef, sameCell);
   const tested = hasTestedCell(cells);
   const chosen = selected && findCell(cells, selected);
   return (
     <Pane header={<h2 className="text-title text-ink">{title}</h2>} bodyClassName="flex flex-col gap-4">
-      <SituationMap key={`${runKey}:${tested ? 'tested' : 'empty'}`} cells={cells} selected={selected} onSelect={onSelect} className="flex-none" />
+      <div ref={mapRef} className="flex-none">
+        <SituationMap key={`${runKey}:${tested ? 'tested' : 'empty'}`} cells={cells} selected={selected} onSelect={onSelect} />
+      </div>
       <SelectedSituation cell={chosen} citizens={citizens} run={run} />
     </Pane>
   );
+}
+
+/** Finds the cell in the same row and column as the one that lost focus, in the map as it is now. */
+function sameCell(map: HTMLElement, lost: HTMLElement): HTMLElement | null {
+  const cell = lost.closest<HTMLElement>('[data-row][data-column]');
+  if (!cell) return null;
+  return map.querySelector<HTMLElement>(`[data-row="${cell.dataset.row}"][data-column="${cell.dataset.column}"]`);
 }
 
 /** Gives the cell for the chosen situation as it is now, or an empty one when no one is in it yet. */

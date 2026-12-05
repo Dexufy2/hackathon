@@ -110,6 +110,31 @@ describe('POST /api/projects/:id/runs', () => {
   });
 });
 
+describe('GET /api/projects/:id/runs/current', () => {
+  it("gives the running test run's job, and 404 with its reason once the run has ended", async () => {
+    let release = (): void => {};
+    mockArchitect.mockImplementation(() => new Promise((resolve) => { release = () => resolve(ok({ data: { citizens: [] }, call: CALL })); }));
+    const project = await makeProject([version()], SWK);
+    const { jobId } = (await (await postRun(project.id)).json()) as { jobId: string };
+    await vi.waitFor(() => expect(mockArchitect).toHaveBeenCalled());
+    const running = await app.request(`/api/projects/${project.id}/runs/current`);
+    expect(running.status).toBe(200);
+    expect(await running.json()).toEqual({ jobId });
+    release();
+    await eventsOf(jobId);
+    const ended = await app.request(`/api/projects/${project.id}/runs/current`);
+    expect(ended.status).toBe(404);
+    expect(await ended.json()).toEqual({ error: 'No test is running for this project.' });
+  });
+
+  it('gives 404 for a project with no run going', async () => {
+    const project = await makeProject([version()], SWK);
+    const res = await app.request(`/api/projects/${project.id}/runs/current`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'No test is running for this project.' });
+  });
+});
+
 describe('GET /api/projects/:id/runs/:runId', () => {
   it('returns the saved run', async () => {
     const project = await makeProject([version()], SWK);

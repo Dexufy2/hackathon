@@ -4,7 +4,8 @@ import { accessWords, incomeBandWords, testRunWords } from '@constants/copy';
 import type { SituationCell } from '@domain/situation';
 
 // The region under the Situation Map: who is in the chosen situation, one CitizenRow each with their outcome. It has
-// its own scroll, and is a labelled, focusable region so the keyboard can scroll it too.
+// its own scroll, and is a labelled, focusable region so the keyboard can scroll it too. A polite live line, there from
+// the start so screen readers listen to it, says which situation was chosen, and its new count after a round.
 
 interface SelectedSituationProps {
   /** The chosen cell; none chosen yet shows a prompt. */
@@ -15,8 +16,21 @@ interface SelectedSituationProps {
 
 /** Lists the chosen situation's citizens with their outcomes, or asks the officer to choose a situation. */
 export function SelectedSituation({ cell, citizens, run }: SelectedSituationProps) {
-  if (!cell) return <p className="border-t border-hairline pt-3 text-table text-ink-muted">{testRunWords.pickSituation}</p>;
-  const heading = testRunWords.situationLine(incomeBandWords[cell.income], accessWords[cell.access], cell.count);
+  const heading = cell && testRunWords.situationLine(incomeBandWords[cell.income], accessWords[cell.access], cell.count);
+  return (
+    <>
+      <p aria-live="polite" className="sr-only">{heading}</p>
+      {cell && heading ? (
+        <SituationCitizens heading={heading} cell={cell} citizens={citizens} run={run} />
+      ) : (
+        <p className="border-t border-hairline pt-3 text-table text-ink-muted">{testRunWords.pickSituation}</p>
+      )}
+    </>
+  );
+}
+
+/** The chosen situation's heading and its citizens, in a region of its own that scrolls. */
+function SituationCitizens({ heading, cell, citizens, run }: { heading: string; cell: SituationCell; citizens: Citizen[]; run?: Run }) {
   const rows = rowsOf(cell, citizens, run);
   return (
     <section aria-label={heading} tabIndex={0} className="min-h-24 flex-1 overflow-auto border-t border-hairline pt-3">
