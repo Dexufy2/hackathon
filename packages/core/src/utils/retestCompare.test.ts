@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import type { Channel } from '../types/policy.js';
+import type { Journey } from '../types/journey.js';
+import { fixtureCitizens, fixtureModel } from './testFixtures.js';
+import { runJourney } from './journeyRunner.js';
+import { compareVersions } from './retestCompare.js';
+
+const run = (ch: Channel[], v: number) => fixtureCitizens().map(c => runJourney(fixtureModel(ch), v, c));
+const journey = (citizenId: string, outcome: Journey['outcome']): Journey => ({ citizenId, version: 1, outcome, steps: [] });
+
+describe('compareVersions', () => {
+  it('V1 to V2 fixes H2 and keeps H3 broken', () => {
+    const r = compareVersions({ before: run(['app'], 1), after: run(['app', 'counter'], 2), intents: ['add_route'] });
+    expect(r.transitions.find(t => t.citizenId === 'H2')?.kind).toBe('fixed');
+    expect(r.transitions.find(t => t.citizenId === 'H3')?.kind).toBe('still_broken');
+    expect(r.counts.side_effect).toBe(0);
+    expect([r.fromVersion, r.toVersion]).toEqual([1, 2]);
+    expect(r.newIssueKeys).toEqual([]);
+  });
+  it('V2 to V3 catches the planted side effect on H7', () => {
+    const r = compareVersions({ before: run(['app', 'counter'], 2), after: run(['counter'], 3), intents: ['add_route'] });
+    expect(r.transitions.find(t => t.citizenId === 'H7')).toMatchObject({ before: 'route_open', after: 'blocked', kind: 'side_effect' });
+    expect(r.counts.side_effect).toBe(1);
+  });
+  it('counts every kind, with zeros', () => {
+    const r = compareVersions({ before: [], after: [], intents: [] });
+    expect(Object.keys(r.counts).sort()).toEqual(['fixed', 'intended_change', 'side_effect', 'still_broken', 'still_works', 'unchanged_other']);
+    expect(Object.values(r.counts).every(n => n === 0)).toBe(true);
+  });
+  it('treats route_open to excluded as intended when eligibility changes', () => {
+    const before = [journey('A', 'route_open')];
+    const after = [journey('A', 'excluded')];
+    expect(compareVersions({ before, after, intents: ['change_eligibility'] }).transitions[0]?.kind).toBe('intended_change');
+    expect(compareVersions({ before, after, intents: ['add_route'] }).transitions[0]?.kind).toBe('side_effect');
+  });
+  it('skips citizens present in only one list', () => {
+    const r = compareVersions({ before: [journey('A', 'route_open')], after: [journey('B', 'route_open')], intents: [] });
+    expect(r.transitions).toEqual([]);
+  });
+  it('lists new blocked keys once, in first-seen order', () => {
+    const r = compareVersions({ before: run(['app', 'counter'], 2), after: run(['counter'], 3), intents: [] });
+    expect(r.newIssueKeys).toEqual([]);
+    const blocked = (id: string, clauseId: string, requirement: string): Journey =>
+      ({ ...journey(id, 'blocked'), blockedBy: { ruleId: 'R', clauseId, requirement } });
+    const after = [blocked('A', '5', 'on_recipient_list'), blocked('B', '5', 'on_recipient_list'), blocked('C', '10', 'step:acknowledge:channel')];
+    const r2 = compareVersions({ before: [blocked('A', '10', 'step:acknowledge:channel')], after, intents: [] });
+    expect(r2.newIssueKeys).toEqual(['5:on_recipient_list']);
+    expect(r2.transitions[0]).toMatchObject({ kind: 'still_broken', issueKeyBefore: '10:step:acknowledge:channel', issueKeyAfter: '5:on_recipient_list' });
+  });
+});

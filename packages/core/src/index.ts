@@ -44,3 +44,5 @@ export type { CaseOptions } from './utils/citizenFactory.js';
 export { casesToCitizens, describeCitizen } from './utils/citizenFactory.js';
 export type { PickedName } from './utils/malaysianNames.js';
 export { pickName } from './utils/malaysianNames.js';
+export { severityFor, issueKeyOf, groupIssues } from './utils/issueGrouping.js';
+export { compareVersions } from './utils/retestCompare.js';
