@@ -26,8 +26,8 @@ export type { FactorKey, Factor, Situation, CoverageReport } from './types/cover
 
 export type { ChangeIntent, TransitionKind, Transition, RetestResult } from './types/retest.js';
 
-export type { PercentileBin, StateData, DataPack } from './types/dataPack.js';
-export { PercentileBinSchema, StateDataSchema, DataPackSchema } from './types/dataPack.js';
+export type { PercentileBin, StateData, NationalData, DataPack } from './types/dataPack.js';
+export { PercentileBinSchema, StateDataSchema, NationalDataSchema, DataPackSchema } from './types/dataPack.js';
 
 export type { PolicyVersion, Population, Run, AiCall, Project } from './types/project.js';
 
@@ -46,3 +46,8 @@ export type { PickedName } from './utils/malaysianNames.js';
 export { pickName } from './utils/malaysianNames.js';
 export { severityFor, issueKeyOf, groupIssues } from './utils/issueGrouping.js';
 export { compareVersions } from './utils/retestCompare.js';
+export { FACT_LABELS } from './utils/factLabels.js';
+export type { ShareRange, HouseholdRange } from './utils/impactEstimate.js';
+export { estimateShareBelow, estimateHouseholds } from './utils/impactEstimate.js';
+export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitizens.js';
+export { normaliseValue, guessMapping, rowsToCitizens } from './utils/csvCitizens.js';
