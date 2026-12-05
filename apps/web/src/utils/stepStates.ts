@@ -1,0 +1,62 @@
+import type { IssueStatus, Project } from '@civic/core';
+import { stepOrder, type StepKey, type StepState } from '@constants/copy';
+
+// The rail's step states, worked out from the saved project alone. A step is locked until the work before it exists,
+// done once its own work exists, and otherwise ready; the step on screen shows as current unless it is locked.
+
+interface StepRule { locked: boolean; done: boolean }
+
+const OPEN_ISSUE_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
+const NO_PROJECT_STATES: Record<StepKey, StepState> = {
+  prepare: 'ready', population: 'locked', test: 'locked', issues: 'locked', refine: 'locked', retest: 'locked', report: 'locked',
+};
+
+/** Says whether a project has a run that has stopped running with at least one journey in it. */
+function hasCompletedRun(project: Project): boolean {
+  return project.runs.some((run) => run.status !== 'running' && run.journeys.length > 0);
+}
+
+/** Finds the highest confirmed version number, or 0 when no version is confirmed. */
+function highestConfirmedVersion(project: Project): number {
+  return project.versions.reduce((highest, version) => (version.confirmedAt ? Math.max(highest, version.number) : highest), 0);
+}
+
+/** Applies the unlock and done rules to every step of a project. */
+function stepRules(project: Project): Record<StepKey, StepRule> {
+  const highest = highestConfirmedVersion(project);
+  const ran = hasCompletedRun(project);
+  const hasPopulation = project.population !== undefined;
+  const allSettled = !project.issues.some((issue) => OPEN_ISSUE_STATUSES.includes(issue.status));
+  return {
+    prepare: { locked: false, done: highest > 0 },
+    population: { locked: highest === 0, done: hasPopulation },
+    test: { locked: !hasPopulation, done: ran },
+    issues: { locked: !ran, done: ran && allSettled },
+    refine: { locked: project.issues.length === 0, done: highest > 1 },
+    retest: { locked: highest <= 1, done: project.retests.at(-1)?.toVersion === highest },
+    report: { locked: !ran, done: Boolean(project.report?.summary) },
+  };
+}
+
+/** Picks one step's state: locked wins, then current, then done or ready. */
+function stateOf(rule: StepRule, isCurrent: boolean): StepState {
+  if (rule.locked) return 'locked';
+  if (isCurrent) return 'current';
+  return rule.done ? 'done' : 'ready';
+}
+
+/** Works out every step's state for the rail; with no project open only Prepare is ready and the rest are locked. */
+export function deriveStepStates(project: Project | null, current: StepKey): Record<StepKey, StepState> {
+  if (!project) return { ...NO_PROJECT_STATES };
+  const rules = stepRules(project);
+  const entries = stepOrder.map((step) => [step, stateOf(rules[step], step === current)]);
+  return Object.fromEntries(entries) as Record<StepKey, StepState>;
+}
+
+/** Picks where an opened project starts: the first step neither done nor locked, else the furthest step it can open. */
+export function firstOpenStep(project: Project): StepKey {
+  const rules = stepRules(project);
+  const open = stepOrder.find((step) => !rules[step].locked && !rules[step].done);
+  if (open) return open;
+  return stepOrder.findLast((step) => !rules[step].locked) ?? 'prepare';
+}

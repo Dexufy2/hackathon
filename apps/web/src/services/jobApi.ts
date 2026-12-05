@@ -1,0 +1,36 @@
+import type { Result } from '@civic/core';
+import { apiUrl } from '@config/env';
+import type { JobEvent } from '@domain/jobs';
+import { apiSend } from './apiClient';
+
+// Job routes: the URL of a job's server-sent event stream, reading one event from it, and asking a job to stop.
+
+/** Builds the URL of a job's event stream, for an EventSource. */
+export function eventsUrl(jobId: string): string {
+  return `${apiUrl}/api/jobs/${encodeURIComponent(jobId)}/events`;
+}
+
+/** Asks a running job to stop; it then ends with a failed event of kind 'cancelled'. */
+export function cancelJob(jobId: string): Promise<Result<{ ok: true }>> {
+  return apiSend<{ ok: true }>('POST', `/api/jobs/${encodeURIComponent(jobId)}/cancel`);
+}
+
+/** Reads one event's data line as a JobEvent, or undefined when it isn't one. */
+export function parseJobEvent(text: string): JobEvent | undefined {
+  const value = parseJson(text);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const event = value as Record<string, unknown>;
+  const hasMessage = typeof event.message === 'string';
+  if (event.type === 'progress' && hasMessage) return event as JobEvent;
+  if (event.type === 'failed' && hasMessage && typeof event.kind === 'string') return event as JobEvent;
+  return event.type === 'done' ? (event as JobEvent) : undefined;
+}
+
+/** Parses JSON text, or gives undefined when it isn't JSON. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

@@ -16,16 +16,45 @@ export const stepNames: Record<StepKey, string> = {
 // The one line under a locked step that says what unlocks it. Prepare comes first, so nothing ever locks it.
 export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
   population: 'Confirm the reading to unlock',
-  test: 'Choose the test population to unlock',
+  test: 'Choose who to test to unlock',
   issues: 'Run a test to unlock',
   refine: 'Find an issue to unlock',
   retest: 'Change a clause to unlock',
-  report: 'Retest a fix to unlock',
+  report: 'Run a test to unlock',
 };
 
 export const stepStateWords: Record<StepState, string> = {
   done: 'Done', current: 'You are here', ready: 'Ready', locked: 'Locked',
 };
+
+// The shell every screen shares: the step rail, the top bar and its two pills, and the project's loading states.
+// The pills read "Policy version 2", "Policy version 2, not confirmed" or "No policy yet", and
+// "Spent so far USD 0.35 of 10.00".
+export const shellWords = {
+  appName: 'Civic Zero',
+  steps: 'Steps',
+  noProjectOpen: 'No project open',
+  railNote: 'Local app. Raw rows from your own lists never leave this computer.',
+  homeTitle: 'Test a policy before it reaches people',
+  home: 'Home',
+  policyVersion: 'Policy version',
+  notConfirmed: 'not confirmed',
+  noPolicyYet: 'No policy yet',
+  spentSoFar: 'Spent so far',
+  usd: 'USD',
+  of: 'of',
+  spendNotKnown: 'Spent so far: not known',
+  comingNext: 'This screen is coming next.',
+  openingProject: 'Opening the project',
+  projectFailed: "We couldn't open this project.",
+  tryAgain: 'Try again',
+  backToTests: 'Go back to your tests',
+} as const;
+
+// What a screen shows when the live link to a running job breaks, for example because the server stopped.
+export const jobWords = {
+  connectionLost: "Lost touch with the server, so this job stopped updating. Check that it's running, then reload the page.",
+} as const;
 
 // Outcomes. Excluded is never "ineligible": the policy simply does not cover that person.
 export const outcomeWords: Record<Outcome, string> = {

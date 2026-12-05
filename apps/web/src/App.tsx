@@ -1,8 +1,11 @@
-/** Root component. Screens and routing arrive in Task 16. */
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { routes } from '@navigation/routes';
+
+// The router is built once, outside React, so a re-render never recreates it.
+const router = createBrowserRouter(routes);
+
+/** Root component: renders the page the URL names. */
 export default function App() {
-  return (
-    <main className="p-8">
-      <h1 className="text-2xl font-semibold">Civic Zero</h1>
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }

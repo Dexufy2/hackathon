@@ -1,0 +1,26 @@
+import type { PolicyVersion, Question, Result } from '@civic/core';
+import type { JobStarted } from '@domain/jobs';
+import { apiSend } from './apiClient';
+import { projectPath } from './apiPaths';
+
+// Policy routes: upload a PDF to read, answer the reader's questions, and confirm the reading.
+
+/** A question's answer: confirm the proposed reading, clarify it in the officer's words, or say not sure. */
+export type QuestionAnswer = NonNullable<Question['answer']>;
+
+/** Uploads a policy PDF and starts reading it as a job; follow the jobId's events for progress. */
+export function uploadPolicy(projectId: string, file: File): Promise<Result<JobStarted>> {
+  const form = new FormData();
+  form.append('file', file);
+  return apiSend<JobStarted>('POST', projectPath(projectId, 'policy'), form);
+}
+
+/** Saves the officer's answer to one question of the latest version and returns the updated question. */
+export function answerQuestion(projectId: string, questionId: string, answer: QuestionAnswer): Promise<Result<Question>> {
+  return apiSend<Question>('PATCH', projectPath(projectId, 'questions', questionId), answer);
+}
+
+/** Confirms the latest version's reading once every question is answered, and returns that version. */
+export function confirmReading(projectId: string): Promise<Result<PolicyVersion>> {
+  return apiSend<PolicyVersion>('POST', projectPath(projectId, 'policy', 'confirm'));
+}

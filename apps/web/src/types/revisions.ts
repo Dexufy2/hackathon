@@ -1,0 +1,12 @@
+import type { ChangeDecision, ChangeIntent, ClauseId } from '@civic/core';
+
+// Revision request bodies as the API reads them (apps/api/src/features/revisions/revisionWorkflow.ts and retestWorkflow.ts).
+
+/** One clause's new wording. */
+export interface ClauseEdit { clauseId: ClauseId; newText: string }
+
+/** POST /versions: the edits, what they should do, an optional note (500 characters at most) and the issue whose AI fix was used. */
+export interface VersionInput { edits: ClauseEdit[]; intents: ChangeIntent[]; note?: string; suggestionIssueId?: string }
+
+/** POST /retests/:index/decide: approve ("This is intended") or reject ("Undo this change") one citizen's change. */
+export type DecisionInput = Omit<ChangeDecision, 'at'>;

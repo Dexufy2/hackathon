@@ -1,0 +1,46 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { AppShell, type AppShellProps } from './AppShell';
+
+/** Renders the shell with a project open, version 2 confirmed and USD 0.35 of 10.00 spent, changed by the given props. */
+function renderShell(changes: Partial<AppShellProps> = {}) {
+  const props: AppShellProps = {
+    projectName: 'SKAS 2026', title: 'Issues', status: 'SKAS 2026', policy: { number: 2, confirmed: true },
+    spend: { spentUsd: 0.35, limitUsd: 10 }, rail: <nav aria-label="Steps" />, ...changes,
+  };
+  return render(<MemoryRouter><AppShell {...props}><p>Screen body</p></AppShell></MemoryRouter>);
+}
+
+describe('AppShell', () => {
+  it('shows the screen title as the page heading, with its status line', () => {
+    renderShell();
+    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    expect(screen.getAllByText('SKAS 2026')).toHaveLength(2);
+    expect(screen.getByRole('main')).toHaveTextContent('Screen body');
+  });
+
+  it('names the policy version and the spend so far in the top bar', () => {
+    renderShell();
+    expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 2');
+    expect(screen.getByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of 10.00');
+  });
+
+  it('says when the newest version is not confirmed yet', () => {
+    renderShell({ policy: { number: 1, confirmed: false } });
+    expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 1, not confirmed');
+  });
+
+  it('says there is no policy yet, and that the spend is not known when it could not be read', () => {
+    renderShell({ policy: null, spend: null });
+    expect(screen.getByText('No policy yet')).toBeInTheDocument();
+    expect(screen.getByText('Spent so far: not known')).toBeInTheDocument();
+  });
+
+  it('puts the rail on the blue rail surface with the app name linking home', () => {
+    renderShell({ projectName: null });
+    expect(screen.getByRole('link', { name: 'Civic Zero' })).toHaveAttribute('href', '/');
+    expect(screen.getByText('No project open')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Steps' }).closest('[data-surface="rail"]')).not.toBeNull();
+  });
+});
