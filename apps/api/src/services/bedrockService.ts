@@ -30,6 +30,9 @@ const CUT_OFF = 'The AI answer was cut off';
 const MALFORMED = 'The AI answer did not match the expected format.';
 let client: BedrockRuntimeClient | undefined;
 let send: ConverseSend = sendToBedrock;
+// Process-wide limit: at most aiConcurrency requests are on the wire, whichever job sent them.
+let inFlight = 0;
+const waitingForSlot: (() => void)[] = [];
 
 /** Builds the Bedrock client once, on first use, from the SSO profile. */
 function getClient(): BedrockRuntimeClient {
@@ -68,14 +71,33 @@ function buildInput<T>(req: JsonRequest<T>, prompt: string): ConverseCommandInpu
   };
 }
 
-/** Builds the input, sends it and times the call; a schema that cannot convert or a thrown SDK error becomes a failed Result. */
+/** Waits for a free request slot; slots are handed out in the order calls asked for them. */
+async function takeSlot(): Promise<void> {
+  if (inFlight < config.aiConcurrency) {
+    inFlight += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => waitingForSlot.push(resolve));
+}
+
+/** Frees a request slot by handing it straight to the next waiting call, if any. */
+function freeSlot(): void {
+  const next = waitingForSlot.shift();
+  if (next) next();
+  else inFlight -= 1;
+}
+
+/** Sends one request within a slot and times it; a schema that cannot convert or a thrown SDK error becomes a failed Result. */
 async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
+  await takeSlot();
   const started = Date.now();
   try {
     const response = await send(buildInput(req, prompt));
     return ok({ response, latencyMs: Date.now() - started });
   } catch (cause) {
     return failFromError(cause);
+  } finally {
+    freeSlot();
   }
 }
 

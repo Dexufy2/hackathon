@@ -133,3 +133,60 @@ describe('callForJson', () => {
     expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
   });
 });
+
+describe('the process-wide Bedrock call limit', () => {
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { setSendForTests(); logged.mockRestore(); });
+
+  /** Makes a fake send whose replies wait until released, counting how many are in flight at once. */
+  function heldSend(outcome: (n: number) => Promise<ConverseCommandOutput>) {
+    const counts = { inFlight: 0, most: 0, started: 0 };
+    const releases: (() => void)[] = [];
+    const send = vi.fn(async () => {
+      const n = counts.started++;
+      counts.inFlight += 1;
+      counts.most = Math.max(counts.most, counts.inFlight);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      counts.inFlight -= 1;
+      return outcome(n);
+    });
+    // Releases held replies until every expected call has started and finished; bounded, so a stuck limit fails instead of hanging.
+    const drain = async (expected: number): Promise<void> => {
+      for (let round = 0; round < 50 && (counts.started < expected || counts.inFlight > 0); round += 1) {
+        releases.splice(0).forEach((release) => release());
+        await settle();
+      }
+    };
+    return { send, counts, drain };
+  }
+
+  /** Lets queued promise callbacks run, so waiting calls can take a freed slot. */
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  }
+
+  it(`keeps at most ${config.aiConcurrency} calls in flight across every caller`, async () => {
+    const held = heldSend(async () => reply({ greeting: 'Hello' }));
+    setSendForTests(held.send);
+    const calls = Array.from({ length: 7 }, () => callForJson(request));
+    await settle();
+    expect(held.counts.started).toBe(config.aiConcurrency);
+    await held.drain(7);
+    const results = await Promise.all(calls);
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(held.counts.most).toBe(config.aiConcurrency);
+  });
+
+  it('frees the slot of a call that fails, so waiting calls still run', async () => {
+    const throttled = Object.assign(new Error('slow down'), { name: 'ThrottlingException' });
+    const held = heldSend(async (n) => { if (n < config.aiConcurrency) throw throttled; return reply({ greeting: 'Hello' }); });
+    setSendForTests(held.send);
+    const calls = Array.from({ length: config.aiConcurrency + 2 }, () => callForJson(request));
+    await held.drain(config.aiConcurrency + 2);
+    const results = await Promise.all(calls);
+    expect(results.filter((r) => !r.ok)).toHaveLength(config.aiConcurrency);
+    expect(results.filter((r) => r.ok)).toHaveLength(2);
+    expect(held.counts.most).toBeLessThanOrEqual(config.aiConcurrency);
+  });
+});

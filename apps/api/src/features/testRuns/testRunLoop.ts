@@ -1,0 +1,206 @@
+import {
+  fail, groupIssues, measureCoverage, ok, runJourney,
+  type AiCall, type Citizen, type Issue, type Project, type Result, type Run,
+} from '@civic/core';
+import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
+import { runLimits } from '../../services/appSettings.js';
+import { findRunningJob, startJob, type JobEvent, type JobListener } from '../../services/jobService.js';
+import { loadProject, updateProject } from '../../services/projectStore.js';
+import { judgeCases, mergeJudgements, pickUnclear, type Case, type Failure, type JudgedCase } from './judgementIssues.js';
+import { checkReady, planRun, proposalsToCitizens, summariseLevels, type RunPlan } from './roundCitizens.js';
+import { situationCells } from './situationCells.js';
+
+// The test-run job. Round 1 tests citizens built by code, rounds 2 and 3 add the AI's edge cases, and journeys the
+// policy leaves unclear get the AI's view. Only runJourney decides outcomes. The run keeps its own state and saves
+// it through updateProject after every round, so a crash or a failed AI call keeps every finished journey.
+
+interface RunState {
+  plan: RunPlan; signal: AbortSignal; run: Run; previous: Issue[];
+  tested: Case[]; judged: JudgedCase[]; issues: Issue[]; calls: AiCall[]; savedCalls: number;
+}
+interface Stop { reason: string; complete: boolean }
+
+const MAX_ROUNDS = 3;
+const JUDGE_LIMIT = 6;
+// A new run replaces the suite, except people the officer added themselves (a planned 'officer' origin).
+const KEPT_ORIGINS: readonly string[] = ['officer'];
+const ALL_TESTED = 'All situations tested';
+const ROUNDS_DONE = '3 rounds done';
+const BUSY = 'The AI service is busy. Partial results are saved.';
+const STILL_RUNNING = 'A test is already running. Wait for it to finish.';
+const RUN_GONE = 'This test run no longer exists.';
+
+/** Adds up what every AI call of the run cost, failed but billed attempts included. */
+function spentUsd(state: RunState): number {
+  return state.calls.reduce((sum, call) => sum + call.costUsd, 0);
+}
+
+/** Says why no AI call may start now: the run was cancelled or reached the cost cap. Nothing means one may. */
+function checkGate(state: RunState): Failure | undefined {
+  if (state.signal.aborted) return { ok: false, error: 'Cancelled', kind: 'cancelled' };
+  if (spentUsd(state) >= runLimits.costCapUsd) return { ok: false, error: 'Cost limit reached', kind: 'cost_cap' };
+  return undefined;
+}
+
+/** Keeps the issues this run still sees: those with witnesses, and wording issues, which never have any. */
+function liveIssues(issues: Issue[]): Issue[] {
+  return issues.filter((issue) => issue.witnessIds.length > 0 || issue.kind === 'wording');
+}
+
+/** Finds a round's new citizens: round 1's were planned by code, later rounds ask the AI architect. */
+async function findCitizens(state: RunState, round: number): Promise<Result<Citizen[]>> {
+  const stopped = checkGate(state);
+  if (stopped) return stopped;
+  if (round === 1) return ok(state.plan.firstCitizens);
+  const { plan } = state;
+  const existing = summariseLevels(plan, state.tested.map((item) => item.citizen));
+  const input = { model: plan.model, factors: plan.factors, uncovered: state.run.coverage.uncovered, issues: liveIssues(state.issues), existing };
+  const proposed = await proposeEdgeCases(input, (call) => { state.calls.push(call); });
+  if (!proposed.ok) return proposed;
+  state.calls.push(proposed.data.call);
+  return ok(proposalsToCitizens(proposed.data.data.citizens, plan, round));
+}
+
+/** Walks each new citizen through the run's version with runJourney. */
+function testCitizens(state: RunState, citizens: Citizen[]): void {
+  const { model, version } = state.plan;
+  state.tested.push(...citizens.map((citizen) => ({ citizen, journey: runJourney(model, version, citizen) })));
+  state.run.journeys = state.tested.map((item) => item.journey);
+}
+
+/** Judges new policy_unclear journeys, at most 6 per run; returns the failure or stop that ended judging, if any. */
+async function judgeNew(state: RunState): Promise<Failure | undefined> {
+  const cases = pickUnclear(state.tested, state.judged, JUDGE_LIMIT);
+  const log = (call: AiCall): void => { state.calls.push(call); };
+  const batch = await judgeCases({ model: state.plan.model, cases, beforeCall: () => checkGate(state), log });
+  state.judged.push(...batch.judged);
+  return batch.failure;
+}
+
+/** Regroups every journey of the run into issues, adds the judgements, and measures coverage. */
+function refreshFindings(state: RunState, round: number): void {
+  const { model, version, factors } = state.plan;
+  // Always from the issues before the run, with every journey so far, so the last round's register is the run's own.
+  const confirmed = groupIssues({ journeys: state.run.journeys, model, version, previous: state.previous });
+  state.issues = mergeJudgements(confirmed, state.judged, version);
+  state.run.coverage = measureCoverage(factors, model, state.tested.map((item) => item.citizen));
+  state.run.rounds = round;
+}
+
+/** Puts the run as it stands into the project: the run record, the suite, the issue register and new AI calls. */
+function applyRun(project: Project, state: RunState, calls: AiCall[]): Project {
+  const runs = project.runs.map((run) => (run.id === state.run.id ? state.run : run));
+  const kept = project.suite.filter((citizen) => KEPT_ORIGINS.includes(citizen.origin));
+  const suite = [...kept, ...state.tested.map((item) => item.citizen)];
+  return { ...project, runs, suite, issues: state.issues, aiLog: [...project.aiLog, ...calls] };
+}
+
+/** Saves the run so far through the project's queue; AI calls already in the log are never added twice. */
+async function saveRun(state: RunState): Promise<Result<Project>> {
+  const calls = state.calls.slice(state.savedCalls);
+  state.run.costUsd = spentUsd(state);
+  const saved = await updateProject(state.plan.projectId, (project) => ok(applyRun(project, state, calls)));
+  if (saved.ok) state.savedCalls += calls.length;
+  return saved;
+}
+
+/** Builds a round's progress event: how many were tested, the issues by type, coverage and the Situation Map. */
+function progressEvent(state: RunState, round: number): JobEvent {
+  const citizens = state.tested.map((item) => item.citizen);
+  const live = liveIssues(state.issues);
+  const issues = { confirmed: live.filter((i) => i.type === 'confirmed').length, judgement: live.filter((i) => i.type === 'judgement').length };
+  const cells = situationCells(state.plan.model, citizens, state.run.journeys);
+  const data = { round, citizensTested: citizens.length, issues, coverage: state.run.coverage, situationCells: cells };
+  return { type: 'progress', message: `Round ${round} done: ${citizens.length} citizens tested.`, data };
+}
+
+/** Turns a failure into the run's stop reason; Bedrock still throttling after retries gets one fixed sentence. */
+function stopFor(failure: Failure): Stop {
+  return { reason: failure.kind === 'throttled' ? BUSY : failure.error, complete: false };
+}
+
+/** Decides whether the run ends after a round: every situation tested from round 2 on, or all 3 rounds played. */
+function stopAfter(state: RunState, round: number): Stop | undefined {
+  if (round >= 2 && state.run.coverage.uncovered.length === 0) return { reason: ALL_TESTED, complete: true };
+  return round >= MAX_ROUNDS ? { reason: ROUNDS_DONE, complete: true } : undefined;
+}
+
+/** Plays one round and saves it; returns why the run stops after it, or nothing to play the next. */
+async function playRound(state: RunState, round: number, emit: JobListener): Promise<Stop | undefined> {
+  const found = await findCitizens(state, round);
+  if (!found.ok) return stopFor(found);
+  testCitizens(state, found.data);
+  const judging = await judgeNew(state);
+  refreshFindings(state, round);
+  const saved = await saveRun(state);
+  if (!saved.ok) return stopFor(saved);
+  emit(progressEvent(state, round));
+  return judging ? stopFor(judging) : stopAfter(state, round);
+}
+
+/** Plays rounds until one says the run stops; round 3 always does. */
+async function playRounds(state: RunState, emit: JobListener): Promise<Stop> {
+  for (let round = 1; ; round += 1) {
+    const stop = await playRound(state, round, emit);
+    if (stop) return stop;
+  }
+}
+
+/** Saves a new running run, numbered after the project's runs as they are then, and sets up the state rounds share. */
+async function openRun(plan: RunPlan, signal: AbortSignal): Promise<Result<RunState>> {
+  const run: Run = {
+    id: '', version: plan.version, status: 'running', rounds: 0, journeys: [], coverage: measureCoverage(plan.factors, plan.model, []),
+    stopReason: '', startedAt: new Date().toISOString(), costUsd: 0,
+  };
+  const opened = await updateProject(plan.projectId, (project) => {
+    run.id = `run-${project.runs.length + 1}`;
+    return ok({ ...project, runs: [...project.runs, run] });
+  });
+  if (!opened.ok) return opened;
+  const previous = opened.data.issues;
+  return ok({ plan, signal, run, previous, tested: [], judged: [], issues: previous, calls: [], savedCalls: 0 });
+}
+
+/** Ends the run: done when it finished, incomplete when it stopped early; saves it and returns it. */
+async function closeRun(state: RunState, stop: Stop): Promise<Result<Run>> {
+  state.run.status = stop.complete ? 'done' : 'incomplete';
+  state.run.stopReason = stop.reason;
+  const saved = await saveRun(state);
+  return saved.ok ? ok(state.run) : saved;
+}
+
+/** Tests a project's latest confirmed version in up to 3 rounds, saving after each; gives the finished run. */
+export async function runTest(project: Project, emit: JobListener, signal: AbortSignal): Promise<Result<Run>> {
+  const plan = await planRun(project);
+  if (!plan.ok) return plan;
+  const opened = await openRun(plan.data, signal);
+  if (!opened.ok) return opened;
+  const stop = await playRounds(opened.data, emit);
+  return closeRun(opened.data, stop);
+}
+
+/** The run job: tests the project and ends with the run's id, or with the plain reason no run could start. */
+async function runJob(project: Project, emit: JobListener, signal: AbortSignal): Promise<void> {
+  const tested = await runTest(project, emit, signal);
+  if (!tested.ok) return emit({ type: 'failed', message: tested.error, kind: tested.kind ?? 'unknown' });
+  emit({ type: 'done', data: { runId: tested.data.id } });
+}
+
+/** Checks the project can be tested and starts the run job in the background; returns the job id. */
+export async function startTestRun(projectId: string): Promise<Result<string>> {
+  const loaded = await loadProject(projectId);
+  if (!loaded.ok) return loaded;
+  const ready = checkReady(loaded.data);
+  if (!ready.ok) return ready;
+  // Checked after the last await, so two presses at once can never start two runs.
+  if (findRunningJob(projectId, 'run')) return fail(STILL_RUNNING, 'conflict');
+  return ok(startJob('run', projectId, (emit, signal) => runJob(loaded.data, emit, signal)));
+}
+
+/** Loads one saved run of a project. */
+export async function loadRun(projectId: string, runId: string): Promise<Result<Run>> {
+  const loaded = await loadProject(projectId);
+  if (!loaded.ok) return loaded;
+  const run = loaded.data.runs.find((candidate) => candidate.id === runId);
+  return run ? ok(run) : fail(RUN_GONE, 'not_found');
+}

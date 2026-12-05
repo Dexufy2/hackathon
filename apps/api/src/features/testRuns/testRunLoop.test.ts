@@ -1,0 +1,258 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  fail, fixtureModel, ok,
+  type AiCall, type Citizen, type Journey, type PolicyModel, type Population, type Project, type Run,
+} from '@civic/core';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JobEvent } from '../../services/jobService.js';
+import { judgeUnknown } from '../../services/ai/citizenReasoner.js';
+import { proposeEdgeCases, type ProposedCitizen } from '../../services/ai/testArchitect.js';
+
+vi.mock('../../services/ai/testArchitect.js', () => ({ proposeEdgeCases: vi.fn() }));
+vi.mock('../../services/ai/citizenReasoner.js', () => ({ judgeUnknown: vi.fn() }));
+const mockArchitect = vi.mocked(proposeEdgeCases);
+const mockJudge = vi.mocked(judgeUnknown);
+
+// config reads CIVIC_DATA_DIR when first imported, so the loop and stores are imported after the env is stubbed.
+let runTest: typeof import('./testRunLoop.js')['runTest'];
+let store: typeof import('../../services/projectStore.js');
+let uploads: typeof import('../../services/uploadStore.js');
+let dataDir: string;
+
+beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'civic-testruns-'));
+  vi.stubEnv('CIVIC_DATA_DIR', dataDir);
+  runTest = (await import('./testRunLoop.js')).runTest;
+  store = await import('../../services/projectStore.js');
+  uploads = await import('../../services/uploadStore.js');
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(dataDir, { recursive: true, force: true });
+});
+beforeEach(() => {
+  mockArchitect.mockReset();
+  mockJudge.mockReset();
+});
+
+const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
+const BEDROCK_BUSY = 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.';
+const ONLY_SWK: Population = { mode: 'public', states: ['SWK'] };
+const STUCK = { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false', hasHelper: 'true' };
+
+/** Builds a priced AI call for the fake services. */
+function fakeCall(costUsd = 0.01, purpose = 'test architect'): AiCall {
+  return { id: `ai-${Math.random()}`, purpose, modelId: 'test-model', inputTokens: 100, outputTokens: 50, latencyMs: 1, costUsd, output: null, at: '2026-12-05T00:00:00.000Z' };
+}
+
+/** Wraps proposed citizens as the architect's successful result. */
+function proposals(citizens: ProposedCitizen[], costUsd = 0.01) {
+  return ok({ data: { citizens }, call: fakeCall(costUsd) });
+}
+
+/** Makes one proposed citizen at the given levels. */
+function proposed(n: number, levels: Record<string, string>): ProposedCitizen {
+  return { name: `Architect person ${n}`, story: `Story number ${n}.`, levels };
+}
+
+/** The Appendix A model, but clause 10 doesn't say whether someone else may acknowledge for the recipient. */
+function proxyUnclearModel(): PolicyModel {
+  const model = fixtureModel(['app']);
+  return { ...model, rules: model.rules.map((rule) => (rule.kind === 'step' ? { ...rule, proxyAllowed: 'unknown' as const } : rule)) };
+}
+
+/** Creates a saved project with a confirmed version 1 of the model and the given population. */
+async function makeProject(model: PolicyModel, population: Population, extra: Partial<Project> = {}): Promise<Project> {
+  const created = await store.createProject('SKAS 2026');
+  if (!created.ok) throw new Error(created.error);
+  const project: Project = { ...created.data, versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: '2026-12-05T00:00:00.000Z' }], population, ...extra };
+  await store.saveProject(project);
+  return project;
+}
+
+/** Creates a private-mode project whose uploaded rows have income, app, counter and helper columns. */
+async function makePrivateProject(model: PolicyModel, rows: string[][]): Promise<Project> {
+  const mapping = { income: 'householdIncome', app: 'appAccess', counter: 'counterReachable', helper: 'hasHelper' } as const;
+  const project = await makeProject(model, { mode: 'private', fileName: 'people.csv', rowCount: rows.length, mapping });
+  await uploads.saveRows(project.id, { fileName: 'people.csv', headers: ['income', 'app', 'counter', 'helper'], rows });
+  return project;
+}
+
+/** Runs a test to its end and returns the run with every event emitted on the way. */
+async function play(project: Project, signal = new AbortController().signal, onEvent?: (e: JobEvent) => void) {
+  const events: JobEvent[] = [];
+  const result = await runTest(project, (e) => { events.push(e); onEvent?.(e); }, signal);
+  if (!result.ok) throw new Error(result.error);
+  return { run: result.data, events, progress: events.filter((e) => e.type === 'progress').map((e) => (e as { data: ProgressData }).data) };
+}
+
+interface ProgressData { round: number; citizensTested: number; issues: { confirmed: number; judgement: number }; coverage: Run['coverage']; situationCells: unknown[] }
+
+/** Loads a saved project or fails the test. */
+async function reload(id: string): Promise<Project> {
+  const loaded = await store.loadProject(id);
+  if (!loaded.ok) throw new Error(loaded.error);
+  return loaded.data;
+}
+
+describe('runTest', () => {
+  it('round 1 runs without any AI call and covers every measurable pair', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    let architectCallsAtRound1 = -1;
+    const { run, progress, events } = await play(project, undefined, (e) => {
+      if (e.type === 'progress' && (e.data as ProgressData).round === 1) architectCallsAtRound1 = mockArchitect.mock.calls.length;
+    });
+    expect(architectCallsAtRound1).toBe(0);
+    expect(progress[0]?.coverage.uncovered).toHaveLength(0);
+    expect(progress[0]).toMatchObject({ round: 1, issues: { confirmed: 1, judgement: 0 } });
+    expect(progress[0]?.citizensTested).toBeGreaterThan(0);
+    expect(progress[0]?.situationCells).toHaveLength(12);
+    expect(events.every((e) => e.type !== 'progress' || typeof e.message === 'string')).toBe(true);
+    expect(mockArchitect).toHaveBeenCalledTimes(1);
+    expect(mockJudge).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ id: 'run-1', version: 1, status: 'done', rounds: 2, stopReason: 'All situations tested', costUsd: 0.01 });
+    const saved = await reload(project.id);
+    expect(saved.runs).toEqual([run]);
+    expect(saved.suite.length).toBe(run.journeys.length);
+    expect(saved.suite.every((c) => c.round === 1 && c.id.startsWith('CZ-SWK-') && c.createdInVersion === 1)).toBe(true);
+    expect(saved.issues.map((i) => i.key)).toEqual(['10:step:acknowledge:channel']);
+    expect(saved.aiLog).toHaveLength(1);
+  });
+
+  it('never lets the AI mark a fact as from data', async () => {
+    const sneaky = { ...proposed(1, { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false' }), source: 'data', facts: [{ key: 'householdIncome', value: 100, source: 'data' }] };
+    mockArchitect.mockResolvedValue(proposals([sneaky as ProposedCitizen, proposed(2, { incomeBand: 'above', appAccess: 'usable', counterReachable: 'true' })]));
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    await play(project);
+    const added = (await reload(project.id)).suite.filter((c) => c.round === 2);
+    expect(added.map((c) => c.id)).toEqual(['CZ-R2-0001', 'CZ-R2-0002']);
+    expect(added[0]).toMatchObject({ name: 'Architect person 1', story: 'Story number 1.', origin: 'architect', createdInVersion: 1 });
+    expect(added[0]).not.toHaveProperty('source');
+    for (const citizen of added) expect(citizen.facts.every((f) => f.source === 'assumed')).toBe(true);
+    const fact = (c: Citizen | undefined, key: string) => c?.facts.find((f) => f.key === key)?.value;
+    expect(fact(added[0], 'householdIncome')).not.toBe(100);
+    expect(fact(added[0], 'appAccess')).toBe('not_usable');
+    expect(fact(added[0], 'counterReachable')).toBe(false);
+  });
+
+  it('ends incomplete and keeps journeys when sign-in expires', async () => {
+    mockArchitect.mockResolvedValue(fail(AUTH_EXPIRED, 'auth_expired'));
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    const { run } = await play(project);
+    expect(run.status).toBe('incomplete');
+    expect(run.stopReason).toContain('aws sso login');
+    expect(run.rounds).toBe(1);
+    expect(run.journeys.length).toBeGreaterThan(0);
+    expect((await reload(project.id)).runs[0]).toEqual(run);
+  });
+
+  it('ends the round early when Bedrock keeps throttling', async () => {
+    mockArchitect.mockResolvedValue(fail(BEDROCK_BUSY, 'throttled'));
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    const { run } = await play(project);
+    expect(run).toMatchObject({ status: 'incomplete', stopReason: 'The AI service is busy. Partial results are saved.', rounds: 1 });
+    expect(run.journeys.length).toBeGreaterThan(0);
+  });
+
+  it('judges at most 6 policy_unclear journeys, at most 3 at a time, as judgement issues with an AI note', async () => {
+    mockArchitect.mockResolvedValue(proposals(Array.from({ length: 8 }, (_, n) => proposed(n, STUCK))));
+    const flight = { now: 0, most: 0 };
+    mockJudge.mockImplementation(async () => {
+      flight.now += 1;
+      flight.most = Math.max(flight.most, flight.now);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      flight.now -= 1;
+      return ok({ data: { assessment: 'likely_route' as const, reasoning: 'A family member may most likely help.', clauseIds: ['10'] }, call: fakeCall(0.001, 'citizen judgement') });
+    });
+    const project = await makeProject(proxyUnclearModel(), ONLY_SWK);
+    const { run, progress } = await play(project);
+    expect(mockJudge).toHaveBeenCalledTimes(6);
+    expect(flight.most).toBeLessThanOrEqual(3);
+    const judgedJourneys = mockJudge.mock.calls.map(([input]) => input.journey);
+    expect(judgedJourneys.every((j) => j.unknownCause?.kind === 'policy_unclear')).toBe(true);
+    const unclear = run.journeys.filter((j: Journey) => j.unknownCause?.kind === 'policy_unclear');
+    expect(unclear.length).toBeGreaterThan(6);
+    expect(judgedJourneys.map((j) => j.citizenId)).toEqual(unclear.slice(0, 6).map((j) => j.citizenId));
+    const saved = await reload(project.id);
+    const judgements = saved.issues.filter((i) => i.type === 'judgement');
+    expect(judgements).toHaveLength(6);
+    expect(judgements[0]).toMatchObject({ kind: 'unclear_rule', severity: 'medium', clauseId: '10', status: 'new', witnessIds: [unclear[0]?.citizenId] });
+    expect(judgements[0]?.aiNote).toContain('A family member may most likely help.');
+    expect(new Set(saved.issues.map((i) => i.id)).size).toBe(saved.issues.length);
+    expect(progress.at(-1)?.issues.judgement).toBe(6);
+    expect(saved.aiLog.filter((c) => c.purpose === 'citizen judgement')).toHaveLength(6);
+  });
+
+  it('keeps every issue id unique when a later round finds a new confirmed issue', async () => {
+    mockArchitect.mockResolvedValue(proposals([proposed(1, { ...STUCK, hasHelper: 'false' })]));
+    mockJudge.mockResolvedValue(ok({ data: { assessment: 'cannot_tell' as const, reasoning: 'Clause 10 is silent.', clauseIds: ['10'] }, call: fakeCall(0.001) }));
+    const project = await makePrivateProject(proxyUnclearModel(), [['3000', 'tidak', 'tidak', 'ya']]);
+    await play(project);
+    const { issues } = await reload(project.id);
+    expect(issues.map((i) => [i.type, i.kind]).sort()).toEqual([['confirmed', 'no_route'], ['confirmed', 'unclear_rule'], ['judgement', 'unclear_rule']]);
+    expect(new Set(issues.map((i) => i.id)).size).toBe(3);
+    expect(new Set(issues.map((i) => i.key)).size).toBe(3);
+  });
+
+  it('tests the private rows in round 1 and stops at the cost cap, counting spend reported through onSpend', async () => {
+    mockArchitect.mockImplementation(async (_input, onSpend) => {
+      onSpend?.(fakeCall(0.7));
+      return proposals([], 0.4);
+    });
+    const project = await makePrivateProject(fixtureModel(['app']), [['3000', 'ya', 'ya', 'tidak'], ['4100', 'tidak', 'ya', 'tidak']]);
+    const { run } = await play(project);
+    expect(mockArchitect).toHaveBeenCalledTimes(1);
+    expect(run).toMatchObject({ status: 'incomplete', stopReason: 'Cost limit reached', rounds: 2 });
+    expect(run.costUsd).toBeCloseTo(1.1, 10);
+    const saved = await reload(project.id);
+    expect(saved.suite.map((c) => [c.id, c.origin, c.createdInVersion])).toEqual([['CZ-ROW-0001', 'private_row', 1], ['CZ-ROW-0002', 'private_row', 1]]);
+    expect(saved.aiLog.map((c) => c.costUsd)).toEqual([0.7, 0.4]);
+  });
+
+  it('stops judging at the cost cap', async () => {
+    mockJudge.mockResolvedValue(ok({ data: { assessment: 'likely_blocked' as const, reasoning: 'No helper rule.', clauseIds: ['10'] }, call: fakeCall(0.6) }));
+    const rows = Array.from({ length: 8 }, () => ['3000', 'tidak', 'tidak', 'ya']);
+    const project = await makePrivateProject(proxyUnclearModel(), rows);
+    const { run } = await play(project);
+    expect(run).toMatchObject({ status: 'incomplete', stopReason: 'Cost limit reached', rounds: 1 });
+    expect(mockJudge.mock.calls.length).toBeLessThan(6);
+    expect(mockArchitect).not.toHaveBeenCalled();
+  });
+
+  it('fails with "Upload a CSV file first." when the private rows are gone', async () => {
+    const project = await makeProject(fixtureModel(['app']), { mode: 'private', fileName: 'gone.csv', rowCount: 3, mapping: { income: 'householdIncome' } });
+    const result = await runTest(project, () => {}, new AbortController().signal);
+    expect(result).toMatchObject({ ok: false, error: 'Upload a CSV file first.' });
+    expect((await reload(project.id)).runs).toEqual([]);
+  });
+
+  it('keeps issue ids across two runs and never drops an officer\'s own citizens', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    const officer = { id: 'CZ-OFF-001', name: 'Pak Hamid', story: 'Added by the officer.', facts: [], origin: 'officer', round: 0, createdInVersion: 1 } as unknown as Citizen;
+    const stale = { ...officer, id: 'OLD-0001', origin: 'pairwise' } as Citizen;
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK, { suite: [officer, stale] });
+    await play(project);
+    const first = await reload(project.id);
+    await play(first);
+    const second = await reload(project.id);
+    expect(second.runs.map((r) => r.id)).toEqual(['run-1', 'run-2']);
+    expect(first.issues.map((i) => i.id)).toEqual(['CZ-001']);
+    expect(second.issues.map((i) => [i.id, i.key])).toEqual([['CZ-001', '10:step:acknowledge:channel']]);
+    expect(second.suite.filter((c) => c.id === 'CZ-OFF-001')).toHaveLength(1);
+    expect(second.suite.some((c) => c.id === 'OLD-0001')).toBe(false);
+    expect(second.suite).toHaveLength(first.suite.length);
+  });
+
+  it('stops with "Cancelled" at the next check and keeps every finished journey', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    const controller = new AbortController();
+    const { run } = await play(project, controller.signal, (e) => { if (e.type === 'progress') controller.abort(); });
+    expect(run).toMatchObject({ status: 'incomplete', stopReason: 'Cancelled', rounds: 1 });
+    expect(run.journeys.length).toBeGreaterThan(0);
+    expect(mockArchitect).not.toHaveBeenCalled();
+  });
+});

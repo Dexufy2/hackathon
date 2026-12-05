@@ -1,0 +1,129 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fixtureModel, ok, type AiCall, type PolicyVersion, type Population, type Project, type Run } from '@civic/core';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
+import { followJob, type JobEvent } from '../../services/jobService.js';
+
+vi.mock('../../services/ai/testArchitect.js', () => ({ proposeEdgeCases: vi.fn() }));
+vi.mock('../../services/ai/citizenReasoner.js', () => ({ judgeUnknown: vi.fn() }));
+const mockArchitect = vi.mocked(proposeEdgeCases);
+
+// config reads CIVIC_DATA_DIR when first imported, so the app and store are imported after the env is stubbed.
+let app: typeof import('../../app.js')['app'];
+let store: typeof import('../../services/projectStore.js');
+let dataDir: string;
+const WEB_ORIGIN = 'http://localhost:5173';
+const SWK: Population = { mode: 'public', states: ['SWK'] };
+const CALL: AiCall = { id: 'ai-1', purpose: 'test architect', modelId: 'test-model', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.01, output: null, at: '2026-12-05T00:00:00.000Z' };
+
+beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'civic-runroutes-'));
+  vi.stubEnv('CIVIC_DATA_DIR', dataDir);
+  app = (await import('../../app.js')).app;
+  store = await import('../../services/projectStore.js');
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(dataDir, { recursive: true, force: true });
+});
+beforeEach(() => {
+  mockArchitect.mockReset();
+  mockArchitect.mockResolvedValue(ok({ data: { citizens: [] }, call: CALL }));
+});
+
+/** Builds version 1 of the Appendix A policy, confirmed unless said otherwise. */
+function version(confirmed = true): PolicyVersion {
+  return { number: 1, model: fixtureModel(['app']), editedClauseIds: [], ...(confirmed ? { confirmedAt: '2026-12-05T00:00:00.000Z' } : {}) };
+}
+
+/** Creates a saved project with the given versions and population. */
+async function makeProject(versions: PolicyVersion[], population?: Population): Promise<Project> {
+  const created = await store.createProject('SKAS 2026');
+  if (!created.ok) throw new Error(created.error);
+  const project: Project = { ...created.data, versions, ...(population ? { population } : {}) };
+  await store.saveProject(project);
+  return project;
+}
+
+/** Starts a test run from the web app. */
+async function postRun(projectId: string): Promise<Response> {
+  return app.request(`/api/projects/${projectId}/runs`, { method: 'POST', headers: { origin: WEB_ORIGIN } });
+}
+
+/** Collects a job's events until it is done or failed. */
+async function eventsOf(jobId: string): Promise<JobEvent[]> {
+  const events: JobEvent[] = [];
+  for await (const event of followJob(jobId)) events.push(event);
+  return events;
+}
+
+describe('POST /api/projects/:id/runs', () => {
+  it('starts a run job whose done event carries the run id', async () => {
+    const project = await makeProject([version()], SWK);
+    const res = await postRun(project.id);
+    expect(res.status).toBe(200);
+    const { jobId } = (await res.json()) as { jobId: string };
+    const events = await eventsOf(jobId);
+    expect(events.filter((e) => e.type === 'progress').map((e) => (e as { data: { round: number } }).data.round)).toEqual([1, 2]);
+    expect(events.at(-1)).toEqual({ type: 'done', data: { runId: 'run-1' } });
+  });
+
+  it('returns 404 for a project that does not exist', async () => {
+    const res = await postRun('p-missing');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'This project no longer exists.' });
+  });
+
+  it('asks for a confirmed reading first', async () => {
+    const project = await makeProject([version(false)], SWK);
+    const res = await postRun(project.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Confirm the policy reading first.' });
+  });
+
+  it('asks who to test first', async () => {
+    const project = await makeProject([version()]);
+    const res = await postRun(project.id);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Choose who to test first.' });
+  });
+
+  it('refuses a second run while one is still running', async () => {
+    let release = (): void => {};
+    mockArchitect.mockImplementation(() => new Promise((resolve) => { release = () => resolve(ok({ data: { citizens: [] }, call: CALL })); }));
+    const project = await makeProject([version()], SWK);
+    const first = (await (await postRun(project.id)).json()) as { jobId: string };
+    await vi.waitFor(() => expect(mockArchitect).toHaveBeenCalled());
+    const second = await postRun(project.id);
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: 'A test is already running. Wait for it to finish.' });
+    release();
+    expect((await eventsOf(first.jobId)).at(-1)).toEqual({ type: 'done', data: { runId: 'run-1' } });
+  });
+
+  it('refuses a cross-site request', async () => {
+    const project = await makeProject([version()], SWK);
+    const res = await app.request(`/api/projects/${project.id}/runs`, { method: 'POST', headers: { origin: 'https://evil.example' } });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('GET /api/projects/:id/runs/:runId', () => {
+  it('returns the saved run', async () => {
+    const project = await makeProject([version()], SWK);
+    const { jobId } = (await (await postRun(project.id)).json()) as { jobId: string };
+    await eventsOf(jobId);
+    const res = await app.request(`/api/projects/${project.id}/runs/run-1`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: 'run-1', status: 'done', stopReason: 'All situations tested' } satisfies Partial<Run>);
+  });
+
+  it('says when the run does not exist', async () => {
+    const project = await makeProject([version()], SWK);
+    const res = await app.request(`/api/projects/${project.id}/runs/run-9`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'This test run no longer exists.' });
+  });
+});

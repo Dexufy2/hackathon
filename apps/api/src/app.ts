@@ -6,6 +6,7 @@ import { jobRoutes } from './features/jobs/index.js';
 import { policyRoutes } from './features/policy/index.js';
 import { populationRoutes } from './features/population/index.js';
 import { projectRoutes } from './features/projects/index.js';
+import { testRunRoutes } from './features/testRuns/index.js';
 import { serverSettings } from './services/appSettings.js';
 import { loadDataPack } from './services/dataPackService.js';
 import { parseError } from './utils/errorParser.js';
@@ -20,6 +21,7 @@ app.use('/api/*', csrf({ origin: serverSettings.webOrigin }));
 app.route('/api/projects', projectRoutes);
 app.route('/api/projects', policyRoutes);
 app.route('/api/projects', populationRoutes);
+app.route('/api/projects', testRunRoutes);
 app.route('/api/jobs', jobRoutes);
 
 app.get('/api/datapack', async (c) => {
