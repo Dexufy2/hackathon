@@ -7,4 +7,10 @@ export type TransitionKind = 'fixed' | 'still_broken' | 'side_effect' | 'intende
 
 export interface Transition { citizenId: string; before: Outcome; after: Outcome; kind: TransitionKind; issueKeyBefore?: string; issueKeyAfter?: string }
 
-export interface RetestResult { fromVersion: number; toVersion: number; transitions: Transition[]; newIssueKeys: string[]; counts: Record<TransitionKind, number> }
+// The officer's call on one side effect or intended change: keep it ("This is intended") or undo it.
+export interface ChangeDecision { citizenId: string; decision: 'approve' | 'reject'; at: string }
+
+export interface RetestResult {
+  fromVersion: number; toVersion: number; transitions: Transition[]; newIssueKeys: string[]; counts: Record<TransitionKind, number>;
+  decisions?: ChangeDecision[];                      // the latest one per citizen
+}

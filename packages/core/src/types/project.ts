@@ -7,7 +7,10 @@ import type { ChangeIntent, RetestResult } from './retest.js';
 
 // Shapes for a saved project: its policy versions, population, test runs, issues and AI log.
 
-export interface PolicyVersion { number: number; model: PolicyModel; confirmedAt?: string; intent?: ChangeIntent[]; intentNote?: string; editedClauseIds: ClauseId[] }
+export interface PolicyVersion {
+  number: number; model: PolicyModel; confirmedAt?: string; intent?: ChangeIntent[]; intentNote?: string; editedClauseIds: ClauseId[];
+  aiSuggested?: true;                                // an edit used the AI's stored fix word for word; officer-typed text never sets it
+}
 
 export type Population = { mode: 'public'; states: StateCode[] } | { mode: 'private'; fileName: string; rowCount: number; mapping: Record<string, FactKey> };
 

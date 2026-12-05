@@ -3,7 +3,7 @@ import { fixtureModel, type Clause, type PolicyRule, type Question } from '@civi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../config/env.js';
 import { setSendForTests } from '../bedrockService.js';
-import { applyAnswers, readClauses } from './policyReader.js';
+import { applyAnswers, readClauses, rereadClauses } from './policyReader.js';
 
 /** Builds a Converse reply whose only content is one tool call with the given input. */
 function reply(input: unknown): ConverseCommandOutput {
@@ -97,5 +97,40 @@ describe('applyAnswers', () => {
     expect(r.data.data.rules).toEqual([{ ...stepRule, proxyAllowed: 'unknown', source: 'document' }]);
     const { system } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
     for (const field of ['lateOutcome', 'appealAvailable', 'proxyAllowed']) expect(system).toMatch(new RegExp(`"not_sure".*${field}`));
+  });
+});
+
+describe('rereadClauses', () => {
+  afterEach(() => { setSendForTests(); });
+
+  const model = fixtureModel(['app']);
+  const edited: Clause[] = [{ id: '10', page: 2, text: 'The recipient must acknowledge the SKAS claim request once at an authorised counter.' }];
+
+  it('asks the reasoning model with 6000 max tokens to read only the edited clauses, with the rest of the policy as context', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
+    setSendForTests(send);
+    const r = await rereadClauses(model, edited);
+    expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] }, call: { purpose: 'policy rereading' } } });
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.modelId).toBe(config.models.reasoning);
+    expect(input.inferenceConfig).toEqual({ maxTokens: 6000 });
+    const { system, prompt } = promptsOf(input);
+    expect(system).toMatch(/every clause ID/i);
+    expect(system).toMatch(/word for word/i);
+    expect(prompt).toContain('Answer for exactly these clause IDs: 10.');
+    expect(prompt).toContain('once at an authorised counter');
+    expect(prompt).toContain(model.clauses[0]?.text ?? 'clause 4');
+    expect(prompt).toContain('"id":"R4"');
+    // The old wording of clause 10 and its old rule are never sent: the AI reads the new wording afresh.
+    expect(prompt).not.toContain('S Pay Global app');
+    expect(prompt).not.toContain('"id":"R10"');
+  });
+
+  it('reports a failed but billed attempt through onSpend', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ readings: 'not a list' })));
+    const onSpend = vi.fn();
+    const r = await rereadClauses(model, edited, onSpend);
+    expect(r).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(onSpend).toHaveBeenCalledTimes(2);
   });
 });

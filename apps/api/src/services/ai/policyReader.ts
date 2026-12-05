@@ -5,7 +5,8 @@ import {
 } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
 
-// The AI policy reader: reads clauses into rules in the fixed format, and rewrites clauses the officer clarified.
+// The AI policy reader: reads clauses into rules in the fixed format, rereads clauses the officer rewrote, and
+// rewrites clauses the officer clarified.
 
 export interface ReadingContext { title: string; definitions: Clause[] }
 export type AnswerUpdate = z.infer<typeof AnswerUpdateSchema>;
@@ -61,6 +62,27 @@ export async function readClauses(chunk: Clause[], context: ReadingContext, onSp
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy reading', tier: 'reasoning', system: READ_SYSTEM, prompt: buildReadPrompt(chunk, context),
+    schema: ReadingChunkSchema, toolName: 'record_reading', maxTokens: 6000, onSpend,
+  });
+}
+
+/** Builds the rereading prompt: the rest of the policy and its rules as context, then the rewritten clauses to answer. */
+function buildRereadPrompt(model: PolicyModel, edited: Clause[]): string {
+  const ids = new Set(edited.map((clause) => clause.id));
+  const others = model.clauses.filter((clause) => !ids.has(clause.id));
+  const otherRules = model.rules.filter((rule) => !ids.has(rule.clauseId));
+  return [
+    `The rest of the policy, as context only (do not answer for these clauses):\n${formatClauses(others)}`,
+    `Rules already read from those clauses (give new rules ids these don't use):\n${JSON.stringify(otherRules)}`,
+    `The officer rewrote these clauses. Read them. Answer for exactly these clause IDs: ${[...ids].join(', ')}.\n\n${formatClauses(edited)}`,
+  ].join('\n\n');
+}
+
+/** Asks the AI to read the rewritten clauses afresh, with the rest of the model as context. */
+export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpend?: SpendLog):
+  Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
+  return callForJson({
+    purpose: 'policy rereading', tier: 'reasoning', system: READ_SYSTEM, prompt: buildRereadPrompt(model, edited),
     schema: ReadingChunkSchema, toolName: 'record_reading', maxTokens: 6000, onSpend,
   });
 }

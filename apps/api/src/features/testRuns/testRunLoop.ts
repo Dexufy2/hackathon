@@ -4,11 +4,12 @@ import {
 } from '@civic/core';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
 import { runLimits } from '../../services/appSettings.js';
-import { findRunningJob, startJob, type JobEvent, type JobListener } from '../../services/jobService.js';
+import { startJob, type JobEvent, type JobListener } from '../../services/jobService.js';
 import { loadProject, updateProject } from '../../services/projectStore.js';
 import { judgeCases, mergeJudgements, pickUnclear, unclearCases, type Case, type Failure, type JudgedCase } from './judgementIssues.js';
 import { checkReady, planRun, proposalsToCitizens, summariseLevels, type RunPlan } from './roundCitizens.js';
 import { situationCells } from './situationCells.js';
+import { RUN_JOB, STILL_RUNNING, isTesting } from './testJobs.js';
 
 // The test-run job. Round 1 tests citizens built by code, rounds 2 and 3 add the AI's edge cases, and journeys the
 // policy leaves unclear get the AI's view. Only runJourney decides outcomes. The run keeps its own state and saves
@@ -27,7 +28,6 @@ const KEPT_ORIGINS: readonly string[] = ['officer'];
 const ALL_TESTED = 'All situations tested';
 const ROUNDS_DONE = '3 rounds done';
 const BUSY = 'The AI service is busy. Partial results are saved.';
-const STILL_RUNNING = 'A test is already running. Wait for it to finish.';
 const RUN_GONE = 'This test run no longer exists.';
 
 /** Adds up what every AI call of the run cost, failed but billed attempts included. */
@@ -43,7 +43,7 @@ function checkGate(state: RunState): Failure | undefined {
 }
 
 /** Keeps the issues this run still sees: those with witnesses, and wording issues, which never have any. */
-function liveIssues(issues: Issue[]): Issue[] {
+export function liveIssues(issues: Issue[]): Issue[] {
   return issues.filter((issue) => issue.witnessIds.length > 0 || issue.kind === 'wording');
 }
 
@@ -58,7 +58,7 @@ async function findCitizens(state: RunState, round: number): Promise<Result<Citi
   const proposed = await proposeEdgeCases(input, (call) => { state.calls.push(call); });
   if (!proposed.ok) return proposed;
   state.calls.push(proposed.data.call);
-  return ok(proposalsToCitizens(proposed.data.data.citizens, plan, round));
+  return ok(proposalsToCitizens(proposed.data.data.citizens, plan, { round, idPrefix: `CZ-R${round}` }));
 }
 
 /** Walks each new citizen through the run's version with runJourney. */
@@ -194,8 +194,8 @@ export async function startTestRun(projectId: string): Promise<Result<string>> {
   const ready = checkReady(loaded.data);
   if (!ready.ok) return ready;
   // Checked after the last await, so two presses at once can never start two runs.
-  if (findRunningJob(projectId, 'run')) return fail(STILL_RUNNING, 'conflict');
-  return ok(startJob('run', projectId, (emit, signal) => runJob(loaded.data, emit, signal)));
+  if (isTesting(projectId)) return fail(STILL_RUNNING, 'conflict');
+  return ok(startJob(RUN_JOB, projectId, (emit, signal) => runJob(loaded.data, emit, signal)));
 }
 
 /** Loads one saved run of a project. */

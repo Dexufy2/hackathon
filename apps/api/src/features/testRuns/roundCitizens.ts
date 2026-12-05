@@ -7,10 +7,11 @@ import type { ProposedCitizen } from '../../services/ai/testArchitect.js';
 import { loadRows } from '../../services/uploadStore.js';
 
 // Who each round tests. Round 1 is built by code: every pair of factor levels for a public population, or the
-// officer's own rows for a private one. Rounds 2 and 3 turn the AI's proposed levels into citizens through the
-// same citizen factory, so every fact's value and source is set by code, and never 'data'.
+// officer's own rows for a private one. Rounds 2 and 3, and a discovery round after an edit, turn the AI's proposed
+// levels into citizens through the same citizen factory, so every fact's value and source is set by code, and never 'data'.
 
 export interface RunPlan { projectId: string; model: PolicyModel; version: number; states: StateCode[]; factors: Factor[]; firstCitizens: Citizen[] }
+export interface CitizenIds { round: number; idPrefix: string; first?: number }
 interface Ready { version: PolicyVersion; population: Population }
 
 const NOT_CONFIRMED = 'Confirm the policy reading first.';
@@ -71,15 +72,24 @@ function asProposed(citizen: Citizen, proposal: ProposedCitizen): Citizen {
   return { ...citizen, name: proposal.name, story: proposal.story, origin: 'architect', facts: citizen.facts.map(neverFromData) };
 }
 
-/** Turns the AI's proposals into round citizens, numbered CZ-R2-0001 and up; only their levels set any fact. */
-export function proposalsToCitizens(proposals: ProposedCitizen[], plan: RunPlan, round: number): Citizen[] {
+/** Turns the AI's proposals into citizens numbered from ids.first (1 when not given) after the prefix, as in CZ-R2-0001;
+ * only their levels set any fact. */
+export function proposalsToCitizens(proposals: ProposedCitizen[], plan: RunPlan, ids: CitizenIds): Citizen[] {
   // Rows hold only the factors the AI chose levels for, as pairwise rows hold only the factors in play.
   const cases = proposals.map((proposal) => proposal.levels as Record<FactorKey, string>);
-  const built = casesToCitizens(cases, plan.model, { round, version: plan.version, idPrefix: `CZ-R${round}`, states: plan.states });
+  const { round, idPrefix, first = 1 } = ids;
+  const built = casesToCitizens(cases, plan.model, { round, version: plan.version, idPrefix, states: plan.states });
   return proposals.flatMap((proposal, i) => {
     const citizen = built[i];
-    return citizen ? [asProposed(citizen, proposal)] : [];
+    return citizen ? [{ ...asProposed(citizen, proposal), id: `${idPrefix}-${String(first + i).padStart(4, '0')}` }] : [];
   });
+}
+
+/** Plans a discovery round on a confirmed version: the states and factors the suite is measured on, and no round 1. */
+export function planDiscovery(project: Project, version: PolicyVersion): RunPlan {
+  const { model, number } = version;
+  const states = project.population?.mode === 'public' ? project.population.states : statesIn(model, project.suite);
+  return { projectId: project.id, model, version: number, states, factors: buildFactorCatalogue(model, states), firstCitizens: [] };
 }
 
 /** Counts the citizens tested so far by their factor levels, as in "3 × incomeBand below, appAccess usable". */

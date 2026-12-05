@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // The real AI services run here, with only the network call faked, so the prompts they build can be read.
 let runTest: typeof import('./testRunLoop.js')['runTest'];
+let discoverIssues: typeof import('./discoveryRound.js')['discoverIssues'];
 let store: typeof import('../../services/projectStore.js');
 let uploads: typeof import('../../services/uploadStore.js');
 let bedrock: typeof import('../../services/bedrockService.js');
@@ -16,6 +17,7 @@ beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'civic-privacy-'));
   vi.stubEnv('CIVIC_DATA_DIR', dataDir);
   runTest = (await import('./testRunLoop.js')).runTest;
+  discoverIssues = (await import('./discoveryRound.js')).discoverIssues;
   store = await import('../../services/projectStore.js');
   uploads = await import('../../services/uploadStore.js');
   bedrock = await import('../../services/bedrockService.js');
@@ -82,6 +84,25 @@ describe('a private-mode run', () => {
     expect(tools.filter((t) => t === 'record_judgement').length).toBeGreaterThanOrEqual(2);
     expect(tools.filter((t) => t === 'propose_citizens')).toHaveLength(2);
     expect(result.data).toMatchObject({ rounds: 3, stopReason: '3 rounds done' });
+    for (const input of sent) {
+      const text = JSON.stringify(input);
+      for (const value of [...RAW_VALUES, AI_NAME, AI_STORY]) expect(text).not.toContain(value);
+    }
+  });
+
+  it('looking for new issues never sends them either, though the suite now holds the private rows', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return fakeAnswer(input); });
+    const project = await makePrivateProject();
+    const tested = await runTest(project, () => {}, new AbortController().signal);
+    if (!tested.ok) throw new Error(tested.error);
+    sent.length = 0;
+    const found = await discoverIssues(project.id, 1, new AbortController().signal);
+    if (!found.ok) throw new Error(found.error);
+    expect(found.data.stopReason).toBe('Looked for new issues');
+    expect(sent.map((input) => input.toolConfig?.tools?.[0]?.toolSpec?.name)).toEqual(['propose_citizens']);
+    const saved = await store.loadProject(project.id);
+    expect(saved.ok && saved.data.suite.filter((citizen) => citizen.origin === 'private_row')).toHaveLength(ROWS.length);
     for (const input of sent) {
       const text = JSON.stringify(input);
       for (const value of [...RAW_VALUES, AI_NAME, AI_STORY]) expect(text).not.toContain(value);

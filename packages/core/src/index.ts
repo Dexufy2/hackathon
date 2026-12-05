@@ -24,7 +24,7 @@ export type { Severity, IssueKind, IssueStatus, Issue } from './types/issue.js';
 
 export type { FactorKey, Factor, Situation, CoverageReport } from './types/coverage.js';
 
-export type { ChangeIntent, TransitionKind, Transition, RetestResult } from './types/retest.js';
+export type { ChangeIntent, TransitionKind, Transition, ChangeDecision, RetestResult } from './types/retest.js';
 
 export type { PercentileBin, StateData, NationalData, DataPack } from './types/dataPack.js';
 export { PercentileBinSchema, StateDataSchema, NationalDataSchema, DataPackSchema } from './types/dataPack.js';
