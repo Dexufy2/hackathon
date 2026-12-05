@@ -7,14 +7,24 @@ import type { RefineDraft } from './useRefineDraft';
 // What the Refine screen reads from the project: which issue to work on, the version a change would start from, a
 // version already made but not yet retested, how to quote a clause, and what a job's AI calls cost.
 
-/** Picks the issue to refine: one on the clause of a version still waiting for its retest, else the one in the
- * address, else the first issue still open. */
-export function issueToRefine(project: Project, asked: string | null): Issue | undefined {
-  const waiting = versionAwaitingRetest(project)?.version.editedClauseIds ?? [];
-  const onWaiting = project.issues.find((issue) => waiting.includes(issue.clauseId));
-  if (onWaiting) return onWaiting;
-  if (asked) return project.issues.find((issue) => issue.id === asked);
-  return project.issues.find((issue) => issue.status !== 'fixed');
+/** Picks the issue to refine. A version still being read keeps the issue it was made for (readingFor). A version
+ * waiting for its questions or its retest keeps its clause: the issue in the address when it is on that clause, else
+ * the first open issue on it, else any issue on it. Otherwise the issue in the address, else the first one still open.
+ * So the reload after Create, which turns the reading into a waiting version, never swaps the issue on screen. */
+export function issueToRefine(project: Project, asked: string | null, readingFor?: string): Issue | undefined {
+  const byId = (id: string | null | undefined) => (id ? project.issues.find((issue) => issue.id === id) : undefined);
+  const reading = byId(readingFor);
+  if (reading) return reading;
+  const waiting = versionAwaitingRetest(project)?.version.editedClauseIds;
+  const onClause = waiting ? project.issues.filter((issue) => waiting.includes(issue.clauseId)) : [];
+  const askedIssue = byId(asked);
+  if (onClause.length > 0) return (askedIssue && onClause.includes(askedIssue) ? askedIssue : undefined) ?? onClause.find(isOpen) ?? onClause[0];
+  return asked ? askedIssue : project.issues.find(isOpen);
+}
+
+/** Says whether an issue still needs a fix. */
+function isOpen(issue: Issue): boolean {
+  return issue.status !== 'fixed';
 }
 
 /** A version the officer made that still needs its questions, its confirmation or its retest, with the one before it. */

@@ -30,9 +30,9 @@ export interface RefineDraftState {
   ready: boolean;
 }
 
-/** Holds the draft for a clause whose current wording is original. */
-export function useRefineDraft(original: string): RefineDraftState {
-  const [draft, setDraft] = useState<RefineDraft>({ text: original, intents: [], note: '' });
+/** Holds the draft for a clause whose current wording is original, starting from seed when one is given. */
+export function useRefineDraft(original: string, seed?: RefineDraft): RefineDraftState {
+  const [draft, setDraft] = useState<RefineDraft>(() => seed ?? { text: original, intents: [], note: '' });
   const wording = draft.text.trim();
   const changed = wording !== original.trim();
 

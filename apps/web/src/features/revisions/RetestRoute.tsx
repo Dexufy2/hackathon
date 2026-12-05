@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { retestWords, stepNames } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { markIssueFixed } from '@services/issueApi';
 import { decideChange, retestVersion } from '@services/revisionApi';
+import { claimFinish, releaseFinish } from './jobMemory';
 import { MessagePane } from './MessagePane';
 import { RetestPending } from './RetestPending';
 import { RetestScreen } from './RetestScreen';
@@ -16,7 +17,8 @@ import { useDiscovery } from './useDiscovery';
 // The Retest step's route element. It reads the open project from the shell and shows the latest retest: the change,
 // how every test citizen moved, the officer's calls on side effects, Mark fixed and Look for new issues. When the
 // latest confirmed version has no retest yet, it offers the one press that runs it; a retest is never run by itself,
-// since each run adds a record. The top bar says which clauses changed and that a retest costs nothing.
+// since each run adds a record, and never twice at once, even when Refine's retest of it is still on its way. The top
+// bar says which clauses changed and that a retest costs nothing.
 
 /** Shows the Retest screen for the open project, or its locked line before any clause has changed. */
 export function RetestRoute() {
@@ -42,12 +44,12 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
   const [cost, setCost] = useState<ShownCost>(RETEST_COST);
   const [retesting, setRetesting] = useState(false);
   const [retestError, setRetestError] = useState<string>();
-  const retestInFlight = useRef(false);
   const latest = latestConfirmed(project)?.number ?? 0;
   const pending = needsRetest(project);
   const result = pending ? undefined : project.retests.at(-1);
   const toVersion = result?.toVersion ?? latest;
   const editedKey = (project.versions.find((version) => version.number === toVersion)?.editedClauseIds ?? []).join('|');
+  // Shows what the last search cost in the top bar, labelled as this search.
   const onCost = useCallback((usd: number) => setCost({ usd, label: retestWords.thisSearch }), []);
   const discovery = useDiscovery({ project, version: latest, reload, onCost });
 
@@ -64,33 +66,36 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
     setRunCostUsd(pending ? null : cost.usd, cost.label);
   }, [pending, cost, setRunCostUsd]);
 
-  /** Replays the suite on the latest confirmed version, once per press, then shows the new retest. */
+  /** Replays the suite on the latest confirmed version, once per press, then shows the new retest with its motion. */
   const runRetest = async () => {
-    if (retestInFlight.current) return;
-    retestInFlight.current = true;
+    if (!claimFinish(project.id)) return;
     setRetesting(true);
     setRetestError(undefined);
     const answer = await retestVersion(project.id, latest);
     if (answer.ok) {
-      await reload();
+      // Set before the reload draws the table, so it plays its motion once instead of drawing and then replaying.
       setFresh(true);
+      await reload();
     } else setRetestError(answer.error);
     setRetesting(false);
-    retestInFlight.current = false;
+    releaseFinish(project.id);
   };
 
+  /** Records the officer's call on a side effect against the latest retest, then reloads to show it. */
   const onDecide: DecideHandler = async (citizenId, decision) => {
     const answer = await decideChange(project.id, project.retests.length - 1, { citizenId, decision });
     if (answer.ok) await reload();
     return answer;
   };
 
+  /** Asks the API to mark the issue fixed, then reloads to show it; the API's refusal goes back to the row. */
   const onMarkFixed: MarkFixedHandler = async (issueId) => {
     const answer = await markIssueFixed(project.id, issueId);
     if (answer.ok) await reload();
     return answer;
   };
 
+  /** Opens Refine to start the next version. */
   const startNextVersion = () => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`);
 
   if (!result) {

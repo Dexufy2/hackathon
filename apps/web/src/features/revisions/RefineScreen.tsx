@@ -22,11 +22,15 @@ import { useRefineDraft, type RefineDraft } from './useRefineDraft';
 // draft is sent it shows the new wording read-only, the AI's reading, and any questions the reading raised, inline,
 // before the retest runs. On the right, who the change is for. RefineRoute feeds it and runs the jobs.
 
-/** Where the new version is: still a draft, being read by the AI, or read and waiting for its questions and retest. */
+/** What a read version is going through after Retest is pressed: its reading confirmed, then its retest. */
+export type VersionStep = 'confirming' | 'retesting';
+
+/** Where the new version is: still a draft, being read by the AI, or read and waiting for its questions and retest.
+ * A read version's error says which step stopped, since only a stopped retest is simply tried again. */
 export type VersionPhase =
   | { kind: 'draft'; error?: string }
   | { kind: 'reading'; version: number; last?: JobEvent; sent?: VersionInput }
-  | { kind: 'read'; version: PolicyVersion; base?: PolicyVersion; step?: 'confirming' | 'retesting'; error?: string };
+  | { kind: 'read'; version: PolicyVersion; base?: PolicyVersion; step?: VersionStep; error?: { step: VersionStep; message: string } };
 
 export interface RefineScreenProps {
   issue: Issue;
@@ -40,6 +44,10 @@ export interface RefineScreenProps {
   onSuggest: () => void;
   onDismissSuggestion: () => void;
   phase: VersionPhase;
+  /** The draft the version being read was made from, so the screen starts from it when the officer comes back. */
+  sentDraft?: RefineDraft;
+  /** Why this issue is shown instead of the one the address asked for. */
+  notice?: string;
   onCreate: (draft: RefineDraft) => void;
   /** The question whose answer is saving. */
   answeringId?: string;
@@ -56,8 +64,11 @@ export interface RefineScreenProps {
 
 /** Shows the change beside who it is for. */
 export function RefineScreen(props: RefineScreenProps) {
-  const { issue, clause, witnesses, clauseText, phase, onUnsavedChange } = props;
-  const draftState = useRefineDraft(clause.text);
+  const { issue, clause, witnesses, clauseText, phase, sentDraft, onUnsavedChange } = props;
+  // Coming back while a version of this clause is read starts from the words that were sent, so a failed reading
+  // still has them.
+  const readingThis = phase.kind === 'reading' && phase.sent?.edits.some((edit) => edit.clauseId === clause.id) === true;
+  const draftState = useRefineDraft(clause.text, readingThis ? sentDraft : undefined);
   const [clarifyDrafts, setClarifyDrafts] = useState<Record<string, string>>({});
   // Only the cards on screen count: a card that went away (its version confirmed) reports nothing more, and each
   // entry is kept under its version, so a later version reusing a question id starts clean.
@@ -89,11 +100,12 @@ interface ChangePanelProps extends RefineScreenProps {
 
 /** The left panel: the clause, the draft or the read version, and the action bar. */
 function ChangePanel(props: ChangePanelProps) {
-  const { issue, clause, baseVersion, phase, draftState, suiteSize, onCreate, onRetest, leave } = props;
+  const { issue, clause, baseVersion, phase, draftState, suiteSize, notice, onCreate, onRetest, leave } = props;
   const headingId = useId();
   const firstQuestion = useRef<HTMLElement>(null);
   const retestButton = useRef<HTMLButtonElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const suggestButton = useRef<HTMLButtonElement>(null);
   const draftVersion = phase.kind === 'read' ? phase.version.number : baseVersion + 1;
   const questions = openQuestions(phase);
   const unanswered = questions.filter((question) => !question.answer).length;
@@ -107,6 +119,7 @@ function ChangePanel(props: ChangePanelProps) {
         <>
           <h2 id={headingId} className="text-title text-ink">{refineWords.changeTitle(before.clauseId)}</h2>
           <p className="truncate text-meta text-ink-muted">{refineWords.forIssue(issue.id, issue.title)}</p>
+          {notice && <p className="text-meta text-ink">{notice}</p>}
         </>
       }
       actions={
@@ -122,7 +135,9 @@ function ChangePanel(props: ChangePanelProps) {
           onCreate={() => onCreate(draftState.draft)}
           onDiscard={() => {
             draftState.reset();
-            editor.current?.focus();
+            // A suggestion that was taken stands in place of the editor again once the draft is gone, so focus goes
+            // to Suggest a wording when the editor isn't drawn.
+            requestAnimationFrame(() => (editor.current ?? suggestButton.current)?.focus());
           }}
           onRetest={onRetest}
           leave={leave}
@@ -133,7 +148,7 @@ function ChangePanel(props: ChangePanelProps) {
       <p className="text-meta font-semibold text-ink-muted">{refineWords.version(before.version)}</p>
       <ClauseQuote clauseId={before.clauseId} text={before.text} page={before.page} version={before.version} />
       {phase.kind === 'draft' ? (
-        <DraftBody {...props} draftVersion={draftVersion} editorRef={editor} />
+        <DraftBody {...props} draftVersion={draftVersion} editorRef={editor} suggestRef={suggestButton} />
       ) : (
         <SentBody {...props} firstQuestionRef={firstQuestion} />
       )}
@@ -144,10 +159,11 @@ function ChangePanel(props: ChangePanelProps) {
 interface DraftBodyProps extends ChangePanelProps {
   draftVersion: number;
   editorRef: RefObject<HTMLTextAreaElement | null>;
+  suggestRef: RefObject<HTMLButtonElement | null>;
 }
 
 /** The draft: the suggestion slot, the editable copy, Suggest a wording and what the change should do. */
-function DraftBody({ clause, draftVersion, suggestion, onSuggest, onDismissSuggestion, draftState, editorRef }: DraftBodyProps) {
+function DraftBody({ clause, draftVersion, suggestion, onSuggest, onDismissSuggestion, draftState, editorRef, suggestRef }: DraftBodyProps) {
   const { draft, setText, setIntents, setNote, takeSuggestion, changed } = draftState;
   const intentsRef = useRef<HTMLDivElement>(null);
   // A suggestion stands in place of the editor until its wording is taken.
@@ -186,6 +202,7 @@ function DraftBody({ clause, draftVersion, suggestion, onSuggest, onDismissSugge
       )}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <ActionWithReason
+          ref={suggestRef}
           label={refineWords.suggest}
           variant="secondary"
           size="sm"

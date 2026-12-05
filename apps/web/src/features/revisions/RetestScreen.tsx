@@ -85,8 +85,16 @@ function RetestResults({ result, citizens, earlier, issues = [], fresh, onDecide
         <section className="mt-5" aria-label={retestWords.issuesTitle}>
           <h3 className="text-table font-semibold text-ink">{retestWords.issuesTitle}</h3>
           <ul>
-            {issues.map(({ issue, fixedAt }) => (
-              <SettleIssueRow key={issue.id} issue={issue} fixedAt={fixedAt} result={result} citizens={citizens} onMarkFixed={onMarkFixed} />
+            {issues.map(({ issue, fixedAt, clauseUnclear }) => (
+              <SettleIssueRow
+                key={issue.id}
+                issue={issue}
+                fixedAt={fixedAt}
+                clauseUnclear={clauseUnclear}
+                result={result}
+                citizens={citizens}
+                onMarkFixed={onMarkFixed}
+              />
             ))}
           </ul>
         </section>

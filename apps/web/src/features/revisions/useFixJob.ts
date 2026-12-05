@@ -10,8 +10,8 @@ import type { SuggestionView } from './SuggestionSlot';
 
 // "Suggest a wording": the fix job for one issue. It starts the job (AI credit, reasoning tier), follows it, and gives
 // the suggestion it returns, or the one the API kept from an earlier press. A used-up AI budget is shown in the API's
-// own words, since they say how to raise the limit; any other failure is worded for the officer. Once the job ends,
-// the project is reloaded so the top bar can show what the suggestion cost.
+// own words, since they say how to raise the limit; any other failure, including a refusal to start, is worded for the
+// officer. Once the job ends, the project is reloaded so the top bar can show what the suggestion cost.
 
 interface FixJobOptions {
   project: Project;
@@ -52,13 +52,14 @@ export function useFixJob({ project, issueId, clauseId, stored, reload, onCost }
     });
   }, [job, status, projectId, reload, onCost]);
 
+  /** Asks the API to start the fix job for the issue, and follows it. */
   const start = useCallback(async () => {
     setStarting(true);
     setStartError(undefined);
     const started = await startFix(projectId, issueId);
     setStarting(false);
     if (!started.ok) {
-      setStartError(started.error);
+      setStartError(started.kind === 'budget' ? started.error : refineWords.suggestFailed(started.error));
       return;
     }
     const next = { jobId: started.data.jobId, about: issueId, known: project.aiLog.map((call) => call.id) };

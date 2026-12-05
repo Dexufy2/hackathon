@@ -8,6 +8,7 @@ import {
 import { startDiscovery } from '@services/runApi';
 import { decideChange, retestVersion } from '@services/revisionApi';
 import { markIssueFixed } from '@services/issueApi';
+import { claimFinish, releaseFinish } from './jobMemory';
 import { fakeBrowser, openStep, openStream, realBrowser, shell } from './routeTestKit';
 import { RetestRoute } from './RetestRoute';
 
@@ -81,6 +82,18 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0, 'This retest'));
   });
 
+  it('starts no second retest while the one Refine started is still on its way', async () => {
+    shell.saved = projectWith([]);
+    claimFinish('p1');
+    try {
+      openStep('retest', <RetestRoute />);
+      await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
+      expect(retestVersion).not.toHaveBeenCalled();
+    } finally {
+      releaseFinish('p1');
+    }
+  });
+
   it("shows the API's refusal to retest in the screen's sentence, with Try again", async () => {
     shell.saved = projectWith([]);
     vi.mocked(retestVersion).mockResolvedValue(fail('Retest the latest confirmed version.'));
@@ -102,13 +115,32 @@ describe('RetestRoute', { timeout: 20000 }, () => {
   });
 
   it('marks an issue fixed after asking, and shows the API refusal as it is', async () => {
-    shell.saved = projectWith([retestOf(['app'], ['app', 'counter'])], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
+    // Kong Ah Seng (H3) is left out, so nobody in the retest keeps the issue's key and Mark fixed is offered.
+    const retest = retestOf(['app'], ['app', 'counter']);
+    const cleared = { ...retest, transitions: retest.transitions.filter((transition) => transition.citizenId !== 'H3') };
+    shell.saved = projectWith([cleared], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
     vi.mocked(markIssueFixed).mockResolvedValue(fail('Reword the clause first. It still reads as unclear.'));
     openStep('retest', <RetestRoute />);
     await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }));
     await userEvent.click(within(screen.getByRole('group', { name: 'Mark CZ-001 fixed?' })).getByRole('button', { name: 'Mark CZ-001 fixed' }));
     expect(markIssueFixed).toHaveBeenCalledWith('p1', 'CZ-001');
     expect(await screen.findByText('Reword the clause first. It still reads as unclear.')).toBeInTheDocument();
+  });
+
+  it('moves focus to the record once the issue is marked fixed', async () => {
+    const retest = retestOf(['app'], ['app', 'counter']);
+    const cleared = { ...retest, transitions: retest.transitions.filter((transition) => transition.citizenId !== 'H3') };
+    shell.saved = projectWith([cleared], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
+    vi.mocked(markIssueFixed).mockImplementation(async () => {
+      const issues = [{ ...ISSUE, witnessIds: ['H2'], status: 'fixed' as const }];
+      shell.saved = { ...shell.saved, issues, approvals: [{ what: 'Marked CZ-001 as fixed', at: '2026-12-06T06:10:00.000Z' }] };
+      return ok({ issue: issues[0]! });
+    });
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Mark CZ-001 fixed?' })).getByRole('button', { name: 'Mark CZ-001 fixed' }));
+    const record = (await screen.findByText(/Marked CZ-001 as fixed/)).closest('[tabindex="-1"]');
+    await waitFor(() => expect(record).toHaveFocus());
   });
 
   it('looks for new issues on the retested version, then says what it found and what it cost', async () => {
@@ -137,5 +169,17 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     const budget = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     openStream().send({ type: 'failed', message: budget, kind: 'budget' });
     expect(await screen.findByText(budget)).toBeInTheDocument();
+  });
+
+  it('shows what a stopped search cost, since its AI calls are logged without a run', async () => {
+    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
+    vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
+    openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
+    const spent = { id: 'c7', purpose: 'discover', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.02, output: null, at: '' };
+    shell.saved = { ...shell.saved, aiLog: [spent as Project['aiLog'][number]] };
+    openStream().send({ type: 'failed', message: 'Cancelled', kind: 'cancelled' });
+    expect(await screen.findByText('Stopped looking. Nothing was added.')).toBeInTheDocument();
+    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.02, 'This search'));
   });
 });

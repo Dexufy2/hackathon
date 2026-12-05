@@ -6,11 +6,13 @@ import { useJobEvents } from '@hooks/useJobEvents';
 import { cancelJob } from '@services/jobApi';
 import { startDiscovery } from '@services/runApi';
 import { forgetJob, recallJob, rememberJob, type RememberedJob } from './jobMemory';
+import { newCallsCost } from './refineFacts';
 import type { DiscoveryState } from './RetestScreen';
 
 // "Look for new issues": the discovery job on the retested version. It starts the job, follows its events, stops it on
-// request, and once it is done reloads the project to say how many new issues it found and what the search cost. The
-// API's refusals (to start, or a used-up AI budget) are kept word for word for the screen to show.
+// request, and once it ends reloads the project: when done, to say how many new issues it found and what the search
+// cost; when it failed or was stopped, to show what its AI calls cost anyway (the API saves that spend). The API's
+// refusals (to start, or a used-up AI budget) are kept word for word for the screen to show.
 
 interface DiscoveryOptions {
   project: Project;
@@ -35,21 +37,26 @@ export function useDiscovery({ project, version, reload, onCost }: DiscoveryOpti
   const { status, last } = useJobEvents(job?.jobId ?? null);
   const endedJobId = useRef<string | null>(null);
 
-  // Once the job is done, reload the project to count the issues it added and read what the search cost.
+  // Once the job ends, reload the project: a finished search says what it added and its run's cost; a failed or
+  // stopped one adds no run, but its AI calls were logged, so their cost still shows.
   useEffect(() => {
     if (!job || (status !== 'done' && status !== 'failed') || endedJobId.current === job.jobId) return;
     endedJobId.current = job.jobId;
     forgetJob('discovery', projectId);
-    if (status === 'failed') return;
-    const runId = runIdOf(last);
+    const runId = status === 'done' ? runIdOf(last) : undefined;
     void reload().then((answer) => {
       if (!answer.ok) return;
+      if (status === 'failed') {
+        onCost(newCallsCost(answer.data, job.knownCalls ?? []));
+        return;
+      }
       setFinished({ jobId: job.jobId, text: foundText(answer.data, job.known ?? []) });
       const run = answer.data.runs.find((candidate) => candidate.id === runId);
       if (run) onCost(run.costUsd);
     });
   }, [job, status, last, projectId, reload, onCost]);
 
+  /** Asks the API to start the search on the version, noting the issues and AI calls there were before it. */
   const start = useCallback(async () => {
     setStarting(true);
     setError(undefined);
@@ -59,11 +66,12 @@ export function useDiscovery({ project, version, reload, onCost }: DiscoveryOpti
       setError(started.error);
       return;
     }
-    const next = { jobId: started.data.jobId, known: project.issues.map((issue) => issue.id) };
+    const next = { jobId: started.data.jobId, known: project.issues.map((issue) => issue.id), knownCalls: project.aiLog.map((call) => call.id) };
     rememberJob('discovery', projectId, next);
     setJob(next);
-  }, [projectId, version, project.issues]);
+  }, [projectId, version, project.issues, project.aiLog]);
 
+  /** Asks the API to cancel the search; a refusal is said, and the search keeps going. */
   const stop = useCallback(async (jobId: string) => {
     setStoppingJobId(jobId);
     const answer = await cancelJob(jobId);

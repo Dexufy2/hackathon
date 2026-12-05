@@ -62,7 +62,11 @@ export function TransitionTable({ result, citizens, earlier = [], fresh = false,
           {showAll ? retestWords.showFewer : retestWords.showAll(listed.length)}
         </Button>
       )}
-      {sameOutcome > 0 && <p className="mt-2 text-table text-ink-muted">{retestWords.sameOutcome(sameOutcome)}</p>}
+      {sameOutcome > 0 && (
+        <p className="mt-2 text-table text-ink-muted">
+          {listed.length > 0 ? retestWords.sameOutcome(sameOutcome) : retestWords.sameOutcomeAll(sameOutcome)}
+        </p>
+      )}
     </div>
   );
 }

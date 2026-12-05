@@ -9,25 +9,37 @@ import type { IssueDetail } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { getIssue } from '@services/issueApi';
+import { recallJob } from './jobMemory';
 import { MessagePane } from './MessagePane';
-import { clauseLookup, issueToRefine, versionInputOf } from './refineFacts';
+import { clauseLookup, issueToRefine, versionAwaitingRetest } from './refineFacts';
 import { RefineScreen } from './RefineScreen';
 import { freshRetestState, latestConfirmed } from './retestFacts';
 import { useFixJob } from './useFixJob';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useVersionFlow } from './useVersionFlow';
 
-// The Refine step's route element. It picks the issue (?issue=CZ-001, else the first open one), opens it with its
-// clause and test citizens, runs "Suggest a wording" and the new version's reading, confirmation and retest, then opens
-// Retest. Leaving with unsaved words asks first. The top bar says which clause is changing and what each AI job cost.
+// The Refine step's route element. It picks the issue (?issue=CZ-001, else the first open one; a version still being
+// read or waiting for its retest keeps its own issue, and says so when the address asked for another), opens it with
+// its clause and test citizens, runs "Suggest a wording" and the new version's reading, confirmation and retest, then
+// opens Retest. Leaving with unsaved words asks first. The top bar says which clause is changing and what each AI job
+// cost.
 
 /** Shows the Refine screen for the chosen issue, or the step's locked or empty line. */
 export function RefineRoute() {
   const outlet = useProjectOutlet();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const locked = outlet.steps.refine === 'locked';
+  const asked = params.get('issue');
+  const readingFor = locked ? undefined : recallJob('version', outlet.project.id)?.about;
+  const issue = locked ? undefined : issueToRefine(outlet.project, asked, readingFor);
+
+  // Puts the chosen issue in the address when it has none, so coming back, or the reload after Create, keeps it.
+  useEffect(() => {
+    if (issue && !asked) setParams({ issue: issue.id }, { replace: true });
+  }, [issue, asked, setParams]);
+
   // Checked before anything reads a version, so a locked project is never read further.
-  if (outlet.steps.refine === 'locked') return <MessagePane heading={stepNames.refine} title={refineWords.locked} />;
-  const issue = issueToRefine(outlet.project, params.get('issue'));
+  if (locked) return <MessagePane heading={stepNames.refine} title={refineWords.locked} />;
   if (!issue) {
     const issuesPath = `/projects/${encodeURIComponent(outlet.project.id)}/issues`;
     return (
@@ -44,13 +56,27 @@ export function RefineRoute() {
       />
     );
   }
-  return <RefineLoader key={issue.id} outlet={outlet} issue={issue} />;
+  return <RefineLoader key={issue.id} outlet={outlet} issue={issue} notice={redirectNotice(outlet, asked, issue.id, readingFor)} />;
+}
+
+/** Says why the issue on screen isn't the one the address asked for: a version made for it still needs its retest. */
+function redirectNotice(outlet: ProjectOutletContext, asked: string | null, shown: string, readingFor?: string): string | undefined {
+  if (!asked || asked === shown) return undefined;
+  const held = versionAwaitingRetest(outlet.project)?.version.number ?? (readingFor ? (latestConfirmed(outlet.project)?.number ?? 0) + 1 : undefined);
+  return held === undefined ? undefined : refineWords.redirected(asked, held);
 }
 
 type Loaded = { status: 'loading' } | { status: 'failed'; error: string } | { status: 'ready'; detail: IssueDetail };
 
+interface RefineLoaderProps {
+  outlet: ProjectOutletContext;
+  issue: Issue;
+  /** Why this issue is shown instead of the one asked for, if it is. */
+  notice?: string;
+}
+
 /** Opens the issue with its clause, test citizens and kept suggestion, showing still rows meanwhile. */
-function RefineLoader({ outlet, issue }: { outlet: ProjectOutletContext; issue: Issue }) {
+function RefineLoader({ outlet, issue, notice }: RefineLoaderProps) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
   const projectId = outlet.project.id;
 
@@ -69,7 +95,7 @@ function RefineLoader({ outlet, issue }: { outlet: ProjectOutletContext; issue: 
     return <MessagePane heading={refineWords.changeTitle(issue.clauseId)} title={refineWords.loadFailed(loaded.error)} />;
   }
   if (!loaded.detail.clause) return <MessagePane heading={refineWords.changeTitle(issue.clauseId)} title={refineWords.noClause} />;
-  return <RefineFlow outlet={outlet} detail={loaded.detail} clause={loaded.detail.clause} />;
+  return <RefineFlow outlet={outlet} detail={loaded.detail} clause={loaded.detail.clause} notice={notice} />;
 }
 
 /** The two panels while the issue loads: their titles and still rows. */
@@ -90,10 +116,11 @@ interface RefineFlowProps {
   outlet: ProjectOutletContext;
   detail: IssueDetail;
   clause: NonNullable<IssueDetail['clause']>;
+  notice?: string;
 }
 
 /** Runs the Refine step for one opened issue. */
-function RefineFlow({ outlet, detail, clause }: RefineFlowProps) {
+function RefineFlow({ outlet, detail, clause, notice }: RefineFlowProps) {
   const { project, reload, setStatusLine, setRunCostUsd } = outlet;
   const navigate = useNavigate();
   const [unsaved, setUnsaved] = useState(false);
@@ -101,15 +128,16 @@ function RefineFlow({ outlet, detail, clause }: RefineFlowProps) {
   const base = latestConfirmed(project);
   const issue = detail.issue;
 
+  // Shows what the suggestion cost in the top bar, labelled as this suggestion.
   const suggestionCost = useCallback((usd: number) => setRunCostUsd(usd, refineWords.thisSuggestion), [setRunCostUsd]);
-  const readingCost = useCallback((usd: number) => setRunCostUsd(usd, refineWords.thisReading), [setRunCostUsd]);
+  // Opens Retest once the new version is retested, telling it to play its motion once.
   const openRetest = useCallback(
     () => void navigate(`/projects/${encodeURIComponent(project.id)}/retest`, { state: freshRetestState }),
     [navigate, project.id],
   );
 
   const fix = useFixJob({ project, issueId: issue.id, clauseId: clause.id, stored: detail.suggestion, reload, onCost: suggestionCost });
-  const flow = useVersionFlow({ project, reload, onCost: readingCost, onRetested: openRetest });
+  const flow = useVersionFlow({ project, issueId: issue.id, reload, onCost: setRunCostUsd, onRetested: openRetest });
 
   useEffect(() => {
     setStatusLine(refineWords.statusLine(clause.id, issue.id));
@@ -125,8 +153,10 @@ function RefineFlow({ outlet, detail, clause }: RefineFlowProps) {
       suggestion={fix.view}
       onSuggest={fix.start}
       onDismissSuggestion={fix.dismiss}
+      notice={notice}
       phase={flow.phase}
-      onCreate={(draft) => flow.create(versionInputOf(clause.id, draft))}
+      sentDraft={flow.sent}
+      onCreate={(draft) => flow.create(clause.id, draft)}
       answeringId={flow.answeringId}
       answerError={flow.answerError}
       onAnswer={flow.answer}

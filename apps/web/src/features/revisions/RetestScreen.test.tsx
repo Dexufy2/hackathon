@@ -54,6 +54,14 @@ describe('RetestScreen', () => {
     expect(screen.getByText(/more test citizens kept the same outcome\./)).toBeInTheDocument();
   });
 
+  it('counts everyone who kept their outcome without "more" when no row is listed above', () => {
+    const replay = compareVersions({ before: run(['app', 'counter'], 2), after: run(['app', 'counter'], 3), intents: ['clarify_wording'] });
+    const same = { ...replay, transitions: replay.transitions.filter((transition) => transition.kind === 'still_works') };
+    render(<RetestScreen result={same} citizens={fixtureCitizens()} />);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByText(`${same.transitions.length} test citizens kept the same outcome.`)).toBeInTheDocument();
+  });
+
   it('reads "Still fixed" for a citizen an earlier retest fixed', () => {
     const earlier = fixRetest();
     const later = compareVersions({ before: run(['app', 'counter'], 2), after: run(['app', 'counter'], 3), intents: ['clarify_wording'] });
@@ -67,7 +75,8 @@ describe('RetestScreen', () => {
     render(<RetestScreen result={sideEffectRetest()} citizens={fixtureCitizens()} onDecide={onDecide} />);
     await userEvent.click(screen.getByRole('button', { name: 'This is intended' }));
     const question = screen.getByRole('group', { name: 'Record this as intended?' });
-    expect(question).toHaveTextContent('The report will say you chose this: Siti can no longer claim.');
+    expect(question).toHaveTextContent("The report will say you chose this: Siti can no longer claim. We'll record the decision and the time.");
+    expect(question).not.toHaveTextContent('your name');
     expect(onDecide).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole('button', { name: 'Record as intended' }));
     expect(onDecide).toHaveBeenCalledWith('H7', 'approve');
@@ -93,14 +102,16 @@ describe('RetestScreen', () => {
   it('holds Mark fixed back while a witness is still blocked, and says why', () => {
     render(<RetestScreen result={fixRetest()} citizens={fixtureCitizens()} issues={[{ issue: issue(['H2', 'H3']) }]} onMarkFixed={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Mark fixed' })).toBeDisabled();
-    expect(screen.getByText('1 of 2 test citizens still blocked')).toBeInTheDocument();
-    expect(screen.getByText('Fix the clause for everyone still blocked first.')).toBeInTheDocument();
+    expect(screen.getByText('Kong Ah Seng is blocked by this issue.')).toBeInTheDocument();
+    expect(screen.getByText('Fix the clause for everyone blocked by this issue first.')).toBeInTheDocument();
   });
 
   it('asks before Mark fixed, names the evidence, and shows the API refusal as it is', async () => {
     const onMarkFixed = vi.fn().mockResolvedValue(fail('Retest first. Some citizens are still blocked by this clause.'));
-    render(<RetestScreen result={fixRetest()} citizens={fixtureCitizens()} issues={[{ issue: issue(['H2']) }]} onMarkFixed={onMarkFixed} />);
-    expect(screen.getByText('The test citizen can claim now')).toBeInTheDocument();
+    // Kong Ah Seng (H3) is left out of this retest, so nobody keeps the issue's key.
+    const result = { ...fixRetest(), transitions: fixRetest().transitions.filter((transition) => transition.citizenId !== 'H3') };
+    render(<RetestScreen result={result} citizens={fixtureCitizens()} issues={[{ issue: issue(['H2']) }]} onMarkFixed={onMarkFixed} />);
+    expect(screen.getByText('The test citizen can claim now.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }));
     const question = screen.getByRole('group', { name: 'Mark CZ-001 fixed?' });
     expect(question).toHaveTextContent('The retest of version 2 shows the test citizen can now claim: Bob.');

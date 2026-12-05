@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ChangeDecision, Citizen, Transition } from '@civic/core';
 import { ApprovalLine } from '@components/ApprovalLine/ApprovalLine';
 import { CitizenRow } from '@components/CitizenRow/CitizenRow';
@@ -8,6 +8,7 @@ import { Button } from '@components/ui/button';
 import { retestWords } from '@constants/copy';
 import { ProblemLine } from './ProblemLine';
 import type { DecideHandler } from './SideEffectBanner';
+import { useRecordFocus } from './useRecordFocus';
 
 // One citizen the change took the claim away from: their row with before → after, then "This is intended" and "Undo
 // this change". Each asks first, inline, in the layout's words. Once decided, the buttons give way to the quiet record
@@ -32,7 +33,7 @@ export function SideEffectItem({ transition, citizen, decision, nextVersion, onD
   const [error, setError] = useState<string | null>(null);
   const intendedButton = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
-  const { recordRef, expectRecord } = useRecordFocus(decision);
+  const { recordRef, expectRecord } = useRecordFocus(decision ? `${decision.decision} ${decision.at}` : undefined);
   const confirmId = useId();
   const who = citizen ?? placeholderCitizen(transition.citizenId);
 
@@ -101,23 +102,6 @@ function intendedWords(name: string) {
 /** The "Undo this change" question in the layout's words, naming the version that must put it right. */
 function undoWords(name: string, nextVersion: number) {
   return { title: retestWords.undoTitle(name), body: retestWords.undoBody(name, nextVersion), confirmLabel: retestWords.undoConfirm };
-}
-
-/** Moves focus to the decision's record after the officer's own choice: now if it is drawn, else once it appears. */
-function useRecordFocus(decision: ChangeDecision | undefined) {
-  const recordRef = useRef<HTMLDivElement>(null);
-  const expected = useRef(false);
-  useEffect(() => {
-    if (!decision || !expected.current) return;
-    expected.current = false;
-    recordRef.current?.focus();
-  }, [decision]);
-  /** Focuses the record if it is already drawn, or asks the effect to when it is. */
-  const expectRecord = () => {
-    if (recordRef.current) recordRef.current.focus();
-    else expected.current = true;
-  };
-  return { recordRef, expectRecord };
 }
 
 /** Stands in for a citizen no longer in the suite, so the row still shows their id. */

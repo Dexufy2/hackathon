@@ -21,8 +21,8 @@ export interface RetestChange {
   issueIds: string[];
 }
 
-/** One issue on a changed clause, with when it was marked fixed if it was. */
-export interface IssueToSettle { issue: Issue; fixedAt?: string }
+/** One issue on a changed clause, with when it was marked fixed if it was, and whether the version reads its clause as unclear. */
+export interface IssueToSettle { issue: Issue; fixedAt?: string; clauseUnclear?: boolean }
 
 /** Finds the latest version whose reading is confirmed. */
 export function latestConfirmed(project: Project): PolicyVersion | undefined {
@@ -56,10 +56,16 @@ export function retestChangeOf(project: Project, fromVersion: number, toVersion:
   };
 }
 
-/** Lists the issues on the clauses the version changed, each with when it was marked fixed. */
+/** Lists the issues on the clauses the version changed, each with when it was marked fixed and whether the version
+ * still reads its clause as unclear (what settles a wording issue). */
 export function issuesToSettle(project: Project, toVersion: number): IssueToSettle[] {
-  const edited = project.versions.find((version) => version.number === toVersion)?.editedClauseIds ?? [];
-  return issuesOnClauses(project, edited).map((issue) => ({ issue, fixedAt: fixedAtOf(project, issue) }));
+  const version = project.versions.find((candidate) => candidate.number === toVersion);
+  const unclear = (clauseId: string) => version?.model.readings.find((reading) => reading.clauseId === clauseId)?.status === 'unclear';
+  return issuesOnClauses(project, version?.editedClauseIds ?? []).map((issue) => ({
+    issue,
+    fixedAt: fixedAtOf(project, issue),
+    clauseUnclear: unclear(issue.clauseId),
+  }));
 }
 
 /** Finds the issues whose clause is one of these. */

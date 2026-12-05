@@ -1,8 +1,8 @@
-import { configure, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  fixtureCitizens, fixtureModel, ok, runJourney,
+  fail, fixtureCitizens, fixtureModel, ok, runJourney,
   type AiCall, type Issue, type PolicyModel, type PolicyVersion, type Project, type RetestResult,
 } from '@civic/core';
 import { getIssue, startFix } from '@services/issueApi';
@@ -176,6 +176,75 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(screen.getByText(NEW_TEXT)).toBeInTheDocument();
     expect(confirmReading).not.toHaveBeenCalled();
     expect(retestVersion).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sent wording when the officer leaves during the reading and comes back, even if the reading then fails', async () => {
+    shell.saved = projectWith();
+    vi.mocked(startVersion).mockResolvedValue(ok({ jobId: 'version-1' }));
+    const router = openStep('refine', <RefineRoute />);
+    await createVersion2();
+    openStream().send({ type: 'progress', message: 'Reading 1 changed clause.' });
+    await act(() => router.navigate('/projects/p1/issues'));
+    expect(await screen.findByText('The issues screen')).toBeInTheDocument();
+
+    await act(() => router.navigate('/projects/p1/refine'));
+    expect(await screen.findByText(NEW_TEXT)).toBeInTheDocument();
+    expect(screen.getByText(/Add another way to complete a step/)).toBeInTheDocument();
+    openStream().send({ type: 'failed', message: 'The AI took too long.', kind: 'ai_timeout' });
+    expect(await screen.findByText("We couldn't read version 2: The AI took too long.")).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
+    expect(screen.getByRole('checkbox', { name: 'Add another way to complete a step' })).toBeChecked();
+    expect(startVersion).toHaveBeenCalledOnce();
+  });
+
+  it('says applying a Clarify answer uses AI credit, and shows what applying it cost', async () => {
+    const clarify = { kind: 'clarify' as const, text: 'Any Welfare Department office counts.' };
+    shell.saved = projectWith({ versions: [V1, version2([{ ...QUESTION, answer: clarify }])] });
+    vi.mocked(confirmReading).mockImplementation(async () => {
+      shell.saved = projectWith({ versions: [V1, version2([], '2026-12-06T02:00:00.000Z')], aiLog: [call('c9', 0.03)] });
+      return ok(shell.saved.versions[1]!);
+    });
+    vi.mocked(retestVersion).mockImplementation(async () => {
+      shell.saved = { ...shell.saved, retests: [RETEST] };
+      return ok(RETEST);
+    });
+    openStep('refine?issue=CZ-001', <RefineRoute />);
+    expect(await screen.findByText('Applying your answers uses AI credit.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
+    expect(await screen.findByText('The retest screen')).toBeInTheDocument();
+    expect(shell.setRunCostUsd).toHaveBeenCalledWith(0.03, 'Applying your answers');
+  });
+
+  it('offers Try again when the retest stops, and retries without confirming again', async () => {
+    shell.saved = projectWith({ versions: [V1, version2([], '2026-12-06T02:00:00.000Z')] });
+    vi.mocked(retestVersion).mockResolvedValueOnce(fail('The server stopped.')).mockImplementationOnce(async () => {
+      shell.saved = { ...shell.saved, retests: [RETEST] };
+      return ok(RETEST);
+    });
+    openStep('refine?issue=CZ-001', <RefineRoute />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retest version 2' }));
+    expect(await screen.findByText('The retest stopped: The server stopped. Press Try again.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('The retest screen')).toBeInTheDocument();
+    expect(confirmReading).not.toHaveBeenCalled();
+    expect(retestVersion).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a change waiting for its retest on screen, and says why when the address asked for another issue', async () => {
+    const other: Issue = { ...ISSUE, id: 'CZ-002', clauseId: '4', title: 'Income line unclear' };
+    shell.saved = projectWith({ versions: [V1, version2([QUESTION])], issues: [ISSUE, other] });
+    openStep('refine?issue=CZ-002', <RefineRoute />);
+    expect(await screen.findByText('Version 2 needs its retest before CZ-002 can be changed, so its change is shown here.')).toBeInTheDocument();
+    expect(getIssue).toHaveBeenCalledWith('p1', 'CZ-001');
+  });
+
+  it('words a refusal to start Suggest a wording for the officer', async () => {
+    shell.saved = projectWith();
+    vi.mocked(startFix).mockResolvedValue(fail('A suggestion is already being written for this project.'));
+    openStep('refine', <RefineRoute />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Suggest a wording' }));
+    const words = "We couldn't get a suggestion: A suggestion is already being written for this project. Write your own wording, or try again.";
+    expect(await screen.findByText(words)).toBeInTheDocument();
   });
 
   it("shows the API's refusal to read the version in its words, keeping the draft", async () => {

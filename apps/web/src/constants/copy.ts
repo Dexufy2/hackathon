@@ -384,6 +384,16 @@ function revisionClip(message: string): string {
   return message.trim().replace(/[.!]+$/, '');
 }
 
+/** Names up to three people, as in "Siti and Ravi"; more than three are counted, as in "4 test citizens". */
+function revisionWho(names: string[]): string {
+  return names.length <= 3 ? revisionNames(names) : revisionCitizens(names.length);
+}
+
+/** Says "is" for one person and "are" for more. */
+function revisionIs(names: string[]): string {
+  return names.length === 1 ? 'is' : 'are';
+}
+
 /** Refine: change one clause, from the officer's own words or the AI's suggestion, then make and retest a new version. */
 export const refineWords = {
   locked: `${stepUnlockLines.refine}.`,
@@ -392,6 +402,8 @@ export const refineWords = {
   loadFailed: (message: string) => `We couldn't open this issue: ${revisionClip(message)}. Reload the page to try again.`,
   noClause: 'This clause is no longer in the policy, so there is nothing to change.',
   statusLine: (clauseId: string, issueId: string) => `Changing clause ${clauseId} for ${issueId}`,
+  /** Said when the address asked for another issue while a version made for this one still waits for its retest. */
+  redirected: (asked: string, version: number) => `Version ${version} needs its retest before ${asked} can be changed, so its change is shown here.`,
   changeTitle: (clauseId: string) => `Change to clause ${clauseId}`,
   forIssue: (issueId: string, title: string) => `For issue ${issueId} · ${title}`,
   version: (number: number) => `Version ${number}`,
@@ -420,6 +432,7 @@ export const refineWords = {
   noteLabel: 'Note, if you want one',
   create: (number: number) => `Create version ${number} and retest`,
   createHeld: 'Change the wording and pick what it should do.',
+  createUsesAi: 'Reading the new wording uses AI credit.',
   discard: 'Discard draft',
   discardTitle: (clauseId: string) => `Discard your new wording for clause ${clauseId}?`,
   discardBody: (number: number) => `Version ${number} stays as it is.`,
@@ -430,9 +443,12 @@ export const refineWords = {
   questionsLead: 'Answer these so the retest reads your wording the way you meant it.',
   retest: (number: number) => `Retest version ${number}`,
   answerFirst: 'Answer the questions first.',
+  /** Shown beside Retest when a Clarify or Not sure answer means confirming the reading asks the AI. */
+  confirmUsesAi: 'Applying your answers uses AI credit.',
   confirming: (number: number) => `Confirming version ${number}`,
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
+  tryAgain: shellWords.tryAgain,
   whoTitle: 'Who this change is for',
   whoBlocked: (count: number, clauseId: string) => `${revisionCitizens(count)} blocked at clause ${clauseId}`,
   whoInIssue: (count: number) => `${revisionCitizens(count)} in this issue`,
@@ -443,6 +459,8 @@ export const refineWords = {
   leaveConfirm: 'Leave without saving',
   thisSuggestion: 'This suggestion',
   thisReading: 'This reading',
+  /** The run-cost pill's label for the AI calls that applied Clarify or Not sure answers. */
+  thisConfirm: 'Applying your answers',
 } as const;
 
 /** Retest: how every test citizen moved between two versions, the officer's calls on side effects, and Mark fixed. */
@@ -469,7 +487,7 @@ export const retestWords = {
   intended: 'This is intended',
   undo: 'Undo this change',
   intendedTitle: 'Record this as intended?',
-  intendedBody: (name: string) => `The report will say you chose this: ${name} can no longer claim. We'll record your name and the time.`,
+  intendedBody: (name: string) => `The report will say you chose this: ${name} can no longer claim. We'll record the decision and the time.`,
   intendedConfirm: 'Record as intended',
   undoTitle: (name: string) => `Undo this change for ${name}?`,
   undoBody: (name: string, next: number) =>
@@ -489,20 +507,38 @@ export const retestWords = {
   showAll: (count: number) => `Show all ${count}`,
   showFewer: 'Show fewer',
   sameOutcome: (count: number) => `${count} more ${count === 1 ? 'test citizen' : 'test citizens'} kept the same outcome.`,
+  /** The same line when no row is listed above it. */
+  sameOutcomeAll: (count: number) => `${revisionCitizens(count)} kept the same outcome.`,
   changedHere: 'Changed in this retest',
   nothingChanged: (next: number) => `No test citizen's outcome changed. Check the new wording, then start version ${next}.`,
   issuesTitle: 'Issues this change touches',
   canClaimNow: (count: number) => {
     const who = revisionEveryone(count);
-    return `${who.charAt(0).toUpperCase()}${who.slice(1)} can claim now`;
+    return `${who.charAt(0).toUpperCase()}${who.slice(1)} can claim now.`;
   },
-  stillBlockedLine: (blocked: number, total: number) => `${blocked} of ${revisionCitizens(total)} still blocked`,
-  stillBlockedReason: 'Fix the clause for everyone still blocked first.',
+  blockedByIssue: (names: string[]) => `${revisionWho(names)} ${revisionIs(names)} blocked by this issue.`,
+  stillUnknown: (names: string[]) => `The outcome is still unknown for ${revisionWho(names)}.`,
+  nobodyBlocked: 'No test citizen is blocked by this issue now.',
+  blockedElsewhere: (names: string[]) => `${revisionWho(names)} ${revisionIs(names)} blocked at another step.`,
+  notCovered: (names: string[]) => `${revisionWho(names)} ${revisionIs(names)} not covered by this policy now.`,
+  outcomeUnknown: (names: string[]) => `The outcome is unknown for ${revisionWho(names)}.`,
+  notRetested: (names: string[]) => `${revisionWho(names)} ${names.length === 1 ? "hasn't" : "haven't"} been retested yet.`,
+  readsClearly: (version: number, clauseId: string) => `Version ${version} reads clause ${clauseId} clearly.`,
+  stillUnclear: (version: number, clauseId: string) => `Version ${version} still reads clause ${clauseId} as unclear.`,
+  stillBlockedReason: 'Fix the clause for everyone blocked by this issue first.',
+  stillUnknownReason: 'Reword the clause so their outcome is known first.',
+  notRetestedReason: "Some test citizens in this issue haven't been retested yet.",
+  stillUnclearReason: 'Reword the clause until it reads clearly first.',
   markFixed: 'Mark fixed',
   markTitle: (issueId: string) => `Mark ${issueId} fixed?`,
   markConfirm: (issueId: string) => `Mark ${issueId} fixed`,
   markBody: (version: number, names: string[]) =>
-    `The retest of version ${version} shows ${revisionEveryone(names.length)} can now claim: ${revisionNames(names)}. We'll record your name and the time in the report. If a later version blocks them again, the issue reopens.`,
+    `The retest of version ${version} shows ${revisionEveryone(names.length)} can now claim: ${revisionNames(names)}. We'll record the decision and the time in the report. If a later version blocks them again, the issue reopens.`,
+  /** The evidence when nobody is blocked by the issue but some of its test citizens still can't claim; rest says why. */
+  markBodyCleared: (version: number, rest: string) =>
+    `The retest of version ${version} shows no test citizen is blocked by this issue.${rest ? ` ${rest}` : ''} We'll record the decision and the time in the report. If this issue comes back in a later version, it reopens.`,
+  markBodyWording: (version: number, clauseId: string) =>
+    `Version ${version} reads clause ${clauseId} clearly. We'll record the decision and the time in the report.`,
   markedFixed: (issueId: string) => `Marked ${issueId} as fixed`,
   needsRetest: (number: number) => `Version ${number} hasn't been retested yet.`,
   needsRetestBody: 'A retest replays the same test citizens on the new wording. It makes no AI calls.',
