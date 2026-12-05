@@ -1,0 +1,23 @@
+import type { ClauseId, PolicyModel } from './policy.js';
+import type { Citizen, FactKey, StateCode } from './citizen.js';
+import type { Journey } from './journey.js';
+import type { Issue } from './issue.js';
+import type { CoverageReport } from './coverage.js';
+import type { ChangeIntent, RetestResult } from './retest.js';
+
+// Shapes for a saved project: its policy versions, population, test runs, issues and AI log.
+
+export interface PolicyVersion { number: number; model: PolicyModel; confirmedAt?: string; intent?: ChangeIntent[]; intentNote?: string; editedClauseIds: ClauseId[] }
+
+export type Population = { mode: 'public'; states: StateCode[] } | { mode: 'private'; fileName: string; rowCount: number; mapping: Record<string, FactKey> };
+
+export interface Run { id: string; version: number; status: 'running' | 'done' | 'incomplete'; rounds: number; journeys: Journey[]; coverage: CoverageReport; stopReason: string; startedAt: string; costUsd: number }
+
+export interface AiCall { id: string; purpose: string; modelId: string; inputTokens: number; outputTokens: number; latencyMs: number; costUsd: number; output: unknown; at: string }
+
+export interface Project {
+  id: string; name: string; createdAt: string; isExample: boolean;
+  pdfName?: string; versions: PolicyVersion[]; population?: Population;
+  suite: Citizen[]; runs: Run[]; issues: Issue[]; retests: RetestResult[];
+  aiLog: AiCall[]; approvals: { at: string; what: string }[]; report?: { markdown: string; at: string };
+}

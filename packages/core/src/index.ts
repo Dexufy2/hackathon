@@ -1,3 +1,32 @@
 // Public door of @civic/core: named re-exports only.
 export type { Result } from './types/result.js';
 export { ok, fail } from './types/result.js';
+
+export type {
+  ClauseId, Clause, Channel, NumField, Condition, PolicyRule, ClauseStatus,
+  ClauseReading, Question, PolicyModel, ReadingChunk,
+} from './types/policy.js';
+export {
+  ClauseSchema, ChannelSchema, NumFieldSchema, ConditionSchema, PolicyRuleSchema, ClauseStatusSchema,
+  ClauseReadingSchema, QuestionSchema, PolicyModelSchema, ReadingChunkSchema,
+} from './types/policy.js';
+
+export type {
+  StateCode, HouseholdType, FactKey, FactValue, Fact, Citizen, CitizenProposal,
+} from './types/citizen.js';
+export {
+  StateCodeSchema, HouseholdTypeSchema, FactKeySchema, FactValueSchema, FactSchema, CitizenSchema, CitizenProposalSchema,
+} from './types/citizen.js';
+
+export type { Outcome, JourneyStep, Journey } from './types/journey.js';
+
+export type { Severity, IssueKind, IssueStatus, Issue } from './types/issue.js';
+
+export type { FactorKey, Factor, Situation, CoverageReport } from './types/coverage.js';
+
+export type { ChangeIntent, TransitionKind, Transition, RetestResult } from './types/retest.js';
+
+export type { PercentileBin, StateData, DataPack } from './types/dataPack.js';
+export { PercentileBinSchema, StateDataSchema, DataPackSchema } from './types/dataPack.js';
+
+export type { PolicyVersion, Population, Run, AiCall, Project } from './types/project.js';
