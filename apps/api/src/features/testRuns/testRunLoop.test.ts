@@ -280,20 +280,28 @@ describe('runTest', () => {
     expect(second.suite).toHaveLength(first.suite.length);
   });
 
-  it('keeps judgement issue ids, history and first version across two runs', async () => {
-    mockArchitect.mockResolvedValue(proposals([proposed(1, STUCK), proposed(2, { ...STUCK, counterReachable: 'true' })]));
+  it('keeps judgement issue ids, history and first version across two runs, even when the same people get other ids', async () => {
+    const stuck = proposed(1, STUCK);
+    const counter = proposed(2, { ...STUCK, counterReachable: 'true' });
+    mockArchitect.mockResolvedValue(proposals([stuck, counter]));
     judgeAnswers();
     const project = await makeProject(proxyUnclearModel(), ONLY_SWK);
     await play(project);
     const first = await reload(project.id);
     const callsInRun1 = mockJudge.mock.calls.length;
+    // Run 2 proposes the same two people in the other order, so each gets the other's citizen id.
+    mockArchitect.mockResolvedValue(proposals([counter, stuck]));
     await play(first);
     const second = await reload(project.id);
     const judgements = (p: Project) => p.issues.filter((i) => i.type === 'judgement');
-    expect(judgements(first).length).toBeGreaterThan(0);
+    const lasting = (p: Project) => judgements(p).map(({ id, key, status, history, firstSeenVersion }) => ({ id, key, status, history, firstSeenVersion }));
+    const counterOf = (p: Project, id: string) => p.suite.find((c) => c.id === id)?.facts.find((f) => f.key === 'counterReachable')?.value;
+    const whoIs = (p: Project) => judgements(p).map((i) => [i.id, [...new Set(i.witnessIds.map((w) => counterOf(p, w)))]]);
+    expect(judgements(first).length).toBeGreaterThan(1);
     expect(mockJudge.mock.calls.length).toBe(callsInRun1 * 2);
-    expect(judgements(second).map(({ id, key, status, history, firstSeenVersion }) => ({ id, key, status, history, firstSeenVersion })))
-      .toEqual(judgements(first).map(({ id, key, status, history, firstSeenVersion }) => ({ id, key, status, history, firstSeenVersion })));
+    expect(lasting(second)).toEqual(lasting(first));
+    expect(whoIs(second)).toEqual(whoIs(first));
+    expect(judgements(second).map((i) => i.witnessIds)).not.toEqual(judgements(first).map((i) => i.witnessIds));
     expect(judgements(second).every((i) => i.witnessIds.length > 0)).toBe(true);
     expect(new Set(second.issues.map((i) => i.id)).size).toBe(second.issues.length);
   });
