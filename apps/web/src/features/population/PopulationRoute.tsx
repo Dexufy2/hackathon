@@ -1,15 +1,50 @@
-import { EmptyState } from '@components/EmptyState/EmptyState';
-import { Pane } from '@components/Pane/Pane';
-import { shellWords, stepNames } from '@constants/copy';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
+import type { StateCode } from '@civic/core';
+import { populationWords } from '@constants/copy';
+import { useProjectOutlet } from '@hooks/useProjectOutlet';
+import { PopulationScreen } from './PopulationScreen';
+import type { PopulationMode } from './populationTypes';
+import { useOwnList } from './useOwnList';
+import { usePlaceFigures } from './usePlaceFigures';
+import { useStartTest } from './useStartTest';
 
-// Stand-in for the Population screen (Task 18). navigation/routes.tsx already loads it lazily through this feature's
-// door, so the screen's own work stays inside this folder: replace this file, keeping the export name.
+// The Population step's route element: reads the open project from the shell, starts from its saved population, and
+// wires the data pack, the own list and Start testing into PopulationScreen. After a run starts it opens the Test step.
 
-/** Fills the Population step until its screen is built: the step's name and "This screen is coming next." */
+/** Fills the Population screen from the open project, and opens Test once a run has started. */
 export function PopulationRoute() {
+  const { project, reload, steps, setStatusLine } = useProjectOutlet();
+  const navigate = useNavigate();
+  const projectPath = `/projects/${encodeURIComponent(project.id)}`;
+  const locked = steps.population === 'locked';
+  const [mode, setMode] = useState<PopulationMode>(() => project.population?.mode ?? 'public');
+  const [selected, setSelected] = useState<StateCode[]>(() => (project.population?.mode === 'public' ? project.population.states : []));
+  const { figures, retry } = usePlaceFigures(project.versions, !locked);
+  const ownList = useOwnList(project.id, project.population, reload);
+  const start = useStartTest({
+    project, mode, selected, reload,
+    onStarted: (jobId) => navigate(`${projectPath}/test`, { state: { jobId } }),
+  });
+
+  useEffect(() => setStatusLine(populationWords.heading), [setStatusLine]);
+
+  /** Switches mode, clearing the other mode's choice on this screen: the chosen places, or the loaded list. */
+  const changeMode = (next: PopulationMode) => {
+    if (next === 'private') setSelected([]);
+    else ownList.onClear();
+    setMode(next);
+  };
+
   return (
-    <Pane header={<h2 className="text-title text-ink">{stepNames.population}</h2>}>
-      <EmptyState title={shellWords.comingNext} />
-    </Pane>
+    <PopulationScreen
+      locked={locked}
+      onOpenPrepare={() => navigate(`${projectPath}/prepare`)}
+      mode={mode}
+      onModeChange={changeMode}
+      places={{ selected, onChange: setSelected, figures, onRetryFigures: retry }}
+      ownList={ownList}
+      start={start}
+    />
   );
 }

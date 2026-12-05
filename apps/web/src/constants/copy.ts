@@ -450,3 +450,129 @@ export const ruleWords = {
   deadline: (name: string, late: string) => `Deadline for ${name}: ${late}`,
   late: { excluded: 'late means not covered by this policy.', unknown: 'what happens when late is unknown.' },
 } as const;
+
+// Population (Task 18): choosing who to test, from official DOSM figures for chosen places or the officer's own CSV list.
+
+/** Writes a whole number with thousands separators, as in 1240 → "1,240". */
+function populationCount(count: number): string {
+  return count.toLocaleString('en-GB');
+}
+
+/** Picks "1 row" or "1,240 rows". */
+function populationRows(count: number): string {
+  return `${populationCount(count)} ${count === 1 ? 'row' : 'rows'}`;
+}
+
+export const populationWords = {
+  /** The top bar's status line and the locked panel's heading. */
+  heading: 'Choose who to test',
+  locked: 'Confirm the reading to unlock.',
+  goToPrepare: 'Go to Prepare',
+  modeGroup: 'Who to test',
+  publicData: 'Public data',
+  publicDataLine: 'Test against official DOSM statistics for the places you choose.',
+  ownList: 'Our own list',
+  ownListLine: "Upload your organisation's list as a CSV. Rows stay on this computer.",
+  switchToOwnList: 'Switch to Our own list',
+  switchToPublic: 'Switch to Public data',
+  /** Asked before leaving Public data with places chosen, as in "Your 3 chosen places are cleared." */
+  placesCleared: (count: number) => (count === 1 ? 'Your 1 chosen place is cleared.' : `Your ${populationCount(count)} chosen places are cleared.`),
+  /** Asked before leaving Our own list with a file loaded, as in "households.csv and its mapping are cleared from this project." */
+  listCleared: (fileName: string) => `${fileName} and its mapping are cleared from this project.`,
+
+  // Places and their official figures
+  places: 'Places',
+  mapLabel: 'Places in Malaysia',
+  westGroup: 'West: Peninsular Malaysia',
+  eastGroup: 'East: Sabah, Sarawak and Labuan',
+  wholeMalaysia: 'Whole Malaysia',
+  west: 'West',
+  east: 'East',
+  clear: 'Clear',
+  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected. Citizens: decided automatically.`,
+  noPlaces: 'No places selected. Choose places on the map, or press Whole Malaysia.',
+  officialFigures: 'Official figures',
+  pointAtPlace: 'Point at a place to see its official figures.',
+  loadingFigures: (place: string) => `Loading figures for ${place}`,
+  figuresFailed: (place: string) => `We couldn't load figures for ${place}. Press Try again.`,
+  households: 'Households',
+  householdCount: (count: number) => `${populationCount(count)} households`,
+  incomeLabel: 'Household income',
+  /** The policy's income line, "under RM4,670" for < and "RM4,670 or less" for <=. */
+  incomeLimit: (amount: string, op: '<' | '<=') => (op === '<' ? `under ${amount}` : `${amount} or less`),
+  /** The share under the line in tenths, as in "About 4 in 10 households here earn under RM4,670 a month". */
+  incomeShare: (tenths: number, limit: string) => {
+    if (tenths <= 0) return `Fewer than 1 in 10 households here earn ${limit} a month`;
+    if (tenths >= 10) return `Almost all households here earn ${limit} a month`;
+    return `About ${tenths} in 10 households here earn ${limit} a month`;
+  },
+  /** The estimate's range, as in "41% to 42% of households, or 269,083 to 275,646 households". */
+  shareRange: (lowerPct: number, upperPct: number, households: { lower: number; upper: number } | null) => {
+    const share = lowerPct === upperPct ? `${lowerPct}%` : `${lowerPct}% to ${upperPct}%`;
+    if (!households) return `${share} of households`;
+    const count = households.lower === households.upper ? populationCount(households.lower) : `${populationCount(households.lower)} to ${populationCount(households.upper)}`;
+    return `${share} of households, or ${count} households`;
+  },
+  internetAccess: 'Internet access',
+  internetShare: (percent: number) => `${percent}% of households`,
+  noFigure: 'No figure in the data',
+  whatWeDontKnow: "What we don't know",
+  /** The unknowns the API lists for every place; noIncomeLimit is added when the policy sets none. */
+  unknowns: {
+    appUse: 'How many of these households can use the app',
+    counterDistance: 'How far people live from a counter',
+    noIncomeLimit: 'The policy sets no income limit',
+  },
+  /** DOSM's data catalogues, named in plain words; the link keeps the full address. */
+  sourceNames: {
+    income: 'DOSM household income survey',
+    households: 'DOSM household profile',
+    internet: 'DOSM household internet access',
+  },
+
+  // Our own list
+  yourList: 'Your list',
+  dropPrompt: 'Drop your list here as a CSV, or choose a file',
+  notCsv: "We couldn't read this file as a CSV. Save it as CSV and upload it again.",
+  uploading: (fileName: string) => `Uploading ${fileName}`,
+  replaceList: 'Replace the list',
+  replaceTitle: (fileName: string) => `Replace ${fileName}?`,
+  /** What replacing removes; the row count is known only once the list has been checked. */
+  replaceBody: (rows: number | null) =>
+    rows === null ? 'Its rows and your column mapping are removed from this computer.' : `Its ${populationRows(rows)} and your column mapping are removed from this computer.`,
+  mappingLabel: 'What each column holds',
+  columnHeader: 'Column',
+  samplesHeader: 'Sample values',
+  factHeader: 'What it holds',
+  notUsed: 'Not used',
+  /** Shown over a list saved earlier, whose sample rows were not kept. */
+  samplesGone: 'Sample values show only right after an upload.',
+  savedRows: (rows: number) => `${populationRows(rows)} saved for this project.`,
+
+  // Quality check
+  qualityCheck: 'Quality check',
+  qualityEmpty: 'Upload a list to check its rows.',
+  pickIncome: 'Pick the column that holds household income.',
+  checking: (rows: number | null) => (rows === null ? 'Checking the rows' : `Checking ${populationRows(rows)}`),
+  /** The quality summary, as in "1,240 rows. 12 rows can't be used". */
+  qualityLine: (rows: number, rejected: number) =>
+    rejected === 0 ? `${populationRows(rows)}. All of them can be used` : `${populationRows(rows)}. ${populationRows(rejected)} can't be used`,
+  acceptedLine: (accepted: number) => `${populationRows(accepted)} become test citizens.`,
+  whichRows: 'Which rows, and why',
+  rejectedRow: (row: number, reason: string) => `Row ${populationCount(row)}: ${reason}`,
+  useList: 'Use this list',
+  listInUse: 'This list is in use.',
+  noneUsable: 'None of these rows can be used. Check what each column holds.',
+  waitForCheck: 'Wait for the check to finish.',
+  uploadFirst: 'Upload your list first.',
+  choosePlaceFirst: 'Choose a place first.',
+  useListFirst: 'Press Use this list first.',
+
+  // Start testing
+  startTesting: 'Start testing',
+  /** Beside Start testing: a run spends AI credit, and its cost shows in the top bar's spend pill. */
+  usesAi: 'Uses AI credit.',
+  starting: 'Starting the test',
+  /** Asked before a run that replaces the last run's test citizens; the officer's own additions are kept. */
+  replaceSuite: 'This replaces the test citizens from the last run. Citizens you added stay.',
+} as const;

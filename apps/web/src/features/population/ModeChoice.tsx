@@ -1,0 +1,84 @@
+import { useId, useRef, useState } from 'react';
+import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
+import { populationWords } from '@constants/copy';
+import type { PopulationMode } from './populationTypes';
+
+// The choice at the top of Population: two radio cards, Public data or Our own list, each with its one line. Switching
+// away from a mode that already holds a choice (chosen places, a loaded list) asks first, because that choice is
+// cleared; the radio stays where it was until the officer confirms.
+
+const w = populationWords;
+
+const MODES: { mode: PopulationMode; title: string; line: string; switchLabel: string }[] = [
+  { mode: 'public', title: w.publicData, line: w.publicDataLine, switchLabel: w.switchToPublic },
+  { mode: 'private', title: w.ownList, line: w.ownListLine, switchLabel: w.switchToOwnList },
+];
+
+export interface ModeChoiceProps {
+  mode: PopulationMode;
+  /** What leaving the current mode clears, such as "Your 3 chosen places are cleared."; null when nothing would be lost. */
+  clears: string | null;
+  /** Called with the new mode once it is chosen, and confirmed when something would be cleared. */
+  onChange: (mode: PopulationMode) => void;
+}
+
+/** Shows the two mode cards and, when switching would clear a choice, the question that confirms it. */
+export function ModeChoice({ mode, clears, onChange }: ModeChoiceProps) {
+  const [asking, setAsking] = useState<PopulationMode | null>(null);
+  const publicRadio = useRef<HTMLInputElement>(null);
+  const privateRadio = useRef<HTMLInputElement>(null);
+  const labelId = useId();
+  const confirmId = useId();
+  const name = useId();
+  const target = MODES.find((option) => option.mode === asking);
+
+  /** Switches at once, or first asks when the current mode's choice would be cleared. */
+  const choose = (next: PopulationMode) => {
+    if (next === mode) return;
+    if (clears) setAsking(next);
+    else onChange(next);
+  };
+
+  return (
+    <div className="flex flex-wrap">
+      <h2 id={labelId} className="sr-only">{w.modeGroup}</h2>
+      <div role="radiogroup" aria-labelledby={labelId} className="grid w-full grid-cols-2 gap-gutter">
+        {MODES.map((option) => (
+          <label
+            key={option.mode}
+            className="flex min-h-[72px] cursor-pointer items-start gap-3 rounded-panel border border-hairline bg-panel px-4 py-3 hover:bg-panel-hover has-checked:border-signboard has-checked:bg-selected has-checked:ring-1 has-checked:ring-signboard has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-signboard"
+          >
+            <input
+              ref={option.mode === 'public' ? publicRadio : privateRadio}
+              type="radio"
+              name={name}
+              value={option.mode}
+              checked={mode === option.mode}
+              aria-controls={asking === option.mode ? confirmId : undefined}
+              onChange={() => choose(option.mode)}
+              className="mt-1 size-4 shrink-0 cursor-pointer accent-signboard focus-visible:outline-none"
+            />
+            <span className="min-w-0">
+              <span className="block text-body font-semibold text-ink">{option.title}</span>
+              <span className="block text-table text-ink-muted">{option.line}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <InlineConfirm
+        id={confirmId}
+        open={target !== undefined}
+        title={target ? `${target.switchLabel}?` : ''}
+        body={clears ?? undefined}
+        confirmLabel={target?.switchLabel ?? ''}
+        tone="destructive"
+        returnFocusRef={asking === 'private' ? privateRadio : publicRadio}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          setAsking(null);
+          if (target) onChange(target.mode);
+        }}
+      />
+    </div>
+  );
+}
