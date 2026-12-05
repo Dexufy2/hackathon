@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -40,6 +40,23 @@ describe('projectStore', () => {
 
   it('refuses a blank project name', async () =>
     expect(await store.createProject('   ')).toMatchObject({ ok: false, kind: 'invalid_input' }));
+
+  it('reads a wrong-shaped project file as damaged, and the list skips it', async () => {
+    const good = await store.createProject('Still listed');
+    if (!good.ok) throw new Error(good.error);
+    const dir = join(dataDir, 'projects');
+    await writeFile(join(dir, 'p-null.json'), 'null', 'utf8');
+    await writeFile(join(dir, 'p-empty.json'), '{}', 'utf8');
+    await writeFile(join(dir, 'p-broken.json'), '{"id": "p-broken"', 'utf8');
+    const damaged = { ok: false, error: 'This project file is damaged.', kind: 'damaged' };
+    expect(await store.loadProject('p-null')).toEqual(damaged);
+    expect(await store.loadProject('p-empty')).toEqual(damaged);
+    expect(await store.loadProject('p-broken')).toEqual(damaged);
+    const listed = await store.listProjects();
+    if (!listed.ok) throw new Error(listed.error);
+    expect(listed.data.map((p) => p.id)).toContain(good.data.id);
+    expect(listed.data.every((p) => !['p-null', 'p-empty', 'p-broken'].includes(p.id))).toBe(true);
+  });
 
   it('lists saved projects as summaries and leaves no temp files', async () => {
     const created = await store.createProject('Listed');

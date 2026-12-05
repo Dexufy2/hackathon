@@ -12,6 +12,7 @@ export type ProjectSummary = Pick<Project, 'id' | 'name' | 'createdAt' | 'isExam
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const NOT_FOUND = 'This project no longer exists.';
+const DAMAGED = 'This project file is damaged.';
 const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /** Returns the folder that holds every project file. */
@@ -35,12 +36,28 @@ async function replaceFile(from: string, to: string, retriesLeft = 4): Promise<v
   }
 }
 
+/** Checks the fields a project list relies on, so a damaged file can never break the list. */
+function hasProjectShape(value: unknown): value is Project {
+  if (typeof value !== 'object' || value === null) return false;
+  const p = value as Record<string, unknown>;
+  return typeof p.id === 'string' && typeof p.name === 'string' && typeof p.createdAt === 'string' && typeof p.isExample === 'boolean';
+}
+
+/** Parses a project file's text; text that is not JSON or not project-shaped reads as damaged. */
+function parseProject(text: string): Result<Project> {
+  try {
+    const value: unknown = JSON.parse(text);
+    return hasProjectShape(value) ? ok(value) : fail(DAMAGED, 'damaged');
+  } catch {
+    return fail(DAMAGED, 'damaged');
+  }
+}
+
 /** Reads one project by id; an unknown id, or one that could leave the data folder, reads as not found. */
 export async function loadProject(id: string): Promise<Result<Project>> {
   if (!SAFE_ID.test(id)) return fail(NOT_FOUND, 'not_found');
   try {
-    const text = await readFile(join(projectsDir(), `${id}.json`), 'utf8');
-    return ok(JSON.parse(text) as Project);
+    return parseProject(await readFile(join(projectsDir(), `${id}.json`), 'utf8'));
   } catch (cause) {
     if (errorCodeOf(cause) === 'ENOENT') return fail(NOT_FOUND, 'not_found');
     return failFromError(cause);

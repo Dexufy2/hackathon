@@ -15,15 +15,19 @@ export type ConverseSend = (input: ConverseCommandInput) => Promise<ConverseComm
 export interface JsonRequest<T> {
   purpose: string; tier: ModelTier; system: string; prompt: string;
   schema: z.ZodType<T>; toolName: string; maxTokens: number;
+  // Told about each billed attempt that no returned call covers, so a cost cap can count failed calls too.
+  onSpend?: (call: AiCall) => void;
 }
 
 interface Attempt { response: ConverseCommandOutput; latencyMs: number }
-type Reading<T> = { valid: true; data: T } | { valid: false; issue: string };
-interface Answer<T> { attempt: Attempt; reading: Reading<T> }
+// One round trip: the reply when one came back, what it means, and the issue to retry with when it was malformed.
+interface Ask<T> { attempt?: Attempt; verdict: Result<T>; retryIssue?: string }
 // Zod's JSON Schema type is wider than the SDK's document type, though every value it holds is plain JSON.
 type ToolJsonSchema = ToolInputSchema.JsonMember['json'];
 
 const REQUEST_TIMEOUT_MS = 90_000;
+const CUT_OFF = 'The AI answer was cut off';
+const MALFORMED = 'The AI answer did not match the expected format.';
 let client: BedrockRuntimeClient | undefined;
 let send: ConverseSend = sendToBedrock;
 
@@ -64,32 +68,42 @@ function buildInput<T>(req: JsonRequest<T>, prompt: string): ConverseCommandInpu
   };
 }
 
-/** Sends one request and times it; a thrown SDK error becomes a failed Result. */
-async function sendTimed(input: ConverseCommandInput): Promise<Result<Attempt>> {
+/** Builds the input, sends it and times the call; a schema that cannot convert or a thrown SDK error becomes a failed Result. */
+async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
   const started = Date.now();
   try {
-    const response = await send(input);
+    const response = await send(buildInput(req, prompt));
     return ok({ response, latencyMs: Date.now() - started });
   } catch (cause) {
     return failFromError(cause);
   }
 }
 
-/** Reads the tool input from a reply and checks it against the schema. */
-function readToolInput<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): Reading<T> {
-  const toolUse = response.output?.message?.content?.find((block) => block.toolUse)?.toolUse;
-  if (!toolUse) return { valid: false, issue: 'You answered in text. Answer only by calling the tool.' };
-  const parsed = schema.safeParse(toolUse.input);
-  if (!parsed.success) return { valid: false, issue: z.prettifyError(parsed.error) };
-  return { valid: true, data: parsed.data };
+/** Finds the tool input in a reply, or undefined when the model answered in text. */
+function toolInputOf(response: ConverseCommandOutput): unknown {
+  return response.output?.message?.content?.find((block) => block.toolUse)?.toolUse?.input;
 }
 
-/** Sends one request and reads its answer; a cut-off answer fails at once instead of retrying. */
-async function askOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Answer<T>>> {
-  const sent = await sendTimed(buildInput(req, prompt));
-  if (!sent.ok) return sent;
-  if (sent.data.response.stopReason === 'max_tokens') return fail('The AI answer was cut off', 'invalid_output');
-  return ok({ attempt: sent.data, reading: readToolInput(sent.data.response, req.schema) });
+/** Checks a reply's tool input against the schema; a malformed answer carries the issue to retry with. */
+function judgeReply<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): Omit<Ask<T>, 'attempt'> {
+  const input = toolInputOf(response);
+  if (input === undefined) return { verdict: fail(MALFORMED, 'invalid_output'), retryIssue: 'You answered in text. Answer only by calling the tool.' };
+  try {
+    const parsed = schema.safeParse(input);
+    if (parsed.success) return { verdict: ok(parsed.data) };
+    return { verdict: fail(MALFORMED, 'invalid_output'), retryIssue: z.prettifyError(parsed.error) };
+  } catch (cause) {
+    return { verdict: failFromError(cause) };
+  }
+}
+
+/** Sends one request and judges its reply; a cut-off answer fails at once instead of retrying. */
+async function askOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Ask<T>> {
+  const sent = await sendTimed(req, prompt);
+  if (!sent.ok) return { verdict: sent };
+  const attempt = sent.data;
+  if (attempt.response.stopReason === 'max_tokens') return { attempt, verdict: fail(CUT_OFF, 'invalid_output') };
+  return { attempt, ...judgeReply(attempt.response, req.schema) };
 }
 
 /** Adds the validation problem to the prompt so the model can correct its answer. */
@@ -103,8 +117,8 @@ function estimateCost(tier: ModelTier, inputTokens: number, outputTokens: number
   return (inputTokens / 1e6) * price.in + (outputTokens / 1e6) * price.out;
 }
 
-/** Records the attempts behind one answer as a single AiCall, summing tokens, time and cost. */
-function recordCall<T>(req: JsonRequest<T>, attempts: Attempt[], output: T): AiCall {
+/** Records attempts as a single AiCall, summing tokens, time and cost. */
+function recordCall<T>(req: JsonRequest<T>, attempts: Attempt[], output: unknown): AiCall {
   const inputTokens = attempts.reduce((sum, a) => sum + (a.response.usage?.inputTokens ?? 0), 0);
   const outputTokens = attempts.reduce((sum, a) => sum + (a.response.usage?.outputTokens ?? 0), 0);
   return {
@@ -114,18 +128,26 @@ function recordCall<T>(req: JsonRequest<T>, attempts: Attempt[], output: T): AiC
   };
 }
 
-/** Turns an answer into the caller's result, pricing every attempt made, or an invalid_output failure. */
-function toResult<T>(req: JsonRequest<T>, answer: Result<Answer<T>>, earlier: Attempt[]): Result<{ data: T; call: AiCall }> {
-  if (!answer.ok) return answer;
-  const { attempt, reading } = answer.data;
-  if (!reading.valid) return fail('The AI answer did not match the expected format.', 'invalid_output');
-  return ok({ data: reading.data, call: recordCall(req, [...earlier, attempt], reading.data) });
+/** Reports one failed but billed attempt through onSpend, with its error kind and raw tool input. */
+function reportSpend<T>(req: JsonRequest<T>, ask: Ask<T>): void {
+  if (!ask.attempt || !req.onSpend || ask.verdict.ok) return;
+  const raw = toolInputOf(ask.attempt.response) ?? null;
+  req.onSpend(recordCall(req, [ask.attempt], { failed: ask.verdict.kind ?? 'unknown', raw }));
+}
+
+/** Turns the asks behind one request into its result: one summed call on success, onSpend per billed attempt on failure. */
+function settle<T>(req: JsonRequest<T>, earlier: Ask<T>[], last: Ask<T>): Result<{ data: T; call: AiCall }> {
+  const asks = [...earlier, last];
+  const attempts = asks.flatMap((a) => (a.attempt ? [a.attempt] : []));
+  if (last.verdict.ok) return ok({ data: last.verdict.data, call: recordCall(req, attempts, last.verdict.data) });
+  for (const ask of asks) reportSpend(req, ask);
+  return last.verdict;
 }
 
 /** Asks a model for JSON through a forced tool call; retries once with the validation error when the answer is malformed. */
 export async function callForJson<T>(req: JsonRequest<T>): Promise<Result<{ data: T; call: AiCall }>> {
   const first = await askOnce(req, req.prompt);
-  if (!first.ok || first.data.reading.valid) return toResult(req, first, []);
-  const second = await askOnce(req, addRetryNote(req.prompt, first.data.reading.issue));
-  return toResult(req, second, [first.data.attempt]);
+  if (first.verdict.ok || first.retryIssue === undefined) return settle(req, [], first);
+  const second = await askOnce(req, addRetryNote(req.prompt, first.retryIssue));
+  return settle(req, [first], second);
 }

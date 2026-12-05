@@ -1,10 +1,14 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
+import type { AiCall } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { config } from '../config/env.js';
 import { callForJson, setSendForTests } from './bedrockService.js';
 
 const GreetingSchema = z.object({ greeting: z.string() });
 const request = { purpose: 'greeting', tier: 'fast' as const, system: 'Be kind.', prompt: 'Say hello.', schema: GreetingSchema, toolName: 'give_greeting', maxTokens: 300 };
+// Every fake reply uses 1000 input and 200 output tokens, priced at the fast tier's configured rate.
+const ONE_ATTEMPT_USD = (1000 / 1e6) * config.pricesPerMTok.fast.in + (200 / 1e6) * config.pricesPerMTok.fast.out;
 
 /** Builds a Converse reply whose only content is a call to the greeting tool. */
 function reply(input: unknown, stopReason: ConverseCommandOutput['stopReason'] = 'tool_use'): ConverseCommandOutput {
@@ -29,7 +33,7 @@ describe('callForJson', () => {
     setSendForTests(send);
     await callForJson(request);
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
-    expect(input.modelId).toBe('global.anthropic.claude-haiku-4-5-20251001-v1:0');
+    expect(input.modelId).toBe(config.models.fast);
     expect(input.inferenceConfig).toEqual({ maxTokens: 300 });
     expect(input.toolConfig?.toolChoice).toEqual({ tool: { name: 'give_greeting' } });
     const spec = input.toolConfig?.tools?.[0]?.toolSpec;
@@ -43,14 +47,15 @@ describe('callForJson', () => {
     const r = await callForJson(request);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.data).toEqual({ greeting: 'Hello' });
-    expect(r.data.call).toMatchObject({ purpose: 'greeting', modelId: 'global.anthropic.claude-haiku-4-5-20251001-v1:0', inputTokens: 1000, outputTokens: 200, output: { greeting: 'Hello' } });
-    expect(r.data.call.costUsd).toBeCloseTo(1000 / 1e6 * 1 + 200 / 1e6 * 5, 10);
+    expect(r.data.call).toMatchObject({ purpose: 'greeting', modelId: config.models.fast, inputTokens: 1000, outputTokens: 200, output: { greeting: 'Hello' } });
+    expect(r.data.call.costUsd).toBeCloseTo(ONE_ATTEMPT_USD, 10);
   });
 
   it('retries once when the tool output fails validation', async () => {
     const send = vi.fn().mockResolvedValueOnce(reply({ greeting: 42 })).mockResolvedValueOnce(reply({ greeting: 'Hello' }));
+    const onSpend = vi.fn();
     setSendForTests(send);
-    const r = await callForJson(request);
+    const r = await callForJson({ ...request, onSpend });
     expect(send).toHaveBeenCalledTimes(2);
     expect(r).toMatchObject({ ok: true, data: { data: { greeting: 'Hello' } } });
     const retryPrompt = promptOf(send.mock.calls[1]?.[0] as ConverseCommandInput);
@@ -58,14 +63,17 @@ describe('callForJson', () => {
     expect(retryPrompt).toContain('greeting');
     if (!r.ok) return;
     expect(r.data.call).toMatchObject({ inputTokens: 2000, outputTokens: 400 });
-    expect(r.data.call.costUsd).toBeCloseTo(2 * (1000 / 1e6 * 1 + 200 / 1e6 * 5), 10);
+    expect(r.data.call.costUsd).toBeCloseTo(2 * ONE_ATTEMPT_USD, 10);
+    expect(onSpend).not.toHaveBeenCalled();
   });
 
-  it('gives up with invalid_output when the retry is also invalid', async () => {
+  it('gives up with invalid_output when the retry is also invalid, reporting both attempts', async () => {
     const send = vi.fn().mockResolvedValue(reply({ greeting: 42 }));
+    const onSpend = vi.fn();
     setSendForTests(send);
-    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'invalid_output' });
     expect(send).toHaveBeenCalledTimes(2);
+    expect(onSpend).toHaveBeenCalledTimes(2);
   });
 
   it('returns invalid_output when stopReason is max_tokens', async () => {
@@ -75,9 +83,49 @@ describe('callForJson', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('reports a cut-off answer through onSpend once, with its cost', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hel' }, 'max_tokens')));
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    await callForJson({ ...request, onSpend });
+    expect(onSpend).toHaveBeenCalledTimes(1);
+    const spent = onSpend.mock.calls[0]?.[0];
+    expect(spent).toMatchObject({ purpose: 'greeting', modelId: config.models.fast, inputTokens: 1000, outputTokens: 200, output: { failed: 'invalid_output', raw: { greeting: 'Hel' } } });
+    expect(spent?.costUsd).toBeCloseTo(ONE_ATTEMPT_USD, 10);
+  });
+
+  it('reports both attempts when an invalid answer is followed by a cut-off retry', async () => {
+    const send = vi.fn().mockResolvedValueOnce(reply({ greeting: 42 })).mockResolvedValueOnce(reply({ greeting: 'Hel' }, 'max_tokens'));
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    setSendForTests(send);
+    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(onSpend).toHaveBeenCalledTimes(2);
+    expect(onSpend.mock.calls.map(([call]) => call.output)).toEqual([
+      { failed: 'invalid_output', raw: { greeting: 42 } }, { failed: 'invalid_output', raw: { greeting: 'Hel' } },
+    ]);
+  });
+
+  it('returns a failure, not a rejection, when the schema cannot become JSON Schema', async () => {
+    const send = vi.fn();
+    setSendForTests(send);
+    const r = await callForJson({ ...request, schema: z.object({ when: z.date() }) });
+    expect(r).toMatchObject({ ok: false });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('returns a failure and reports the spend when the schema throws while checking the answer', async () => {
+    const throwing = GreetingSchema.refine(() => { throw new Error('bad refine'); });
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hello' })));
+    expect(await callForJson({ ...request, schema: throwing, onSpend })).toMatchObject({ ok: false, kind: 'unknown' });
+    expect(onSpend).toHaveBeenCalledTimes(1);
+    expect(onSpend.mock.calls[0]?.[0].output).toEqual({ failed: 'unknown', raw: { greeting: 'Hello' } });
+  });
+
   it('returns auth_expired when the token has expired', async () => {
+    const onSpend = vi.fn();
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('expired'), { name: 'ExpiredTokenException' })));
-    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'auth_expired' });
+    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'auth_expired' });
+    expect(onSpend).not.toHaveBeenCalled();
   });
 
   it('returns throttled when Bedrock still throttles after the SDK retries', async () => {
