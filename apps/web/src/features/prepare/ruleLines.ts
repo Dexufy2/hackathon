@@ -1,0 +1,43 @@
+import type { Condition, PolicyRule } from '@civic/core';
+import { factValueWords, householdTypeWords, ruleWords } from '@constants/copy';
+
+// One plain line per rule the reader found, so the officer can check what the app will test without reading the
+// rule's fields: "Who qualifies (Household): household income RM5,000 or less." Pure.
+
+/** Joins words as "a", "a or b", "a, b or c". */
+function joinWithOr(items: string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} ${ruleWords.or} ${items.at(-1)}`;
+}
+
+/** Writes one eligibility condition, such as "household income RM5,000 or less" or "household is Married or Widowed". */
+function conditionText(condition: Condition): string {
+  if (condition.field === 'householdType') {
+    return ruleWords.householdIs(joinWithOr(condition.values.map((type) => householdTypeWords[type])));
+  }
+  const digits = condition.value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const value = condition.field === 'householdIncome' ? `${factValueWords.ringgit}${digits}` : digits;
+  return `${ruleWords.fields[condition.field]} ${ruleWords.limits[condition.op](value)}`;
+}
+
+/** Picks the words for a yes, no or unknown answer. */
+function yesNo<T extends { yes: string; no: string; unknown: string }>(value: boolean | 'unknown', words: T): string {
+  if (value === 'unknown') return words.unknown;
+  return value ? words.yes : words.no;
+}
+
+/** Writes one rule as a plain sentence or two. */
+export function ruleLine(rule: PolicyRule): string {
+  switch (rule.kind) {
+    case 'eligibility':
+      return ruleWords.whoQualifies(rule.category, rule.conditions.map(conditionText).join(', '));
+    case 'list_required':
+      return `${ruleWords.onList} ${yesNo(rule.appealAvailable, ruleWords.appeal)}`;
+    case 'step': {
+      const channels = joinWithOr(rule.channels.map((channel) => ruleWords.channels[channel]));
+      return `${ruleWords.step(rule.order, rule.stepName, channels)} ${yesNo(rule.proxyAllowed, ruleWords.proxy)}`;
+    }
+    case 'deadline':
+      return ruleWords.deadline(rule.stepName, ruleWords.late[rule.lateOutcome]);
+  }
+}

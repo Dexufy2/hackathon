@@ -1,15 +1,55 @@
-import { EmptyState } from '@components/EmptyState/EmptyState';
-import { Pane } from '@components/Pane/Pane';
-import { shellWords, stepNames } from '@constants/copy';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { prepareWords } from '@constants/copy';
+import { useProjectOutlet } from '@hooks/useProjectOutlet';
+import { PrepareScreen } from './PrepareScreen';
+import { openQuestions, readingVersion } from './readingFacts';
+import { useAnswers } from './useAnswers';
+import { useLeaveGuard } from './useLeaveGuard';
+import { useReadingJob } from './useReadingJob';
 
-// Stand-in for the Prepare screen (Task 17). navigation/routes.tsx already loads it lazily through this feature's
-// door, so the screen's own work stays inside this folder: replace this file, keeping the export name.
+// The Prepare step's route element: reads the open project from the shell, follows the reading job, saves answers,
+// confirms the reading and guards unsaved words, then draws PrepareScreen with all of it. After Confirm it opens
+// Population, which the confirmed reading unlocks.
 
-/** Fills the Prepare step until its screen is built: the step's name and "This screen is coming next." */
+/** Wires the open project, the reading job and the officer's answers into the Prepare screen. */
 export function PrepareRoute() {
+  const { project, reload, setStatusLine } = useProjectOutlet();
+  const navigate = useNavigate();
+  const reading = useReadingJob(project.id, reload);
+  const answers = useAnswers(project.id, reload);
+  const version = readingVersion(project.versions);
+  const asking = version && !version.confirmedAt ? version.model.questions : [];
+  const leave = useLeaveGuard(answers.unsavedClauses(asking));
+  const open = version && !version.confirmedAt ? openQuestions(version.model).length : 0;
+  const busy = reading.job.state === 'running';
+  const populationPath = `/projects/${encodeURIComponent(project.id)}/population`;
+
+  useEffect(() => {
+    if (busy) setStatusLine(prepareWords.reading);
+    else setStatusLine(open > 0 ? prepareWords.questionsToAnswer(open) : null);
+  }, [busy, open, setStatusLine]);
+
   return (
-    <Pane header={<h2 className="text-title text-ink">{stepNames.prepare}</h2>}>
-      <EmptyState title={shellWords.comingNext} />
-    </Pane>
+    <PrepareScreen
+      version={version}
+      pdfName={project.pdfName}
+      confirmedWhat={project.approvals.find((approval) => approval.at === version?.confirmedAt)?.what}
+      job={reading.job}
+      uploadError={reading.uploadError}
+      saving={answers.saving}
+      answerError={answers.answerError}
+      confirming={answers.confirming}
+      confirmError={answers.confirmError}
+      leave={leave}
+      onAnswer={(questionId, answer) => void answers.answer(questionId, answer)}
+      onDraftChange={answers.setDraft}
+      onConfirm={async () => {
+        if (await answers.confirm()) navigate(populationPath);
+      }}
+      onFile={(file) => void reading.upload(file)}
+      onRetry={reading.retry}
+      onNext={() => navigate(populationPath)}
+    />
   );
 }

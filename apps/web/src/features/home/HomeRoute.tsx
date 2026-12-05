@@ -1,15 +1,25 @@
-import { EmptyState } from '@components/EmptyState/EmptyState';
-import { Pane } from '@components/Pane/Pane';
-import { shellWords } from '@constants/copy';
+import { HomeScreen } from './HomeScreen';
+import { useStartTest } from './useStartTest';
+import { useTestList } from './useTestList';
 
-// Stand-in for the Home screen (Task 17). navigation/routes.tsx already loads it lazily through this feature's
-// door, so the screen's own work stays inside this folder: replace this file, keeping the export name.
+// Home's route element, the index child of the shell's HomeLayout at "/": loads the past tests and starts new ones,
+// then draws HomeScreen with them.
 
-/** Fills the Home step until its screen is built: the step's name and "This screen is coming next." */
+/** Wires the list of past tests and the two ways to start into the Home screen. */
 export function HomeRoute() {
+  const list = useTestList();
+  const start = useStartTest();
   return (
-    <Pane header={<h2 className="text-title text-ink">{shellWords.home}</h2>}>
-      <EmptyState title={shellWords.comingNext} />
-    </Pane>
+    <HomeScreen
+      tests={list.tests}
+      listStatus={list.status}
+      uploading={start.uploading}
+      uploadError={start.uploadError}
+      openingExample={start.openingExample}
+      exampleError={start.exampleError}
+      onFile={(file) => void start.upload(file)}
+      onOpenExample={() => void start.openExample()}
+      onRetryList={list.reload}
+    />
   );
 }

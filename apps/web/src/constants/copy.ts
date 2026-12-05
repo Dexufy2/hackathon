@@ -349,3 +349,104 @@ export const testRunWords = {
   resume: 'Resume',
   resumeNote: 'Resume starts a new test run. It uses AI, so it adds to Spent so far.',
 } as const;
+
+// Home (Task 17): start a test from a policy PDF or the example, and reopen a past test.
+export const homeWords = {
+  start: 'Start a test',
+  dropPrompt: 'Drop a policy PDF here, or choose a file',
+  wrongType: 'Only PDF files can be tested for now.',
+  uploading: (fileName: string) => `Uploading ${fileName}`,
+  uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
+  openExample: 'Open the SKAS 2026 example',
+  exampleNote: 'A finished example to look around in.',
+  exampleFailed: "We couldn't open the example. Check the app is running, then try again.",
+  yourTests: 'Your tests',
+  /** The list header's count, as in "3 tests". */
+  testCount: (count: number) => `${count} ${count === 1 ? 'test' : 'tests'}`,
+  empty: 'Your tests will appear here.',
+  listFailed: "We couldn't load your tests. Check the app is running, then try again.",
+  /** A row's current step, read by screen readers as "Current step: Retest". */
+  currentStep: 'Current step',
+} as const;
+
+/** Joins clause numbers in plain words for Prepare: "6", "6 and 10", "2, 6 and 10". */
+function prepareClauseList(clauseIds: string[]): string {
+  if (clauseIds.length < 2) return clauseIds.join('');
+  return `${clauseIds.slice(0, -1).join(', ')} and ${clauseIds.at(-1)}`;
+}
+
+// Prepare (Task 17): the reading check bar, the PDF's pages, what the reader understood of each clause, its questions
+// and Confirm. Chip marks: ✓ a rule, ○ no rule needed, ? needs your answer.
+export const prepareWords = {
+  clausesRead: (read: number, total: number) => `${read} of ${total} clauses read`,
+  marks: { rule: 'Turned into a rule', no_rule: 'No rule needed', ask: 'Needs your answer' },
+  /** A chip's name, as in "Clause 4: Needs your answer". */
+  chip: (clauseId: string, mark: string) => `Clause ${clauseId}: ${mark}`,
+  checkLabel: 'Reading check',
+  questionsLeft: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} left`,
+  /** The top bar's status line while questions are open. */
+  questionsToAnswer: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} to answer`,
+  confirm: 'Confirm this reading',
+  answerFirst: (count: number) => (count === 1 ? 'Answer the last question first.' : `Answer the ${count} questions first.`),
+  waitForReading: 'Wait for the reading to finish.',
+  noPdfYet: 'Upload a policy PDF first.',
+  reading: 'Reading the policy',
+  readingRange: (from: number, to: number) => `Reading clauses ${from} to ${to}`,
+  /** A failed reading, with the job's reason; its own full stop is dropped so the sentence reads once. */
+  readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
+  tryAgain: 'Try again',
+  chooseAnother: 'Choose another file',
+  empty: 'Start from Home by dropping a policy PDF.',
+  nothingRead: 'Nothing has been read yet.',
+  understood: 'What I understood',
+  clauseCount: (count: number) => `${count} ${count === 1 ? 'clause' : 'clauses'}`,
+  show: 'Show',
+  all: 'All',
+  questions: (count: number) => `Questions (${count})`,
+  fromDocument: 'From the document',
+  fromAnswer: 'From your answer',
+  policyPdf: 'Policy PDF',
+  pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
+  pageText: (page: number) => `Text read from page ${page}`,
+  previousPage: 'Previous page',
+  nextPage: 'Next page',
+  replacePdf: 'Replace the PDF',
+  replaceTitle: 'Replace the policy PDF?',
+  replaceBody: 'The reading, your answers and every later step of this project are cleared.',
+  confirmed: 'Reading confirmed',
+  goToPopulation: 'Go to Population',
+  leaveTitle: 'Leave without saving?',
+  /** What a leave would lose, as in "Your answer for clause 6 isn't saved." */
+  leaveBody: (clauseIds: string[]) =>
+    clauseIds.length === 1
+      ? `Your answer for clause ${prepareClauseList(clauseIds)} isn't saved.`
+      : `Your answers for clauses ${prepareClauseList(clauseIds)} aren't saved.`,
+  leave: 'Leave without saving',
+} as const;
+
+// One plain line per rule the reader found, on Prepare. Amounts use factValueWords.ringgit; household types use
+// householdTypeWords.
+export const ruleWords = {
+  fields: { householdIncome: 'household income', age: 'age', eligibleChildren: 'eligible children' },
+  limits: {
+    '<': (value: string) => `under ${value}`,
+    '<=': (value: string) => `${value} or less`,
+    '>': (value: string) => `over ${value}`,
+    '>=': (value: string) => `${value} or more`,
+    '==': (value: string) => `exactly ${value}`,
+  },
+  householdIs: (types: string) => `household is ${types}`,
+  or: 'or',
+  whoQualifies: (category: string, conditions: string) => `Who qualifies (${category}): ${conditions}.`,
+  onList: 'Only people on the recipient list can claim.',
+  appeal: { yes: 'An appeal is allowed.', no: 'No appeal.', unknown: 'Whether an appeal is allowed is unknown.' },
+  step: (order: number, name: string, channels: string) => `Step ${order}, ${name}: ${channels}.`,
+  channels: { app: 'in the app', counter: 'at a counter', phone: 'by phone', agent: 'through a helper' },
+  proxy: {
+    yes: 'Someone else may do it for them.',
+    no: 'No one may do it for them.',
+    unknown: 'Whether someone else may do it for them is unknown.',
+  },
+  deadline: (name: string, late: string) => `Deadline for ${name}: ${late}`,
+  late: { excluded: 'late means not covered by this policy.', unknown: 'what happens when late is unknown.' },
+} as const;
