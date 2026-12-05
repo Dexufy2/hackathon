@@ -30,3 +30,7 @@ export type { PercentileBin, StateData, DataPack } from './types/dataPack.js';
 export { PercentileBinSchema, StateDataSchema, DataPackSchema } from './types/dataPack.js';
 
 export type { PolicyVersion, Population, Run, AiCall, Project } from './types/project.js';
+
+export { splitClauses } from './utils/clauseSplitter.js';
+export type { ReadingCheck } from './utils/readingCheck.js';
+export { verifyQuote, checkReading } from './utils/readingCheck.js';
