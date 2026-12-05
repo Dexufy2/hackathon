@@ -106,6 +106,16 @@ describe('PopulationRoute', () => {
     expect(screen.getByRole('button', { name: 'Start testing' })).toBeEnabled();
   });
 
+  it('starts no run when the chosen places can\'t be saved, and shows why', async () => {
+    vi.mocked(choosePublicStates).mockResolvedValue({ ok: false, error: 'Choose at least one state.' });
+    const { reload } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose at least one state.');
+    expect(startTestRun).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('asks first when the project already has test citizens from a run', async () => {
     const citizen: Citizen = { id: 'CZ-1', name: 'Aminah', story: '', facts: [], origin: 'pairwise', round: 1, createdInVersion: 1 };
     openPopulation(project({ population: { mode: 'public', states: ['SWK'] }, suite: [citizen] }));
