@@ -137,11 +137,12 @@ export function findRoute(step: RuleOfKind<'step'>, citizen: Citizen):
 
 /** Checks a recipient-list rule: on the list, or off it with an appeal, lets the citizen carry on. */
 export function checkRecipientList(rule: RuleOfKind<'list_required'>, citizen: Citizen): RuleVerdict {
+  if (rule.appealAvailable === true) return { result: 'pass' };
   const onList = readFlag(citizen, 'onRecipientList');
   if (onList === true) return { result: 'pass' };
   if (onList === 'unknown') return { result: 'unknown', unknownCause: factGap(rule, 'onRecipientList') };
   if (rule.appealAvailable === 'unknown') return { result: 'unknown', unknownCause: policyGap(rule) };
-  return { result: rule.appealAvailable ? 'pass' : 'fail' };
+  return { result: 'fail' };
 }
 
 /** Checks a deadline rule: acting in time passes; acting late follows the rule's late outcome. */

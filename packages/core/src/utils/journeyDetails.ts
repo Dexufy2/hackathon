@@ -1,6 +1,7 @@
 import type { Citizen, FactKey } from '../types/citizen.js';
 import type { JourneyStep } from '../types/journey.js';
 import type { Channel, ClauseId, PolicyRule } from '../types/policy.js';
+import type { Unknown } from './factReader.js';
 import { readFlag } from './factReader.js';
 import type { CategoryCheck, ConditionCheck, RuleOfKind, RuleVerdict } from './rulesEngine.js';
 
@@ -87,13 +88,18 @@ export function coverageStep(rule: RuleOfKind<'eligibility'>, check: CategoryChe
   return stepFor(rule, { label, result: check.result, detail });
 }
 
+/** Says why a citizen got past the recipient list, without claiming a fact that isn't known. */
+function listPassDetail(onList: boolean | Unknown, clauseId: ClauseId): string {
+  if (onList === true) return `On the recipient list that clause ${clauseId} relies on`;
+  if (onList === false) return `Not on the recipient list, but clause ${clauseId} allows an appeal`;
+  return `Clause ${clauseId} allows an appeal, so it doesn't matter whether they are on the recipient list`;
+}
+
 /** Builds the step for a recipient-list rule. */
 export function listStep(rule: RuleOfKind<'list_required'>, verdict: RuleVerdict, citizen: Citizen): JourneyStep {
   const id = rule.clauseId;
   const detail = {
-    pass: readFlag(citizen, 'onRecipientList') === true
-      ? `On the recipient list that clause ${id} relies on`
-      : `Not on the recipient list, but clause ${id} allows an appeal`,
+    pass: listPassDetail(readFlag(citizen, 'onRecipientList'), id),
     fail: `Not on the recipient list, and clause ${id} allows no appeal`,
     unknown: unknownDetail(verdict, id, `Not on the recipient list, and clause ${id} doesn't say if an appeal is possible`),
   }[verdict.result];

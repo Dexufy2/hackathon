@@ -212,6 +212,22 @@ describe('runJourney recipient list and deadline', () => {
     const noDay = runJourney(modelWith(deadline('excluded')), 1, withFacts(citizen('H1'), { actsOnDay: 'unknown' }));
     expect(noDay.unknownCause).toEqual({ kind: 'citizen_fact', factKey: 'actsOnDay', ruleId: 'R11', clauseId: '11' });
   });
+  it('ignores a missing list fact when an appeal is open, so a later block still shows', () => {
+    const unlisted = (id: string) => withFacts(citizen(id), { onRecipientList: undefined });
+    const h1 = runJourney(modelWith(list(true)), 1, unlisted('H1'));
+    expect(h1.outcome).toBe('route_open');
+    expect(h1.steps.find(s => s.label === 'Recipient list')).toMatchObject({
+      result: 'pass', detail: "Clause 7 allows an appeal, so it doesn't matter whether they are on the recipient list",
+    });
+    const h2 = runJourney(modelWith(list(true)), 1, unlisted('H2'));
+    expect(h2.outcome).toBe('blocked');
+    expect(h2.blockedBy).toEqual({ ruleId: 'R10', clauseId: '10', requirement: 'step:acknowledge:channel' });
+  });
+  it('keeps a missing deadline fact unknown under either late outcome, since it decides the result', () => {
+    const noDay = withFacts(citizen('H1'), { actsOnDay: undefined });
+    expect(runJourney(modelWith(deadline('excluded')), 1, noDay).unknownCause?.factKey).toBe('actsOnDay');
+    expect(runJourney(modelWith(deadline('unknown')), 1, noDay).unknownCause?.factKey).toBe('actsOnDay');
+  });
   it('lets a citizen who acts in time claim', () => {
     const j = runJourney(modelWith(deadline('excluded')), 1, citizen('H1'));
     expect(j.outcome).toBe('route_open');
