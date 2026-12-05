@@ -91,10 +91,7 @@ function contentOf(rule: PolicyRule): string {
   return JSON.stringify(content);
 }
 
-/**
- * Decides a rewritten rule's source. A real change in a clause the officer clarified makes it the officer's;
- * otherwise, as with a not_sure answer setting a field to "unknown", it keeps its earlier source.
- */
+/** Decides a rewritten rule's source: a real change in a clarified clause is the officer's, anything else keeps its earlier source. */
 function markSource(rule: PolicyRule, before: PolicyRule[], clarified: Set<ClauseId>): PolicyRule {
   const same = before.find((old) => old.clauseId === rule.clauseId && contentOf(old) === contentOf(rule));
   if (!same && clarified.has(rule.clauseId)) return { ...rule, source: 'officer' };

@@ -70,11 +70,9 @@ function isClear(clauseId: ClauseId, checked: ReadingChunk): boolean {
   return reading !== undefined && reading.status !== 'unclear' && (reading.status !== 'rule' || hasRule);
 }
 
-/**
- * Checks the AI's rewrite like a reading. A clarified clause must come back clear, or the confirm stops with 422.
- * A not_sure clause may come back unclear: its question is answered, and an unclear reading is reported later.
- */
+/** Checks the AI's rewrite like a reading; a clarified clause that doesn't come back clear stops the confirm with 422. */
 function checkUpdate(model: PolicyModel, update: AnswerUpdate, answered: Question[]): Result<AnswerUpdate> {
+  // A not_sure clause may come back unclear: its question is answered, and an unclear reading is reported later.
   const clarified = clarifiedClauses(answered);
   const clauses = rewritable(model, answered, clarified);
   const checked = cleanChunk(clauses, { ...update, questions: [] });

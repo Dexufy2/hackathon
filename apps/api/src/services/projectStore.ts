@@ -96,12 +96,9 @@ async function changeAndSave(id: string, change: ProjectChange): Promise<Result<
   }
 }
 
-/**
- * Changes one project through a per-project queue, so load → change → save never interleaves with another write
- * to it in this process. change gets a fresh copy it may edit in place, and returns the new project or a fail
- * Result, which saves nothing. Never throws.
- */
+/** Changes one project through its queue, so load → change → save never interleaves with another write; never throws. */
 export function updateProject(id: string, change: ProjectChange): Promise<Result<Project>> {
+  // change gets a fresh copy it may edit in place; returning a fail Result saves nothing.
   const run = (): Promise<Result<Project>> => changeAndSave(id, change);
   const current = (updateQueues.get(id) ?? Promise.resolve()).then(run, run);
   updateQueues.set(id, current);
