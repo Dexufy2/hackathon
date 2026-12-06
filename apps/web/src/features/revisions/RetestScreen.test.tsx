@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney, type Channel, type Issue, type RetestResult } from '@civic/core';
 import { RetestScreen } from './RetestScreen';
 
-const KEY = '10:step:acknowledge:channel';
+const KEY = '10:step:channel';
 
 /** Replays the seven fixture households on clause 10 allowing these channels. */
 function run(channels: Channel[], version: number) {
