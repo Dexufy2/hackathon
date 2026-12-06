@@ -87,7 +87,8 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await page.goto('/');
   await expect(page.getByRole('link', { name: /SKAS 2026 example/ })).toBeVisible();
   await page.getByRole('button', { name: 'Open the SKAS 2026 example' }).click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/`));
+  // Wait for IssuesRoute's redirect to its first open issue to settle before clicking Prepare.
+  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
   expect(server.examplesMade, 'examples made').toBe(1);
 
   // In the example, version 1 is already confirmed, so every clause is read and nothing is left to answer.

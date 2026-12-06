@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page, Request, Route } from '@playwright/test';
 import type { PolicyVersion, Project, Question } from '@civic/core';
+import { buildExampleIssueDetail, buildExampleReport, sortExampleIssues, trimExample } from './exampleApi.js';
 import { FRESH_ID, freshModel, freshProject } from './freshReading.js';
 
 // The API as the e2e flows see it, mocked in the browser so no flow writes to the real server or calls the AI. It
@@ -23,6 +24,8 @@ export interface MockApi {
   pastTests: Project[];
   /** The example, once it has been made. */
   example?: Project;
+  /** Set, serves the example trimmed to how it stood once this version was retested. */
+  exampleUpTo?: number;
   /** How many times POST /api/projects/example ran. */
   examplesMade: number;
   /** Writes that reached no mock and were refused, as "METHOD path". */
@@ -88,7 +91,10 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   if (method === 'GET' && path === '/api/projects') return json(route, listed(state));
   if (method === 'POST' && path === '/api/projects') return createFresh(route, state);
   if (method === 'POST' && path === '/api/projects/example') return makeExample(route, state);
-  if (method === 'GET' && path === `/api/projects/${EXAMPLE_ID}` && state.example) return json(route, state.example);
+  const example = servedExample(state);
+  if (method === 'GET' && example && (path === `/api/projects/${EXAMPLE_ID}` || path.startsWith(`/api/projects/${EXAMPLE_ID}/`))) {
+    return answerExample(route, path, example);
+  }
   const past = method === 'GET' ? state.pastTests.find((project) => path === `/api/projects/${project.id}`) : undefined;
   if (past) return json(route, past);
   if (method === 'GET' && path === fresh) return json(route, state.project);
@@ -120,12 +126,32 @@ function createFresh(route: Route, state: MockApi): Promise<void> {
   return json(route, state.project, 201);
 }
 
+/** Gives the example as the browser should see it now, trimmed when exampleUpTo is set. */
+function servedExample(state: MockApi): Project | undefined {
+  return state.example ? trimExample(state.example, state.exampleUpTo) : undefined;
+}
+
+/** Answers GET routes on the example project: project JSON, running test check, issues, issue detail and report. */
+function answerExample(route: Route, path: string, example: Project): Promise<void> {
+  const base = `/api/projects/${EXAMPLE_ID}`;
+  if (path === base) return json(route, example);
+  if (path === `${base}/runs/current`) return json(route, { error: 'No test is running for this project.' }, 404);
+  if (path === `${base}/issues`) return json(route, { issues: sortExampleIssues(example.issues) });
+  if (path.startsWith(`${base}/issues/`)) {
+    const issueId = decodeURIComponent(path.slice(`${base}/issues/`.length));
+    const detail = buildExampleIssueDetail(example, issueId);
+    return json(route, detail.body, detail.status);
+  }
+  if (path === `${base}/report`) return json(route, buildExampleReport(example));
+  return json(route, { error: "This project doesn't exist." }, 404);
+}
+
 /** Makes the example from the committed fixture under the mock's id, as the API's exampleSeed.ts copies it. */
 function makeExample(route: Route, state: MockApi): Promise<void> {
   const template = JSON.parse(readFileSync(EXAMPLE_FIXTURE, 'utf8')) as Project;
   state.example = { ...template, id: EXAMPLE_ID, name: 'SKAS 2026 example', createdAt: '2026-12-06T07:00:00.000Z', isExample: true };
   state.examplesMade += 1;
-  return json(route, state.example, 201);
+  return json(route, servedExample(state), 201);
 }
 
 /** Starts the reading job, or refuses this one upload with the test's message and the API's 400 { error }. */
