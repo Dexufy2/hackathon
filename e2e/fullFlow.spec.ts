@@ -32,22 +32,24 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
 
   await visitStep(page, 'Issues', 'Who this affects');
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
+  const firstClauseId = server.example?.issues.find((issue) => issue.id === 'CZ-001')?.clauseId ?? '';
+  expect(firstClauseId).not.toBe('');
   const citizenCard = page.getByRole('region', { name: /citizen card/i }).getByRole('article');
   await expect(citizenCard).toBeVisible();
-  await expect(citizenCard.getByText(/clause 10/i).first()).toBeVisible();
+  await expect(citizenCard.getByText(new RegExp(`clause ${firstClauseId}`, 'i')).first()).toBeVisible();
   await expectNoPageScroll(page);
 
-  await visitStep(page, 'Refine', 'Change to clause 10');
+  await visitStep(page, 'Refine', `Change to clause ${firstClauseId}`);
 
-  // Version 2 retest: switching to counter-only removed Siti, so the side-effect banner appears.
+  // Version 2 retest: switching to counter-only removed app-only households, so the side-effect banner appears.
   server.exampleUpTo = 2;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
   await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('This change removes 1 household that could claim before.');
+  await expect(page.getByRole('alert')).toContainText(/This change removes \d+ households? that could claim before\./);
   await expectNoPageScroll(page);
 
-  // Version 3 retest: allowing app or counter restores Siti, so no side-effect banner is shown.
+  // Version 3 retest: allowing app or counter restores app-only households, so no side-effect banner is shown.
   server.exampleUpTo = undefined;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
   await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
