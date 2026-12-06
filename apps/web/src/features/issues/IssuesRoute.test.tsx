@@ -364,6 +364,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const router = openAt('/projects/p1/issues');
     await user.click(await screen.findByRole('button', { name: 'Open What we did not test' }));
     expect(router.state.location.pathname).toBe('/projects/p1/report');
+    expect(router.state.location.search).toBe('?section=what-we-did-not-test');
     expect(screen.getByText('Report page')).toBeInTheDocument();
   });
 });

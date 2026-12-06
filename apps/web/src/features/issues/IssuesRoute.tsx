@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Navigate, Outlet, useNavigate, useParams } from 'react-router';
 import { issuesWords } from '@constants/copy';
+import { REPORT_UNTESTED_SECTION } from '@constants/reportSections';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { IssuesScreen } from './IssuesScreen';
 import { IssueListContext } from './issueListContext';
@@ -47,7 +48,7 @@ export function IssuesRoute() {
       locked={locked}
       selectedId={issueId}
       citizensInTest={citizensInTest}
-      onOpenUntested={() => navigate(`/projects/${encodeURIComponent(project.id)}/report`)}
+      onOpenUntested={() => navigate(`/projects/${encodeURIComponent(project.id)}/report?section=${REPORT_UNTESTED_SECTION}`)}
       onReload={() => window.location.reload()}
     >
       {detail}

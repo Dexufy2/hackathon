@@ -69,10 +69,10 @@ function makeContext(locked = false): ProjectOutletContext {
 }
 
 /** Renders the Report route under a stand-in for the project shell. */
-function renderRoute(context: ProjectOutletContext) {
+function renderRoute(context: ProjectOutletContext, initialEntry = '/') {
   const router = createMemoryRouter(
     [{ path: '/', element: <Outlet context={context} />, children: [{ index: true, element: <ReportRoute /> }] }],
-    { initialEntries: ['/'] },
+    { initialEntries: [initialEntry] },
   );
   return render(<RouterProvider router={router} />);
 }
@@ -180,5 +180,33 @@ describe('ReportRoute', () => {
     expect(await screen.findByText('Writing the summary from the verified results')).toBeInTheDocument();
     expect(latestStream().url).toContain('/api/jobs/j-3/events');
     expect(startReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls and focuses the requested section once the report loads', async () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true, writable: true });
+    try {
+      const report: Report = {
+        sections: [
+          { title: 'Summary', aiWritten: true, body: 'Summary.' },
+          { title: 'Policy and versions', aiWritten: false, body: 'Version 1.' },
+          { title: 'Who was tested', aiWritten: false, body: '7 citizens.' },
+          { title: 'Issues by severity', aiWritten: false, body: '0 issues.' },
+          { title: 'Examples', aiWritten: false, body: 'None.' },
+          { title: 'Changes and retest results', aiWritten: false, body: 'None.' },
+          { title: 'What we did not test', aiWritten: false, body: 'Reached 46 of 52 situations.' },
+        ],
+        stale: false,
+      };
+      vi.mocked(getReport).mockResolvedValue(ok(report));
+      renderRoute(makeContext(), '/?section=what-we-did-not-test');
+      const heading = await screen.findByRole('heading', { level: 3, name: '7 What we did not test' });
+      expect(heading).toHaveFocus();
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 });

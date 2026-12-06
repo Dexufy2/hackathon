@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useRef } from 'react';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
@@ -7,7 +7,7 @@ import { reportWords, shellWords, stepNames } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
 import { ReportActions } from './ReportActions';
 import { ReportContents } from './ReportContents';
-import { numberSections } from './reportFormat';
+import { jumpToSection, numberSections } from './reportFormat';
 import { ReportPaper, type SummaryJobView } from './ReportPaper';
 import './print.css';
 
@@ -41,6 +41,8 @@ export interface ReportScreenProps {
   /** Why the API refused to start the summary job, as it said it. */
   startError?: string | null;
   onWrite?: () => void;
+  /** Heading id of a section to scroll into view and focus once the report is shown. */
+  sectionId?: string;
 }
 
 const IDLE: SummaryJobView = { status: 'idle' };
@@ -56,9 +58,28 @@ export function ReportScreen(props: ReportScreenProps) {
 }
 
 /** Lays out the contents beside the sheet once the report has arrived. */
-function LoadedReport({ report, projectName, versionNumber, job = IDLE, starting = false, startError, onWrite }: ReportScreenProps & { report: ReportView }) {
-  const idPrefix = useId();
-  const sections = numberSections(report.sections, idPrefix);
+function LoadedReport({
+  report,
+  projectName,
+  versionNumber,
+  job = IDLE,
+  starting = false,
+  startError,
+  onWrite,
+  sectionId,
+}: ReportScreenProps & { report: ReportView }) {
+  const sections = numberSections(report.sections);
+  const jumpedTo = useRef<string | undefined>(undefined);
+  const hasTarget = sectionId !== undefined && sections.some((item) => item.headingId === sectionId);
+  useEffect(() => {
+    if (!sectionId) {
+      jumpedTo.current = undefined;
+      return;
+    }
+    if (!hasTarget || jumpedTo.current === sectionId) return;
+    jumpedTo.current = sectionId;
+    jumpToSection(sectionId);
+  }, [sectionId, hasTarget]);
   const stale = report.stale ?? false;
   const writing = starting || job.status === 'running';
   const actions = <ReportActions written={report.writtenAt !== undefined} stale={stale} writing={writing} onWrite={() => onWrite?.()} />;

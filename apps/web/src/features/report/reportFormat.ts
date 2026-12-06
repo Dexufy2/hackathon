@@ -17,9 +17,23 @@ export interface NumberedSection {
   headingId: string;
 }
 
-/** Numbers the sections from 1 and gives each heading an id under the screen's own prefix. */
-export function numberSections(sections: ReportSection[], idPrefix: string): NumberedSection[] {
-  return sections.map((section, index) => ({ section, number: index + 1, headingId: `${idPrefix}-section-${index + 1}` }));
+/** Numbers the sections from 1 and gives each heading a deterministic URL-safe slug from its title. */
+export function numberSections(sections: ReportSection[]): NumberedSection[] {
+  const seen = new Set<string>();
+  return sections.map((section, index) => {
+    const base = section.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `section-${index + 1}`;
+    const headingId = seen.has(base) ? `${base}-${index + 1}` : base;
+    seen.add(headingId);
+    return { section, number: index + 1, headingId };
+  });
+}
+
+/** Scrolls the sheet to a section's heading and moves focus there, so the keyboard carries on reading from it. */
+export function jumpToSection(headingId: string): void {
+  const heading = document.getElementById(headingId);
+  if (!heading) return;
+  heading.scrollIntoView?.({ block: 'start' });
+  heading.focus({ preventScroll: true });
 }
 
 /** Finds the outcome a table cell names exactly, such as "Blocked"; any other text gives undefined. */

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import { Pane } from '@components/Pane/Pane';
 import { reportWords } from '@constants/copy';
-import type { NumberedSection } from './reportFormat';
+import { jumpToSection, type NumberedSection } from './reportFormat';
 
 // The Contents panel: the report's sections in order, each a button that jumps to its heading on the sheet. An
 // AI-written section shows a pencil, with "Written by AI" for screen readers, so "Suggested by AI" appears only once
@@ -34,7 +34,7 @@ export function ReportContents({ sections, actions }: ReportContentsProps) {
             <li key={headingId}>
               <button
                 type="button"
-                onClick={() => jumpTo(headingId)}
+                onClick={() => jumpToSection(headingId)}
                 className="flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left text-table text-ink hover:bg-panel-hover"
               >
                 {/* The spaces keep the spoken name "1 Summary Written by AI"; the flex gap does the visible spacing. */}
@@ -54,12 +54,4 @@ export function ReportContents({ sections, actions }: ReportContentsProps) {
       </nav>
     </Pane>
   );
-}
-
-/** Scrolls the sheet to a section's heading and moves focus there, so the keyboard carries on reading from it. */
-function jumpTo(headingId: string) {
-  const heading = document.getElementById(headingId);
-  if (!heading) return;
-  heading.scrollIntoView?.({ block: 'start' });
-  heading.focus({ preventScroll: true });
 }

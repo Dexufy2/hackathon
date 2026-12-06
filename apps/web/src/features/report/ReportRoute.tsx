@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router';
 import { reportWords } from '@constants/copy';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { ReportScreen } from './ReportScreen';
@@ -20,6 +21,8 @@ export function ReportRoute() {
 /** Wires the report, the summary job and the top bar to the Report screen. */
 function ProjectReport() {
   const { project, reload, steps, setStatusLine, setRunCostUsd } = useProjectOutlet();
+  const [searchParams] = useSearchParams();
+  const sectionId = searchParams.get('section') ?? undefined;
   const locked = steps.report === 'locked';
   const { report, error, refresh } = useReport(project.id, !locked);
 
@@ -47,6 +50,7 @@ function ProjectReport() {
       starting={summary.starting}
       startError={summary.startError}
       onWrite={() => void summary.write()}
+      sectionId={sectionId}
     />
   );
 }

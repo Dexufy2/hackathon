@@ -29,7 +29,18 @@ const NINE: ReportSection[] = [
 const WRITTEN = { sections: NINE, writtenAt: '2026-12-06T06:02:00.000Z', stale: false };
 const NOT_WRITTEN = { sections: [{ ...SUMMARY, body: '', list: undefined }, ...NINE.slice(1)], stale: false };
 
+const ORIGINAL_SCROLL = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+
+/** Stubs Element.prototype.scrollIntoView for the current test; afterEach restores it. */
+function stubScrollIntoView() {
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true, writable: true });
+  return scrollIntoView;
+}
+
 afterEach(() => {
+  if (ORIGINAL_SCROLL) Object.defineProperty(Element.prototype, 'scrollIntoView', ORIGINAL_SCROLL);
+  else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   vi.restoreAllMocks();
 });
 
@@ -151,14 +162,29 @@ describe('ReportScreen', () => {
   });
 
   it('jumps to a section from the contents and moves focus to its heading', async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
+    const scrollIntoView = stubScrollIntoView();
     const user = userEvent.setup();
     render(<ReportScreen report={WRITTEN} />);
     await user.click(screen.getByRole('button', { name: '7 What we did not test' }));
     const heading = screen.getByRole('heading', { level: 3, name: '7 What we did not test' });
+    expect(heading).toHaveAttribute('id', 'what-we-did-not-test');
     expect(heading).toHaveFocus();
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('jumps to the requested sectionId once on load without stealing focus on later re-renders', () => {
+    const scrollIntoView = stubScrollIntoView();
+    const { rerender } = render(<ReportScreen report={WRITTEN} sectionId="what-we-did-not-test" />);
+    const heading = screen.getByRole('heading', { level: 3, name: '7 What we did not test' });
+    expect(heading).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+
+    const save = screen.getByRole('button', { name: 'Save as PDF' });
+    save.focus();
+    rerender(<ReportScreen report={{ ...WRITTEN, stale: true }} sectionId="what-we-did-not-test" />);
+    expect(save).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
   it('lets the keyboard scroll the sheet', () => {
