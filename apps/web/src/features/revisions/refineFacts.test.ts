@@ -77,12 +77,15 @@ describe('versionInputOf', () => {
     });
   });
 
-  it('sends only the changed extra clause when the primary clause is unchanged', () => {
+  it('sends only the changed extra clause when the primary clause is unchanged, without primary suggestionIssueId', () => {
     const input = versionInputOf('10', {
       text: 'Original 10.',
       intents: ['add_route'],
       note: '',
       primaryChanged: false,
+      usedSuggestion: {
+        issueId: 'CZ-001', clauseId: '10', newText: 'Suggested 10.', expectedEffect: 'e', tradeoff: 't', suggestedIntents: ['add_route'], at: 'x',
+      },
       extraEdits: [{ clauseId: '9', original: 'Old 9.', text: 'New 9.' }],
     });
     expect(input).toEqual({

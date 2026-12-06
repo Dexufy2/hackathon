@@ -13,6 +13,8 @@ export interface ExtraClauseDraft {
 }
 
 export interface RefineDraft {
+  /** The issue's clause this draft started from, so a remembered reading job seeds only its own clause. */
+  primaryClauseId?: ClauseId;
   text: string;
   intents: ChangeIntent[];
   note: string;
@@ -48,8 +50,8 @@ export interface RefineDraftState {
 }
 
 /** Holds the draft for a clause whose current wording is original, starting from seed when one is given. */
-export function useRefineDraft(original: string, seed?: RefineDraft): RefineDraftState {
-  const [draft, setDraft] = useState<RefineDraft>(() => seed ?? { text: original, intents: [], note: '' });
+export function useRefineDraft(clauseId: ClauseId, original: string, seed?: RefineDraft): RefineDraftState {
+  const [draft, setDraft] = useState<RefineDraft>(() => seed ?? { primaryClauseId: clauseId, text: original, intents: [], note: '' });
   const wording = draft.text.trim();
   const primaryChanged = wording !== original.trim();
   const extras = draft.extraEdits ?? [];
@@ -58,7 +60,7 @@ export function useRefineDraft(original: string, seed?: RefineDraft): RefineDraf
   const changed = primaryChanged || changedExtras.length > 0;
 
   return {
-    draft: { ...draft, primaryChanged },
+    draft: { ...draft, primaryClauseId: clauseId, primaryChanged },
     setText: (text) => setDraft((current) => ({ ...current, text })),
     setIntents: (intents) => setDraft((current) => ({ ...current, intents })),
     setNote: (note) => setDraft((current) => ({ ...current, note })),
@@ -85,7 +87,7 @@ export function useRefineDraft(original: string, seed?: RefineDraft): RefineDraf
         intents: current.intents.length > 0 ? current.intents : suggestion.suggestedIntents,
         usedSuggestion: suggestion,
       })),
-    reset: () => setDraft({ text: original, intents: [], note: '' }),
+    reset: () => setDraft({ primaryClauseId: clauseId, text: original, intents: [], note: '' }),
     changed,
     touched: changed || extras.length > 0 || draft.intents.length > 0 || draft.note.trim() !== '',
     ready: changed && !anyEmpty && draft.intents.length > 0,

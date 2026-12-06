@@ -72,6 +72,6 @@ export function versionInputOf(clauseId: string, draft: RefineDraft): VersionInp
     edits,
     intents: draft.intents,
     ...(note ? { note } : {}),
-    ...(draft.usedSuggestion ? { suggestionIssueId: draft.usedSuggestion.issueId } : {}),
+    ...(includePrimary && draft.usedSuggestion ? { suggestionIssueId: draft.usedSuggestion.issueId } : {}),
   };
 }
