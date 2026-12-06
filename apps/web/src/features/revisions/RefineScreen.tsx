@@ -5,6 +5,7 @@ import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { Pane } from '@components/Pane/Pane';
 import { QuestionCard, type QuestionAnswer } from '@components/QuestionCard/QuestionCard';
+import { Button } from '@components/ui/button';
 import { refineWords } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 import type { JobEvent } from '@domain/jobs';
@@ -36,6 +37,8 @@ export interface RefineScreenProps {
   issue: Issue;
   /** The clause as it stands in the latest confirmed version. */
   clause: Clause;
+  /** Other clauses in the latest confirmed version that the officer may also edit in the same version. */
+  otherClauses?: Clause[];
   /** The latest confirmed version, which the change starts from. */
   baseVersion: number;
   witnesses: Witness[];
@@ -67,7 +70,9 @@ export function RefineScreen(props: RefineScreenProps) {
   const { issue, clause, witnesses, clauseText, phase, sentDraft, onUnsavedChange } = props;
   // Coming back while a version of this clause is read starts from the words that were sent, so a failed reading
   // still has them.
-  const readingThis = phase.kind === 'reading' && phase.sent?.edits.some((edit) => edit.clauseId === clause.id) === true;
+  const readingThis = phase.kind === 'reading' && phase.sent?.edits.some(
+    (edit) => edit.clauseId === clause.id || sentDraft?.extraEdits?.some((extra) => extra.clauseId === edit.clauseId),
+  ) === true;
   const draftState = useRefineDraft(clause.text, readingThis ? sentDraft : undefined);
   const [clarifyDrafts, setClarifyDrafts] = useState<Record<string, string>>({});
   // Only the cards on screen count: a card that went away (its version confirmed) reports nothing more, and each
@@ -162,15 +167,17 @@ interface DraftBodyProps extends ChangePanelProps {
   suggestRef: RefObject<HTMLButtonElement | null>;
 }
 
-/** The draft: the suggestion slot, the editable copy, Suggest a wording and what the change should do. */
-function DraftBody({ clause, draftVersion, suggestion, onSuggest, onDismissSuggestion, draftState, editorRef, suggestRef }: DraftBodyProps) {
-  const { draft, setText, setIntents, setNote, takeSuggestion, changed } = draftState;
+/** The draft: the suggestion slot, the editable copy, Suggest a wording, extra clauses and what the change should do. */
+function DraftBody({
+  clause, otherClauses, baseVersion, draftVersion, suggestion, onSuggest, onDismissSuggestion, draftState, editorRef, suggestRef,
+}: DraftBodyProps) {
+  const { draft, setText, setIntents, setNote, takeSuggestion } = draftState;
   const intentsRef = useRef<HTMLDivElement>(null);
   // A suggestion stands in place of the editor until its wording is taken.
   const taken = suggestion.suggestion !== undefined && draft.usedSuggestion?.at === suggestion.suggestion.at;
   const showing = suggestion.status === 'shown' && !taken;
-  // Words the officer typed: anything other than the clause as it stands or the suggestion they last took.
-  const typedOwn = changed && draft.text.trim() !== (draft.usedSuggestion?.newText.trim() ?? '');
+  // Words the officer typed for this clause: anything other than the clause as it stands or the suggestion they last took.
+  const typedOwn = draft.primaryChanged === true && draft.text.trim() !== (draft.usedSuggestion?.newText.trim() ?? '');
 
   /** Puts the suggestion's wording in the editor, then moves focus on: into the editor to change it, or to the intents. */
   const take = (how: 'use' | 'edit', chosen: FixSuggestion) => {
@@ -211,11 +218,84 @@ function DraftBody({ clause, draftVersion, suggestion, onSuggest, onDismissSugge
         />
         {suggestion.status !== 'running' && <span className="text-meta text-ink-muted">{refineWords.suggestUsesAi}</span>}
       </div>
+      <ExtraClauses otherClauses={otherClauses} baseVersion={baseVersion} draftVersion={draftVersion} draftState={draftState} />
       <div ref={intentsRef}>
         <IntentPicker chosen={draft.intents} note={draft.note} onChosenChange={setIntents} onNoteChange={setNote} className="mt-4" />
       </div>
     </>
   );
+}
+
+interface ExtraClausesProps {
+  otherClauses?: Clause[];
+  baseVersion: number;
+  draftVersion: number;
+  draftState: ReturnType<typeof useRefineDraft>;
+}
+
+/** Additional clauses added to the same version, plus a compact picker to add more. */
+function ExtraClauses({ otherClauses, baseVersion, draftVersion, draftState }: ExtraClausesProps) {
+  const selectId = useId();
+  const extras = draftState.draft.extraEdits ?? [];
+  const addedIds = new Set(extras.map((extra) => extra.clauseId));
+  const available = (otherClauses ?? []).filter((candidate) => !addedIds.has(candidate.id));
+  if (extras.length === 0 && available.length === 0) return null;
+
+  return (
+    <div className="mt-4 grid gap-3">
+      {extras.map((extra) => {
+        const source = otherClauses?.find((candidate) => candidate.id === extra.clauseId);
+        return (
+          <div key={extra.clauseId} className="border-t border-hairline pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-meta font-semibold text-ink-muted">{refineWords.version(baseVersion)}</p>
+              <Button variant="ghost" size="sm" onClick={() => draftState.removeClause(extra.clauseId)}>
+                {refineWords.removeClause(extra.clauseId)}
+              </Button>
+            </div>
+            <ClauseQuote clauseId={extra.clauseId} text={extra.original} page={source?.page} version={baseVersion} />
+            <ClauseEditor
+              clauseId={extra.clauseId}
+              draftVersion={draftVersion}
+              label={refineWords.newWordingFor(extra.clauseId)}
+              value={extra.text}
+              onChange={(value) => draftState.setExtraText(extra.clauseId, value)}
+              className="mt-2"
+            />
+          </div>
+        );
+      })}
+      {available.length > 0 && (
+        <div className="grid gap-1">
+          <label htmlFor={selectId} className="text-meta font-semibold text-ink-muted">
+            {refineWords.alsoChange}
+          </label>
+          <select
+            id={selectId}
+            value=""
+            onChange={(event) => {
+              const picked = available.find((candidate) => candidate.id === event.target.value);
+              if (picked) draftState.addClause(picked);
+            }}
+            className="w-full rounded-control border border-control bg-panel px-2.5 py-1.5 text-table text-ink"
+          >
+            <option value="">{refineWords.chooseClause}</option>
+            {available.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {refineWords.clauseOption(candidate.id, clipPreview(candidate.text))}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Shortens a clause's text to a single-line preview for the clause picker. */
+function clipPreview(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  return clean.length <= 64 ? clean : `${clean.slice(0, 61)}…`;
 }
 
 interface SentBodyProps extends ChangePanelProps {
@@ -229,7 +309,10 @@ function SentBody({ clause, phase, draftState, answeringId, answerError, onAnswe
   const sent = phase.kind === 'reading' ? phase.sent : undefined;
   const number = read?.number ?? (phase.kind === 'reading' ? phase.version : 0);
   const changedIds = read?.editedClauseIds ?? sent?.edits.map((edit) => edit.clauseId) ?? [clause.id];
-  const sentText = (clauseId: string) => sent?.edits.find((edit) => edit.clauseId === clauseId)?.newText ?? draft.text;
+  const sentText = (clauseId: string) =>
+    sent?.edits.find((edit) => edit.clauseId === clauseId)?.newText
+    ?? draft.extraEdits?.find((extra) => extra.clauseId === clauseId)?.text
+    ?? draft.text;
   const fromAi = read?.aiSuggested === true || draft.usedSuggestion !== undefined || sent?.suggestionIssueId !== undefined;
   const questions = openQuestions(phase);
 

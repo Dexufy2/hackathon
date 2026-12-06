@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureCitizens, fixtureModel, type Issue, type PolicyVersion, type Project } from '@civic/core';
-import { issueToRefine } from './refineFacts';
+import { issueToRefine, versionInputOf } from './refineFacts';
 
 const MODEL = fixtureModel(['app']);
 
@@ -52,5 +52,42 @@ describe('issueToRefine', () => {
   it('keeps the issue a version is being read for, whatever the address asks', () => {
     expect(issueToRefine(projectWith(all), 'CZ-002', 'CZ-004')?.id).toBe('CZ-004');
     expect(issueToRefine(projectWith(all), null, 'CZ-004')?.id).toBe('CZ-004');
+  });
+});
+
+describe('versionInputOf', () => {
+  it('sends the primary clause and any changed extra clauses in one version', () => {
+    const input = versionInputOf('10', {
+      text: '  New wording for clause 10.  ',
+      intents: ['add_route'],
+      note: 'Updated both.',
+      primaryChanged: true,
+      extraEdits: [
+        { clauseId: '9', original: 'Old 9.', text: 'New 9.' },
+        { clauseId: '4', original: 'Unchanged 4.', text: '  Unchanged 4.  ' },
+      ],
+    });
+    expect(input).toEqual({
+      edits: [
+        { clauseId: '10', newText: 'New wording for clause 10.' },
+        { clauseId: '9', newText: 'New 9.' },
+      ],
+      intents: ['add_route'],
+      note: 'Updated both.',
+    });
+  });
+
+  it('sends only the changed extra clause when the primary clause is unchanged', () => {
+    const input = versionInputOf('10', {
+      text: 'Original 10.',
+      intents: ['add_route'],
+      note: '',
+      primaryChanged: false,
+      extraEdits: [{ clauseId: '9', original: 'Old 9.', text: 'New 9.' }],
+    });
+    expect(input).toEqual({
+      edits: [{ clauseId: '9', newText: 'New 9.' }],
+      intents: ['add_route'],
+    });
   });
 });

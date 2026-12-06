@@ -209,4 +209,29 @@ describe('RefineScreen', () => {
     await userEvent.click(within(question).getByRole('button', { name: 'Leave without saving' }));
     expect(leave.onLeave).toHaveBeenCalledOnce();
   });
+
+  it('lets the officer add, edit and remove another clause in the same version', async () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const clause4 = otherClauses.find((candidate) => candidate.id === '4')!;
+    const { props } = renderRefine({ otherClauses });
+
+    const picker = screen.getByRole('combobox', { name: 'Also change another clause' });
+    await userEvent.selectOptions(picker, '4');
+    const extraEditor = screen.getByRole('textbox', { name: 'Your new wording for clause 4' });
+    expect(extraEditor).toHaveValue(clause4.text);
+
+    await userEvent.clear(extraEditor);
+    await userEvent.type(extraEditor, 'Households under RM5,000 qualify.');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Change who qualifies' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
+
+    expect(props.onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      primaryChanged: false,
+      intents: ['change_eligibility'],
+      extraEdits: [{ clauseId: '4', original: clause4.text, text: 'Households under RM5,000 qualify.' }],
+    }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove clause 4' }));
+    expect(screen.queryByRole('textbox', { name: 'Your new wording for clause 4' })).not.toBeInTheDocument();
+  });
 });
