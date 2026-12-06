@@ -17,6 +17,7 @@ export interface AskState {
   question?: string;
   answer?: IssueAnswer;
   error?: string;
+  errorKind?: string;
 }
 
 const NOTHING_ASKED: AskState = { draft: '', asking: false };
@@ -43,10 +44,15 @@ export function useAskAboutIssue(projectId: string, issueId: string, reload: () 
     const question = state.draft.trim();
     if (!question || inFlight.current.has(id)) return;
     inFlight.current.add(id);
-    update(id, { asking: true, question, answer: undefined, error: undefined });
+    update(id, { asking: true, question, answer: undefined, error: undefined, errorKind: undefined });
     void askAboutIssue(projectId, id, question).then((result) => {
       inFlight.current.delete(id);
-      update(id, result.ok ? { asking: false, answer: result.data } : { asking: false, error: result.error });
+      update(
+        id,
+        result.ok
+          ? { asking: false, answer: result.data }
+          : { asking: false, error: result.error, errorKind: result.kind },
+      );
       void reload();
     });
   };

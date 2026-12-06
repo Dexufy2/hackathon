@@ -95,6 +95,46 @@ describe('apiClient', () => {
     expect(await pending).toEqual({ ok: false, error: apiErrorWords.timeout, kind: 'timeout' });
   });
 
+  it('honours a per-call timeout on apiGet and apiSend', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(hangingFetch);
+    const pendingGet = apiGet('/api/projects', { timeoutMs: 90_000 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sentInit().signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(69_999);
+    expect(sentInit().signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pendingGet).toEqual({ ok: false, error: apiErrorWords.timeout, kind: 'timeout' });
+
+    fetchMock.mockClear();
+    const pendingSend = apiSend('POST', '/api/projects/p1/policy/confirm', undefined, { timeoutMs: 90_000 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sentInit().signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(await pendingSend).toEqual({ ok: false, error: apiErrorWords.timeout, kind: 'timeout' });
+  });
+
+  it('turns HTTP 429 into kind budget with the plain line and server message', async () => {
+    const serverMessage = 'Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+    fetchMock.mockResolvedValue(jsonResponse({ error: serverMessage }, 429));
+    const result = await apiSend('POST', '/api/projects/p1/issues/CZ-001/ask', { question: 'Why?' });
+    expect(result).toEqual({
+      ok: false,
+      kind: 'budget',
+      error: `You've reached the AI spending limit for Civic Zero. ${serverMessage}`,
+    });
+  });
+
+  it('turns HTTP 429 with no error field into kind budget with the plain line alone', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}, 429));
+    const result = await apiGet('/api/spend');
+    expect(result).toEqual({
+      ok: false,
+      kind: 'budget',
+      error: "You've reached the AI spending limit for Civic Zero.",
+    });
+  });
+
   it("gives a plain message, and never throws, when a body can't be sent as JSON", async () => {
     const circular: Record<string, unknown> = {};
     circular.self = circular;

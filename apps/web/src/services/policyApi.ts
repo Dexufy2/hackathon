@@ -5,6 +5,8 @@ import { projectPath } from './apiPaths';
 
 // Policy routes: upload a PDF to read, answer the reader's questions, and confirm the reading.
 
+const AI_TIMEOUT_MS = 90_000;
+
 /** A question's answer: confirm the proposed reading, clarify it in the officer's words, or say not sure. */
 export type QuestionAnswer = NonNullable<Question['answer']>;
 
@@ -21,6 +23,11 @@ export function answerQuestion(projectId: string, questionId: string, answer: Qu
 }
 
 /** Confirms the latest version's reading once every question is answered, and returns that version. */
-export function confirmReading(projectId: string): Promise<Result<PolicyVersion>> {
-  return apiSend<PolicyVersion>('POST', projectPath(projectId, 'policy', 'confirm'));
+export function confirmReading(projectId: string, options?: { usesAi?: boolean }): Promise<Result<PolicyVersion>> {
+  return apiSend<PolicyVersion>(
+    'POST',
+    projectPath(projectId, 'policy', 'confirm'),
+    undefined,
+    options?.usesAi ? { timeoutMs: AI_TIMEOUT_MS } : undefined,
+  );
 }

@@ -129,6 +129,7 @@ export const apiErrorWords = {
   serverError: 'The server ran into a problem and sent no details. Try again.',
   badResponse: "Couldn't read the server's answer. Try again.",
   unsendable: "Couldn't send this, because the app couldn't package it. Reload the page and try again.",
+  budget: "You've reached the AI spending limit for Civic Zero.",
 } as const;
 
 // A citizen's fact values in plain words, so a stored key such as not_usable or SWK never reaches the screen.

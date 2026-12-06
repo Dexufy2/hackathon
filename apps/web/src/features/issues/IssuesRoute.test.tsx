@@ -14,7 +14,7 @@ const AT = '2026-12-06T09:00:00.000Z';
 const CLAUSE_10 = { id: '10', text: 'Recipients must acknowledge receipt through the S Pay Global app.', page: 1 };
 const CLAUSE_12 = { id: '12', text: 'Recipients who cannot travel may be visited at home.', page: 2 };
 const IMPACT = 'About 40% of Sarawak households qualify on income. This issue blocks those who also can\'t use the app. How many that is hasn\'t been measured.';
-const BUDGET = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+const BUDGET = "You've reached the AI spending limit for Civic Zero. The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.";
 
 /** A test citizen in Sarawak who can't use the app. */
 function citizen(id: string, name: string): Citizen {
@@ -315,16 +315,16 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(context.reload).toHaveBeenCalledOnce();
   });
 
-  it('puts a failed answer in a plain sentence, but shows a used-up AI budget as the server said it', async () => {
+  it('puts a failed answer in a plain sentence, but shows a budget kind failure without wrapping it', async () => {
     const user = userEvent.setup();
-    vi.mocked(askAboutIssue).mockResolvedValueOnce(fail('The AI service is busy. Try again in a minute.'));
+    vi.mocked(askAboutIssue).mockResolvedValueOnce(fail('The AI budget for this app is used up.'));
     openAt('/projects/p1/issues/CZ-001');
     await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
     await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'Why?');
     await user.click(screen.getByRole('button', { name: 'Ask' }));
-    expect(await screen.findByText("We couldn't get an answer: The AI service is busy. Try again in a minute. Try asking again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't get an answer: The AI budget for this app is used up. Try asking again.")).toBeInTheDocument();
     expect(context.reload).toHaveBeenCalledOnce();
-    vi.mocked(askAboutIssue).mockResolvedValueOnce(fail(BUDGET));
+    vi.mocked(askAboutIssue).mockResolvedValueOnce(fail(BUDGET, 'budget'));
     await user.click(screen.getByRole('button', { name: 'Ask' }));
     expect(await screen.findByText(BUDGET)).toBeInTheDocument();
     expect(screen.queryByText(/We couldn't get an answer/)).not.toBeInTheDocument();

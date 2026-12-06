@@ -8,7 +8,7 @@ import { useJobEvents } from '@hooks/useJobEvents';
 import { answerQuestion, confirmReading } from '@services/policyApi';
 import { retestVersion, startVersion } from '@services/revisionApi';
 import { claimFinish, forgetJob, recallJob, releaseFinish, rememberJob, type RememberedJob } from './jobMemory';
-import { newCallsCost, versionAwaitingRetest, versionInputOf, type MadeVersion } from './refineFacts';
+import { appliesAnswersWithAi, newCallsCost, versionAwaitingRetest, versionInputOf, type MadeVersion } from './refineFacts';
 import type { VersionPhase, VersionStep } from './RefineScreen';
 import { latestConfirmed } from './retestFacts';
 import type { RefineDraft } from './useRefineDraft';
@@ -72,7 +72,10 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
         const usd = after.ok ? newCallsCost(after.data, known) : 0;
         if (usd > 0) onCost(usd, refineWords.thisConfirm);
       };
-      const ready = made.version.confirmedAt ? true : await confirm({ projectId, number, reload, setStep, onReloaded: showCost });
+      const usesAi = appliesAnswersWithAi(made.version);
+      const ready = made.version.confirmedAt
+        ? true
+        : await confirm({ projectId, number, usesAi, reload, setStep, onReloaded: showCost });
       if (ready !== true) {
         setStep(undefined);
         setStepError({ step: 'confirming', message: ready });
@@ -160,6 +163,7 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
 interface ConfirmFacts {
   projectId: string;
   number: number;
+  usesAi: boolean;
   reload: () => Promise<Result<Project>>;
   setStep: (step: 'confirming') => void;
   /** Called with the project reloaded after a refusal, which logs any AI calls the attempt made. */
@@ -168,9 +172,9 @@ interface ConfirmFacts {
 
 /** Confirms the version's reading. Gives true once it is confirmed, or the API's refusal; a confirmation that answered
  * with an error but went through anyway (checked by reloading) counts as confirmed. */
-async function confirm({ projectId, number, reload, setStep, onReloaded }: ConfirmFacts): Promise<true | string> {
+async function confirm({ projectId, number, usesAi, reload, setStep, onReloaded }: ConfirmFacts): Promise<true | string> {
   setStep('confirming');
-  const confirmed = await confirmReading(projectId);
+  const confirmed = await confirmReading(projectId, usesAi ? { usesAi: true } : undefined);
   if (confirmed.ok) return true;
   const after = await reload();
   onReloaded(after);

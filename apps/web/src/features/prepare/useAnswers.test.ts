@@ -91,6 +91,19 @@ describe('useAnswers confirm', () => {
     expect(result.current.confirmError).toBe("We couldn't tell whether the reading was confirmed. Check the app is running, then try again.");
   });
 
+  it('passes usesAi to confirmReading only when Confirm will call the AI', async () => {
+    vi.mocked(confirmReading).mockResolvedValue(ok({ number: 1, model: MODEL, editedClauseIds: [], confirmedAt: '2026-12-06T01:00:00.000Z' }));
+    const { result } = renderHook(() => useAnswers('p1', reloadAnswering(project(true))));
+    await act(async () => {
+      await result.current.confirm(true);
+    });
+    expect(confirmReading).toHaveBeenLastCalledWith('p1', { usesAi: true });
+    await act(async () => {
+      await result.current.confirm(false);
+    });
+    expect(confirmReading).toHaveBeenLastCalledWith('p1', undefined);
+  });
+
   it('stops checking once the screen is gone', async () => {
     vi.mocked(confirmReading).mockResolvedValue(fail('The app took too long to answer.', 'timeout'));
     const reload = reloadAnswering(project(false));

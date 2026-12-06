@@ -14,9 +14,6 @@ import type { IssueAnswer } from '@domain/issues';
 // failure is put in the layout's sentence, except a used-up AI budget, whose own message already says what to do and
 // shows as it is.
 
-// The API's fixed opening for a used-up AI budget (apps/api/src/services/bedrockService.ts). The web client passes no
-// HTTP status, so the 429 is known by its words.
-const BUDGET_REFUSAL = 'The AI budget for this app is used up';
 const FIELD = 'mt-1 block min-h-20 w-full resize-y rounded-control border border-control bg-panel px-3 py-2 text-body text-ink';
 
 interface AskAboutIssueProps {
@@ -30,13 +27,15 @@ interface AskAboutIssueProps {
   answer?: IssueAnswer;
   /** Why the last question got no answer, as the server said it. */
   error?: string;
+  /** The error kind from the API client, such as 'budget' for HTTP 429. */
+  errorKind?: string;
   /** Why no question can be asked about this issue at all, such as its clause being gone; Ask is held back with it. */
   heldReason?: string;
 }
 
 /** Shows the collapsed Ask section: the question box, Ask, the thinking or failure line, and the answer to the question. */
 export function AskAboutIssue(props: AskAboutIssueProps) {
-  const { draft, onDraftChange, onAsk, asking, question, answer, error, heldReason } = props;
+  const { draft, onDraftChange, onAsk, asking, question, answer, error, errorKind, heldReason } = props;
   const [open, setOpen] = useState(() => Boolean(draft || answer || asking || error));
   const panelId = useId();
   const fieldId = useId();
@@ -101,9 +100,9 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
         <JobProgressLine
           className="mt-2"
           status={asking ? 'running' : error ? 'failed' : 'idle'}
-          last={error && !asking ? { type: 'failed', message: error, kind: 'ask' } : undefined}
+          last={error && !asking ? { type: 'failed', message: error, kind: errorKind ?? 'ask' } : undefined}
           runningText={issuesWords.thinking}
-          failedText={failureLine}
+          failedText={errorKind === 'budget' ? undefined : issuesWords.askFailed}
         />
         <div aria-live="polite">
           {answer && (
@@ -128,9 +127,4 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
       </div>
     </section>
   );
-}
-
-/** Words a failed question: a used-up budget as the server said it, anything else in the layout's sentence. */
-function failureLine(message: string): string {
-  return message.startsWith(BUDGET_REFUSAL) ? message : issuesWords.askFailed(message);
 }

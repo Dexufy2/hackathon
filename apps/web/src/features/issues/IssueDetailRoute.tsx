@@ -73,6 +73,7 @@ export function IssueDetailRoute() {
             question={asked.question}
             answer={asked.answer}
             error={asked.error}
+            errorKind={asked.errorKind}
             heldReason={clause ? undefined : issuesWords.clauseGone}
           />
         }

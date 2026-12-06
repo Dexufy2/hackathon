@@ -6,6 +6,8 @@ import { projectPath } from './apiPaths';
 
 // Issue routes: list the issues, open one, ask the AI about it, ask the AI for a fix, and mark it fixed.
 
+const AI_TIMEOUT_MS = 90_000;
+
 /** Lists the project's issues, most severe first, as the API's { issues } body. */
 export function listIssues(projectId: string): Promise<Result<{ issues: ListedIssue[] }>> {
   return apiGet<{ issues: ListedIssue[] }>(projectPath(projectId, 'issues'));
@@ -18,7 +20,7 @@ export function getIssue(projectId: string, issueId: string): Promise<Result<Iss
 
 /** Asks the AI a question about one issue (500 characters at most); the answer is a suggestion, never an outcome. */
 export function askAboutIssue(projectId: string, issueId: string, question: string): Promise<Result<IssueAnswer>> {
-  return apiSend<IssueAnswer>('POST', projectPath(projectId, 'issues', issueId, 'ask'), { question });
+  return apiSend<IssueAnswer>('POST', projectPath(projectId, 'issues', issueId, 'ask'), { question }, { timeoutMs: AI_TIMEOUT_MS });
 }
 
 /** Starts the job that asks the AI for a fix to one issue; its done event carries the FixSuggestion. */

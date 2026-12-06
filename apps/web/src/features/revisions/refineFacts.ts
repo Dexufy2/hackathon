@@ -54,6 +54,12 @@ export function newCallsCost(project: Project, knownIds: string[]): number {
   return project.aiLog.filter((call) => !known.has(call.id)).reduce((sum, call) => sum + call.costUsd, 0);
 }
 
+/** Says whether confirming this version asks the AI: it is unconfirmed and a question was answered Clarify or Not sure. */
+export function appliesAnswersWithAi(version: PolicyVersion): boolean {
+  if (version.confirmedAt) return false;
+  return version.model.questions.some((question) => question.answer?.kind === 'clarify' || question.answer?.kind === 'not_sure');
+}
+
 /** Builds the API's request for a new version from the draft of one clause. */
 export function versionInputOf(clauseId: string, draft: RefineDraft): VersionInput {
   const note = draft.note.trim();

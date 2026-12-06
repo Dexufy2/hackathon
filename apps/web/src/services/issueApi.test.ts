@@ -12,7 +12,15 @@ beforeEach(() => {
 afterEach(() => {
   fetchMock.mockReset();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
+
+/** A fetch that never answers until its abort signal fires. */
+function hangingFetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+  });
+}
 
 describe('issueApi', () => {
   it.each([
@@ -27,5 +35,17 @@ describe('issueApi', () => {
     expect(url).toBe(`${apiUrl}${path}`);
     expect(init?.method).toBe(method);
     expect(init?.body).toBe(body === undefined ? undefined : JSON.stringify(body));
+  });
+
+  it('gives askAboutIssue 90 seconds before timing out', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(hangingFetch);
+    const pending = askAboutIssue('p1', 'CZ-001', 'Who is blocked?');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(69_999);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toMatchObject({ ok: false, kind: 'timeout' });
   });
 });

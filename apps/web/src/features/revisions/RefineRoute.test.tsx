@@ -212,6 +212,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(await screen.findByText('Applying your answers uses AI credit.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(await screen.findByText('The retest screen')).toBeInTheDocument();
+    expect(confirmReading).toHaveBeenCalledWith('p1', { usesAi: true });
     expect(shell.setRunCostUsd).toHaveBeenCalledWith(0.03, 'Applying your answers');
   });
 

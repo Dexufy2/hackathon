@@ -29,7 +29,7 @@ interface AnswersState {
   stillConfirming: boolean;
   confirmError?: string;
   /** Confirms the reading; resolves true once the project shows it confirmed, even when Confirm's answer was lost. */
-  confirm: () => Promise<boolean>;
+  confirm: (usesAi?: boolean) => Promise<boolean>;
 }
 
 /** Waits for the given time. */
@@ -81,10 +81,10 @@ export function useAnswers(projectId: string, reload: () => Promise<Result<Proje
   };
 
   /** Confirms the reading; after a failure it trusts the project as fetched, and after a timeout it keeps checking. */
-  const confirm = async () => {
+  const confirm = async (usesAi?: boolean) => {
     setConfirming(true);
     setConfirmError(undefined);
-    const sent = await confirmReading(projectId);
+    const sent = await confirmReading(projectId, usesAi ? { usesAi: true } : undefined);
     if (sent.ok) {
       await reload();
       setConfirming(false);

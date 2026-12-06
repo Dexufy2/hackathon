@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { prepareWords } from '@constants/copy';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { PrepareScreen } from './PrepareScreen';
-import { openQuestions, readingVersion } from './readingFacts';
+import { confirmUsesAi, openQuestions, readingVersion } from './readingFacts';
 import { useAnswers } from './useAnswers';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useReadingJob } from './useReadingJob';
@@ -49,7 +49,7 @@ export function PrepareRoute() {
       onAnswer={(questionId, answer) => void answers.answer(questionId, answer)}
       onDraftChange={answers.setDraft}
       onConfirm={async () => {
-        if (await answers.confirm()) navigate(populationPath);
+        if (await answers.confirm(Boolean(version && confirmUsesAi(version.model)))) navigate(populationPath);
       }}
       onFile={(file) => void reading.upload(file)}
       onRetry={reading.retry}

@@ -12,7 +12,15 @@ beforeEach(() => {
 afterEach(() => {
   fetchMock.mockReset();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
+
+/** A fetch that never answers until its abort signal fires. */
+function hangingFetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+  });
+}
 
 /** Reads the url and init object of the only fetch call. */
 function sent(): [unknown, RequestInit | undefined] {
@@ -44,5 +52,22 @@ describe('policyApi', () => {
     expect(url).toBe(`${apiUrl}/api/projects/p1/policy/confirm`);
     expect(init?.method).toBe('POST');
     expect(init?.body).toBeUndefined();
+  });
+
+  it('gives confirmReading 90 seconds when usesAi is true, and keeps 20 seconds otherwise', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(hangingFetch);
+    const plain = confirmReading('p1');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await plain).toMatchObject({ ok: false, kind: 'timeout' });
+
+    fetchMock.mockClear();
+    const withAi = confirmReading('p1', { usesAi: true });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent()[1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(69_999);
+    expect(sent()[1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await withAi).toMatchObject({ ok: false, kind: 'timeout' });
   });
 });

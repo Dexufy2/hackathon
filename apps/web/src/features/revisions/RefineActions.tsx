@@ -1,12 +1,12 @@
 import { useId, useRef, useState, type Ref } from 'react';
 import { Hourglass } from 'lucide-react';
-import type { PolicyVersion } from '@civic/core';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { JobProgressLine } from '@components/JobProgressLine/JobProgressLine';
 import { Button } from '@components/ui/button';
 import { refineWords } from '@constants/copy';
 import { ProblemLine } from './ProblemLine';
+import { appliesAnswersWithAi } from './refineFacts';
 import type { VersionPhase } from './RefineScreen';
 
 // Refine's action bar, which follows the new version through its life. As a draft: "Create version 2 and retest",
@@ -94,12 +94,6 @@ function PhaseActions(props: RefineActionsProps) {
       {phase.error && <ProblemLine live>{phase.error.message}</ProblemLine>}
     </>
   );
-}
-
-/** Says whether confirming this version asks the AI: it is unconfirmed and a question was answered Clarify or Not sure. */
-function appliesAnswersWithAi(version: PolicyVersion): boolean {
-  if (version.confirmedAt) return false;
-  return version.model.questions.some((question) => question.answer?.kind === 'clarify' || question.answer?.kind === 'not_sure');
 }
 
 /** The draft's actions: Create version N and retest, and Discard draft, which asks first. */
