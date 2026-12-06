@@ -6,4 +6,7 @@ import { config } from '../config/env.js';
 export const runLimits = { costCapUsd: config.runCostCapUsd, spendLimitUsd: config.spendLimitUsd, aiConcurrency: config.aiConcurrency } as const;
 
 /** Where the server listens and which web origin may call it. */
-export const serverSettings = { port: config.apiPort, webOrigin: config.webOrigin } as const;
+export const serverSettings = {
+  webBundle: config.webBundle, serveWeb: config.serveWeb,
+  port: config.apiPort, host: config.host, origins: config.origins, local: config.authMode === 'local',
+} as const;

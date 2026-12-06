@@ -6,11 +6,11 @@ The AI (Amazon Bedrock) reads the PDF, proposes edge cases, explains issues, sug
 
 ## How to run it
 
-Needs Node 22 or newer and the AWS CLI configured with the `civic-zero` SSO profile.
+Needs Node 22.12 or newer and the AWS CLI configured with the `civic-zero` SSO profile.
 
 ```sh
 aws sso login --profile civic-zero   # repeat when Bedrock calls fail with auth_expired
-npm install
+npm ci
 npm run datapack                     # fetches DOSM tables into apps/api/data
 npm run dev                          # API on :8787, web on :5173
 npm test                             # Vitest in every workspace
@@ -19,6 +19,8 @@ npm run e2e                          # Playwright end-to-end tests at 1440 and 1
 ```
 
 Copy `.env.example` to `.env` to change the AWS profile, region (`ap-southeast-5` by default), spending limit, or local ports. No AWS access keys are ever stored in this repo.
+
+For a compiled local run, use `npm run build` and `npm start`. The SAM deployment guide covers the public landing page, private workspaces, offline verification, and release and rollback procedures. [AWS deployment](docs/deployment/aws-deployment.md)
 
 ## Folder map
 
@@ -33,7 +35,7 @@ Copy `.env.example` to `.env` to change the AWS profile, region (`ap-southeast-5
 
 ## One request traced
 
-Starting a test run traces through the layers like this:
+A test run on the local Node server follows these steps.
 
 1. `POST /api/projects/:id/runs` enters `apps/api/src/features/testRuns/testRunRoutes.ts`, which calls `startTestRun(id)` and returns `{ jobId }` (or `404`/`409` on a missing or busy project).
 2. `apps/api/src/features/testRuns/testRunLoop.ts` validates that the reading is confirmed and a population is chosen, opens a background job via `jobService.startJob`, and runs up to 3 rounds:

@@ -1,0 +1,43 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DeployCivicStack",
+      "Effect": "Allow",
+      "Action": ["cloudformation:CreateChangeSet", "cloudformation:DescribeChangeSet", "cloudformation:ExecuteChangeSet", "cloudformation:DeleteChangeSet", "cloudformation:DescribeStacks", "cloudformation:DescribeStackEvents", "cloudformation:GetTemplate", "cloudformation:GetTemplateSummary"],
+      "Resource": "arn:aws:cloudformation:ap-southeast-5:ACCOUNT_ID:stack/civic-zero/*"
+    },
+    {
+      "Sid": "UseSamTransform",
+      "Effect": "Allow",
+      "Action": "cloudformation:CreateChangeSet",
+      "Resource": "arn:aws:cloudformation:ap-southeast-5:aws:transform/Serverless-2016-10-31"
+    },
+    {
+      "Sid": "PassOnlyStackExecutionRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/civic-zero-stack-execution",
+      "Condition": {"StringEquals": {"iam:PassedToService": "cloudformation.amazonaws.com"}}
+    },
+    {
+      "Sid": "InspectDeploymentBuckets",
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketLocation", "s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::SAM_DEPLOY_BUCKET", "arn:aws:s3:::civic-zero-web-ACCOUNT_ID-ap-southeast-5"]
+    },
+    {
+      "Sid": "PublishArtifactsAndFrontend",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"],
+      "Resource": ["arn:aws:s3:::SAM_DEPLOY_BUCKET/civic-zero/*", "arn:aws:s3:::civic-zero-web-ACCOUNT_ID-ap-southeast-5/*"]
+    },
+    {
+      "Sid": "RefreshCivicFrontend",
+      "Effect": "Allow",
+      "Action": ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"],
+      "Resource": "arn:aws:cloudfront::ACCOUNT_ID:distribution/*",
+      "Condition": {"StringEquals": {"aws:ResourceTag/Application": "civic-zero"}}
+    }
+  ]
+}

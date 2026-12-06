@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { fail, ok, type Result } from '@civic/core';
+import { readObject, writeObject } from './awsStorage.js';
+import { ownerDirectory } from './identity.js';
 import { config } from '../config/env.js';
 import { failFromError } from '../utils/errorParser.js';
 import { errorCodeOf, writeFileAtomic } from './atomicFile.js';
@@ -23,7 +25,7 @@ const DAMAGED = 'This uploaded file is damaged. Please upload it again.';
 
 /** Returns the folder that holds every project's uploaded rows. */
 function uploadsDir(): string {
-  return join(config.dataDir, 'uploads');
+  return join(ownerDirectory(), 'uploads');
 }
 
 /** Parses a rows file's text; text that is not JSON or not rows-shaped reads as damaged. */
@@ -39,6 +41,12 @@ function parseRows(text: string): Result<StoredRows> {
 /** Saves a project's uploaded rows, replacing any earlier upload; never throws. */
 export async function saveRows(projectId: string, upload: StoredRows): Promise<Result<true>> {
   if (!SAFE_ID.test(projectId)) return fail(NOT_FOUND, 'not_found');
+  if (config.storage === 'aws') {
+    try {
+      await writeObject(`uploads/${projectId}.json`, upload);
+      return ok(true);
+    } catch (cause) { return failFromError(cause); }
+  }
   return writeFileAtomic(join(uploadsDir(), `${projectId}.json`), JSON.stringify(upload));
 }
 
@@ -46,9 +54,10 @@ export async function saveRows(projectId: string, upload: StoredRows): Promise<R
 export async function loadRows(projectId: string): Promise<Result<StoredRows>> {
   if (!SAFE_ID.test(projectId)) return fail(NO_UPLOAD, 'no_upload');
   try {
+    if (config.storage === 'aws') return parseRows(await readObject(`uploads/${projectId}.json`));
     return parseRows(await readFile(join(uploadsDir(), `${projectId}.json`), 'utf8'));
   } catch (cause) {
-    if (errorCodeOf(cause) === 'ENOENT') return fail(NO_UPLOAD, 'no_upload');
+    if (errorCodeOf(cause) === 'ENOENT' || (cause instanceof Error && cause.name === 'NoSuchKey')) return fail(NO_UPLOAD, 'no_upload');
     return failFromError(cause);
   }
 }

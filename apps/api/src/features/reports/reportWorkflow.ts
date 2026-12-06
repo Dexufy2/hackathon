@@ -1,7 +1,8 @@
+import { queueWork, runningJob } from '../../services/workQueue.js';
 import { fail, ok, type AiCall, type Population, type Project, type Result, type StateData } from '@civic/core';
 import { writeReport, type ReportFacts, type ReportText } from '../../services/ai/reportWriter.js';
 import { loadDataPack } from '../../services/dataPackService.js';
-import { findRunningJob, startJob, type JobListener } from '../../services/jobService.js';
+import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
 import { buildFacts, hashFacts, plural, type ReportContext } from './reportFacts.js';
 import { buildSections, type ReportSection } from './reportSections.js';
@@ -64,7 +65,7 @@ function storeReport(project: Project, { text, calls, factsHash }: Written): Pro
 }
 
 /** The report job: asks the AI for the summary and saves it, or ends with the plain reason it couldn't. */
-async function reportJob(projectId: string, facts: ReportFacts, emit: JobListener): Promise<void> {
+export async function reportJob({ projectId, facts }: { projectId: string; facts: ReportFacts }, emit: JobListener): Promise<void> {
   emit({ type: 'progress', message: 'Writing the summary.' });
   const calls: AiCall[] = [];
   const written = await writeReport(facts, (call) => { calls.push(call); });
@@ -81,10 +82,10 @@ async function reportJob(projectId: string, facts: ReportFacts, emit: JobListene
 
 /** Says why no summary may be written now: a test run still going, nobody tested yet, or a summary already being
  * written; nothing means one may. */
-function whyNotWrite(project: Project): Result<never> | undefined {
-  if (TEST_JOBS.some((kind) => findRunningJob(project.id, kind))) return fail(WAIT_FOR_RUN, 'conflict');
+async function whyNotWrite(project: Project): Promise<Result<never> | undefined> {
+  if ((await Promise.all(TEST_JOBS.map((kind) => runningJob(project.id, kind)))).some(Boolean)) return fail(WAIT_FOR_RUN, 'conflict');
   if ((project.runs.at(-1)?.journeys.length ?? 0) === 0) return fail(NO_RUN, 'conflict');
-  return findRunningJob(project.id, REPORT_JOB) ? fail(STILL_WRITING, 'conflict') : undefined;
+  return await runningJob(project.id, REPORT_JOB) ? fail(STILL_WRITING, 'conflict') : undefined;
 }
 
 /** Checks the project's tests are finished, then starts the job that writes the summary; gives its job id. */
@@ -93,7 +94,7 @@ export async function startReport(projectId: string): Promise<Result<string>> {
   if (!loaded.ok) return loaded;
   const facts = buildFacts(loaded.data, await loadContext(loaded.data));
   // Checked after the last await, so neither a test run nor a second press can start in between.
-  const refused = whyNotWrite(loaded.data);
+  const refused = await whyNotWrite(loaded.data);
   if (refused) return refused;
-  return ok(startJob(REPORT_JOB, projectId, (emit) => reportJob(projectId, facts, emit)));
+  return queueWork(REPORT_JOB, projectId, { projectId, facts }, reportJob);
 }

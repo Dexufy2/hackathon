@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { fail, ok, type Result } from '@civic/core';
+import { ownerDirectory } from './identity.js';
 import { config } from '../config/env.js';
 import { errorCodeOf, writeFileAtomic } from './atomicFile.js';
 
@@ -11,13 +12,13 @@ import { errorCodeOf, writeFileAtomic } from './atomicFile.js';
 const SpendFileSchema = z.object({ spentUsd: z.number().finite().nonnegative() });
 const BAD_AMOUNT = 'A spend amount must be a number of US dollars, zero or more.';
 // The total as last read or recorded. spend.json is read once, on first use.
-let total: Promise<number> | undefined;
+const totals = new Map<string, Promise<number>>();
 // The last queued record; each new record waits for it, so two records at once never lose an update.
 let lastRecord: Promise<unknown> = Promise.resolve();
 
 /** Returns the path of the file that keeps the running total. */
 function spendFile(): string {
-  return join(config.dataDir, 'spend.json');
+  return join(ownerDirectory(), 'spend.json');
 }
 
 /** Logs that spend.json can't be trusted and counts the whole limit as spent, so the app fails closed. */
@@ -38,7 +39,9 @@ async function readTotal(): Promise<number> {
 
 /** Gives the running total, reading spend.json on first use only; first calls at the same time share that one read. */
 function loadTotal(): Promise<number> {
-  total ??= readTotal();
+  const file = spendFile();
+  const total = totals.get(file) ?? readTotal();
+  totals.set(file, total);
   return total;
 }
 
@@ -52,7 +55,7 @@ export async function spentSoFar(): Promise<Result<number>> {
 async function addAndSave(usd: number): Promise<Result<number>> {
   if (!Number.isFinite(usd) || usd < 0) return fail(BAD_AMOUNT, 'invalid_input');
   const after = (await loadTotal()) + usd;
-  total = Promise.resolve(after);
+  totals.set(spendFile(), Promise.resolve(after));
   const saved = await writeFileAtomic(spendFile(), `${JSON.stringify({ spentUsd: after }, null, 2)}\n`);
   return saved.ok ? ok(after) : saved;
 }

@@ -1,3 +1,4 @@
+import { queueWork, runningJob } from '../../services/workQueue.js';
 import { z } from 'zod';
 import {
   fail, ok,
@@ -5,7 +6,7 @@ import {
   type ReadingChunk, type Result,
 } from '@civic/core';
 import { rereadClauses } from '../../services/ai/policyReader.js';
-import { findRunningJob, startJob, type JobListener } from '../../services/jobService.js';
+import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
 import { assembleModel, byClauseOrder, cleanChunk, linkRules, uniqueRuleIds } from '../../utils/readingCleaner.js';
 
@@ -157,7 +158,7 @@ export async function createVersion(projectId: string, input: VersionInput, emit
 }
 
 /** The version job: ends with the new version's number, or with the plain reason none was made. */
-async function versionJob(projectId: string, input: VersionInput, emit: JobListener): Promise<void> {
+export async function versionJob({ projectId, input }: { projectId: string; input: VersionInput }, emit: JobListener): Promise<void> {
   const made = await createVersion(projectId, input, emit);
   if (!made.ok) return emit({ type: 'failed', message: made.error, kind: made.kind ?? 'unknown' });
   emit({ type: 'done', data: { version: made.data.number } });
@@ -172,6 +173,6 @@ export async function startVersion(projectId: string, body: unknown): Promise<Re
   const editable = checkEditable(loaded.data, input.data.edits);
   if (!editable.ok) return editable;
   // Checked after the last await, so two presses at once can never start two version jobs.
-  if (findRunningJob(projectId, VERSION_JOB)) return fail(STILL_READING, 'conflict');
-  return ok(startJob(VERSION_JOB, projectId, (emit) => versionJob(projectId, input.data, emit)));
+  if (await runningJob(projectId, VERSION_JOB)) return fail(STILL_READING, 'conflict');
+  return queueWork(VERSION_JOB, projectId, { projectId, input: input.data }, versionJob);
 }

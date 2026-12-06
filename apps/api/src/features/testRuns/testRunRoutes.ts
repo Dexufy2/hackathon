@@ -23,8 +23,8 @@ testRunRoutes.post('/:id/runs', async (c) => {
 });
 
 // Registered before /runs/:runId, which would otherwise read "current" as a run id.
-testRunRoutes.get('/:id/runs/current', (c) => {
-  const jobId = currentRunJob(c.req.param('id'));
+testRunRoutes.get('/:id/runs/current', async (c) => {
+  const jobId = await currentRunJob(c.req.param('id'));
   return jobId ? c.json({ jobId }) : c.json({ error: NO_RUN_RUNNING }, 404);
 });
 

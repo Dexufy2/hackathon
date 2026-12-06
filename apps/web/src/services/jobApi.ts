@@ -1,7 +1,7 @@
 import type { Result } from '@civic/core';
 import { apiUrl } from '@config/env';
 import type { JobEvent } from '@domain/jobs';
-import { apiSend } from './apiClient';
+import { apiGet, apiSend } from './apiClient';
 
 // Job routes: the URL of a job's server-sent event stream, reading one event from it, and asking a job to stop.
 
@@ -34,4 +34,8 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+export function pollJob(jobId: string) {
+  return apiGet<{ events: JobEvent[] }>(`/api/jobs/${encodeURIComponent(jobId)}`);
 }

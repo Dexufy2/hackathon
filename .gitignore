@@ -26,3 +26,6 @@ playwright-report
 # Tooling scratch
 .superpowers
 .DS_Store
+
+.aws-sam/
+infra/runtime/

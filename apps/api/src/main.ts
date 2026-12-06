@@ -1,13 +1,30 @@
+import { serveStatic } from '@hono/node-server/serve-static';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { app } from './app.js';
 import { stopRunsLeftRunning } from './features/testRuns/index.js';
 import { serverSettings } from './services/appSettings.js';
 
-// Starts the API on API_PORT (default 8787), reachable from this machine only. No job outlives a restart, so runs the
-// last server left running are marked stopped first; a sweep that fails is logged and the server starts anyway.
-const swept = await stopRunsLeftRunning();
-if (!swept.ok) console.error(`Civic Zero could not mark the runs left running as stopped: ${swept.error}`);
+// The local in-memory worker cannot resume jobs after a process restart.
+if (serverSettings.local) {
+  const swept = await stopRunsLeftRunning();
+  if (!swept.ok) console.error(`Civic Zero could not mark the runs left running as stopped: ${swept.error}`);
+}
 
-serve({ fetch: app.fetch, port: serverSettings.port, hostname: '127.0.0.1' }, (info) => {
-  console.log(`Civic Zero API listening on http://localhost:${info.port}`);
+if (serverSettings.serveWeb && existsSync(join(serverSettings.webBundle, 'index.html'))) {
+  app.all('/api/*', (c) => c.notFound());
+  app.get('*', serveStatic({ root: serverSettings.webBundle }));
+  app.get('/projects/*', serveStatic({ root: serverSettings.webBundle, path: 'index.html' }));
+}
+
+const server = serve({ fetch: app.fetch, port: serverSettings.port, hostname: serverSettings.host }, (info) => {
+  console.log(`Civic Zero API listening on http://${serverSettings.host}:${info.port}`);
 });
+
+function shutdown() {
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

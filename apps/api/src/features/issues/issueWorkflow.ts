@@ -1,3 +1,4 @@
+import { queueWork, runningJob } from '../../services/workQueue.js';
 import {
   fail, ok, runJourney,
   type AiCall, type Clause, type FixSuggestion, type Issue, type PolicyVersion, type Project, type Result, type RetestResult,
@@ -5,7 +6,7 @@ import {
 } from '@civic/core';
 import { proposeFix } from '../../services/ai/fixProposer.js';
 import { answerAboutIssue, type IssueAnswer, type Witness } from '../../services/ai/issueExplainer.js';
-import { findRunningJob, startJob, type JobListener } from '../../services/jobService.js';
+import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
 import { buildImpactWriter } from './issueImpact.js';
 
@@ -120,7 +121,7 @@ async function writeFix({ project, issue, version }: IssueContext): Promise<Resu
 }
 
 /** The fix job: ends with the stored suggestion, or with the plain reason there is none. */
-async function fixJob(context: IssueContext, emit: JobListener): Promise<void> {
+export async function fixJob(context: IssueContext, emit: JobListener): Promise<void> {
   const written = await writeFix(context);
   if (!written.ok) return emit({ type: 'failed', message: written.error, kind: written.kind ?? 'unknown' });
   emit({ type: 'done', data: written.data });
@@ -131,8 +132,8 @@ export async function startFix(projectId: string, issueId: string): Promise<Resu
   const context = await loadIssueContext(projectId, issueId);
   if (!context.ok) return context;
   // Checked after the last await, so two presses at once can never start two fix jobs.
-  if (findRunningJob(projectId, 'fix')) return fail(FIX_RUNNING, 'conflict');
-  return ok(startJob('fix', projectId, (emit) => fixJob(context.data, emit)));
+  if (await runningJob(projectId, 'fix')) return fail(FIX_RUNNING, 'conflict');
+  return queueWork('fix', projectId, context.data, fixJob);
 }
 
 /** Finds the latest retest when it replayed every current witness of the issue; a person added since, such as by a
@@ -191,4 +192,15 @@ function applyFixed(project: Project, issueId: string): Result<Project> {
 export async function markIssueFixed(projectId: string, issueId: string): Promise<Result<Issue>> {
   const saved = await updateProject(projectId, (project) => applyFixed(project, issueId));
   return saved.ok ? findIssue(saved.data, issueId) : saved;
+}
+
+interface IssueQuestion { projectId: string; issueId: string; question: string }
+export async function answerJob(input: IssueQuestion, emit: JobListener) {
+  const answered = await askAboutIssue(input.projectId, input.issueId, input.question);
+  emit(answered.ok ? { type: 'done', data: answered.data } : { type: 'failed', kind: answered.kind ?? 'unknown', message: answered.error });
+}
+
+export async function queueQuestion(input: IssueQuestion) {
+  const context = await loadIssueContext(input.projectId, input.issueId);
+  return context.ok ? queueWork('answer', input.projectId, input, answerJob) : context;
 }

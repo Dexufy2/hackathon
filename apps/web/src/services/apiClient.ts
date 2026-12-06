@@ -1,3 +1,4 @@
+import { idToken, hostedWorkspace } from './auth';
 import { fail, ok, type Result } from '@civic/core';
 import { apiUrl } from '@config/env';
 import { apiErrorWords } from '@constants/copy';
@@ -37,7 +38,13 @@ export function apiSend<T>(
  * JSON. A body JSON can't hold, such as a loop or a BigInt, is a failed Result, never a throw. */
 function encodeBody(body: unknown): Result<RequestInit> {
   if (body === undefined) return ok({});
-  if (body instanceof FormData) return ok({ body });
+  if (body instanceof FormData) {
+    const file = body.get('file');
+    if (hostedWorkspace() && file instanceof File && file.size > 4 * 1024 * 1024) {
+      return fail('Choose a file of 4 MiB or less for the hosted workspace.', 'too_large');
+    }
+    return ok({ body });
+  }
   try {
     return ok({ body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
   } catch {
@@ -54,6 +61,12 @@ async function request<T>(path: string, init: RequestInit, timeoutMs: number): P
     controller.abort();
   }, timeoutMs);
   try {
+    const token = idToken();
+    if (token) {
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', token);
+      init = { ...init, headers };
+    }
     const response = await fetch(`${apiUrl}${path}`, { ...init, signal: controller.signal });
     return await readResponse<T>(response);
   } catch {

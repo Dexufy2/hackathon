@@ -1,0 +1,34 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      SAM_CLI_TELEMETRY: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run smoke:prod
+      - uses: aws-actions/setup-sam@v2
+        with:
+          version: '1.174.1'
+      - run: sam validate --lint --region ap-southeast-5 -t infra/template.yaml
+      - run: bash scripts/packageLambda.sh
+      - run: sam build -t infra/template.yaml
+      - run: node scripts/smokeLambda.mjs

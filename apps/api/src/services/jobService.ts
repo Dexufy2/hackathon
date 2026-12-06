@@ -1,3 +1,4 @@
+import { ownerId } from './identity.js';
 import { randomUUID } from 'node:crypto';
 import { parseError } from '../utils/errorParser.js';
 
@@ -11,7 +12,7 @@ export type JobListener = (e: JobEvent) => void;
 export type JobWork = (emit: JobListener, signal: AbortSignal) => Promise<void>;
 export interface JobState { id: string; kind: string; projectId: string; status: 'running' | 'done' | 'failed'; startedAt: string; events: JobEvent[] }
 
-interface Job { state: JobState; listeners: Set<JobListener>; controller: AbortController }
+interface Job { owner: string; state: JobState; listeners: Set<JobListener>; controller: AbortController }
 
 const jobs = new Map<string, Job>();
 const CANCELLED: JobEvent = { type: 'failed', message: 'You stopped this job.', kind: 'cancelled' };
@@ -20,7 +21,7 @@ const CANCELLED: JobEvent = { type: 'failed', message: 'You stopped this job.', 
 export function startJob(kind: string, projectId: string, work: JobWork): string {
   const id = `j-${randomUUID().slice(0, 8)}`;
   const state: JobState = { id, kind, projectId, status: 'running', startedAt: new Date().toISOString(), events: [] };
-  const job: Job = { state, listeners: new Set(), controller: new AbortController() };
+  const job: Job = { owner: ownerId(), state, listeners: new Set(), controller: new AbortController() };
   jobs.set(id, job);
   void runWork(job, work);
   return id;
@@ -54,7 +55,7 @@ function emitEvent(job: Job, event: JobEvent): void {
 
 /** Sends a job's past events to the listener now, then each new one; returns a function that stops listening. */
 export function subscribe(jobId: string, listener: JobListener): () => void {
-  const job = jobs.get(jobId);
+  const job = ownedJob(jobId);
   if (!job) return () => {};
   for (const event of job.state.events) listener(event);
   if (job.state.status !== 'running') return () => {};
@@ -64,19 +65,19 @@ export function subscribe(jobId: string, listener: JobListener): () => void {
 
 /** Returns a copy of a job's state, or undefined for an unknown id. */
 export function getJob(jobId: string): JobState | undefined {
-  const job = jobs.get(jobId);
+  const job = ownedJob(jobId);
   return job && { ...job.state, events: [...job.state.events] };
 }
 
 /** Returns a copy of a project's running job of the given kind, or undefined when none is running. */
 export function findRunningJob(projectId: string, kind: string): JobState | undefined {
-  const job = [...jobs.values()].find(({ state }) => state.projectId === projectId && state.kind === kind && state.status === 'running');
+  const job = [...jobs.values()].find(({ state, owner }) => owner === ownerId() && state.projectId === projectId && state.kind === kind && state.status === 'running');
   return job && getJob(job.state.id);
 }
 
 /** Asks a running job to stop by aborting its signal; the work decides how to finish. */
 export function cancelJob(jobId: string): void {
-  jobs.get(jobId)?.controller.abort();
+  ownedJob(jobId)?.controller.abort();
 }
 
 interface Inbox { next: () => Promise<JobEvent | undefined>; close: () => void }
@@ -97,7 +98,7 @@ function openInbox(jobId: string, signal?: AbortSignal): Inbox {
 
 /** Yields a job's past and new events in order, ending after done or failed, or when the signal aborts. */
 export async function* followJob(jobId: string, signal?: AbortSignal): AsyncGenerator<JobEvent> {
-  if (!jobs.has(jobId)) return;
+  if (!ownedJob(jobId)) return;
   const inbox = openInbox(jobId, signal);
   try {
     let event = await inbox.next();
@@ -108,4 +109,9 @@ export async function* followJob(jobId: string, signal?: AbortSignal): AsyncGene
   } finally {
     inbox.close();
   }
+}
+
+function ownedJob(id: string) {
+  const job = jobs.get(id);
+  return job?.owner === ownerId() ? job : undefined;
 }
