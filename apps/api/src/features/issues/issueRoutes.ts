@@ -1,7 +1,8 @@
+import { durable } from '../../services/durableJobs.js';
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { fail, ok, type Result } from '@civic/core';
-import { askAboutIssue, listIssues, loadIssueDetail, markIssueFixed, startFix } from './issueWorkflow.js';
+import { askAboutIssue, queueQuestion, listIssues, loadIssueDetail, markIssueFixed, startFix } from './issueWorkflow.js';
 
 // Issue routes: list the issues, open one, ask the AI about it, ask the AI for a fix, and mark it fixed.
 
@@ -45,6 +46,10 @@ issueRoutes.get('/:id/issues/:issueId', async (c) => {
 issueRoutes.post('/:id/issues/:issueId/ask', async (c) => {
   const question = readQuestion(await c.req.json().catch(() => null));
   if (!question.ok) return c.json({ error: question.error }, 400);
+  if (durable) {
+    const started = await queueQuestion({ projectId: c.req.param('id'), issueId: c.req.param('issueId'), question: question.data });
+    return started.ok ? c.json({ jobId: started.data }, 202) : c.json({ error: started.error }, statusFor(started.kind));
+  }
   const answered = await askAboutIssue(c.req.param('id'), c.req.param('issueId'), question.data);
   return answered.ok ? c.json(answered.data) : c.json({ error: answered.error }, statusFor(answered.kind));
 });

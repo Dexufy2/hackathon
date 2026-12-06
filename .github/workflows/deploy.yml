@@ -1,0 +1,69 @@
+name: Deploy Civic Zero
+on:
+  workflow_dispatch:
+    inputs:
+      waf:
+        description: Enable regional rate-based WAF protection
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: civic-zero-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SAM_DEPLOY_BUCKET: ${{ vars.SAM_DEPLOY_BUCKET }}
+      STACK_EXECUTION_ROLE_ARN: ${{ vars.STACK_EXECUTION_ROLE_ARN }}
+      SAM_CLI_TELEMETRY: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - uses: aws-actions/setup-sam@v2
+        with: { version: '1.174.1' }
+      - run: |
+          test "$AWS_REGION" = ap-southeast-5
+          npm ci
+          npm run build
+          npm run smoke:prod
+          bash scripts/packageLambda.sh
+          sam validate --lint -t infra/template.yaml
+          sam build -t infra/template.yaml
+          node scripts/smokeLambda.mjs
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Apply stack
+        env:
+          WAF: ${{ inputs.waf }}
+        run: |
+          sam deploy --stack-name civic-zero --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix civic-zero \
+            --role-arn "$STACK_EXECUTION_ROLE_ARN" --capabilities CAPABILITY_IAM \
+            --parameter-overrides EnableWaf="$WAF" --no-confirm-changeset --no-fail-on-empty-changeset
+      - name: Publish SPA and verify public routes
+        run: |
+          outputs=$(aws cloudformation describe-stacks --stack-name civic-zero --query 'Stacks[0].Outputs' --output json)
+          output() { jq -er --arg key "$1" '.[] | select(.OutputKey == $key) | .OutputValue' <<<"$outputs"; }
+          api=$(output ApiUrl)
+          web=$(output FrontendUrl)
+          bucket=$(output FrontendBucket)
+          dist=$(output DistributionId)
+          VITE_API_URL="$api" npm -w apps/web run build
+          aws s3 sync apps/web/dist/ "s3://$bucket/" --exclude index.html
+          aws s3 cp apps/web/dist/index.html "s3://$bucket/index.html" --cache-control no-cache
+          invalidation=$(aws cloudfront create-invalidation --distribution-id "$dist" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$dist" --id "$invalidation"
+          curl -fsS --retry 4 "$web/" | grep -q 'id="root"'
+          curl -fsS "$api/api/health" | jq -e '.status == "ok"'
+          curl -fsS "$api/api/auth/config" | jq -e '.enabled'
+          curl -fsS "$api/api/datapack" | jq -e '.states | length > 0'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/api/projects")" = 401

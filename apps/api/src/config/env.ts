@@ -22,9 +22,54 @@ function readPositiveNumber(name: string, fallback: number): number {
   return fallback;
 }
 
+function port(name: string, raw: string) {
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error(`Invalid ${name}`);
+  return value;
+}
+
+const production = process.env.NODE_ENV === 'production' || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+const host = readEnv('API_HOST', '127.0.0.1');
+const authMode = readEnv('CIVIC_AUTH_MODE', production ? 'cognito' : 'local');
+if (authMode !== 'cognito' && (authMode !== 'local' || production || !['127.0.0.1', '::1', 'localhost'].includes(host))) {
+  throw new Error('Local authentication requires a development server on loopback.');
+}
+const storage = readEnv('CIVIC_STORAGE', process.env.AWS_LAMBDA_FUNCTION_NAME ? 'aws' : 'local');
+if (!['local', 'aws'].includes(storage) || (storage === 'aws' && authMode !== 'cognito')) throw new Error('Invalid CIVIC_STORAGE');
+function required(name: string, needed: boolean) {
+  const value = readEnv(name, '');
+  if (needed && !value) throw new Error(`Missing ${name}`);
+  return value;
+}
+const originText = readEnv('ALLOWED_ORIGINS', readEnv('WEB_ORIGIN', `http://localhost:${port('WEB_PORT', readEnv('WEB_PORT', '5173'))}`));
+const origins = originText.split(',').map((entry) => {
+  const value = entry.trim();
+  const url = new URL(value);
+  if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value || value.includes('*')) throw new Error('Invalid web origin');
+  return value;
+});
+export function credentialSource(env: NodeJS.ProcessEnv) {
+  const source = env.AWS_CREDENTIAL_SOURCE?.trim();
+  if (source === 'profile' || source === 'default') return source;
+  if (source) throw new Error('Invalid AWS_CREDENTIAL_SOURCE');
+  const workload = ['AWS_LAMBDA_FUNCTION_NAME', 'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI', 'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+    'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_ACCESS_KEY_ID'].some((name) => Boolean(env[name]));
+  return workload || (env.NODE_ENV === 'production' && !env.AWS_PROFILE?.trim()) ? 'default' : 'profile';
+}
+
 export const config = {
-  apiPort: Number(readEnv('API_PORT', '8787')),
-  webOrigin: `http://localhost:${readEnv('WEB_PORT', '5173')}`,
+  host, origins, authMode, storage,
+  webBundle: fileURLToPath(new URL('../../../web/dist/', import.meta.url)),
+  serveWeb: readEnv('CIVIC_SERVE_WEB', production ? 'true' : 'false') === 'true',
+  apiPort: port('API_PORT', readEnv('API_PORT', readEnv('PORT', '8787'))),
+  credentialSource: credentialSource(process.env),
+  userPoolId: required('COGNITO_USER_POOL_ID', authMode === 'cognito'),
+  clientId: required('COGNITO_CLIENT_ID', authMode === 'cognito'),
+  hostedDomain: required('COGNITO_DOMAIN', authMode === 'cognito'),
+  table: required('CIVIC_TABLE', storage === 'aws'),
+  bucket: required('CIVIC_DATA_BUCKET', storage === 'aws'),
+  worker: readEnv('CIVIC_WORKER_NAME', ''),
+  userLimitUsd: readPositiveNumber('CIVIC_USER_LIMIT_USD', 2),
   awsProfile: readEnv('AWS_PROFILE', 'civic-zero'),
   awsRegion: readEnv('AWS_REGION', 'ap-southeast-5'),
   models: {

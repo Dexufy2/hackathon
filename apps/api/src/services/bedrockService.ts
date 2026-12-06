@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { fail, ok, type AiCall, type Result } from '@civic/core';
 import { config } from '../config/env.js';
 import { failFromError } from '../utils/errorParser.js';
+import { reserveSpend } from './cloudSpend.js';
+import { identity } from './identity.js';
 import { recordSpend, spentSoFar } from './spendLedger.js';
 
 // Bedrock JSON calls: one forced tool call per request, checked with Zod, priced, and returned as an AiCall.
@@ -36,12 +38,16 @@ let send: ConverseSend = sendToBedrock;
 let inFlight = 0;
 const waitingForSlot: (() => void)[] = [];
 
-/** Builds the Bedrock client once, on first use, from the SSO profile. */
+export function bedrockCredentials(source: 'default' | 'profile', profile: string) {
+  return source === 'profile' ? { credentials: fromIni({ profile }) } : {};
+}
+
+/** Builds the Bedrock client on first use. */
 function getClient(): BedrockRuntimeClient {
   client ??= new BedrockRuntimeClient({
     region: config.awsRegion,
-    credentials: fromIni({ profile: config.awsProfile }),
-    maxAttempts: 4,
+    ...bedrockCredentials(config.credentialSource, config.awsProfile),
+    maxAttempts: config.storage === 'aws' ? 1 : 4,
     // disableConcurrentStreams keeps the client's own default for its HTTP/2 handler.
     requestHandler: { requestTimeout: REQUEST_TIMEOUT_MS, disableConcurrentStreams: true },
   });
@@ -123,11 +129,26 @@ async function sendOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Result<
 async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
   await takeSlot();
   try {
+    if (config.storage === 'aws') {
+      if (identity.getStore()?.signal?.aborted) return fail('Job cancelled', 'cancelled');
+      // One token per UTF-8 byte plus tool formatting headroom and the full requested output.
+      const inputBytes = Buffer.byteLength(JSON.stringify(buildInput(req, prompt)));
+      const reserved = await reserveSpend(Math.ceil(1e6 * estimateCost(req.tier, inputBytes + 4096, req.maxTokens)));
+      if (!reserved.ok) return reserved;
+      const sent = await sendOnce(req, prompt);
+      if (sent.ok && sent.data.response.usage) {
+        const usage = sent.data.response.usage;
+        await reserved.data(Math.ceil(1e6 * estimateCost(req.tier, usage.inputTokens ?? 0, usage.outputTokens ?? 0)));
+      }
+      return sent;
+    }
     const allowed = await checkBudget();
     if (!allowed.ok) return allowed;
     const sent = await sendOnce(req, prompt);
     if (sent.ok) await recordAttemptCost(req.tier, sent.data.response);
     return sent;
+  } catch (cause) {
+    return failFromError(cause);
   } finally {
     freeSlot();
   }

@@ -1,0 +1,310 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Civic Zero private workspaces behind a public HTTPS landing page in Malaysia.
+Parameters:
+  EnableWaf:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+  GlobalBudgetUsd:
+    Type: Number
+    Default: 10
+    MinValue: 0.01
+  UserBudgetUsd:
+    Type: Number
+    Default: 2
+    MinValue: 0.01
+Conditions:
+  WithWaf: !Equals [!Ref EnableWaf, 'true']
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    MemorySize: 1024
+    CodeUri: runtime/
+    Environment:
+      Variables:
+        NODE_ENV: production
+        CIVIC_AUTH_MODE: cognito
+        CIVIC_STORAGE: aws
+        CIVIC_TABLE: !Ref State
+        CIVIC_DATA_BUCKET: !Ref PrivateData
+        CIVIC_SPEND_LIMIT_USD: !Ref GlobalBudgetUsd
+        CIVIC_USER_LIMIT_USD: !Ref UserBudgetUsd
+        COGNITO_USER_POOL_ID: !Ref UserPool
+        COGNITO_CLIENT_ID: !Ref WebClient
+        COGNITO_DOMAIN: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'
+        WEB_ORIGIN: !Sub 'https://${Frontend.DomainName}'
+Resources:
+  Assets:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-web-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+  OriginControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-frontend'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  SpaRouter:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-spa'
+      AutoPublish: true
+      FunctionConfig: { Comment: Rewrite SPA navigations, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          if (request.uri === '/' || request.uri.startsWith('/projects/')) request.uri = '/index.html';
+          return request;
+        }
+  Frontend:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      Tags: [{ Key: Application, Value: civic-zero }]
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: assets
+            DomainName: !GetAtt Assets.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginControl.Id
+            S3OriginConfig: { OriginAccessIdentity: '' }
+        DefaultCacheBehavior:
+          TargetOriginId: assets
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SpaRouter.FunctionARN
+  AssetPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Assets
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub '${Assets.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Frontend}'
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Assets.Arn, !Sub '${Assets.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+  PrivateData:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireTemporaryInputs
+            Status: Enabled
+            TagFilters: [{ Key: retention, Value: temporary }]
+            ExpirationInDays: 30
+          - Id: ExpireOverwrittenVersions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+  DataPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref PrivateData
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt PrivateData.Arn, !Sub '${PrivateData.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+  State:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+      TimeToLiveSpecification: { AttributeName: expires, Enabled: true }
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Policies:
+        PasswordPolicy: { MinimumLength: 12, RequireUppercase: true, RequireLowercase: true, RequireNumbers: true, RequireSymbols: true }
+  LoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub '${AWS::StackName}-${AWS::AccountId}'
+      UserPoolId: !Ref UserPool
+  WebClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub 'https://${Frontend.DomainName}/']
+      LogoutURLs: [!Sub 'https://${Frontend.DomainName}/']
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      IdTokenValidity: 15
+      AccessTokenValidity: 15
+      RefreshTokenValidity: 1
+      TokenValidityUnits: { IdToken: minutes, AccessToken: minutes, RefreshToken: days }
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      OpenApiVersion: 3.0.1
+      EndpointConfiguration: REGIONAL
+      BinaryMediaTypes: ['multipart/form-data']
+      Auth:
+        DefaultAuthorizer: Users
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          Users:
+            UserPoolArn: !GetAtt UserPool.Arn
+      Cors:
+        AllowOrigin: !Sub "'https://${Frontend.DomainName}'"
+        AllowMethods: "'GET,POST,PUT,PATCH,OPTIONS'"
+        AllowHeaders: "'Authorization,Content-Type'"
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingRateLimit: 25
+          ThrottlingBurstLimit: 50
+          MetricsEnabled: true
+  AppDataAccess:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+            Resource: !GetAtt State.Arn
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:PutObjectTagging]
+            Resource: !Sub '${PrivateData.Arn}/users/*'
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      Handler: apps/api/dist/lambda.handler
+      Timeout: 28
+      Environment:
+        Variables:
+          CIVIC_WORKER_NAME: !Ref Worker
+      Policies:
+        - !Ref AppDataAccess
+        - Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !GetAtt Worker.Arn
+      Events:
+        Private:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: '/api/{proxy+}', Method: ANY }
+        Health:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /health, Method: GET, Auth: { Authorizer: NONE } }
+        ApiHealth:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /api/health, Method: GET, Auth: { Authorizer: NONE } }
+        AuthConfig:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /api/auth/config, Method: GET, Auth: { Authorizer: NONE } }
+        Datapack:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /api/datapack, Method: GET, Auth: { Authorizer: NONE } }
+  Worker:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      Handler: apps/api/dist/worker.handler
+      Timeout: 900
+      EventInvokeConfig: { MaximumEventAgeInSeconds: 60, MaximumRetryAttempts: 1 }
+      Policies:
+        - !Ref AppDataAccess
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
+              Condition:
+                StringEquals:
+                  bedrock:InferenceProfileArn:
+                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
+  Firewall:
+    Type: AWS::WAFv2::WebACL
+    Condition: WithWaf
+    Properties:
+      Scope: REGIONAL
+      DefaultAction: { Allow: {} }
+      VisibilityConfig: { CloudWatchMetricsEnabled: true, SampledRequestsEnabled: false, MetricName: CivicApi }
+      Rules:
+        - Name: RatePerIp
+          Priority: 1
+          Action: { Block: {} }
+          Statement: { RateBasedStatement: { Limit: 600, AggregateKeyType: IP } }
+          VisibilityConfig: { CloudWatchMetricsEnabled: true, SampledRequestsEnabled: false, MetricName: CivicRate }
+  StageFirewall:
+    Type: AWS::WAFv2::WebACLAssociation
+    Condition: WithWaf
+    DependsOn: ApiProdStage
+    Properties:
+      WebACLArn: !GetAtt Firewall.Arn
+      ResourceArn: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${Api}/stages/prod'
+Outputs:
+  FrontendUrl: { Value: !Sub 'https://${Frontend.DomainName}' }
+  DistributionId: { Value: !Ref Frontend }
+  FrontendBucket: { Value: !Ref Assets }
+  ApiUrl: { Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod' }

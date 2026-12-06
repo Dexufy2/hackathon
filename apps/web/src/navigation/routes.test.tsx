@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, PolicyModel, Project } from '@civic/core';
@@ -124,7 +124,7 @@ describe('routes', () => {
     const router = openAt('/projects/p1/issues');
     const main = await screenInMain();
     const list = await within(main).findByRole('list', { name: '2 issues' });
-    expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001'));
     // The fake API refuses the issue itself, so the detail settles on its "can't be opened" panel, under its own name.
     expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
     expect(within(main).getByRole('heading', { level: 2, name: 'Issue CZ-001' })).toBeInTheDocument();

@@ -1,9 +1,10 @@
+import { queueWork } from '../../services/workQueue.js';
 import {
   fail, groupIssues, measureCoverage, ok, runJourney,
   type AiCall, type Citizen, type PolicyVersion, type Project, type Result, type Run,
 } from '@civic/core';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
-import { startJob, type JobListener } from '../../services/jobService.js';
+import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
 import { planDiscovery, proposalsToCitizens, summariseLevels, type RunPlan } from './roundCitizens.js';
 import { DISCOVER_JOB, STILL_RUNNING, isTesting } from './testJobs.js';
@@ -89,7 +90,7 @@ export async function discoverIssues(projectId: string, versionNumber: number, s
 }
 
 /** The discovery job: ends with the run's id, or with the plain reason no new people were tested. */
-async function discoveryJob(request: DiscoveryRequest, emit: JobListener, signal: AbortSignal): Promise<void> {
+export async function discoveryJob(request: DiscoveryRequest, emit: JobListener, signal: AbortSignal): Promise<void> {
   emit({ type: 'progress', message: 'Looking for new issues.' });
   const found = await discoverIssues(request.projectId, request.version, signal);
   if (!found.ok) return emit({ type: 'failed', message: found.error, kind: found.kind ?? 'unknown' });
@@ -103,7 +104,7 @@ export async function startDiscovery(projectId: string, versionNumber: number): 
   const version = checkDiscoverable(loaded.data, versionNumber);
   if (!version.ok) return version;
   // Checked after the last await, so two presses at once can never start two test jobs.
-  if (isTesting(projectId)) return fail(STILL_RUNNING, 'conflict');
+  if (await isTesting(projectId)) return fail(STILL_RUNNING, 'conflict');
   const request = { projectId, version: versionNumber };
-  return ok(startJob(DISCOVER_JOB, projectId, (emit, signal) => discoveryJob(request, emit, signal)));
+  return queueWork(DISCOVER_JOB, projectId, request, discoveryJob);
 }

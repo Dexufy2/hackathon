@@ -1,7 +1,9 @@
+import { durable } from '../../services/durableJobs.js';
+import { queueWork, runningJob } from '../../services/workQueue.js';
 import { fail, ok, splitClauses, type AiCall, type Clause, type PolicyModel, type Project, type ReadingChunk, type Result } from '@civic/core';
 import { readClauses, type ReadingContext } from '../../services/ai/policyReader.js';
 import { runLimits } from '../../services/appSettings.js';
-import { findRunningJob, startJob, type JobListener } from '../../services/jobService.js';
+import { type JobListener } from '../../services/jobService.js';
 import { extractPdfText } from '../../services/pdfService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
 import { assembleModel, cleanChunk, findMissing, isUnread, withoutClauses } from '../../utils/readingCleaner.js';
@@ -98,7 +100,7 @@ function setFirstVersion(project: Project, model: PolicyModel, pdfName: string):
 }
 
 /** The reading job: saves its AI calls first, then version 1; a failed reading changes nothing but the AI log. */
-async function readIntoVersion(input: ReadInput, emit: JobListener): Promise<void> {
+export async function readIntoVersion(input: ReadInput, emit: JobListener): Promise<void> {
   const calls: AiCall[] = [];
   const read = await runReading(input.pages, emit, (call) => { calls.push(call); });
   const logged = await appendAiCalls(input.projectId, calls);
@@ -120,10 +122,20 @@ async function loadReplaceable(projectId: string): Promise<Result<Project>> {
 export async function startReading(projectId: string, upload: Upload): Promise<Result<string>> {
   const loaded = await loadReplaceable(projectId);
   if (!loaded.ok) return loaded;
+  if (durable) {
+    const input = { projectId, pdfName: upload.name, pdf: Buffer.from(upload.bytes).toString('base64') };
+    return queueWork('pdf', projectId, input, readUploadedPdf);
+  }
   const text = await extractPdfText(upload.bytes);
   if (!text.ok) return text;
   // Checked after the last await, so two uploads at once can never both start a job.
-  if (findRunningJob(projectId, 'reading')) return fail(STILL_READING, 'conflict');
+  if (await runningJob(projectId, 'reading')) return fail(STILL_READING, 'conflict');
   const input = { projectId, pdfName: upload.name, pages: text.data.pages };
-  return ok(startJob('reading', projectId, (emit) => readIntoVersion(input, emit)));
+  return queueWork('reading', projectId, input, readIntoVersion);
+}
+
+export async function readUploadedPdf(input: { projectId: string; pdfName: string; pdf: string }, emit: JobListener) {
+  const text = await extractPdfText(Buffer.from(input.pdf, 'base64'));
+  if (!text.ok) return emitFailure(emit, text);
+  await readIntoVersion({ projectId: input.projectId, pdfName: input.pdfName, pages: text.data.pages }, emit);
 }

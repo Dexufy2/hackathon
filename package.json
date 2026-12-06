@@ -12,8 +12,11 @@
     "test": "npm --workspaces run test --if-present",
     "typecheck": "npm --workspaces run typecheck --if-present && tsc --noEmit -p scripts && tsc --noEmit -p e2e",
     "lint": "eslint .",
-    "datapack": "tsx scripts/buildDataPack.ts",
-    "e2e": "playwright test"
+    "datapack": "tsx --conditions=development scripts/buildDataPack.ts",
+    "e2e": "playwright test",
+    "build": "npm -w packages/core run build && npm -w apps/api run build && npm -w apps/web run build",
+    "start": "npm -w apps/api start",
+    "smoke:prod": "node scripts/smokeProd.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

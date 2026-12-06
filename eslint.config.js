@@ -52,7 +52,7 @@ const webZones = [
 ];
 
 export default defineConfig([
-  globalIgnores(['**/dist', '**/node_modules', '**/coverage', 'apps/api/.data', '.superpowers', '.kiro', 'test-results', 'playwright-report']),
+  globalIgnores(['**/dist', '.aws-sam', 'infra/runtime', '**/node_modules', '**/coverage', 'apps/api/.data', '.superpowers', '.kiro', 'test-results', 'playwright-report']),
 
   // Every TypeScript and JavaScript file
   {

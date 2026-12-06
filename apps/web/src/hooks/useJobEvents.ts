@@ -1,7 +1,8 @@
+import { hostedWorkspace } from '@services/auth';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { jobWords } from '@constants/copy';
 import type { JobEvent, JobStatus } from '@domain/jobs';
-import { eventsUrl, parseJobEvent } from '@services/jobApi';
+import { eventsUrl, parseJobEvent, pollJob } from '@services/jobApi';
 
 // Follows one background job over server-sent events. The API replays a job's whole history to every new connection
 // and ends the stream after done or failed, so the hook closes it then, and starts the list again on a reconnect.
@@ -23,6 +24,7 @@ export function useJobEvents(jobId: string | null): JobEventsState {
 
   useEffect(() => {
     if (jobId === null) return;
+    if (hostedWorkspace()) return pollEvents(jobId, setFeed);
     return followJob(jobId, setFeed);
   }, [jobId]);
 
@@ -65,4 +67,26 @@ function statusOf(jobId: string | null, last: JobEvent | undefined): JobStatus {
   if (jobId === null) return 'idle';
   if (last?.type === 'done') return 'done';
   return last?.type === 'failed' ? 'failed' : 'running';
+}
+
+function pollEvents(jobId: string, setFeed: Dispatch<SetStateAction<Feed | null>>) {
+  let stopped = false;
+  let failures = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  async function tick() {
+    const result = await pollJob(jobId);
+    if (stopped) return;
+    if (result.ok) {
+      failures = 0;
+      const events = result.data.events;
+      setFeed({ jobId, events });
+      if (events.length && events.at(-1)?.type !== 'progress') return;
+    } else if (++failures >= MAX_FAILED_TRIES) {
+      setFeed({ jobId, events: [CONNECTION_LOST] });
+      return;
+    }
+    timer = setTimeout(() => void tick(), 1500);
+  }
+  void tick();
+  return () => { stopped = true; clearTimeout(timer); };
 }

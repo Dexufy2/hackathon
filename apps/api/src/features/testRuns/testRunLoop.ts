@@ -1,10 +1,12 @@
+import { cancellationRequested, workerJobId } from '../../services/durableJobs.js';
+import { queueWork } from '../../services/workQueue.js';
 import {
   fail, groupIssues, measureCoverage, ok, runJourney, situationCells,
   type AiCall, type Citizen, type Issue, type Project, type Result, type Run,
 } from '@civic/core';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
 import { runLimits } from '../../services/appSettings.js';
-import { startJob, type JobEvent, type JobListener } from '../../services/jobService.js';
+import { type JobEvent, type JobListener } from '../../services/jobService.js';
 import { loadProject, updateProject } from '../../services/projectStore.js';
 import { judgeCases, mergeJudgements, pickUnclear, unclearCases, type Case, type Failure, type JudgedCase } from './judgementIssues.js';
 import { checkReady, planRun, proposalsToCitizens, summariseLevels, type RunPlan } from './roundCitizens.js';
@@ -142,6 +144,7 @@ async function playRound(state: RunState, round: number, emit: JobListener): Pro
 /** Plays rounds until one says the run stops; round 3 always does. */
 async function playRounds(state: RunState, emit: JobListener): Promise<Stop> {
   for (let round = 1; ; round += 1) {
+    if (await cancellationRequested()) return { reason: 'Cancelled', complete: false, stoppedRound: round };
     const stop = await playRound(state, round, emit);
     if (stop) return stop;
   }
@@ -150,6 +153,7 @@ async function playRounds(state: RunState, emit: JobListener): Promise<Stop> {
 /** Saves a new running run, numbered after the project's runs as they are then, and sets up the state rounds share. */
 async function openRun(plan: RunPlan, signal: AbortSignal): Promise<Result<RunState>> {
   const run: Run = {
+    ...(workerJobId() && { jobId: workerJobId() }),
     id: '', version: plan.version, status: 'running', rounds: 0, journeys: [], coverage: measureCoverage(plan.factors, plan.model, []),
     stopReason: '', startedAt: new Date().toISOString(), costUsd: 0,
   };
@@ -181,7 +185,7 @@ export async function runTest(project: Project, emit: JobListener, signal: Abort
 }
 
 /** The run job: tests the project and ends with the run's id, or with the plain reason no run could start. */
-async function runJob(project: Project, emit: JobListener, signal: AbortSignal): Promise<void> {
+export async function runJob(project: Project, emit: JobListener, signal: AbortSignal): Promise<void> {
   const tested = await runTest(project, emit, signal);
   if (!tested.ok) return emit({ type: 'failed', message: tested.error, kind: tested.kind ?? 'unknown' });
   emit({ type: 'done', data: { runId: tested.data.id } });
@@ -194,8 +198,8 @@ export async function startTestRun(projectId: string): Promise<Result<string>> {
   const ready = checkReady(loaded.data);
   if (!ready.ok) return ready;
   // Checked after the last await, so two presses at once can never start two runs.
-  if (isTesting(projectId)) return fail(STILL_RUNNING, 'conflict');
-  return ok(startJob(RUN_JOB, projectId, (emit, signal) => runJob(loaded.data, emit, signal)));
+  if (await isTesting(projectId)) return fail(STILL_RUNNING, 'conflict');
+  return queueWork(RUN_JOB, projectId, loaded.data, runJob);
 }
 
 /** Loads one saved run of a project. */

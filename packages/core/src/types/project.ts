@@ -15,6 +15,8 @@ export interface PolicyVersion {
 export type Population = { mode: 'public'; states: StateCode[] } | { mode: 'private'; fileName: string; rowCount: number; mapping: Record<string, FactKey> };
 
 export interface Run {
+  /** Durable worker lease that owns a serverless run. */
+  jobId?: string;
   id: string; version: number; status: 'running' | 'done' | 'incomplete'; rounds: number;
   /** The round an incomplete run stopped in; omitted when the run finishes. */
   stoppedRound?: number;
