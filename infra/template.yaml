@@ -299,7 +299,7 @@ Resources:
   StageFirewall:
     Type: AWS::WAFv2::WebACLAssociation
     Condition: WithWaf
-    DependsOn: ApiProdStage
+    DependsOn: ApiprodStage
     Properties:
       WebACLArn: !GetAtt Firewall.Arn
       ResourceArn: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${Api}/stages/prod'
