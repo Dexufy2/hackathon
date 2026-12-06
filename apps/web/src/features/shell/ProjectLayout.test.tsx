@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +29,7 @@ async function fakeApi(input: RequestInfo | URL): Promise<Response> {
 /** A step screen for these tests: names the step it is and passes on the outlet context it was given. */
 function TestScreen({ name, onContext }: { name: string; onContext: (context: ProjectOutletContext) => void }) {
   const outlet = useOutletContext<ProjectOutletContext>();
-  useEffect(() => onContext(outlet), [outlet, onContext]);
+  useLayoutEffect(() => onContext(outlet), [outlet, onContext]);
   return <h2>{name}</h2>;
 }
 

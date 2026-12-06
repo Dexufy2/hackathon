@@ -163,6 +163,7 @@ describe('runTest', () => {
     expect(run.status).toBe('incomplete');
     expect(run.stopReason).toContain('aws sso login');
     expect(run.rounds).toBe(1);
+    expect(run.stoppedRound).toBe(2);
     expect(run.journeys.length).toBeGreaterThan(0);
     expect((await reload(project.id)).runs[0]).toEqual(run);
   });
@@ -261,9 +262,23 @@ describe('runTest', () => {
     mockJudge.mockResolvedValue(ok({ data: { assessment: 'likely_blocked' as const, reasoning: 'No helper rule.', clauseIds: ['10'] }, call: fakeCall(0.6) }));
     const project = await makePrivateProject(proxyUnclearModel(), DISTINCT_UNCLEAR);
     const { run } = await play(project);
-    expect(run).toMatchObject({ status: 'incomplete', stopReason: 'Cost limit reached', rounds: 1 });
+    expect(run).toMatchObject({ status: 'incomplete', stopReason: 'Cost limit reached', rounds: 1, stoppedRound: 1 });
     expect(mockJudge.mock.calls.length).toBeLessThan(6);
     expect(mockArchitect).not.toHaveBeenCalled();
+  });
+
+  it('records stoppedRound as 1 when judging fails in round 1, and omits stoppedRound on a done run', async () => {
+    mockJudge.mockResolvedValue(fail(AUTH_EXPIRED, 'auth_expired'));
+    const failedProject = await makePrivateProject(proxyUnclearModel(), DISTINCT_UNCLEAR);
+    const { run: failedRun } = await play(failedProject);
+    expect(failedRun).toMatchObject({ status: 'incomplete', rounds: 1, stoppedRound: 1 });
+    expect((await reload(failedProject.id)).runs[0]).toEqual(failedRun);
+
+    mockArchitect.mockResolvedValue(proposals([]));
+    const doneProject = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    const { run: doneRun } = await play(doneProject);
+    expect(doneRun.status).toBe('done');
+    expect(doneRun.stoppedRound).toBeUndefined();
   });
 
   it('fails with "Upload a CSV file first." when the private rows are gone', async () => {

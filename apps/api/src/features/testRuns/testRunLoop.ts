@@ -18,7 +18,7 @@ interface RunState {
   plan: RunPlan; signal: AbortSignal; run: Run;
   tested: Case[]; judged: JudgedCase[]; issues: Issue[]; calls: AiCall[]; savedCalls: number;
 }
-interface Stop { reason: string; complete: boolean }
+interface Stop { reason: string; complete: boolean; stoppedRound?: number }
 
 const MAX_ROUNDS = 3;
 const JUDGE_LIMIT = 6;
@@ -115,9 +115,9 @@ function progressEvent(state: RunState, round: number): JobEvent {
   return { type: 'progress', message: `Round ${round} done: ${citizens.length} citizens tested.`, data };
 }
 
-/** Turns a failure into the run's stop reason; Bedrock still throttling after retries gets one fixed sentence. */
-function stopFor(failure: Failure): Stop {
-  return { reason: failure.kind === 'throttled' ? BUSY : failure.error, complete: false };
+/** Turns a failure into the run's stop reason and records the round it stopped in; throttling gets one fixed sentence. */
+function stopFor(failure: Failure, round: number): Stop {
+  return { reason: failure.kind === 'throttled' ? BUSY : failure.error, complete: false, stoppedRound: round };
 }
 
 /** Decides whether the run ends after a round: every situation tested from round 2 on, or all 3 rounds played. */
@@ -129,14 +129,14 @@ function stopAfter(state: RunState, round: number): Stop | undefined {
 /** Plays one round and saves it; returns why the run stops after it, or nothing to play the next. */
 async function playRound(state: RunState, round: number, emit: JobListener): Promise<Stop | undefined> {
   const found = await findCitizens(state, round);
-  if (!found.ok) return stopFor(found);
+  if (!found.ok) return stopFor(found, round);
   testCitizens(state, found.data);
   const judging = await judgeNew(state);
   refreshFindings(state, round);
   const saved = await saveRun(state);
-  if (!saved.ok) return stopFor(saved);
+  if (!saved.ok) return stopFor(saved, round);
   emit(progressEvent(state, round));
-  return judging ? stopFor(judging) : stopAfter(state, round);
+  return judging ? stopFor(judging, round) : stopAfter(state, round);
 }
 
 /** Plays rounds until one says the run stops; round 3 always does. */
@@ -165,6 +165,7 @@ async function openRun(plan: RunPlan, signal: AbortSignal): Promise<Result<RunSt
 async function closeRun(state: RunState, stop: Stop): Promise<Result<Run>> {
   state.run.status = stop.complete ? 'done' : 'incomplete';
   state.run.stopReason = stop.reason;
+  if (!stop.complete && stop.stoppedRound !== undefined) state.run.stoppedRound = stop.stoppedRound;
   const saved = await saveRun(state);
   return saved.ok ? ok(state.run) : saved;
 }

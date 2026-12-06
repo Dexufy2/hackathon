@@ -1,6 +1,6 @@
-import type { Project } from '@civic/core';
+import type { Citizen, Project } from '@civic/core';
 import { describe, expect, it } from 'vitest';
-import { stripLocalPaths } from './exampleExport.js';
+import { prepareExampleExport, stripLocalPaths } from './exampleExport.js';
 
 /** Builds a bare project with the given upload names. */
 function projectWith(over: Partial<Project>): Project {
@@ -33,5 +33,26 @@ describe('stripLocalPaths', () => {
     const before = structuredClone(original);
     stripLocalPaths(original);
     expect(original).toEqual(before);
+  });
+});
+
+describe('prepareExampleExport', () => {
+  it('refuses a project whose population is a private CSV', () => {
+    const priv = projectWith({ population: { mode: 'private', fileName: 'people.csv', rowCount: 4, mapping: {} } });
+    const result = prepareExampleExport(priv);
+    expect(result).toMatchObject({ ok: false, kind: 'private_data' });
+  });
+
+  it('refuses a project whose suite contains private_row citizens even after switching to public mode', () => {
+    const citizen: Citizen = { id: 'CZ-ROW-0001', name: 'Row 1', story: '', facts: [], origin: 'private_row', round: 1, createdInVersion: 1 };
+    const switched = projectWith({ population: { mode: 'public', states: ['SWK'] }, suite: [citizen] });
+    const result = prepareExampleExport(switched);
+    expect(result).toMatchObject({ ok: false, kind: 'private_data' });
+  });
+
+  it('returns the path-stripped copy for a public project', () => {
+    const pub = projectWith({ pdfName: 'C:\\Users\\officer\\skas.pdf', population: { mode: 'public', states: ['SWK'] } });
+    const result = prepareExampleExport(pub);
+    expect(result).toEqual({ ok: true, data: { ...pub, pdfName: 'skas.pdf' } });
   });
 });

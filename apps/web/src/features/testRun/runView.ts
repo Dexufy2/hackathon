@@ -94,13 +94,13 @@ export function roundOf(standing: RunStanding, progress: RoundProgress | undefin
   return goingOn ? Math.min(played + 1, TEST_ROUNDS) : played;
 }
 
-/** The map panel's title: the round being played, "Test finished", or the round a stopped test stopped in. A run stops
- * in the round after the last one it saved, up to the last round. */
+/** The map panel's title: the round being played, "Test finished", or the round a stopped test stopped in. Falls back
+ * to the round after the last saved one for runs saved before stoppedRound existed. */
 export function headerOf(standing: RunStanding, progress: RoundProgress | undefined, run: Run | undefined): string {
   if (standing.phase === 'done') return testRunWords.finishedHeader;
   if (standing.phase !== 'incomplete') return testRunWords.roundHeader(roundOf(standing, progress, run), TEST_ROUNDS);
   const played = progress?.round ?? run?.rounds ?? 0;
-  return testRunWords.stoppedHeader(Math.min(played + 1, TEST_ROUNDS), TEST_ROUNDS);
+  return testRunWords.stoppedHeader(run?.stoppedRound ?? Math.min(played + 1, TEST_ROUNDS), TEST_ROUNDS);
 }
 
 /** Picks the Situation Map's cells: the latest progress event's, else those worked out from the saved run. */

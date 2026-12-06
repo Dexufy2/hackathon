@@ -82,6 +82,8 @@ describe('headerOf', () => {
   it('names the round being played, says a finished test is finished, and names the round a stopped test stopped in', () => {
     expect(headerOf({ phase: 'running', jobRunning: true }, latestProgress([progress(1)]), undefined)).toBe('Round 2 of 3: looking for edge cases');
     expect(headerOf({ phase: 'done', jobRunning: false }, undefined, runOf({ rounds: 2 }))).toBe('Test finished');
+    expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, runOf({ status: 'incomplete', rounds: 1, stoppedRound: 1 }))).toBe('Test stopped in round 1 of 3');
+    expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, runOf({ status: 'incomplete', rounds: 2, stoppedRound: 2 }))).toBe('Test stopped in round 2 of 3');
     expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, runOf({ status: 'incomplete', rounds: 1 }))).toBe('Test stopped in round 2 of 3');
     expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, runOf({ status: 'incomplete', rounds: 3 }))).toBe('Test stopped in round 3 of 3');
     expect(headerOf({ phase: 'incomplete', jobRunning: false }, undefined, undefined)).toBe('Test stopped in round 1 of 3');

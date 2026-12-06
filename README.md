@@ -38,7 +38,7 @@ Starting a test run traces through the layers like this:
 1. `POST /api/projects/:id/runs` enters `apps/api/src/features/testRuns/testRunRoutes.ts`, which calls `startTestRun(id)` and returns `{ jobId }` (or `404`/`409` on a missing or busy project).
 2. `apps/api/src/features/testRuns/testRunLoop.ts` validates that the reading is confirmed and a population is chosen, opens a background job via `jobService.startJob`, and runs up to 3 rounds:
    - Round 1 builds pairwise synthetic citizens (or loads the private CSV rows) in code; rounds 2 and 3 ask `testArchitect.proposeEdgeCases` → `bedrockService.callForJson` for up to 12 edge-case citizens (passing only counts, uncovered situations, and rule text — never raw private CSV rows).
-   - Every citizen is evaluated deterministically by `@civic/core`'s `runJourney`; unclear journeys may be sent to `citizenJudge` → `bedrockService.callForJson` to raise "Needs your judgement" issues.
+   - Every citizen is evaluated deterministically by `@civic/core`'s `runJourney`; unclear journeys may be sent to `citizenReasoner.judgeUnknown` → `bedrockService.callForJson` to raise "Needs your judgement" issues.
    - `groupIssues`, `measureCoverage`, and `situationCells` in `@civic/core` update the issue register, coverage counts, and Situation Map.
 3. After each round, `testRunLoop.ts` saves the run, suite, issues, and `aiLog` through `projectStore.updateProject` → `projectStore.saveProject` (atomic temp-file write + rename) and emits a progress event over SSE (`GET /api/jobs/:jobId/events`).
 

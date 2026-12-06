@@ -14,7 +14,12 @@ export interface PolicyVersion {
 
 export type Population = { mode: 'public'; states: StateCode[] } | { mode: 'private'; fileName: string; rowCount: number; mapping: Record<string, FactKey> };
 
-export interface Run { id: string; version: number; status: 'running' | 'done' | 'incomplete'; rounds: number; journeys: Journey[]; coverage: CoverageReport; stopReason: string; startedAt: string; costUsd: number }
+export interface Run {
+  id: string; version: number; status: 'running' | 'done' | 'incomplete'; rounds: number;
+  /** The round an incomplete run stopped in; omitted when the run finishes. */
+  stoppedRound?: number;
+  journeys: Journey[]; coverage: CoverageReport; stopReason: string; startedAt: string; costUsd: number;
+}
 
 export interface AiCall { id: string; purpose: string; modelId: string; inputTokens: number; outputTokens: number; latencyMs: number; costUsd: number; output: unknown; at: string }
 

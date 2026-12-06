@@ -307,6 +307,19 @@ describe('PUT /api/projects/:id/population/private', () => {
     expect((await reload(id)).population).toBeUndefined();
   });
 
+  it('refuses to save when 0 rows can be used, while check still returns 200 with accepted 0', async () => {
+    const { id } = await makeConfirmedProject();
+    await uploadCsv(id, messyCsv, 'messy.csv');
+    const badMapping = { boleh_guna_app: 'householdIncome' };
+    const checked = await postJson(id, 'private/check', { mapping: badMapping });
+    expect(checked.status).toBe(200);
+    expect(await checked.json()).toMatchObject({ rowCount: 7, accepted: 0 });
+    const saved = await putJson(id, 'private', { mapping: badMapping });
+    expect(saved.status).toBe(400);
+    expect(await saved.json()).toEqual({ error: 'None of these rows can be used. Check what each column holds.' });
+    expect((await reload(id)).population).toBeUndefined();
+  });
+
   it('keeps each row number matching its data line when blank lines sit between rows', async () => {
     const { id } = await makeConfirmedProject();
     const upload = await uploadCsv(id, 'Gaji,Umur\n3000,40\n\n4000,abc\n,\n5000,\n\n', 'gaps.csv');

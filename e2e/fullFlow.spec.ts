@@ -52,6 +52,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
   await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 3' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/This change removes/)).toHaveCount(0);
   await expectNoPageScroll(page);
 
@@ -73,6 +74,7 @@ test('Report hides chrome and shows only the A4 sheet in print media', async ({ 
   await expect(page.locator('header')).not.toBeVisible();
   await expect(page.locator('.report-contents')).not.toBeVisible();
   await expect(page.locator('[data-slot="pane-actions"]')).not.toBeVisible();
+  await expect(page.locator('.report-paper [data-slot="pane-header"]')).not.toBeVisible();
 
   await page.emulateMedia({ media: 'screen' });
   await expect(page.locator('aside[data-surface="rail"]')).toBeVisible();

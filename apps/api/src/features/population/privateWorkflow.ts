@@ -16,6 +16,7 @@ export interface MappingSummary { rowCount: number; accepted: number; rejected: 
 
 const PREVIEW_ROWS = 5;
 const NO_INCOME = 'Pick the column that holds household income.';
+const NO_USABLE_ROWS = 'None of these rows can be used. Check what each column holds.';
 
 /** Drops a saved private population, whose mapping belongs to the file being replaced; a public one stays. */
 function forgetPrivatePopulation(project: Project): Result<Project> {
@@ -89,6 +90,7 @@ export async function checkPrivateColumns(projectId: string, mapping: Record<str
 export async function mapPrivateColumns(projectId: string, mapping: Record<string, string>): Promise<Result<MappingSummary>> {
   const list = await readPrivateList(projectId, mapping);
   if (!list.ok) return list;
+  if (list.data.summary.accepted === 0) return fail(NO_USABLE_ROWS, 'no_rows');
   const saved = await updateProject(projectId, (project) => ok({ ...project, population: list.data.population }));
   return saved.ok ? ok(list.data.summary) : saved;
 }
