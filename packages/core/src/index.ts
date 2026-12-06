@@ -53,3 +53,5 @@ export type { IncomeLimit, StateEvidence } from './utils/stateEvidence.js';
 export { EVIDENCE_UNKNOWNS, confirmedModel, findIncomeLimit, describeState } from './utils/stateEvidence.js';
 export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitizens.js';
 export { normaliseValue, guessMapping, isBlankRow, rowsToCitizens } from './utils/csvCitizens.js';
+export type { IncomeLevel, AccessLevel, SituationCell } from './utils/situationCells.js';
+export { situationCells } from './utils/situationCells.js';

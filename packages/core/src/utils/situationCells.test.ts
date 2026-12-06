@@ -1,6 +1,9 @@
-import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Journey, type Outcome } from '@civic/core';
 import { describe, expect, it } from 'vitest';
+import type { Citizen } from '../types/citizen.js';
+import type { Journey, Outcome } from '../types/journey.js';
+import { runJourney } from './journeyRunner.js';
 import { situationCells } from './situationCells.js';
+import { fixtureCitizens, fixtureModel } from './testFixtures.js';
 
 const V1 = fixtureModel(['app']);
 
@@ -9,8 +12,15 @@ function journeyWith(citizen: Citizen, outcome: Outcome): Journey {
   return { citizenId: citizen.id, version: 1, outcome, steps: [] };
 }
 
+/** One fixture household, by id. */
+function household(id: string): Citizen {
+  const found = fixtureCitizens().find((citizen) => citizen.id === id);
+  if (!found) throw new Error(`No household ${id}`);
+  return found;
+}
+
 describe('situationCells', () => {
-  it('builds 12 situation cells with the worst outcome', () => {
+  it('builds 12 situation cells in income-by-access order with the worst outcome', () => {
     const citizens = fixtureCitizens();
     const cells = situationCells(V1, citizens, citizens.map((c) => runJourney(V1, 1, c)));
     expect(cells).toHaveLength(12);
@@ -46,5 +56,20 @@ describe('situationCells', () => {
     const cells = situationCells(V1, [counterUnknown, untested], [runJourney(V1, 1, counterUnknown)]);
     expect(cells.find((c) => c.income === 'below' && c.access === 'unknown')).toMatchObject({ count: 1, citizenIds: ['X1'] });
     expect(cells.reduce((sum, c) => sum + c.count, 0)).toBe(1);
+  });
+
+  it('always gives all 12 cells when only one citizen has a journey in the run', () => {
+    const citizens = fixtureCitizens();
+    const cells = situationCells(V1, citizens, [runJourney(V1, 1, household('H3'))]);
+    expect(cells).toHaveLength(12);
+    expect(cells.filter((cell) => cell.count > 0)).toEqual([{ income: 'below', access: 'none', count: 1, worst: 'blocked', citizenIds: ['H3'] }]);
+  });
+
+  it('keeps the worse outcome when a cell holds several citizens', () => {
+    const faridah = household('H1');
+    const blockedInApp: Citizen = { ...household('H3'), id: 'X', facts: faridah.facts };
+    const journeys = [runJourney(V1, 1, faridah), { ...runJourney(V1, 1, blockedInApp), outcome: 'blocked' as const }];
+    const cell = situationCells(V1, [faridah, blockedInApp], journeys).find((candidate) => candidate.income === 'below' && candidate.access === 'app');
+    expect(cell).toMatchObject({ count: 2, worst: 'blocked' });
   });
 });

@@ -1,9 +1,8 @@
-import type { Citizen, CoverageReport, Issue, PolicyModel, Run } from '@civic/core';
+import { situationCells, type Citizen, type CoverageReport, type Issue, type PolicyModel, type Run } from '@civic/core';
 import { testRunWords } from '@constants/copy';
 import { MYR_PER_USD } from '@constants/currency';
 import type { JobEvent } from '@domain/jobs';
 import type { SituationCell } from '@domain/situation';
-import { situationCellsOf } from './situationCellsOf';
 
 // How the Test screen reads a test run: where it stands, which round it is on, its counts and its Situation Map.
 // A followed job's events are the newest word, so they come first; the saved run fills in the rest, and stands alone
@@ -108,7 +107,7 @@ export function headerOf(standing: RunStanding, progress: RoundProgress | undefi
 export function cellsOf(sources: RunSources, progress: RoundProgress | undefined): SituationCell[] {
   if (progress) return progress.situationCells;
   const { run, model, citizens } = sources;
-  return run && model ? situationCellsOf(model, citizens, run.journeys) : [];
+  return run && model ? situationCells(model, citizens, run.journeys) : [];
 }
 
 /** Tells whether any cell has a tested citizen in it. */

@@ -1,11 +1,25 @@
-import { levelOf, type Citizen, type Journey, type Outcome, type PolicyModel } from '@civic/core';
+import type { Citizen } from '../types/citizen.js';
+import type { Journey, Outcome } from '../types/journey.js';
+import type { PolicyModel } from '../types/policy.js';
+import { levelOf } from './coverage.js';
 
 // The Situation Map: 12 cells, income band (below, at, above the limit) by access (app, counter only, none,
 // unknown). Each cell counts the tested citizens in it and keeps the worst outcome any of them met.
 
+/** Where a household's income sits against the policy's income line. */
 export type IncomeLevel = 'below' | 'at' | 'above';
+
+/** How a household can act: the app, a counter only, neither, or not known. */
 export type AccessLevel = 'app' | 'counter_only' | 'none' | 'unknown';
-export interface SituationCell { income: IncomeLevel; access: AccessLevel; count: number; worst: Outcome | null; citizenIds: string[] }
+
+/** The tested citizens in one income-by-access situation, with the worst outcome any of them met (null when empty). */
+export interface SituationCell {
+  income: IncomeLevel;
+  access: AccessLevel;
+  count: number;
+  worst: Outcome | null;
+  citizenIds: string[];
+}
 
 const INCOME_LEVELS: IncomeLevel[] = ['below', 'at', 'above'];
 const ACCESS_LEVELS: AccessLevel[] = ['app', 'counter_only', 'none', 'unknown'];
@@ -37,7 +51,7 @@ export function situationCells(model: PolicyModel, citizens: Citizen[], journeys
   for (const citizen of citizens) {
     const outcome = outcomes.get(citizen.id);
     const income = levelOf('incomeBand', model, citizen);
-    const cell = cells.find((c) => c.income === income && c.access === accessOf(model, citizen));
+    const cell = cells.find((candidate) => candidate.income === income && candidate.access === accessOf(model, citizen));
     if (!outcome || !cell) continue;
     cell.count += 1;
     cell.citizenIds.push(citizen.id);

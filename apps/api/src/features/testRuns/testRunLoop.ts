@@ -1,5 +1,5 @@
 import {
-  fail, groupIssues, measureCoverage, ok, runJourney,
+  fail, groupIssues, measureCoverage, ok, runJourney, situationCells,
   type AiCall, type Citizen, type Issue, type Project, type Result, type Run,
 } from '@civic/core';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
@@ -8,7 +8,6 @@ import { startJob, type JobEvent, type JobListener } from '../../services/jobSer
 import { loadProject, updateProject } from '../../services/projectStore.js';
 import { judgeCases, mergeJudgements, pickUnclear, unclearCases, type Case, type Failure, type JudgedCase } from './judgementIssues.js';
 import { checkReady, planRun, proposalsToCitizens, summariseLevels, type RunPlan } from './roundCitizens.js';
-import { situationCells } from './situationCells.js';
 import { RUN_JOB, STILL_RUNNING, isTesting } from './testJobs.js';
 
 // The test-run job. Round 1 tests citizens built by code, rounds 2 and 3 add the AI's edge cases, and journeys the
