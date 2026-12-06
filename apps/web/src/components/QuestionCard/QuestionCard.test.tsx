@@ -49,20 +49,61 @@ describe('QuestionCard', () => {
     expect(screen.getByRole('button', { name: 'Clarify' })).toHaveFocus();
   });
 
-  it('reports typed words that are not saved yet, and nothing once the saved answer matches them', async () => {
+  it('reports typed words while Clarify is open, and nothing once the field closes or the saved answer matches them', async () => {
     const onDraftChange = vi.fn();
     const user = userEvent.setup();
     const { rerender } = render(<QuestionCard question={question} onAnswer={() => {}} onDraftChange={onDraftChange} />);
     await user.click(screen.getByRole('button', { name: 'Clarify' }));
     await user.type(screen.getByRole('textbox'), 'Under 21 in study.');
     expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
-    // Saving hands the answer over; until the screen's saved answer comes back, the words still count as unsaved.
+    // Saving closes the field, so the closed field no longer holds anything back.
     await user.click(screen.getByRole('button', { name: 'Save answer' }));
-    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
+    expect(onDraftChange).toHaveBeenLastCalledWith('');
+    // Once the saved answer matches, reopening Clarify still reports nothing unsaved.
     rerender(
       <QuestionCard question={question} answer={{ kind: 'clarify', text: 'Under 21 in study.' }} onAnswer={() => {}} onDraftChange={onDraftChange} />,
     );
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
     expect(onDraftChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('closes Clarify and reports nothing unsaved when another answer is picked, then restores the words on reopen', async () => {
+    const onDraftChange = vi.fn();
+    const onAnswer = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<QuestionCard question={question} onAnswer={onAnswer} onDraftChange={onDraftChange} />);
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    await user.type(screen.getByRole('textbox'), 'Under 21 in study.');
+    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
+
+    await user.click(screen.getByRole('button', { name: 'Not sure' }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ kind: 'not_sure' });
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onDraftChange).toHaveBeenLastCalledWith('');
+
+    rerender(<QuestionCard question={question} answer={{ kind: 'not_sure' }} onAnswer={onAnswer} onDraftChange={onDraftChange} />);
+    expect(onDraftChange).toHaveBeenLastCalledWith('');
+
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    expect(screen.getByRole('textbox')).toHaveValue('Under 21 in study.');
+    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
+
+    await user.click(screen.getByRole('button', { name: "Yes, that's right" }));
+    expect(onAnswer).toHaveBeenLastCalledWith({ kind: 'confirm' });
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onDraftChange).toHaveBeenLastCalledWith('');
+    rerender(<QuestionCard question={question} answer={{ kind: 'confirm' }} onAnswer={onAnswer} onDraftChange={onDraftChange} />);
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    expect(screen.getByRole('textbox')).toHaveValue('Under 21 in study.');
+    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
+
+    // Toggling Clarify closed clears the reported draft while keeping the words for reopen.
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onDraftChange).toHaveBeenLastCalledWith('');
+    await user.click(screen.getByRole('button', { name: 'Clarify' }));
+    expect(screen.getByRole('textbox')).toHaveValue('Under 21 in study.');
+    expect(onDraftChange).toHaveBeenLastCalledWith('Under 21 in study.');
   });
 
   it('takes up a new saved answer, but keeps the officer’s typing when the same answer arrives again', async () => {

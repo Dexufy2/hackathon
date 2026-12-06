@@ -10,8 +10,9 @@ import { cn } from '@utils/cn';
 // One question the reader asks about a clause: the clause quoted, the plain question, what the reader proposes, and
 // the three answers the API takes. "Yes, that's right" accepts the proposed reading (only offered when there is one),
 // "Clarify" opens a short field for the officer's own words, and "Not sure" leaves it open. The answer goes out
-// through onAnswer in the API's own shape, ready for PATCH /api/projects/:id/questions/:qid. The typed Clarify words
-// are reported through onDraftChange until the saved answer matches them, so a screen can ask before they are lost.
+// through onAnswer in the API's own shape, ready for PATCH /api/projects/:id/questions/:qid. Typed Clarify words are
+// reported through onDraftChange only while the field is open and they differ from the saved Clarify answer, so a
+// closed field never holds Confirm back while keeping the officer's words ready if Clarify is opened again.
 // The card can take focus itself (ref, tabIndex -1), so Refine can move the officer to the first question.
 
 /** An answer as the API takes it: confirm, clarify with the officer's words, or not_sure. */
@@ -36,8 +37,8 @@ export interface QuestionCardProps {
   answer?: QuestionAnswer;
   onAnswer: (answer: QuestionAnswer) => void;
   /**
-   * Called with the typed Clarify words that aren't saved yet, and with '' once the saved answer matches them (or
-   * nothing is typed). It runs on mount and whenever that changes. A save that fails leaves the words unsaved.
+   * Called with the typed Clarify words while the field is open and they differ from the saved Clarify answer, and
+   * with '' while the field is closed or the saved answer matches them. It runs on mount and whenever that changes.
    * A card that goes away reports nothing more, so a screen drops that card's entry when it stops rendering it.
    */
   onDraftChange?: (text: string) => void;
@@ -56,12 +57,14 @@ export function QuestionCard(props: QuestionCardProps) {
   const fieldId = useId();
   const clarifyButton = useRef<HTMLButtonElement>(null);
   const [clarifying, setClarifying] = useState(false);
-  const [draft, setDraft] = useDraft(answer, onDraftChange);
+  const [draft, setDraft] = useDraft(answer, clarifying, onDraftChange);
   const kind = answer?.kind;
 
-  /** Hands an answer over unless one is already saving. */
+  /** Hands an answer over unless one is already saving, closing the Clarify field when another choice is picked. */
   const choose = (next: QuestionAnswer) => {
-    if (!busy) onAnswer(next);
+    if (busy) return;
+    if (next.kind !== 'clarify') setClarifying(false);
+    onAnswer(next);
   };
 
   /** Saves the officer's own words as a clarify answer, closes the field and hands focus back to Clarify. */
@@ -167,20 +170,23 @@ function Choice({ ref, pressed, onClick, children, busy = false, expanded, contr
 }
 
 /**
- * Holds the Clarify draft. It starts from the saved answer and takes up a new one when the saved kind or words change
- * (not when the same answer arrives as a fresh object), and reports the words that aren't saved yet.
+ * Holds the Clarify draft. It syncs from a new saved Clarify answer while keeping typed words intact if the officer
+ * closes the field or picks another choice, and reports unsaved words only while the field is open.
  */
-function useDraft(answer: QuestionAnswer | undefined, onDraftChange: ((text: string) => void) | undefined) {
-  const savedText = answer?.kind === 'clarify' ? (answer.text ?? '') : '';
-  const savedKey = `${answer?.kind ?? ''}
-${savedText}`;
-  const [draft, setDraft] = useState(savedText);
-  const [syncedKey, setSyncedKey] = useState(savedKey);
-  if (syncedKey !== savedKey) {
-    setSyncedKey(savedKey);
-    setDraft(savedText);
+function useDraft(
+  answer: QuestionAnswer | undefined,
+  clarifying: boolean,
+  onDraftChange: ((text: string) => void) | undefined,
+) {
+  const savedClarify = answer?.kind === 'clarify' ? (answer.text ?? '') : undefined;
+  const [draft, setDraft] = useState(savedClarify ?? '');
+  const [syncedClarify, setSyncedClarify] = useState<string | undefined>(savedClarify);
+  if (syncedClarify !== savedClarify) {
+    setSyncedClarify(savedClarify);
+    if (savedClarify !== undefined) setDraft(savedClarify);
   }
-  const unsaved = draft.trim() !== '' && draft.trim() !== savedText.trim() ? draft : '';
+  const savedText = savedClarify ?? '';
+  const unsaved = clarifying && draft.trim() !== '' && draft.trim() !== savedText.trim() ? draft : '';
   const report = useEffectEvent((text: string) => onDraftChange?.(text));
   useEffect(() => {
     report(unsaved);
