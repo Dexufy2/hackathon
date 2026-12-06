@@ -1,0 +1,113 @@
+name: Deploy Civic Zero Development
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [development]
+  workflow_dispatch:
+    inputs:
+      waf:
+        description: Enable regional rate-based WAF protection (disabled by default)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: civic-zero-development
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'development' &&
+       github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/development')
+    runs-on: codebuild-civic-zero-dev-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 60
+    env:
+      AWS_REGION: ap-southeast-5
+      AWS_DEFAULT_REGION: ap-southeast-5
+      EXPECTED_ACCOUNT_ID: '717056864071'
+      SAM_DEPLOY_BUCKET: civic-zero-sam-deploy-717056864071-ap-southeast-5
+      SAM_CLI_TELEMETRY: '0'
+      TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - name: Guard against stale development commits
+        id: guard
+        run: |
+          checked_out=$(git rev-parse HEAD)
+          if [ "$checked_out" != "$TARGET_SHA" ]; then
+            echo "Checked out SHA ($checked_out) does not match expected target SHA ($TARGET_SHA)." >&2
+            exit 1
+          fi
+          latest_dev=$(git ls-remote origin refs/heads/development | awk '{print $1}')
+          if [ -z "$latest_dev" ]; then
+            echo "Unable to resolve origin refs/heads/development." >&2
+            exit 1
+          fi
+          if [ "$latest_dev" != "$TARGET_SHA" ]; then
+            echo "Skipping stale commit $TARGET_SHA; origin/development is already at $latest_dev."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Verified target SHA $TARGET_SHA matches origin/development."
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+      - name: Verify CodeBuild runner AWS identity
+        if: steps.guard.outputs.should_deploy == 'true'
+        run: |
+          test "$AWS_REGION" = ap-southeast-5
+          account=$(aws sts get-caller-identity --query Account --output text)
+          test "$account" = "$EXPECTED_ACCOUNT_ID"
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.should_deploy == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: aws-actions/setup-sam@v2
+        if: steps.guard.outputs.should_deploy == 'true'
+        with:
+          version: '1.174.1'
+      - name: Build, package, and run offline smoke checks
+        if: steps.guard.outputs.should_deploy == 'true'
+        run: |
+          npm ci
+          npm run build
+          npm run smoke:prod
+          bash scripts/packageLambda.sh
+          sam validate --lint --region "$AWS_REGION" -t infra/template.yaml
+          sam build -t infra/template.yaml
+          node scripts/smokeLambda.mjs
+      - name: Apply SAM stack
+        if: steps.guard.outputs.should_deploy == 'true'
+        env:
+          WAF: ${{ github.event_name == 'workflow_dispatch' && inputs.waf && 'true' || 'false' }}
+        run: |
+          sam deploy --stack-name civic-zero-dev --region "$AWS_REGION" \
+            --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix civic-zero-dev \
+            --capabilities CAPABILITY_IAM \
+            --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=2 UserBudgetUsd=1 \
+            --no-confirm-changeset --no-fail-on-empty-changeset
+      - name: Publish SPA and verify public routes
+        if: steps.guard.outputs.should_deploy == 'true'
+        run: |
+          outputs=$(aws cloudformation describe-stacks --stack-name civic-zero-dev --region "$AWS_REGION" --query 'Stacks[0].Outputs' --output json)
+          output() { jq -er --arg key "$1" '.[] | select(.OutputKey == $key) | .OutputValue' <<<"$outputs"; }
+          api=$(output ApiUrl)
+          web=$(output FrontendUrl)
+          bucket=$(output FrontendBucket)
+          dist=$(output DistributionId)
+          VITE_API_URL="$api" npm -w apps/web run build
+          aws s3 sync apps/web/dist/ "s3://$bucket/" --region "$AWS_REGION" --exclude index.html
+          aws s3 cp apps/web/dist/index.html "s3://$bucket/index.html" --region "$AWS_REGION" --cache-control no-cache
+          invalidation=$(aws cloudfront create-invalidation --distribution-id "$dist" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$dist" --id "$invalidation"
+          curl -fsS --retry 4 "$web/" | grep -q 'id="root"'
+          curl -fsS "$api/api/health" | jq -e '.status == "ok"'
+          curl -fsS "$api/api/auth/config" | jq -e '.enabled'
+          curl -fsS "$api/api/datapack" | jq -e '.states | length > 0'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/api/projects")" = 401
