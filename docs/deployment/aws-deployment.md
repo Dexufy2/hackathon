@@ -1,6 +1,6 @@
 # Deploy Civic Zero on AWS
 
-The release target is a SAM stack named `civic-zero` in Malaysia (`ap-southeast-5`). CloudFront serves the public React landing page over HTTPS. A visitor signs in with Cognito before opening a private workspace. The browser calls a regional API Gateway REST API at its `prod` stage. Only the worker Lambda can invoke Bedrock. [PartyRock to AWS tutorial](https://docs.eliteacademy.id/tutorials/partyrock-to-aws/tutorial.html)
+The release targets are isolated SAM stacks in Malaysia (`ap-southeast-5`): `civic-zero` for production (`main`) and `civic-zero-dev` for development (`development`). Each stack provisions its own CloudFront HTTPS landing page, private frontend S3 bucket, Cognito User Pool/Client/Hosted UI, regional API Gateway REST API (`prod` stage), API/Worker Lambdas, DynamoDB State table, and PrivateData S3 bucket with zero cross-environment resource sharing. A visitor signs in with Cognito before opening a private workspace. Only the worker Lambda can invoke Bedrock. [PartyRock to AWS tutorial](https://docs.eliteacademy.id/tutorials/partyrock-to-aws/tutorial.html)
 
 ## Deviations from the tutorial
 
@@ -11,7 +11,7 @@ The release target is a SAM stack named `civic-zero` in Malaysia (`ap-southeast-
 | Browser quota key | Cognito Hosted UI uses a public client, authorization code flow, and S256 PKCE. The browser keeps its OIDC session in session storage and sends the ID token. Gateway checks the pool and the backend verifies the signature, issuer, token use, expiry and app client before deriving an owner from the subject. |
 | Single request/response | Reading, runs, discovery, issue questions and fixes, revisions, and report summaries can exceed the API integration window. The API takes a conditional project lease, stores the prepared input privately, and invokes a 900-second worker asynchronously. The invocation contains the verified owner and job ID. Authenticated polling retrieves ordered progress or a terminal result. |
 | Temporary files or optional chat history | DynamoDB persists owner-scoped project records, leases, job events, cancellation, and spend counters. Large project revisions and private CSV uploads use an encrypted private data bucket separate from the frontend. |
-| Push-to-deploy | PRs and pushes to main run offline checks in `CI`. After `CI` succeeds on a `main` push, `Deploy Civic Zero` automatically runs on an ephemeral AWS CodeBuild-hosted GitHub Actions runner (`ap-southeast-5`) authenticated via AWS CodeConnections (GitHub App) with a least-privilege deployer role, stale-SHA guard, and post-deploy public HTTPS smoke checks. Manual `workflow_dispatch` on `main` and local SSO `sam deploy` remain supported fallbacks. |
+| Push-to-deploy | PRs and pushes to `main` and `development` run offline checks in `CI`. After `CI` succeeds on a `main` push, `Deploy Civic Zero` automatically updates `civic-zero` on an ephemeral `civic-zero-deploy` AWS CodeBuild-hosted GitHub Actions runner (`ap-southeast-5`). After `CI` succeeds on a `development` push, `Deploy Civic Zero Development` automatically updates `civic-zero-dev` on a separate scoped `civic-zero-dev-deploy` CodeBuild runner. Both runners authenticate via AWS CodeConnections (GitHub App) with separate least-privilege deployer roles, separate concurrency groups, stale-SHA guards, and post-deploy public HTTPS smoke checks. Manual `workflow_dispatch` and local SSO `sam deploy` remain supported fallbacks. |
 
 ## Local development and verification
 
@@ -49,28 +49,44 @@ The compiled smoke starts plain Node from a temporary directory, verifies offlin
 ## Account prerequisites
 
 1. Enable the Malaysia Region. Complete the Anthropic first-time use-case form and confirm access to `global.anthropic.claude-sonnet-4-6` and `global.anthropic.claude-haiku-4-5-20251001-v1:0` from the target account. Configure an AWS Budget and a monitored notification recipient before enabling paid work.
-2. Provide a private, encrypted SAM artifact bucket in Malaysia. Reserve the `civic-zero/` prefix for this application. Configure artifact retention to include previous releases.
-3. Configure automatic `main` deployment using **AWS CodeConnections (GitHub App) + scoped CodeBuild runner** (no static AWS keys, no GitHub PAT, and no IAM OIDC provider required):
+2. Provide a private, encrypted SAM artifact bucket in Malaysia. Reserve the `civic-zero/` prefix for production and the `civic-zero-dev/` prefix for development. Configure artifact retention to include previous releases.
+3. Configure automatic `main` and `development` deployment using **AWS CodeConnections (GitHub App) + separate scoped CodeBuild runners** (no static AWS keys, no GitHub PAT, and no IAM OIDC provider required):
    - Create a GitHub CodeConnections connection in a supported non-opt-in region (for example `civic-zero-github` in `ap-southeast-1`) and complete the console GitHub App authorization for **AWS Connector for GitHub** scoped exclusively to `Dexufy2/hackathon` with Webhooks and Administration permissions.
-   - Create the scoped CodeBuild service role `civic-zero-codebuild-deployer` trusting `codebuild.amazonaws.com` with `aws:SourceAccount` restricted to the target account. Substitute the account and resource placeholders in [CodeBuild deployer permissions](../../infra/codebuild-deployer-policy.json) before attaching it. The policy restricts access to `/aws/codebuild/civic-zero-deploy` logs, the specific CodeConnections ARN (`codeconnections:FullRepositoryId=Dexufy2/hackathon`), the `civic-zero` stack, deployment/frontend S3 buckets, CloudFront distribution/function/OAC, and stack-owned Lambda/API Gateway/Cognito/DynamoDB-config/IAM resources, with **no** `PrivateData` object access, **no** `State` DynamoDB item access, **no** `wafv2:*`, **no** `bedrock:*`, and **no** SSO/ISB IAM access.
-   - Create the `ap-southeast-5` CodeBuild project `civic-zero-deploy` (`LINUX_CONTAINER`, `BUILD_GENERAL1_SMALL`, `aws/codebuild/standard:7.0`, `source.auth.type=CODECONNECTIONS` referencing the connection ARN, CloudWatch logs `/aws/codebuild/civic-zero-deploy`) and register a `WORKFLOW_JOB_QUEUED` webhook filtered by `WORKFLOW_NAME: ^Deploy Civic Zero$`.
+   - **Production runner (`main` → `civic-zero`)**:
+     - Create the scoped CodeBuild service role `civic-zero-codebuild-deployer` trusting `codebuild.amazonaws.com` with `aws:SourceAccount` restricted to the target account. Substitute the account and resource placeholders in [CodeBuild deployer permissions](../../infra/codebuild-deployer-policy.json) before attaching it.
+     - Create the `ap-southeast-5` CodeBuild project `civic-zero-deploy` (`LINUX_CONTAINER`, `BUILD_GENERAL1_SMALL`, `aws/codebuild/standard:7.0`, `source.auth.type=CODECONNECTIONS`, CloudWatch logs `/aws/codebuild/civic-zero-deploy`) and register a `WORKFLOW_JOB_QUEUED` webhook filtered by `WORKFLOW_NAME: ^Deploy Civic Zero$`.
+   - **Development runner (`development` → `civic-zero-dev`)**:
+     - Create a separate scoped CodeBuild service role `civic-zero-dev-codebuild-deployer` trusting `codebuild.amazonaws.com` with `aws:SourceAccount` restricted to the target account. Substitute the account and `civic-zero-dev` resource placeholders in [Dev CodeBuild deployer permissions](../../infra/codebuild-dev-deployer-policy.json) before attaching it. It grants zero permissions on production `civic-zero` resources, zero `PrivateData` object access, zero `State` DynamoDB item access, zero `wafv2:*`, zero `bedrock:*`, and zero SSO/ISB IAM access.
+     - Create the separate `ap-southeast-5` CodeBuild project `civic-zero-dev-deploy` (`LINUX_CONTAINER`, `BUILD_GENERAL1_SMALL`, `aws/codebuild/standard:7.0`, `source.auth.type=CODECONNECTIONS` reusing the same GitHub App connection ARN, CloudWatch logs `/aws/codebuild/civic-zero-dev-deploy`) and register a separate `WORKFLOW_JOB_QUEUED` webhook filtered by `WORKFLOW_NAME: ^Deploy Civic Zero Development$`.
    - If you instead prefer an OIDC-based setup in a standard AWS account, keep [OIDC deployer permissions](../../infra/deploy-role-policy.json) as a reference template.
 
 ## Release and verify
 
-### Automatic release on `main` (default)
+### Environments and branch mapping
 
-Merging a reviewed PR into `main` triggers `CI`. When `CI` completes with `conclusion == 'success'` for a `push` event on `main`, `Deploy Civic Zero` runs automatically on the ephemeral `codebuild-civic-zero-deploy-*` runner in `ap-southeast-5` with `permissions: { contents: read }`. It checks out the exact validated `head_sha`, verifies `origin/main` has not advanced past that commit (skipping stale commits safely), builds and smoke-tests both Lambda packages offline, runs `sam deploy` (`EnableWaf=false GlobalBudgetUsd=10 UserBudgetUsd=2`), rebuilds and syncs the SPA to `FrontendBucket`, invalidates CloudFront, and runs live public HTTPS smoke checks.
+| Environment | Branch | Stack name | SAM S3 prefix | Budget defaults | Concurrency group | Workflow / CodeBuild runner |
+| --- | --- | --- | --- | --- | --- | --- |
+| Production | `main` | `civic-zero` | `civic-zero` | `GlobalBudgetUsd=10`, `UserBudgetUsd=2` | `civic-zero-production` | `Deploy Civic Zero` / `civic-zero-deploy` |
+| Development | `development` | `civic-zero-dev` | `civic-zero-dev` | `GlobalBudgetUsd=2`, `UserBudgetUsd=1` | `civic-zero-development` | `Deploy Civic Zero Development` / `civic-zero-dev-deploy` |
 
-You can also trigger a manual workflow run on `main`:
+### Automatic release on `main` (production) and `development` (dev)
+
+Merging a reviewed PR into `main` or `development` triggers `CI`. When `CI` completes with `conclusion == 'success'` for a `push` event:
+- On `main`, `Deploy Civic Zero` runs automatically on the ephemeral `codebuild-civic-zero-deploy-*` runner (`civic-zero`, `EnableWaf=false GlobalBudgetUsd=10 UserBudgetUsd=2`).
+- On `development`, `Deploy Civic Zero Development` runs automatically on the ephemeral `codebuild-civic-zero-dev-deploy-*` runner (`civic-zero-dev`, `EnableWaf=false GlobalBudgetUsd=2 UserBudgetUsd=1`). Note that GitHub evaluates `on: workflow_run` definitions from the default branch (`main`) while `ci.yml` runs from the pushed branch (`development`), so `deploy-dev.yml` must remain present on `main` and `ci.yml` must include `development` on `development`.
+
+Both workflows run with `permissions: { contents: read }`, check out the exact validated `head_sha`, verify the target branch has not advanced past that commit (skipping stale commits safely), build and smoke-test both Lambda packages offline, run `sam deploy`, rebuild and sync the SPA to `FrontendBucket`, invalidate CloudFront, and run live public HTTPS smoke checks.
+
+You can also trigger manual workflow runs:
 
 ```sh
 gh workflow run deploy.yml --ref main -f waf=false
+gh workflow run deploy-dev.yml --ref development -f waf=false
 ```
 
 ### Manual local SSO release fallback
 
-If automated runners are unavailable or paused, deploy directly from a clean `main` checkout using the `civic-zero` AWS SSO profile:
+If automated runners are unavailable or paused, deploy directly from a clean branch checkout using the `civic-zero` AWS SSO profile. For production (`main`), use `--stack-name civic-zero --s3-prefix civic-zero` with `GlobalBudgetUsd=10 UserBudgetUsd=2`; for development (`development`), use `--stack-name civic-zero-dev --s3-prefix civic-zero-dev` with `GlobalBudgetUsd=2 UserBudgetUsd=1`:
 
 ```sh
 aws sts get-caller-identity --profile civic-zero
@@ -79,22 +95,31 @@ bash scripts/packageLambda.sh
 SAM_CLI_TELEMETRY=0 sam validate --lint --region ap-southeast-5 -t infra/template.yaml
 SAM_CLI_TELEMETRY=0 sam build -t infra/template.yaml
 node scripts/smokeLambda.mjs
+
+# Production (main):
 SAM_CLI_TELEMETRY=0 sam deploy --profile civic-zero --region ap-southeast-5 \
   --stack-name civic-zero --s3-bucket civic-zero-sam-deploy-717056864071-ap-southeast-5 \
   --s3-prefix civic-zero --capabilities CAPABILITY_IAM \
   --parameter-overrides EnableWaf=false GlobalBudgetUsd=10 UserBudgetUsd=2 \
   --no-confirm-changeset --no-fail-on-empty-changeset
+
+# Development (development):
+SAM_CLI_TELEMETRY=0 sam deploy --profile civic-zero --region ap-southeast-5 \
+  --stack-name civic-zero-dev --s3-bucket civic-zero-sam-deploy-717056864071-ap-southeast-5 \
+  --s3-prefix civic-zero-dev --capabilities CAPABILITY_IAM \
+  --parameter-overrides EnableWaf=false GlobalBudgetUsd=2 UserBudgetUsd=1 \
+  --no-confirm-changeset --no-fail-on-empty-changeset
 ```
 
-Then build the SPA with `VITE_API_URL` set to the `ApiUrl` stack output, sync `apps/web/dist/` (assets first, then `index.html` with `--cache-control no-cache`), create and wait on a CloudFront `/*` invalidation, and verify the public routes below.
+Then build the SPA with `VITE_API_URL` set to that stack's `ApiUrl` output, sync `apps/web/dist/` (assets first, then `index.html` with `--cache-control no-cache`), create and wait on that stack's CloudFront `/*` invalidation, and verify the public routes below.
 
-The automated and manual paths verify HTML at the frontend root (`id="root"`), healthy JSON at `ApiUrl/api/health`, committed states at `ApiUrl/api/datapack`, enabled auth at `ApiUrl/api/auth/config`, and HTTP 401 on unsigned `ApiUrl/api/projects`. [Exact release commands](../../.github/workflows/deploy.yml)
+The automated and manual paths verify HTML at the frontend root (`id="root"`), healthy JSON at `ApiUrl/api/health`, committed states at `ApiUrl/api/datapack`, enabled auth at `ApiUrl/api/auth/config`, and HTTP 401 on unsigned `ApiUrl/api/projects`. [Production workflow](../../.github/workflows/deploy.yml) · [Development workflow](../../.github/workflows/deploy-dev.yml)
 
 Before inviting users, open the HTTPS landing page in a clean browser and complete Cognito sign-in. Open the SKAS example and reload its deep link. Use a second account to verify that it cannot open that project, then sign out. A separately approved paid canary should verify Bedrock access and worker progress, since offline checks cannot establish account-level model entitlement.
 
 ## Rollback, teardown and operations
 
 - CloudFormation rolls back failed stack updates by default. If an update rollback stalls, resolve the resource in the stack events and run `aws cloudformation continue-update-rollback --stack-name civic-zero --region ap-southeast-5`. To roll back a successful release, revert the release change on main through review, then dispatch the workflow. It republishes matching HTML/assets and invalidates CloudFront. Keep old hashed assets available while earlier clients are open.
-- To retire the service, stop releases and record the stack's physical IDs and outputs. Back up required data and identity records. Using an authorized operator role, empty the **frontend** bucket reported by `FrontendBucket`, then run `sam delete --stack-name civic-zero --region ap-southeast-5 --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix civic-zero` and review the confirmation. The data bucket, table and user pool are retained. Delete retained data, versions, logs, and unused bootstrap roles/artifacts only after the owner approves the retention decision.
+- To retire an environment (`civic-zero` or `civic-zero-dev`), stop releases and record the stack's physical IDs and outputs. Back up required data and identity records. Using an authorized operator role, empty that stack's **frontend** bucket reported by `FrontendBucket`, then run `sam delete --stack-name <stack-name> --region ap-southeast-5 --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix <stack-name>` and review the confirmation. When retiring `civic-zero-dev`, also delete its webhook (`aws codebuild delete-webhook --project-name civic-zero-dev-deploy`), CodeBuild project (`civic-zero-dev-deploy`), and scoped IAM role (`civic-zero-dev-codebuild-deployer`) without touching `civic-zero-deploy` or `civic-zero-codebuild-deployer`. The data bucket, table and user pool are retained. Delete retained data, versions, logs, and unused bootstrap roles/artifacts only after the owner approves the retention decision.
 - For a private demo, restrict invitations (for example, admin-created Cognito users only) and gate ingress as required. Default self-registration is intended for a public landing page with private workspaces. Before public launch, rehearse user removal and data export/deletion, set CloudWatch alarms for API 5xx, throttling, Lambda errors/duration, failed async deliveries and spend, and test restoring both project metadata and blobs. Keep audit logs free of uploaded rows, tokens and prompts.
 - For a custom domain, attach an ACM certificate in `us-east-1` to CloudFront, then update DNS, the Cognito callback/logout URLs, and allowed web origin together. REST proxy uploads and responses must fit the synchronous Lambda payload quota. Keep hosted uploads below 4 MiB including room for multipart/base64 overhead. Larger documents need a private presigned upload flow and paginated reads for large project responses.
