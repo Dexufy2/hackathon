@@ -38,7 +38,7 @@ export function IssueWitnesses({ issue, witnesses, selectedId, onSelect, clauseT
             {issuesWords.witnessCount(witnesses.length, sharedBlockedClause(issue, witnesses))}
           </p>
           {witnesses.length > 0 && (
-            <ul aria-labelledby={headingId} className="-mx-1 mt-1.5 -mb-1 grid max-h-[166px] gap-1.5 overflow-auto p-1">
+            <ul aria-labelledby={headingId} className="relative -mx-1 mt-1.5 -mb-1 grid max-h-[166px] gap-1.5 overflow-auto p-1">
               {witnesses.map(({ citizen, journey }) => (
                 <li key={citizen.id}>
                   <CitizenRow

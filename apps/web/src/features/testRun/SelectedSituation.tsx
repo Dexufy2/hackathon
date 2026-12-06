@@ -33,7 +33,7 @@ export function SelectedSituation({ cell, citizens, run }: SelectedSituationProp
 function SituationCitizens({ heading, cell, citizens, run }: { heading: string; cell: SituationCell; citizens: Citizen[]; run?: Run }) {
   const rows = rowsOf(cell, citizens, run);
   return (
-    <section aria-label={heading} tabIndex={0} className="min-h-24 flex-1 overflow-auto border-t border-hairline pt-3">
+    <section aria-label={heading} tabIndex={0} className="relative min-h-24 flex-1 overflow-auto border-t border-hairline pt-3">
       <h3 className="text-table font-semibold text-ink">{heading}</h3>
       {rows.length === 0 ? (
         <p className="mt-2 text-table text-ink-muted">{testRunWords.noOneHere}</p>

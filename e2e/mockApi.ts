@@ -19,6 +19,8 @@ export interface MockApi {
   /** The fresh project as it is now; listed once Home has created it. */
   project: Project;
   created: boolean;
+  /** Extra past tests already on the server, for checking a long scrolling list on Home. */
+  pastTests: Project[];
   /** The example, once it has been made. */
   example?: Project;
   /** How many times POST /api/projects/example ran. */
@@ -31,9 +33,33 @@ export interface MockApi {
   refuseNextUpload?: string;
 }
 
+/** Builds non-example past projects with confirmed version 1, so Home loads "Current step: Population" on every row. */
+export function seedPastTests(count = 20): Project[] {
+  const model = freshModel();
+  return Array.from({ length: count }, (_, index) => {
+    const number = index + 1;
+    const minute = String(index % 60).padStart(2, '0');
+    const createdAt = `2026-12-05T08:${minute}:00.000Z`;
+    return {
+      id: `p-e2e-past-${number}`,
+      name: `Past welfare policy ${number}`,
+      createdAt,
+      isExample: false,
+      pdfName: `policy-${number}.pdf`,
+      versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: '2026-12-05T09:00:00.000Z' }],
+      suite: [],
+      runs: [],
+      issues: [],
+      retests: [],
+      aiLog: [],
+      approvals: [],
+    };
+  });
+}
+
 /** Installs the mocked API on a page and returns its live state. */
 export async function mockApi(page: Page): Promise<MockApi> {
-  const state: MockApi = { project: freshProject(), created: false, examplesMade: 0, refused: [], streamOpens: 0 };
+  const state: MockApi = { project: freshProject(), created: false, pastTests: [], examplesMade: 0, refused: [], streamOpens: 0 };
   await page.route('**/api/**', (route) => answer(route, route.request(), state));
   return state;
 }
@@ -63,6 +89,8 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   if (method === 'POST' && path === '/api/projects') return createFresh(route, state);
   if (method === 'POST' && path === '/api/projects/example') return makeExample(route, state);
   if (method === 'GET' && path === `/api/projects/${EXAMPLE_ID}` && state.example) return json(route, state.example);
+  const past = method === 'GET' ? state.pastTests.find((project) => path === `/api/projects/${project.id}`) : undefined;
+  if (past) return json(route, past);
   if (method === 'GET' && path === fresh) return json(route, state.project);
   if (method === 'POST' && path === `${fresh}/policy`) return startReading(route, state);
   if (method === 'PATCH' && path.startsWith(`${fresh}/questions/`)) return saveAnswer(route, request, state);
@@ -80,7 +108,7 @@ function refuse(route: Route, state: MockApi): Promise<void> {
 
 /** Lists the mock's projects as GET /api/projects does: newest first, summary fields only. */
 function listed(state: MockApi): Pick<Project, 'id' | 'name' | 'createdAt' | 'isExample'>[] {
-  const projects = [...(state.created ? [state.project] : []), ...(state.example ? [state.example] : [])];
+  const projects = [...(state.created ? [state.project] : []), ...(state.example ? [state.example] : []), ...state.pastTests];
   return projects
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(({ id, name, createdAt, isExample }) => ({ id, name, createdAt, isExample }));

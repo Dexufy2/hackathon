@@ -37,7 +37,7 @@ export function RefineWho({ issue, witnesses, clauseText, expectedEffect }: Refi
           <h2 id={headingId} className="text-title text-ink">{refineWords.whoTitle}</h2>
           <p className="text-meta text-ink-muted">{countLine}</p>
           {witnesses.length > 0 && (
-            <ul aria-labelledby={headingId} className="-mx-1 mt-1.5 -mb-1 grid max-h-[166px] gap-1.5 overflow-auto p-1">
+            <ul aria-labelledby={headingId} className="relative -mx-1 mt-1.5 -mb-1 grid max-h-[166px] gap-1.5 overflow-auto p-1">
               {witnesses.map(({ citizen, journey }) => (
                 <li key={citizen.id}>
                   <CitizenRow

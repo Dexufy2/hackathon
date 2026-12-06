@@ -36,7 +36,7 @@ export function Pane({ header, children, actions, bodyClassName, bodyLabel, clas
         role={bodyLabel ? 'region' : undefined}
         aria-label={bodyLabel}
         tabIndex={bodyLabel ? 0 : undefined}
-        className={cn('min-h-0 flex-1 overflow-auto px-4 py-3', bodyClassName)}
+        className={cn('relative min-h-0 flex-1 overflow-auto px-4 py-3', bodyClassName)}
       >
         {children}
       </div>

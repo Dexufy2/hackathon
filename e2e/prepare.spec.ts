@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FRESH_ID, QUESTIONS, SAMPLE_PDF } from './freshReading.js';
-import { EXAMPLE_ID, mockApi } from './mockApi.js';
+import { EXAMPLE_ID, mockApi, seedPastTests } from './mockApi.js';
+import { expectNoPageScroll } from './pageChecks.js';
 
 // Home and Prepare in a real browser, at 1440 × 900 and 1280 × 800 (see playwright.config.ts). The API is mocked in the
 // browser (mockApi.ts): the example comes from the committed fixture and a fresh upload's reading job is mocked, so
@@ -12,25 +13,6 @@ const SAMPLE = { name: 'skas-2026.pdf', mimeType: 'application/pdf', buffer: rea
 const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
 
 const [ASKED_OPEN, PROPOSED] = QUESTIONS as [(typeof QUESTIONS)[number], (typeof QUESTIONS)[number]];
-
-/**
- * Fails when the screen itself scrolls: only panel bodies may. The shell's root is a fixed-height frame that hides
- * overflow, so anything too big spills into <main> instead; main must fit, and must not have been scrolled.
- */
-async function expectNoPageScroll(page: Page): Promise<void> {
-  const main = await page.evaluate(() => {
-    const element = document.querySelector('main');
-    if (!element) return null;
-    return {
-      scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
-      scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollTop: element.scrollTop,
-    };
-  });
-  expect(main, 'the screen has a <main>').not.toBeNull();
-  expect(main!.scrollHeight, 'the screen scrolls up and down').toBeLessThanOrEqual(main!.clientHeight);
-  expect(main!.scrollWidth, 'the screen scrolls sideways').toBeLessThanOrEqual(main!.clientWidth);
-  expect(main!.scrollTop, 'the screen was scrolled').toBe(0);
-}
 
 /** Reads what has keyboard focus: null on the page itself, else whether it sits in main and shows its outline. */
 async function readFocus(page: Page): Promise<{ inMain: boolean; visible: boolean; name: string } | null> {
@@ -81,6 +63,17 @@ test('Home offers the PDF drop, the example and the list, and refuses a file tha
   await expectNoPageScroll(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('a long Your tests list scrolls inside its panel without scrolling the document', async ({ page }) => {
+  const server = await mockApi(page);
+  server.pastTests = seedPastTests(20);
+  await page.goto('/');
+  await expect(page.getByText('20 tests')).toBeVisible();
+  const list = page.getByRole('region', { name: 'Your tests' });
+  await expect(list.getByRole('link', { name: /Current step: Population/ })).toHaveCount(20);
+  await expectNoPageScroll(page);
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 

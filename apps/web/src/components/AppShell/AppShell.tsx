@@ -26,7 +26,7 @@ export interface AppShellProps {
 export function AppShell({ projectName, title, status, policy, spend, runCost, rail, children }: AppShellProps) {
   return (
     <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-paper rail:grid-cols-[var(--rail-width)_minmax(0,1fr)] rail:grid-rows-1">
-      <aside data-surface="rail" className="flex min-h-0 flex-col gap-3 overflow-y-auto bg-signboard px-4 py-3 text-white rail:gap-6 rail:py-5">
+      <aside data-surface="rail" className="relative flex min-h-0 flex-col gap-3 overflow-y-auto bg-signboard px-4 py-3 text-white rail:gap-6 rail:py-5">
         <div>
           <Link to="/" className="text-title text-white no-underline underline-offset-3 hover:underline">{shellWords.appName}</Link>
           <p className="mt-1 text-meta text-rail-soft">{projectName ?? shellWords.noProjectOpen}</p>
@@ -44,7 +44,7 @@ export function AppShell({ projectName, title, status, policy, spend, runCost, r
             <Pill>{spend ? <SpendText spend={spend} /> : shellWords.spendNotKnown}</Pill>
           </div>
         </header>
-        <main className="min-h-0 flex-1 overflow-auto p-gutter">{children}</main>
+        <main className="relative min-h-0 flex-1 overflow-auto p-gutter">{children}</main>
       </div>
     </div>
   );

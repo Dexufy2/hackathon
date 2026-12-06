@@ -31,6 +31,17 @@ describe('Pane', () => {
     expect(body).not.toHaveAttribute('tabindex');
   });
 
+  it('positions its scrolling body so absolutely positioned screen-reader text stays inside the panel', () => {
+    render(
+      <Pane header={<h2>Your tests</h2>}>
+        <p>Row</p>
+      </Pane>,
+    );
+    const body = screen.getByText('Row').parentElement;
+    expect(body).toHaveAttribute('data-slot', 'pane-body');
+    expect(body).toHaveClass('relative', 'overflow-auto');
+  });
+
   it('makes a text-only body a labelled region the keyboard can scroll, when asked', () => {
     render(
       <Pane header={<h2>Policy text</h2>} bodyLabel="Policy text, page 3">
