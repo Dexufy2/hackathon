@@ -405,10 +405,18 @@ export const refineWords = {
   statusLine: (clauseId: string, issueId: string) => `Changing clause ${clauseId} for ${issueId}`,
   /** Said when the address asked for another issue while a version made for this one still waits for its retest. */
   redirected: (asked: string, version: number) => `Version ${version} needs its retest before ${asked} can be changed, so its change is shown here.`,
-  changeTitle: (clauseId: string) => `Change to clause ${clauseId}`,
+  changeTitle: (clauseId: string | string[]) => {
+    const list = Array.isArray(clauseId) ? clauseId : [clauseId];
+    return `Change to ${list.length === 1 ? 'clause' : 'clauses'} ${revisionNames(list)}`;
+  },
   forIssue: (issueId: string, title: string) => `For issue ${issueId} · ${title}`,
   version: (number: number) => `Version ${number}`,
   newWording: 'Your new wording',
+  newWordingFor: (clauseId: string) => `Your new wording for clause ${clauseId}`,
+  alsoChange: 'Also change another clause',
+  chooseClause: 'Choose a clause to add',
+  removeClause: (clauseId: string) => `Remove clause ${clauseId}`,
+  clauseOption: (clauseId: string, preview: string) => `Clause ${clauseId} — ${preview}`,
   draftTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number} draft`,
   newTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number}`,
   editedFromAi: 'Edited from a suggestion by AI. Not approved yet.',

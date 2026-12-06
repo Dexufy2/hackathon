@@ -257,4 +257,30 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(await screen.findByText("We couldn't read version 2: The AI took too long.")).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
   });
+
+  it('sends both the primary clause and an added clause to startVersion in one version', async () => {
+    shell.saved = projectWith();
+    vi.mocked(startVersion).mockResolvedValue(ok({ jobId: 'version-2' }));
+    openStep('refine', <RefineRoute />);
+    const editor = await screen.findByRole('textbox', { name: 'Your new wording' });
+    await userEvent.clear(editor);
+    await userEvent.click(editor);
+    await userEvent.paste(NEW_TEXT);
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Also change another clause' }), '4');
+    const extraEditor = screen.getByRole('textbox', { name: 'Your new wording for clause 4' });
+    await userEvent.clear(extraEditor);
+    await userEvent.click(extraEditor);
+    await userEvent.paste('Households under RM5,000 qualify.');
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Add another way to complete a step' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
+    expect(startVersion).toHaveBeenCalledWith('p1', {
+      edits: [
+        { clauseId: '10', newText: NEW_TEXT },
+        { clauseId: '4', newText: 'Households under RM5,000 qualify.' },
+      ],
+      intents: ['add_route'],
+    });
+  });
 });

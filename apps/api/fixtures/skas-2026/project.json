@@ -1,9 +1,8 @@
 {
-  "id": "skas-2026-example",
-  "name": "SKAS 2026 example",
-  "createdAt": "2026-12-05T01:00:00.000Z",
-  "isExample": true,
-  "pdfName": "policy.pdf",
+  "id": "p-db4d239b",
+  "name": "SKAS 2026",
+  "createdAt": "2026-12-06T09:33:14.023Z",
+  "isExample": false,
   "versions": [
     {
       "number": 1,
@@ -11,74 +10,443 @@
         "family": "household_cash_aid",
         "clauses": [
           {
+            "id": "1",
+            "page": 1,
+            "text": "1. Purpose: financial aid from the Sarawak Government to help households and individuals\nearning RM5,000 and below buy essential food items.",
+            "heading": "SAMPLE POLICY: Sarawak Basic Needs Assistance (SKAS) 2026 Summary of the public service page at services.sarawak.gov.my, read on 26 Nov 2026. For demo use only, not an official text."
+          },
+          {
+            "id": "2",
+            "page": 1,
+            "text": "2. Recipients must be Sarawakian, hold a K identification card and live in Sarawak."
+          },
+          {
+            "id": "3",
+            "page": 1,
+            "text": "3. Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR\n2026 recipients who meet the SKAS criteria are identified automatically."
+          },
+          {
             "id": "4",
             "page": 1,
-            "text": "Category 1 Household: a household with a monthly gross household income below RM4,670 receives RM1,100."
+            "text": "4. Category 1 Household: married, or single parent, widow, widower or divorcee with eligible\nchildren; monthly gross income RM5,000 or below; no age limit; amount RM1,100."
+          },
+          {
+            "id": "5",
+            "page": 1,
+            "text": "5. Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible\nchildren; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities\naged 19 to 59; amount RM375."
+          },
+          {
+            "id": "6",
+            "page": 1,
+            "text": "6. Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or\ndivorcee without eligible children; monthly gross income RM5,000 or below; age 60 and\nabove; amount RM600."
+          },
+          {
+            "id": "7",
+            "page": 1,
+            "text": "7. No new applications or appeals are opened for SKAS 2026. If a name is not listed, new\napplications or appeals are not accepted."
+          },
+          {
+            "id": "8",
+            "page": 2,
+            "text": "8. Payment is in three phases: 10 March, 15 May and 10 November 2026."
+          },
+          {
+            "id": "9",
+            "page": 2,
+            "text": "9. To claim, the recipient must have an active S Pay Global account. New users must install\nthe S Pay Global app and activate the account."
           },
           {
             "id": "10",
             "page": 2,
-            "text": "The recipient must acknowledge the SKAS claim request once in the S Pay Global app. No one may acknowledge on the recipient's behalf."
+            "text": "10. The recipient must open the S Pay Global app and acknowledge the SKAS claim request\nonce. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be\ndone before mid-December 2026."
+          },
+          {
+            "id": "11",
+            "page": 2,
+            "text": "11. There are no fees."
+          },
+          {
+            "id": "12",
+            "page": 2,
+            "text": "12. If a recipient is bedridden and cannot use the assistance personally, they should approach\nthe Welfare Department of Sarawak."
+          },
+          {
+            "id": "13",
+            "page": 2,
+            "text": "13. Help: S Pay Global support by phone or email, and the Talikhidmat Centre by online form,\nphone or email."
           }
         ],
         "readings": [
           {
-            "clauseId": "4",
-            "status": "rule",
-            "plainSummary": "Households earning under RM4,670 a month are covered.",
+            "clauseId": "1",
+            "status": "no_rule",
+            "plainSummary": "States the purpose of SKAS: financial aid from the Sarawak Government for households and individuals earning RM5,000 and below to buy essential food items.",
             "quotes": [
-              "monthly gross household income below RM4,670"
+              "financial aid from the Sarawak Government to help households and individuals earning RM5,000 and below buy essential food items"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "2",
+            "status": "unclear",
+            "plainSummary": "Recipients must be Sarawakian, hold a K identification card, and live in Sarawak — these conditions cannot be expressed with the available eligibility fields.",
+            "quotes": [
+              "Recipients must be Sarawakian, hold a K identification card and live in Sarawak"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "3",
+            "status": "rule",
+            "plainSummary": "Recipients are drawn automatically from STR 2026 data; a person must already be on that recipient list.",
+            "quotes": [
+              "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically."
             ],
             "ruleIds": [
-              "R4"
+              "R3"
+            ]
+          },
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Category 1 covers married couples or single parents/widowed/divorced with eligible children whose gross monthly income is RM5,000 or below.",
+            "quotes": [
+              "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below"
+            ],
+            "ruleIds": [
+              "R4a",
+              "R4b"
+            ]
+          },
+          {
+            "clauseId": "5",
+            "status": "rule",
+            "plainSummary": "Category 2 covers singles or single parents/widowed/divorced with no eligible children, aged 21–59, with gross monthly income RM2,500 or below; the 19–20 disability age extension is omitted as the rule fields cannot enforce a disability flag.",
+            "quotes": [
+              "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59"
+            ],
+            "ruleIds": [
+              "R5a"
+            ]
+          },
+          {
+            "clauseId": "6",
+            "status": "rule",
+            "plainSummary": "Category 3 covers single/widowed/divorced seniors aged 60 and above with no eligible children and gross monthly income RM5,000 or below.",
+            "quotes": [
+              "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above"
+            ],
+            "ruleIds": [
+              "R6"
+            ]
+          },
+          {
+            "clauseId": "7",
+            "status": "rule",
+            "plainSummary": "No new applications or appeals are accepted for SKAS 2026; if a name is not on the list, there is no recourse.",
+            "quotes": [
+              "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted."
+            ],
+            "ruleIds": [
+              "R7"
+            ]
+          },
+          {
+            "clauseId": "8",
+            "status": "no_rule",
+            "plainSummary": "Payment is made in three phases on 10 March, 15 May and 10 November 2026.",
+            "quotes": [
+              "Payment is in three phases: 10 March, 15 May and 10 November 2026."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "9",
+            "status": "rule",
+            "plainSummary": "To claim, the recipient must have an active S Pay Global account; new users must install and activate the app.",
+            "quotes": [
+              "To claim, the recipient must have an active S Pay Global account. New users must install the S Pay Global app and activate the account."
+            ],
+            "ruleIds": [
+              "R9a",
+              "R9b"
             ]
           },
           {
             "clauseId": "10",
             "status": "rule",
-            "plainSummary": "Recipients must acknowledge the claim once themselves, using only the ways listed.",
+            "plainSummary": "The recipient must acknowledge the SKAS claim request once in the S Pay Global app, starting from 8 March 2026 and no later than mid-December 2026.",
             "quotes": [
-              "acknowledge the SKAS claim request once in the S Pay Global app"
+              "The recipient must open the S Pay Global app and acknowledge the SKAS claim request once.",
+              "Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026."
             ],
             "ruleIds": [
-              "R10"
+              "R10a",
+              "R10b"
             ]
+          },
+          {
+            "clauseId": "11",
+            "status": "no_rule",
+            "plainSummary": "There are no fees associated with SKAS.",
+            "quotes": [
+              "There are no fees."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "12",
+            "status": "unclear",
+            "plainSummary": "Bedridden recipients who cannot use the assistance personally should approach the Welfare Department of Sarawak — it is unclear whether a proxy step or special channel applies.",
+            "quotes": [
+              "If a recipient is bedridden and cannot use the assistance personally, they should approach the Welfare Department of Sarawak."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "13",
+            "status": "no_rule",
+            "plainSummary": "Lists the support contact channels available to applicants (S Pay Global and Talikhidmat Centre by phone, email, or online form).",
+            "quotes": [
+              "S Pay Global support by phone or email, and the Talikhidmat Centre by online form, phone or email."
+            ],
+            "ruleIds": []
           }
         ],
         "rules": [
           {
-            "id": "R4",
+            "id": "R3",
+            "clauseId": "3",
+            "quote": "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R4a",
             "clauseId": "4",
-            "quote": "monthly gross household income below RM4,670",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
             "source": "document",
             "kind": "eligibility",
-            "category": "Household",
+            "category": "Category 1 Household – married",
             "conditions": [
               {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "married"
+                ]
+              },
+              {
                 "field": "householdIncome",
-                "op": "<",
-                "value": 4670
+                "op": "<=",
+                "value": 5000
               }
             ]
           },
           {
-            "id": "R10",
-            "clauseId": "10",
-            "quote": "acknowledge the SKAS claim request once in the S Pay Global app",
+            "id": "R4b",
+            "clauseId": "4",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 1 Household – single parent/widowed/divorced with children",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": ">=",
+                "value": 1
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              }
+            ]
+          },
+          {
+            "id": "R5a",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59",
+            "source": "officer",
+            "kind": "eligibility",
+            "category": "Category 2 Single",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 21
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          },
+          {
+            "id": "R6",
+            "clauseId": "6",
+            "quote": "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 3 Senior Citizen without spouse",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "id": "R7",
+            "clauseId": "7",
+            "quote": "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R9a",
+            "clauseId": "9",
+            "quote": "To claim, the recipient must have an active S Pay Global account.",
             "source": "document",
             "kind": "step",
-            "stepName": "acknowledge",
+            "stepName": "activate S Pay Global account",
             "order": 1,
             "channels": [
               "app"
             ],
             "proxyAllowed": false
+          },
+          {
+            "id": "R9b",
+            "clauseId": "9",
+            "quote": "New users must install the S Pay Global app and activate the account.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "install S Pay Global app",
+            "order": 2,
+            "channels": [
+              "app"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "The recipient must open the S Pay Global app and acknowledge the SKAS claim request once. This covers all three phases.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 3,
+            "channels": [
+              "app"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026.",
+            "source": "document",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "excluded"
           }
         ],
-        "questions": []
+        "questions": [
+          {
+            "id": "Q1",
+            "clauseId": "2",
+            "text": "Clause 2 requires recipients to be Sarawakian, hold a K identification card, and live in Sarawak. None of these can be expressed with the available eligibility fields (householdIncome, age, eligibleChildren, householdType). Should these be treated as universal pre-screening criteria applied before any category check, or is there another way to encode them?",
+            "proposedReading": "Clause 2 sets three universal eligibility conditions (Sarawakian citizenship, K-card holder, Sarawak resident) that apply to all categories but cannot be encoded in the current rule fields, so no eligibility rule has been created for this clause.",
+            "answer": {
+              "kind": "confirm"
+            }
+          },
+          {
+            "id": "Q2",
+            "clauseId": "5",
+            "text": "Clause 5 includes a separate age range (19–59) for 'persons with disabilities', but the rule fields have no disability flag. Should the 19–20 age extension be ignored until a disability field is available, or should Category 2 Single simply use age 19 as the lower bound for all applicants?",
+            "proposedReading": "R5a covers standard Category 2 applicants aged 21–59, while R5b covers persons with disabilities aged 19–59 using the same fields — the disability condition cannot be enforced by the system and is noted only in the category name.",
+            "answer": {
+              "kind": "clarify",
+              "text": "Keep one standard Category 2 Single eligibility rule (age 21 to 59, monthly gross income RM2,500 or below, no eligible children) and omit the age 19 to 20 disability exception because the rule fields have no disability flag."
+            }
+          },
+          {
+            "id": "Q3",
+            "clauseId": "10",
+            "text": "Clause 10 says acknowledgement 'must be done before mid-December 2026' but does not explicitly state that missing this deadline causes exclusion from the aid. Does failing to acknowledge before mid-December 2026 result in the recipient losing all three phases of payment?",
+            "proposedReading": "R10b treats the mid-December 2026 deadline as excluding the recipient from the aid if missed (lateOutcome: excluded).",
+            "answer": {
+              "kind": "confirm"
+            }
+          },
+          {
+            "id": "Q4",
+            "clauseId": "12",
+            "text": "Clause 12 says bedridden recipients 'should approach the Welfare Department of Sarawak'. Does this mean the Welfare Department can act as an authorised agent/proxy to complete the acknowledgement step on the recipient's behalf via a non-app channel (e.g. counter)?",
+            "proposedReading": "Clause 12 is currently read as background guidance with no rule, as it is unclear whether it creates a formal proxy or alternative-channel step.",
+            "answer": {
+              "kind": "confirm"
+            }
+          }
+        ]
       },
-      "confirmedAt": "2026-12-05T01:05:00.000Z",
-      "editedClauseIds": []
+      "editedClauseIds": [],
+      "confirmedAt": "2026-12-06T09:34:18.148Z"
     },
     {
       "number": 2,
@@ -86,80 +454,417 @@
         "family": "household_cash_aid",
         "clauses": [
           {
+            "id": "1",
+            "page": 1,
+            "text": "1. Purpose: financial aid from the Sarawak Government to help households and individuals\nearning RM5,000 and below buy essential food items.",
+            "heading": "SAMPLE POLICY: Sarawak Basic Needs Assistance (SKAS) 2026 Summary of the public service page at services.sarawak.gov.my, read on 26 Nov 2026. For demo use only, not an official text."
+          },
+          {
+            "id": "2",
+            "page": 1,
+            "text": "2. Recipients must be Sarawakian, hold a K identification card and live in Sarawak."
+          },
+          {
+            "id": "3",
+            "page": 1,
+            "text": "3. Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR\n2026 recipients who meet the SKAS criteria are identified automatically."
+          },
+          {
             "id": "4",
             "page": 1,
-            "text": "Category 1 Household: a household with a monthly gross household income below RM4,670 receives RM1,100."
+            "text": "4. Category 1 Household: married, or single parent, widow, widower or divorcee with eligible\nchildren; monthly gross income RM5,000 or below; no age limit; amount RM1,100."
+          },
+          {
+            "id": "5",
+            "page": 1,
+            "text": "5. Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible\nchildren; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities\naged 19 to 59; amount RM375."
+          },
+          {
+            "id": "6",
+            "page": 1,
+            "text": "6. Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or\ndivorcee without eligible children; monthly gross income RM5,000 or below; age 60 and\nabove; amount RM600."
+          },
+          {
+            "id": "7",
+            "page": 1,
+            "text": "7. No new applications or appeals are opened for SKAS 2026. If a name is not listed, new\napplications or appeals are not accepted."
+          },
+          {
+            "id": "8",
+            "page": 2,
+            "text": "8. Payment is in three phases: 10 March, 15 May and 10 November 2026."
+          },
+          {
+            "id": "9",
+            "page": 2,
+            "text": "To claim, the recipient must register and activate their SKAS claim in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf."
           },
           {
             "id": "10",
             "page": 2,
-            "text": "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may acknowledge on the recipient's behalf."
+            "text": "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf."
+          },
+          {
+            "id": "11",
+            "page": 2,
+            "text": "11. There are no fees."
+          },
+          {
+            "id": "12",
+            "page": 2,
+            "text": "12. If a recipient is bedridden and cannot use the assistance personally, they should approach\nthe Welfare Department of Sarawak."
+          },
+          {
+            "id": "13",
+            "page": 2,
+            "text": "13. Help: S Pay Global support by phone or email, and the Talikhidmat Centre by online form,\nphone or email."
           }
         ],
         "readings": [
           {
-            "clauseId": "4",
-            "status": "rule",
-            "plainSummary": "Households earning under RM4,670 a month are covered.",
+            "clauseId": "1",
+            "status": "no_rule",
+            "plainSummary": "States the purpose of SKAS: financial aid from the Sarawak Government for households and individuals earning RM5,000 and below to buy essential food items.",
             "quotes": [
-              "monthly gross household income below RM4,670"
+              "financial aid from the Sarawak Government to help households and individuals earning RM5,000 and below buy essential food items"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "2",
+            "status": "unclear",
+            "plainSummary": "Recipients must be Sarawakian, hold a K identification card, and live in Sarawak — these conditions cannot be expressed with the available eligibility fields.",
+            "quotes": [
+              "Recipients must be Sarawakian, hold a K identification card and live in Sarawak"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "3",
+            "status": "rule",
+            "plainSummary": "Recipients are drawn automatically from STR 2026 data; a person must already be on that recipient list.",
+            "quotes": [
+              "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically."
             ],
             "ruleIds": [
-              "R4"
+              "R3"
+            ]
+          },
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Category 1 covers married couples or single parents/widowed/divorced with eligible children whose gross monthly income is RM5,000 or below.",
+            "quotes": [
+              "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below"
+            ],
+            "ruleIds": [
+              "R4a",
+              "R4b"
+            ]
+          },
+          {
+            "clauseId": "5",
+            "status": "rule",
+            "plainSummary": "Category 2 covers singles or single parents/widowed/divorced with no eligible children, aged 21–59, with gross monthly income RM2,500 or below; the 19–20 disability age extension is omitted as the rule fields cannot enforce a disability flag.",
+            "quotes": [
+              "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59"
+            ],
+            "ruleIds": [
+              "R5a"
+            ]
+          },
+          {
+            "clauseId": "6",
+            "status": "rule",
+            "plainSummary": "Category 3 covers single/widowed/divorced seniors aged 60 and above with no eligible children and gross monthly income RM5,000 or below.",
+            "quotes": [
+              "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above"
+            ],
+            "ruleIds": [
+              "R6"
+            ]
+          },
+          {
+            "clauseId": "7",
+            "status": "rule",
+            "plainSummary": "No new applications or appeals are accepted for SKAS 2026; if a name is not on the list, there is no recourse.",
+            "quotes": [
+              "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted."
+            ],
+            "ruleIds": [
+              "R7"
+            ]
+          },
+          {
+            "clauseId": "8",
+            "status": "no_rule",
+            "plainSummary": "Payment is made in three phases on 10 March, 15 May and 10 November 2026.",
+            "quotes": [
+              "Payment is in three phases: 10 March, 15 May and 10 November 2026."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "9",
+            "status": "rule",
+            "plainSummary": "Recipients must register and activate their SKAS claim in person at an authorised Welfare Department or Talikhidmat Centre counter, and no proxy is allowed.",
+            "quotes": [
+              "To claim, the recipient must register and activate their SKAS claim in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R9"
             ]
           },
           {
             "clauseId": "10",
             "status": "rule",
-            "plainSummary": "Recipients must acknowledge the claim once themselves, using only the ways listed.",
+            "plainSummary": "Recipients must acknowledge in person at an authorised counter before mid-December 2026; no proxy is allowed, and missing the deadline excludes the recipient from the aid.",
             "quotes": [
-              "acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre"
+              "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf."
             ],
             "ruleIds": [
-              "R10"
+              "R10a",
+              "R10b"
             ]
+          },
+          {
+            "clauseId": "11",
+            "status": "no_rule",
+            "plainSummary": "There are no fees associated with SKAS.",
+            "quotes": [
+              "There are no fees."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "12",
+            "status": "unclear",
+            "plainSummary": "Bedridden recipients who cannot use the assistance personally should approach the Welfare Department of Sarawak — it is unclear whether a proxy step or special channel applies.",
+            "quotes": [
+              "If a recipient is bedridden and cannot use the assistance personally, they should approach the Welfare Department of Sarawak."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "13",
+            "status": "no_rule",
+            "plainSummary": "Lists the support contact channels available to applicants (S Pay Global and Talikhidmat Centre by phone, email, or online form).",
+            "quotes": [
+              "S Pay Global support by phone or email, and the Talikhidmat Centre by online form, phone or email."
+            ],
+            "ruleIds": []
           }
         ],
         "rules": [
           {
-            "id": "R4",
+            "id": "R3",
+            "clauseId": "3",
+            "quote": "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R4a",
             "clauseId": "4",
-            "quote": "monthly gross household income below RM4,670",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
             "source": "document",
             "kind": "eligibility",
-            "category": "Household",
+            "category": "Category 1 Household – married",
             "conditions": [
               {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "married"
+                ]
+              },
+              {
                 "field": "householdIncome",
-                "op": "<",
-                "value": 4670
+                "op": "<=",
+                "value": 5000
               }
             ]
           },
           {
-            "id": "R10",
-            "clauseId": "10",
-            "quote": "acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre",
+            "id": "R4b",
+            "clauseId": "4",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 1 Household – single parent/widowed/divorced with children",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": ">=",
+                "value": 1
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              }
+            ]
+          },
+          {
+            "id": "R5a",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59",
+            "source": "officer",
+            "kind": "eligibility",
+            "category": "Category 2 Single",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 21
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          },
+          {
+            "id": "R6",
+            "clauseId": "6",
+            "quote": "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 3 Senior Citizen without spouse",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "id": "R7",
+            "clauseId": "7",
+            "quote": "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R9",
+            "clauseId": "9",
+            "quote": "To claim, the recipient must register and activate their SKAS claim in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf.",
             "source": "document",
             "kind": "step",
-            "stepName": "acknowledge",
+            "stepName": "activate",
             "order": 1,
             "channels": [
               "counter"
             ],
             "proxyAllowed": false
+          },
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 2,
+            "channels": [
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "must be done before mid-December 2026",
+            "source": "officer",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "excluded"
           }
         ],
-        "questions": []
+        "questions": [
+          {
+            "id": "Q1",
+            "clauseId": "10",
+            "text": "What is the exact cut-off date for acknowledgement? The clause says \"before mid-December 2026\" but does not give a precise date.",
+            "proposedReading": "The deadline for acknowledgement is treated as some unspecified date in mid-December 2026; no exact date is recorded.",
+            "answer": {
+              "kind": "confirm"
+            }
+          },
+          {
+            "id": "Q2",
+            "clauseId": "10",
+            "text": "If a recipient acknowledges after the mid-December 2026 deadline, do they lose their aid entirely (excluded), or is some other outcome applied?",
+            "proposedReading": "Missing the acknowledgement deadline has an unknown outcome; the clause does not state that late acknowledgement leads to exclusion.",
+            "answer": {
+              "kind": "clarify",
+              "text": "Missing the mid-December 2026 acknowledgement deadline excludes the recipient from the aid (lateOutcome: excluded), consistent with version 1."
+            }
+          }
+        ]
       },
-      "confirmedAt": "2026-12-05T01:20:00.000Z",
       "intent": [
         "add_route"
       ],
-      "intentNote": "Add another way to complete a step",
       "editedClauseIds": [
+        "9",
         "10"
-      ]
+      ],
+      "intentNote": "Add another way to complete a step",
+      "confirmedAt": "2026-12-06T09:36:33.905Z"
     },
     {
       "number": 3,
@@ -167,95 +872,416 @@
         "family": "household_cash_aid",
         "clauses": [
           {
+            "id": "1",
+            "page": 1,
+            "text": "1. Purpose: financial aid from the Sarawak Government to help households and individuals\nearning RM5,000 and below buy essential food items.",
+            "heading": "SAMPLE POLICY: Sarawak Basic Needs Assistance (SKAS) 2026 Summary of the public service page at services.sarawak.gov.my, read on 26 Nov 2026. For demo use only, not an official text."
+          },
+          {
+            "id": "2",
+            "page": 1,
+            "text": "2. Recipients must be Sarawakian, hold a K identification card and live in Sarawak."
+          },
+          {
+            "id": "3",
+            "page": 1,
+            "text": "3. Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR\n2026 recipients who meet the SKAS criteria are identified automatically."
+          },
+          {
             "id": "4",
             "page": 1,
-            "text": "Category 1 Household: a household with a monthly gross household income below RM4,670 receives RM1,100."
+            "text": "4. Category 1 Household: married, or single parent, widow, widower or divorcee with eligible\nchildren; monthly gross income RM5,000 or below; no age limit; amount RM1,100."
+          },
+          {
+            "id": "5",
+            "page": 1,
+            "text": "5. Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible\nchildren; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities\naged 19 to 59; amount RM375."
+          },
+          {
+            "id": "6",
+            "page": 1,
+            "text": "6. Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or\ndivorcee without eligible children; monthly gross income RM5,000 or below; age 60 and\nabove; amount RM600."
+          },
+          {
+            "id": "7",
+            "page": 1,
+            "text": "7. No new applications or appeals are opened for SKAS 2026. If a name is not listed, new\napplications or appeals are not accepted."
+          },
+          {
+            "id": "8",
+            "page": 2,
+            "text": "8. Payment is in three phases: 10 March, 15 May and 10 November 2026."
+          },
+          {
+            "id": "9",
+            "page": 2,
+            "text": "To claim, the recipient must register and activate their SKAS claim through the S Pay Global app or in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf."
           },
           {
             "id": "10",
             "page": 2,
-            "text": "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may acknowledge on the recipient's behalf."
+            "text": "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026, or the recipient is excluded from the aid. No one may acknowledge on the recipient's behalf."
+          },
+          {
+            "id": "11",
+            "page": 2,
+            "text": "11. There are no fees."
+          },
+          {
+            "id": "12",
+            "page": 2,
+            "text": "12. If a recipient is bedridden and cannot use the assistance personally, they should approach\nthe Welfare Department of Sarawak."
+          },
+          {
+            "id": "13",
+            "page": 2,
+            "text": "13. Help: S Pay Global support by phone or email, and the Talikhidmat Centre by online form,\nphone or email."
           }
         ],
         "readings": [
           {
-            "clauseId": "4",
-            "status": "rule",
-            "plainSummary": "Households earning under RM4,670 a month are covered.",
+            "clauseId": "1",
+            "status": "no_rule",
+            "plainSummary": "States the purpose of SKAS: financial aid from the Sarawak Government for households and individuals earning RM5,000 and below to buy essential food items.",
             "quotes": [
-              "monthly gross household income below RM4,670"
+              "financial aid from the Sarawak Government to help households and individuals earning RM5,000 and below buy essential food items"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "2",
+            "status": "unclear",
+            "plainSummary": "Recipients must be Sarawakian, hold a K identification card, and live in Sarawak — these conditions cannot be expressed with the available eligibility fields.",
+            "quotes": [
+              "Recipients must be Sarawakian, hold a K identification card and live in Sarawak"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "3",
+            "status": "rule",
+            "plainSummary": "Recipients are drawn automatically from STR 2026 data; a person must already be on that recipient list.",
+            "quotes": [
+              "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically."
             ],
             "ruleIds": [
-              "R4"
+              "R3"
+            ]
+          },
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Category 1 covers married couples or single parents/widowed/divorced with eligible children whose gross monthly income is RM5,000 or below.",
+            "quotes": [
+              "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below"
+            ],
+            "ruleIds": [
+              "R4a",
+              "R4b"
+            ]
+          },
+          {
+            "clauseId": "5",
+            "status": "rule",
+            "plainSummary": "Category 2 covers singles or single parents/widowed/divorced with no eligible children, aged 21–59, with gross monthly income RM2,500 or below; the 19–20 disability age extension is omitted as the rule fields cannot enforce a disability flag.",
+            "quotes": [
+              "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59"
+            ],
+            "ruleIds": [
+              "R5a"
+            ]
+          },
+          {
+            "clauseId": "6",
+            "status": "rule",
+            "plainSummary": "Category 3 covers single/widowed/divorced seniors aged 60 and above with no eligible children and gross monthly income RM5,000 or below.",
+            "quotes": [
+              "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above"
+            ],
+            "ruleIds": [
+              "R6"
+            ]
+          },
+          {
+            "clauseId": "7",
+            "status": "rule",
+            "plainSummary": "No new applications or appeals are accepted for SKAS 2026; if a name is not on the list, there is no recourse.",
+            "quotes": [
+              "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted."
+            ],
+            "ruleIds": [
+              "R7"
+            ]
+          },
+          {
+            "clauseId": "8",
+            "status": "no_rule",
+            "plainSummary": "Payment is made in three phases on 10 March, 15 May and 10 November 2026.",
+            "quotes": [
+              "Payment is in three phases: 10 March, 15 May and 10 November 2026."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "9",
+            "status": "rule",
+            "plainSummary": "Recipients must register and activate their SKAS claim via the S Pay Global app or in person at an authorised counter; no proxy is allowed.",
+            "quotes": [
+              "To claim, the recipient must register and activate their SKAS claim through the S Pay Global app or in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R9"
             ]
           },
           {
             "clauseId": "10",
             "status": "rule",
-            "plainSummary": "Recipients must acknowledge the claim once themselves, using only the ways listed.",
+            "plainSummary": "Recipients must acknowledge their claim via the S Pay Global app or at an authorised counter before mid-December 2026, covering all three phases, and late acknowledgement results in exclusion; no proxy is allowed.",
             "quotes": [
-              "acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre"
+              "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026, or the recipient is excluded from the aid. No one may acknowledge on the recipient's behalf."
             ],
             "ruleIds": [
-              "R10"
+              "R10a",
+              "R10b"
             ]
+          },
+          {
+            "clauseId": "11",
+            "status": "no_rule",
+            "plainSummary": "There are no fees associated with SKAS.",
+            "quotes": [
+              "There are no fees."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "12",
+            "status": "unclear",
+            "plainSummary": "Bedridden recipients who cannot use the assistance personally should approach the Welfare Department of Sarawak — it is unclear whether a proxy step or special channel applies.",
+            "quotes": [
+              "If a recipient is bedridden and cannot use the assistance personally, they should approach the Welfare Department of Sarawak."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "13",
+            "status": "no_rule",
+            "plainSummary": "Lists the support contact channels available to applicants (S Pay Global and Talikhidmat Centre by phone, email, or online form).",
+            "quotes": [
+              "S Pay Global support by phone or email, and the Talikhidmat Centre by online form, phone or email."
+            ],
+            "ruleIds": []
           }
         ],
         "rules": [
           {
-            "id": "R4",
+            "id": "R3",
+            "clauseId": "3",
+            "quote": "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R4a",
             "clauseId": "4",
-            "quote": "monthly gross household income below RM4,670",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
             "source": "document",
             "kind": "eligibility",
-            "category": "Household",
+            "category": "Category 1 Household – married",
             "conditions": [
               {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "married"
+                ]
+              },
+              {
                 "field": "householdIncome",
-                "op": "<",
-                "value": 4670
+                "op": "<=",
+                "value": 5000
               }
             ]
           },
           {
-            "id": "R10",
-            "clauseId": "10",
-            "quote": "acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre",
+            "id": "R4b",
+            "clauseId": "4",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 1 Household – single parent/widowed/divorced with children",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": ">=",
+                "value": 1
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              }
+            ]
+          },
+          {
+            "id": "R5a",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59",
+            "source": "officer",
+            "kind": "eligibility",
+            "category": "Category 2 Single",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 21
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          },
+          {
+            "id": "R6",
+            "clauseId": "6",
+            "quote": "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 3 Senior Citizen without spouse",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "id": "R7",
+            "clauseId": "7",
+            "quote": "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R9",
+            "clauseId": "9",
+            "quote": "To claim, the recipient must register and activate their SKAS claim through the S Pay Global app or in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf.",
             "source": "document",
             "kind": "step",
-            "stepName": "acknowledge",
+            "stepName": "activate",
             "order": 1,
             "channels": [
               "app",
               "counter"
             ],
             "proxyAllowed": false
+          },
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026, or the recipient is excluded from the aid. No one may acknowledge on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 2,
+            "channels": [
+              "app",
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "must be done before mid-December 2026, or the recipient is excluded from the aid",
+            "source": "document",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "excluded"
           }
         ],
-        "questions": []
+        "questions": [
+          {
+            "id": "Q1",
+            "clauseId": "10",
+            "text": "The clause says acknowledgement must be done 'before mid-December 2026'. What is the exact cut-off date?",
+            "proposedReading": "The deadline for acknowledgement is treated as some unspecified date in mid-December 2026; missing it results in exclusion from the aid.",
+            "answer": {
+              "kind": "confirm"
+            }
+          }
+        ]
       },
-      "confirmedAt": "2026-12-05T01:35:00.000Z",
       "intent": [
         "add_route"
       ],
-      "intentNote": "Add another way to complete a step",
       "editedClauseIds": [
+        "9",
         "10"
-      ]
+      ],
+      "intentNote": "Keep the app and add an authorised counter option",
+      "confirmedAt": "2026-12-06T09:37:06.281Z"
     }
   ],
-  "population": {
-    "mode": "public",
-    "states": [
-      "SWK",
-      "SGR"
-    ]
-  },
   "suite": [
     {
       "id": "CZ-0001",
       "name": "Nur Aisyah binti Hamzah",
-      "story": "Nur Aisyah binti Hamzah, 22, earns RM3,900 a month.",
+      "story": "Nur Aisyah binti Hamzah, 16, earns RM4,230 a month.",
       "facts": [
         {
           "key": "state",
@@ -264,12 +1290,12 @@
         },
         {
           "key": "householdIncome",
-          "value": 3900,
+          "value": 4230,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 22,
+          "value": 16,
           "source": "assumed"
         },
         {
@@ -315,7 +1341,7 @@
     {
       "id": "CZ-0002",
       "name": "Lim Wei Jie",
-      "story": "Lim Wei Jie, 29, earns RM3,900 a month: can't use the app, can't reach a counter.",
+      "story": "Lim Wei Jie, 21, earns RM4,230 a month: can't use the app, can't reach a counter, not on the recipient list, acts after the deadline.",
       "facts": [
         {
           "key": "state",
@@ -324,17 +1350,17 @@
         },
         {
           "key": "householdIncome",
-          "value": 3900,
+          "value": 4230,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 29,
+          "value": 21,
           "source": "assumed"
         },
         {
           "key": "householdType",
-          "value": "single_parent",
+          "value": "married",
           "source": "assumed"
         },
         {
@@ -344,7 +1370,7 @@
         },
         {
           "key": "onRecipientList",
-          "value": true,
+          "value": false,
           "source": "assumed"
         },
         {
@@ -364,7 +1390,7 @@
         },
         {
           "key": "actsOnDay",
-          "value": "in_window",
+          "value": "after_deadline",
           "source": "assumed"
         }
       ],
@@ -375,7 +1401,7 @@
     {
       "id": "CZ-0003",
       "name": "Linda anak Ngelai",
-      "story": "Linda anak Ngelai, 36, earns RM3,900 a month: app access unknown.",
+      "story": "Linda anak Ngelai, 22, earns RM4,230 a month: app access unknown, not on the recipient list.",
       "facts": [
         {
           "key": "state",
@@ -384,17 +1410,17 @@
         },
         {
           "key": "householdIncome",
-          "value": 3900,
+          "value": 4230,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 36,
+          "value": 22,
           "source": "assumed"
         },
         {
           "key": "householdType",
-          "value": "widowed",
+          "value": "married",
           "source": "assumed"
         },
         {
@@ -404,7 +1430,7 @@
         },
         {
           "key": "onRecipientList",
-          "value": true,
+          "value": false,
           "source": "assumed"
         },
         {
@@ -435,7 +1461,7 @@
     {
       "id": "CZ-0004",
       "name": "Rajesh a/l Muniandy",
-      "story": "Rajesh a/l Muniandy, 43, earns RM4,670 a month: can't reach a counter.",
+      "story": "Rajesh a/l Muniandy, 16, earns RM5,000 a month: can't use the app, acts after the deadline.",
       "facts": [
         {
           "key": "state",
@@ -444,82 +1470,22 @@
         },
         {
           "key": "householdIncome",
-          "value": 4670,
+          "value": 5000,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 43,
+          "value": 16,
           "source": "assumed"
         },
         {
           "key": "householdType",
-          "value": "divorced",
+          "value": "married",
           "source": "assumed"
         },
         {
           "key": "eligibleChildren",
           "value": 3,
-          "source": "assumed"
-        },
-        {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
-          "key": "appAccess",
-          "value": "usable",
-          "source": "assumed"
-        },
-        {
-          "key": "counterReachable",
-          "value": false,
-          "source": "assumed"
-        },
-        {
-          "key": "hasHelper",
-          "value": false,
-          "source": "assumed"
-        },
-        {
-          "key": "actsOnDay",
-          "value": "in_window",
-          "source": "assumed"
-        }
-      ],
-      "origin": "pairwise",
-      "round": 1,
-      "createdInVersion": 1
-    },
-    {
-      "id": "CZ-0005",
-      "name": "Ahmad Faiz bin Ismail",
-      "story": "Ahmad Faiz bin Ismail, 50, earns RM4,670 a month: can't use the app.",
-      "facts": [
-        {
-          "key": "state",
-          "value": "SWK",
-          "source": "data"
-        },
-        {
-          "key": "householdIncome",
-          "value": 4670,
-          "source": "assumed"
-        },
-        {
-          "key": "age",
-          "value": 50,
-          "source": "assumed"
-        },
-        {
-          "key": "householdType",
-          "value": "single",
-          "source": "assumed"
-        },
-        {
-          "key": "eligibleChildren",
-          "value": 0,
           "source": "assumed"
         },
         {
@@ -535,6 +1501,66 @@
         {
           "key": "counterReachable",
           "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "after_deadline",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0005",
+      "name": "Ahmad Faiz bin Ismail",
+      "story": "Ahmad Faiz bin Ismail, 21, earns RM5,000 a month: can't reach a counter.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SGR",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 5000,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 21,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
           "source": "assumed"
         },
         {
@@ -555,7 +1581,7 @@
     {
       "id": "CZ-0006",
       "name": "Tan Mei Ling",
-      "story": "Tan Mei Ling, 57, earns RM4,670 a month: app access unknown, can't reach a counter.",
+      "story": "Tan Mei Ling, 22, earns RM5,000 a month: can't reach a counter, not on the recipient list, acts after the deadline.",
       "facts": [
         {
           "key": "state",
@@ -564,12 +1590,12 @@
         },
         {
           "key": "householdIncome",
-          "value": 4670,
+          "value": 5000,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 57,
+          "value": 22,
           "source": "assumed"
         },
         {
@@ -580,6 +1606,66 @@
         {
           "key": "eligibleChildren",
           "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "after_deadline",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0007",
+      "name": "Ugak anak Bujang",
+      "story": "Ugak anak Bujang, 16, earns RM5,001 a month: app access unknown, can't reach a counter, acts after the deadline.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 5001,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 16,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
           "source": "assumed"
         },
         {
@@ -604,7 +1690,7 @@
         },
         {
           "key": "actsOnDay",
-          "value": "in_window",
+          "value": "after_deadline",
           "source": "assumed"
         }
       ],
@@ -613,38 +1699,38 @@
       "createdInVersion": 1
     },
     {
-      "id": "CZ-0007",
-      "name": "Ugak anak Bujang",
-      "story": "Ugak anak Bujang, 64, earns RM4,671 a month.",
+      "id": "CZ-0008",
+      "name": "Kavitha a/p Subramaniam",
+      "story": "Kavitha a/p Subramaniam, 21, earns RM5,001 a month: not on the recipient list.",
       "facts": [
         {
           "key": "state",
-          "value": "SGR",
+          "value": "SWK",
           "source": "data"
         },
         {
           "key": "householdIncome",
-          "value": 4671,
+          "value": 5001,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 64,
+          "value": 21,
           "source": "assumed"
         },
         {
           "key": "householdType",
-          "value": "single_parent",
+          "value": "married",
           "source": "assumed"
         },
         {
           "key": "eligibleChildren",
-          "value": 2,
+          "value": 3,
           "source": "assumed"
         },
         {
           "key": "onRecipientList",
-          "value": true,
+          "value": false,
           "source": "assumed"
         },
         {
@@ -673,88 +1759,28 @@
       "createdInVersion": 1
     },
     {
-      "id": "CZ-0008",
-      "name": "Kavitha a/p Subramaniam",
-      "story": "Kavitha a/p Subramaniam, 26, earns RM4,671 a month: can't use the app, can't reach a counter.",
-      "facts": [
-        {
-          "key": "state",
-          "value": "SWK",
-          "source": "data"
-        },
-        {
-          "key": "householdIncome",
-          "value": 4671,
-          "source": "assumed"
-        },
-        {
-          "key": "age",
-          "value": 26,
-          "source": "assumed"
-        },
-        {
-          "key": "householdType",
-          "value": "widowed",
-          "source": "assumed"
-        },
-        {
-          "key": "eligibleChildren",
-          "value": 3,
-          "source": "assumed"
-        },
-        {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
-          "key": "appAccess",
-          "value": "not_usable",
-          "source": "assumed"
-        },
-        {
-          "key": "counterReachable",
-          "value": false,
-          "source": "assumed"
-        },
-        {
-          "key": "hasHelper",
-          "value": false,
-          "source": "assumed"
-        },
-        {
-          "key": "actsOnDay",
-          "value": "in_window",
-          "source": "assumed"
-        }
-      ],
-      "origin": "pairwise",
-      "round": 1,
-      "createdInVersion": 1
-    },
-    {
       "id": "CZ-0009",
       "name": "Siti Khadijah binti Omar",
-      "story": "Siti Khadijah binti Omar, 33, earns RM4,671 a month: app access unknown.",
+      "story": "Siti Khadijah binti Omar, 22, earns RM5,001 a month: can't use the app.",
       "facts": [
         {
           "key": "state",
-          "value": "SWK",
+          "value": "SGR",
           "source": "data"
         },
         {
           "key": "householdIncome",
-          "value": 4671,
+          "value": 5001,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 33,
+          "value": 22,
           "source": "assumed"
         },
         {
           "key": "householdType",
-          "value": "divorced",
+          "value": "married",
           "source": "assumed"
         },
         {
@@ -769,8 +1795,8 @@
         },
         {
           "key": "appAccess",
-          "value": "unknown",
-          "source": "unknown"
+          "value": "not_usable",
+          "source": "assumed"
         },
         {
           "key": "counterReachable",
@@ -795,7 +1821,67 @@
     {
       "id": "CZ-0010",
       "name": "Lee Kok Hin",
-      "story": "Lee Kok Hin, 40, earns RM4,670 a month.",
+      "story": "Lee Kok Hin, 21, earns RM5,000 a month: app access unknown.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "data"
+        },
+        {
+          "key": "householdIncome",
+          "value": 5000,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 21,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "unknown"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-0011",
+      "name": "Juliana Gansau",
+      "story": "Juliana Gansau, 16, earns RM4,230 a month: not on the recipient list.",
       "facts": [
         {
           "key": "state",
@@ -804,17 +1890,377 @@
         },
         {
           "key": "householdIncome",
-          "value": 4670,
+          "value": 4230,
           "source": "assumed"
         },
         {
           "key": "age",
-          "value": 40,
+          "value": 16,
           "source": "assumed"
         },
         {
           "key": "householdType",
-          "value": "single",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "pairwise",
+      "round": 1,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0001",
+      "name": "Dayang Norizan binti Kipli",
+      "story": "A bedridden widow in a rural Sarawak kampung, she cannot operate a smartphone and relies entirely on her adult daughter for daily care. Her daughter has never checked whether the app works for her mother.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4230,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "unknown"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "architect",
+      "round": 2,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0002",
+      "name": "Jeffery Anak Linggi",
+      "story": "A young man living in a remote Orang Ulu longhouse deep upriver in Sarawak, the nearest service counter requires a full day's boat journey and his old phone cannot run the app. He only learns about the scheme after the acknowledgement window has closed.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4230,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 16,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "after_deadline",
+          "source": "assumed"
+        }
+      ],
+      "origin": "architect",
+      "round": 2,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0003",
+      "name": "Siti Rohani binti Musa",
+      "story": "A recently widowed mother in Sarawak who was the sole caregiver for her late husband; she is now raising her children alone and her income sits exactly at the household category limit. She tries to claim on time but discovers her name is missing from the list.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 5000,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 16,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "architect",
+      "round": 2,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0004",
+      "name": "Mohd Faizal bin Hamdan",
+      "story": "A divorcee in Selangor who holds a Sarawak K identification card and believes he is still entitled to Sarawak-based schemes because he was born there. He acts within the claim window but has never needed the app before.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SGR",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4230,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 16,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 3,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "unknown",
+          "source": "unknown"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "architect",
+      "round": 2,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0005",
+      "name": "Puan Valentina Sibat",
+      "story": "A senior citizen in Sarawak who lives alone after her husband passed away; she has no children to help her and her income is exactly at the senior category threshold. She tries to use the app herself but finds it unusable due to failing eyesight.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 5000,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": true,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "in_window",
+          "source": "assumed"
+        }
+      ],
+      "origin": "architect",
+      "round": 2,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0006",
+      "name": "Encik Rosaidi bin Taib",
+      "story": "A full-time unpaid caregiver for his disabled sibling in Sarawak, he has no personal income of his own and his household earnings fall below any applicable limit. He is on the recipient list but only attempts to acknowledge the claim after the December deadline has passed.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 4230,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 21,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
           "source": "assumed"
         },
         {
@@ -844,27 +2290,47 @@
         },
         {
           "key": "actsOnDay",
-          "value": "in_window",
+          "value": "after_deadline",
           "source": "assumed"
         }
       ],
-      "origin": "pairwise",
-      "round": 1,
+      "origin": "architect",
+      "round": 2,
       "createdInVersion": 1
     },
     {
-      "id": "H1",
-      "name": "Faridah",
-      "story": "Faridah sells kuih from a stall in Kuching and does most of her paperwork on her phone.",
+      "id": "CZ-R2-0007",
+      "name": "Noorlaila binti Suhaimi",
+      "story": "A single woman in Selangor who relocated from Sarawak for work and whose income now exceeds the single-category ceiling; she is still on the Sarawak recipient list from a previous cycle and acts within the claim window.",
       "facts": [
         {
           "key": "state",
-          "value": "SWK",
+          "value": "SGR",
           "source": "assumed"
         },
         {
           "key": "householdIncome",
-          "value": 4669,
+          "value": 5001,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 16,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
           "source": "assumed"
         },
         {
@@ -874,96 +2340,6 @@
         },
         {
           "key": "counterReachable",
-          "value": true,
-          "source": "assumed"
-        },
-        {
-          "key": "hasHelper",
-          "value": false,
-          "source": "assumed"
-        },
-        {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
-          "key": "actsOnDay",
-          "value": "in_window",
-          "source": "assumed"
-        }
-      ],
-      "origin": "pairwise",
-      "round": 1,
-      "createdInVersion": 1
-    },
-    {
-      "id": "H2",
-      "name": "Bob",
-      "story": "Bob is a retired fisherman in Sibu whose old phone cannot run the app, though the district office is a short bus ride away.",
-      "facts": [
-        {
-          "key": "state",
-          "value": "SWK",
-          "source": "assumed"
-        },
-        {
-          "key": "householdIncome",
-          "value": 3900,
-          "source": "assumed"
-        },
-        {
-          "key": "appAccess",
-          "value": "not_usable",
-          "source": "assumed"
-        },
-        {
-          "key": "counterReachable",
-          "value": true,
-          "source": "assumed"
-        },
-        {
-          "key": "hasHelper",
-          "value": false,
-          "source": "assumed"
-        },
-        {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
-          "key": "actsOnDay",
-          "value": "in_window",
-          "source": "assumed"
-        }
-      ],
-      "origin": "pairwise",
-      "round": 1,
-      "createdInVersion": 1
-    },
-    {
-      "id": "H3",
-      "name": "Kong Ah Seng",
-      "story": "Kong Ah Seng grows pepper near Serian, has no smartphone and lives far from any office.",
-      "facts": [
-        {
-          "key": "state",
-          "value": "SWK",
-          "source": "assumed"
-        },
-        {
-          "key": "householdIncome",
-          "value": 3100,
-          "source": "assumed"
-        },
-        {
-          "key": "appAccess",
-          "value": "not_usable",
-          "source": "assumed"
-        },
-        {
-          "key": "counterReachable",
           "value": false,
           "source": "assumed"
         },
@@ -973,24 +2349,19 @@
           "source": "assumed"
         },
         {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
           "key": "actsOnDay",
           "value": "in_window",
           "source": "assumed"
         }
       ],
-      "origin": "pairwise",
-      "round": 1,
+      "origin": "architect",
+      "round": 2,
       "createdInVersion": 1
     },
     {
-      "id": "H4",
-      "name": "Mary anak Jalong",
-      "story": "Mary anak Jalong lives in a longhouse up the Rajang, and nobody has checked whether she can use the app.",
+      "id": "CZ-R2-0008",
+      "name": "Ting Siaw Fong",
+      "story": "An elderly woman in Sarawak who lives with her adult son; she was recently diagnosed with a cognitive condition that makes using any digital device impossible, and no one at home has verified whether the app can be used on her behalf.",
       "facts": [
         {
           "key": "state",
@@ -999,13 +2370,33 @@
         },
         {
           "key": "householdIncome",
-          "value": 4200,
+          "value": 4230,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 3,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
           "source": "assumed"
         },
         {
           "key": "appAccess",
           "value": "unknown",
-          "source": "assumed"
+          "source": "unknown"
         },
         {
           "key": "counterReachable",
@@ -1018,33 +2409,48 @@
           "source": "assumed"
         },
         {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
           "key": "actsOnDay",
           "value": "in_window",
           "source": "assumed"
         }
       ],
-      "origin": "pairwise",
-      "round": 1,
+      "origin": "architect",
+      "round": 2,
       "createdInVersion": 1
     },
     {
-      "id": "H5",
-      "name": "Ravi",
-      "story": "Ravi is a clerk in Miri whose household earns exactly RM4,670 a month.",
+      "id": "CZ-R2-0009",
+      "name": "Ahmad Nazri bin Othman",
+      "story": "A person with a registered disability living in Selangor who was previously a Sarawak resident; his income sits exactly at the single-category limit and he is not on the recipient list, but he acts within the acknowledgement window.",
       "facts": [
         {
           "key": "state",
-          "value": "SWK",
+          "value": "SGR",
           "source": "assumed"
         },
         {
           "key": "householdIncome",
-          "value": 4670,
+          "value": 5000,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 16,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 0,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
           "source": "assumed"
         },
         {
@@ -1063,24 +2469,19 @@
           "source": "assumed"
         },
         {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
           "key": "actsOnDay",
           "value": "in_window",
           "source": "assumed"
         }
       ],
-      "origin": "pairwise",
-      "round": 1,
+      "origin": "architect",
+      "round": 2,
       "createdInVersion": 1
     },
     {
-      "id": "H6",
-      "name": "Nurul",
-      "story": "Nurul works shifts at a clinic in Bintulu and her household earns RM4,671 a month.",
+      "id": "CZ-R2-0010",
+      "name": "Irene Anak Landong",
+      "story": "A middle-aged single mother in a Sarawak longhouse community whose income is well above the household category limit; she is not on the recipient list and her phone cannot run the app, yet she hears about the scheme and tries to claim after the deadline.",
       "facts": [
         {
           "key": "state",
@@ -1089,7 +2490,87 @@
         },
         {
           "key": "householdIncome",
-          "value": 4671,
+          "value": 5001,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 1,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "appAccess",
+          "value": "not_usable",
+          "source": "assumed"
+        },
+        {
+          "key": "counterReachable",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "hasHelper",
+          "value": false,
+          "source": "assumed"
+        },
+        {
+          "key": "actsOnDay",
+          "value": "after_deadline",
+          "source": "assumed"
+        }
+      ],
+      "origin": "architect",
+      "round": 2,
+      "createdInVersion": 1
+    },
+    {
+      "id": "CZ-R2-0011",
+      "name": "Zulkifli bin Awang",
+      "story": "A recently widowed senior man in Sarawak whose income now exceeds the threshold after inheriting his late wife's pension; he is still on the recipient list from an earlier check and can reach a counter but cannot use the app on his own.",
+      "facts": [
+        {
+          "key": "state",
+          "value": "SWK",
+          "source": "assumed"
+        },
+        {
+          "key": "householdIncome",
+          "value": 5001,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 2,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": true,
           "source": "assumed"
         },
         {
@@ -1108,39 +2589,54 @@
           "source": "assumed"
         },
         {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
           "key": "actsOnDay",
           "value": "in_window",
           "source": "assumed"
         }
       ],
-      "origin": "pairwise",
-      "round": 1,
+      "origin": "architect",
+      "round": 2,
       "createdInVersion": 1
     },
     {
-      "id": "H7",
-      "name": "Siti",
-      "story": "Siti is a young mother in Lawas who uses the app easily but cannot get to a counter.",
+      "id": "CZ-R2-0012",
+      "name": "Nurul Aisyah binti Ramlee",
+      "story": "A young woman in Selangor whose income exactly meets the single-category ceiling; she is not on the recipient list and acts within the window, but the app status on her borrowed phone has never been confirmed.",
       "facts": [
         {
           "key": "state",
-          "value": "SWK",
+          "value": "SGR",
           "source": "assumed"
         },
         {
           "key": "householdIncome",
-          "value": 4000,
+          "value": 5000,
+          "source": "assumed"
+        },
+        {
+          "key": "age",
+          "value": 22,
+          "source": "assumed"
+        },
+        {
+          "key": "householdType",
+          "value": "married",
+          "source": "assumed"
+        },
+        {
+          "key": "eligibleChildren",
+          "value": 3,
+          "source": "assumed"
+        },
+        {
+          "key": "onRecipientList",
+          "value": false,
           "source": "assumed"
         },
         {
           "key": "appAccess",
-          "value": "usable",
-          "source": "assumed"
+          "value": "unknown",
+          "source": "unknown"
         },
         {
           "key": "counterReachable",
@@ -1153,18 +2649,13 @@
           "source": "assumed"
         },
         {
-          "key": "onRecipientList",
-          "value": true,
-          "source": "assumed"
-        },
-        {
           "key": "actsOnDay",
           "value": "in_window",
           "source": "assumed"
         }
       ],
-      "origin": "pairwise",
-      "round": 1,
+      "origin": "architect",
+      "round": 2,
       "createdInVersion": 1
     }
   ],
@@ -1173,7 +2664,7 @@
       "id": "run-1",
       "version": 1,
       "status": "done",
-      "rounds": 1,
+      "rounds": 2,
       "journeys": [
         {
           "citizenId": "CZ-0001",
@@ -1181,18 +2672,53 @@
           "outcome": "route_open",
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "pass",
-              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "pass",
+              "detail": "Can activate S Pay Global account in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to install S Pay Global app",
+              "clauseId": "9",
+              "ruleId": "R9b",
+              "result": "pass",
+              "detail": "Can install S Pay Global app in the app, as clause 9 allows"
             },
             {
               "label": "How to acknowledge",
               "clauseId": "10",
-              "ruleId": "R10",
+              "ruleId": "R10a",
               "result": "pass",
               "detail": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10b",
+              "result": "pass",
+              "detail": "Acts in time to acknowledge before the deadline in clause 10"
             }
           ],
           "routeVia": "app"
@@ -1202,25 +2728,25 @@
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "pass",
-              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
             },
             {
-              "label": "How to acknowledge",
-              "clauseId": "10",
-              "ruleId": "R10",
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
               "result": "fail",
-              "detail": "Can't use the app and clause 10 allows no other way to acknowledge"
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
             }
           ],
           "outcome": "blocked",
           "blockedBy": {
-            "ruleId": "R10",
-            "clauseId": "10",
-            "requirement": "step:acknowledge:channel"
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
           }
         },
         {
@@ -1228,26 +2754,25 @@
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "pass",
-              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
             },
             {
-              "label": "How to acknowledge",
-              "clauseId": "10",
-              "ruleId": "R10",
-              "result": "unknown",
-              "detail": "Whether they can use the app is not known, so clause 10 can't be checked"
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "fail",
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
             }
           ],
-          "outcome": "unknown",
-          "unknownCause": {
-            "kind": "citizen_fact",
-            "factKey": "appAccess",
-            "ruleId": "R10",
-            "clauseId": "10"
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
           }
         },
         {
@@ -1255,53 +2780,155 @@
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
               "result": "fail",
-              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+              "detail": "Can't use the app and clause 9 allows no other way to activate S Pay Global account"
             }
           ],
-          "outcome": "excluded"
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R9a",
+            "clauseId": "9",
+            "requirement": "step:activate S Pay Global account:channel"
+          }
         },
         {
           "citizenId": "CZ-0005",
           "version": 1,
+          "outcome": "route_open",
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
-              "result": "fail",
-              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "pass",
+              "detail": "Can activate S Pay Global account in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to install S Pay Global app",
+              "clauseId": "9",
+              "ruleId": "R9b",
+              "result": "pass",
+              "detail": "Can install S Pay Global app in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10a",
+              "result": "pass",
+              "detail": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10b",
+              "result": "pass",
+              "detail": "Acts in time to acknowledge before the deadline in clause 10"
             }
           ],
-          "outcome": "excluded"
+          "routeVia": "app"
         },
         {
           "citizenId": "CZ-0006",
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
               "result": "fail",
-              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
             }
           ],
-          "outcome": "excluded"
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
+          }
         },
         {
           "citizenId": "CZ-0007",
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "fail",
-              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+              "detail": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 1 Household – single parent/widowed/divorced with children",
+              "clauseId": "4",
+              "ruleId": "R4b",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 2 Single",
+              "clauseId": "5",
+              "ruleId": "R5a",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 5"
+            },
+            {
+              "label": "Who is covered: Category 3 Senior Citizen without spouse",
+              "clauseId": "6",
+              "ruleId": "R6",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 6"
             }
           ],
           "outcome": "excluded"
@@ -1311,11 +2938,32 @@
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "fail",
-              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+              "detail": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 1 Household – single parent/widowed/divorced with children",
+              "clauseId": "4",
+              "ruleId": "R4b",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 2 Single",
+              "clauseId": "5",
+              "ruleId": "R5a",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 5"
+            },
+            {
+              "label": "Who is covered: Category 3 Senior Citizen without spouse",
+              "clauseId": "6",
+              "ruleId": "R6",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 6"
             }
           ],
           "outcome": "excluded"
@@ -1325,11 +2973,32 @@
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "fail",
-              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+              "detail": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 1 Household – single parent/widowed/divorced with children",
+              "clauseId": "4",
+              "ruleId": "R4b",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 2 Single",
+              "clauseId": "5",
+              "ruleId": "R5a",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 5"
+            },
+            {
+              "label": "Who is covered: Category 3 Senior Citizen without spouse",
+              "clauseId": "6",
+              "ruleId": "R6",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 6"
             }
           ],
           "outcome": "excluded"
@@ -1339,190 +3008,553 @@
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
-              "result": "fail",
-              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
-            }
-          ],
-          "outcome": "excluded"
-        },
-        {
-          "citizenId": "H1",
-          "version": 1,
-          "outcome": "route_open",
-          "steps": [
-            {
-              "label": "Who is covered: Household",
-              "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "pass",
-              "detail": "Household income RM4,669 is under the RM4,670 limit in clause 4"
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
             },
             {
-              "label": "How to acknowledge",
-              "clauseId": "10",
-              "ruleId": "R10",
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
               "result": "pass",
-              "detail": "Can acknowledge in the app, as clause 10 allows"
-            }
-          ],
-          "routeVia": "app"
-        },
-        {
-          "citizenId": "H2",
-          "version": 1,
-          "steps": [
-            {
-              "label": "Who is covered: Household",
-              "clauseId": "4",
-              "ruleId": "R4",
-              "result": "pass",
-              "detail": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+              "detail": "On the recipient list that clause 3 relies on"
             },
             {
-              "label": "How to acknowledge",
-              "clauseId": "10",
-              "ruleId": "R10",
-              "result": "fail",
-              "detail": "Can't use the app and clause 10 allows no other way to acknowledge"
-            }
-          ],
-          "outcome": "blocked",
-          "blockedBy": {
-            "ruleId": "R10",
-            "clauseId": "10",
-            "requirement": "step:acknowledge:channel"
-          }
-        },
-        {
-          "citizenId": "H3",
-          "version": 1,
-          "steps": [
-            {
-              "label": "Who is covered: Household",
-              "clauseId": "4",
-              "ruleId": "R4",
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
               "result": "pass",
-              "detail": "Household income RM3,100 is under the RM4,670 limit in clause 4"
+              "detail": "On the recipient list that clause 7 relies on"
             },
             {
-              "label": "How to acknowledge",
-              "clauseId": "10",
-              "ruleId": "R10",
-              "result": "fail",
-              "detail": "Can't use the app and clause 10 allows no other way to acknowledge"
-            }
-          ],
-          "outcome": "blocked",
-          "blockedBy": {
-            "ruleId": "R10",
-            "clauseId": "10",
-            "requirement": "step:acknowledge:channel"
-          }
-        },
-        {
-          "citizenId": "H4",
-          "version": 1,
-          "steps": [
-            {
-              "label": "Who is covered: Household",
-              "clauseId": "4",
-              "ruleId": "R4",
-              "result": "pass",
-              "detail": "Household income RM4,200 is under the RM4,670 limit in clause 4"
-            },
-            {
-              "label": "How to acknowledge",
-              "clauseId": "10",
-              "ruleId": "R10",
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
               "result": "unknown",
-              "detail": "Whether they can use the app is not known, so clause 10 can't be checked"
+              "detail": "Whether they can use the app is not known, so clause 9 can't be checked"
             }
           ],
           "outcome": "unknown",
           "unknownCause": {
             "kind": "citizen_fact",
             "factKey": "appAccess",
-            "ruleId": "R10",
-            "clauseId": "10"
+            "ruleId": "R9a",
+            "clauseId": "9"
           }
         },
         {
-          "citizenId": "H5",
+          "citizenId": "CZ-0011",
           "version": 1,
           "steps": [
             {
-              "label": "Who is covered: Household",
+              "label": "Who is covered: Category 1 Household – married",
               "clauseId": "4",
-              "ruleId": "R4",
-              "result": "fail",
-              "detail": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
-            }
-          ],
-          "outcome": "excluded"
-        },
-        {
-          "citizenId": "H6",
-          "version": 1,
-          "steps": [
-            {
-              "label": "Who is covered: Household",
-              "clauseId": "4",
-              "ruleId": "R4",
-              "result": "fail",
-              "detail": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
-            }
-          ],
-          "outcome": "excluded"
-        },
-        {
-          "citizenId": "H7",
-          "version": 1,
-          "outcome": "route_open",
-          "steps": [
-            {
-              "label": "Who is covered: Household",
-              "clauseId": "4",
-              "ruleId": "R4",
+              "ruleId": "R4a",
               "result": "pass",
-              "detail": "Household income RM4,000 is under the RM4,670 limit in clause 4"
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "fail",
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0001",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "unknown",
+              "detail": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unknown",
+          "unknownCause": {
+            "kind": "citizen_fact",
+            "factKey": "appAccess",
+            "ruleId": "R9a",
+            "clauseId": "9"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0002",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "fail",
+              "detail": "Can't use the app and clause 9 allows no other way to activate S Pay Global account"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R9a",
+            "clauseId": "9",
+            "requirement": "step:activate S Pay Global account:channel"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0003",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "fail",
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0004",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "fail",
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0005",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "fail",
+              "detail": "Can't use the app and clause 9 allows no other way to activate S Pay Global account"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R9a",
+            "clauseId": "9",
+            "requirement": "step:activate S Pay Global account:channel"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0006",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "pass",
+              "detail": "Can activate S Pay Global account in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to install S Pay Global app",
+              "clauseId": "9",
+              "ruleId": "R9b",
+              "result": "pass",
+              "detail": "Can install S Pay Global app in the app, as clause 9 allows"
             },
             {
               "label": "How to acknowledge",
               "clauseId": "10",
-              "ruleId": "R10",
+              "ruleId": "R10a",
               "result": "pass",
               "detail": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseId": "10",
+              "ruleId": "R10b",
+              "result": "fail",
+              "detail": "Acts after the deadline to acknowledge, and clause 10 does not cover late claims"
             }
           ],
-          "routeVia": "app"
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-R2-0007",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "fail",
+              "detail": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 1 Household – single parent/widowed/divorced with children",
+              "clauseId": "4",
+              "ruleId": "R4b",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 2 Single",
+              "clauseId": "5",
+              "ruleId": "R5a",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 5"
+            },
+            {
+              "label": "Who is covered: Category 3 Senior Citizen without spouse",
+              "clauseId": "6",
+              "ruleId": "R6",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 6"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-R2-0008",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "pass",
+              "detail": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "7",
+              "ruleId": "R7",
+              "result": "pass",
+              "detail": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseId": "9",
+              "ruleId": "R9a",
+              "result": "unknown",
+              "detail": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unknown",
+          "unknownCause": {
+            "kind": "citizen_fact",
+            "factKey": "appAccess",
+            "ruleId": "R9a",
+            "clauseId": "9"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0009",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "fail",
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
+          }
+        },
+        {
+          "citizenId": "CZ-R2-0010",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "fail",
+              "detail": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 1 Household – single parent/widowed/divorced with children",
+              "clauseId": "4",
+              "ruleId": "R4b",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 2 Single",
+              "clauseId": "5",
+              "ruleId": "R5a",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 5"
+            },
+            {
+              "label": "Who is covered: Category 3 Senior Citizen without spouse",
+              "clauseId": "6",
+              "ruleId": "R6",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 6"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-R2-0011",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "fail",
+              "detail": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 1 Household – single parent/widowed/divorced with children",
+              "clauseId": "4",
+              "ruleId": "R4b",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 4"
+            },
+            {
+              "label": "Who is covered: Category 2 Single",
+              "clauseId": "5",
+              "ruleId": "R5a",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 5"
+            },
+            {
+              "label": "Who is covered: Category 3 Senior Citizen without spouse",
+              "clauseId": "6",
+              "ruleId": "R6",
+              "result": "fail",
+              "detail": "Household type \"married\" is not one of those listed in clause 6"
+            }
+          ],
+          "outcome": "excluded"
+        },
+        {
+          "citizenId": "CZ-R2-0012",
+          "version": 1,
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseId": "4",
+              "ruleId": "R4a",
+              "result": "pass",
+              "detail": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseId": "3",
+              "ruleId": "R3",
+              "result": "fail",
+              "detail": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "blockedBy": {
+            "ruleId": "R3",
+            "clauseId": "3",
+            "requirement": "on_recipient_list"
+          }
         }
       ],
       "coverage": {
-        "total": 37,
-        "covered": 30,
-        "noData": 7,
+        "total": 123,
+        "covered": 109,
+        "noData": 14,
         "uncovered": []
       },
       "stopReason": "All situations tested",
-      "startedAt": "2026-12-05T01:06:00.000Z",
-      "costUsd": 0
+      "startedAt": "2026-12-06T09:34:18.194Z",
+      "costUsd": 0.041745000000000004
     }
   ],
   "issues": [
     {
       "id": "CZ-001",
-      "key": "10:step:acknowledge:channel",
+      "key": "3:on_recipient_list",
       "kind": "no_route",
       "severity": "critical",
       "type": "confirmed",
-      "title": "No way to complete acknowledge without the app or a counter",
-      "clauseId": "10",
+      "title": "People not on the recipient list have no way to appeal",
+      "clauseId": "3",
       "witnessIds": [
         "CZ-0002",
-        "H3"
+        "CZ-0003",
+        "CZ-0006",
+        "CZ-0011",
+        "CZ-R2-0003",
+        "CZ-R2-0004",
+        "CZ-R2-0009",
+        "CZ-R2-0012"
+      ],
+      "firstSeenVersion": 1,
+      "status": "open",
+      "history": [
+        {
+          "version": 1,
+          "status": "new"
+        },
+        {
+          "version": 2,
+          "status": "open"
+        },
+        {
+          "version": 3,
+          "status": "open"
+        }
+      ]
+    },
+    {
+      "id": "CZ-002",
+      "key": "9:step:channel",
+      "kind": "no_route",
+      "severity": "critical",
+      "type": "confirmed",
+      "title": "No way to complete activate without the app or a counter",
+      "clauseId": "9",
+      "witnessIds": [
+        "CZ-R2-0002"
       ],
       "firstSeenVersion": 1,
       "status": "open",
@@ -1558,32 +3590,38 @@
           "before": "blocked",
           "after": "blocked",
           "kind": "still_broken",
-          "issueKeyBefore": "10:step:acknowledge:channel",
-          "issueKeyAfter": "10:step:acknowledge:channel"
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
           "citizenId": "CZ-0003",
-          "before": "unknown",
-          "after": "route_open",
-          "kind": "unchanged_other"
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
           "citizenId": "CZ-0004",
-          "before": "excluded",
+          "before": "blocked",
           "after": "excluded",
-          "kind": "unchanged_other"
+          "kind": "unchanged_other",
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-0005",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
+          "before": "route_open",
+          "after": "blocked",
+          "kind": "side_effect",
+          "issueKeyAfter": "9:step:channel"
         },
         {
           "citizenId": "CZ-0006",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
           "citizenId": "CZ-0007",
@@ -1605,65 +3643,111 @@
         },
         {
           "citizenId": "CZ-0010",
-          "before": "excluded",
-          "after": "excluded",
+          "before": "unknown",
+          "after": "route_open",
           "kind": "unchanged_other"
         },
         {
-          "citizenId": "H1",
-          "before": "route_open",
-          "after": "route_open",
-          "kind": "still_works"
-        },
-        {
-          "citizenId": "H2",
-          "before": "blocked",
-          "after": "route_open",
-          "kind": "fixed",
-          "issueKeyBefore": "10:step:acknowledge:channel"
-        },
-        {
-          "citizenId": "H3",
+          "citizenId": "CZ-0011",
           "before": "blocked",
           "after": "blocked",
           "kind": "still_broken",
-          "issueKeyBefore": "10:step:acknowledge:channel",
-          "issueKeyAfter": "10:step:acknowledge:channel"
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
-          "citizenId": "H4",
+          "citizenId": "CZ-R2-0001",
           "before": "unknown",
           "after": "blocked",
           "kind": "unchanged_other",
-          "issueKeyAfter": "10:step:acknowledge:channel"
+          "issueKeyAfter": "9:step:channel"
         },
         {
-          "citizenId": "H5",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
-        },
-        {
-          "citizenId": "H6",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
-        },
-        {
-          "citizenId": "H7",
-          "before": "route_open",
+          "citizenId": "CZ-R2-0002",
+          "before": "blocked",
           "after": "blocked",
-          "kind": "side_effect",
-          "issueKeyAfter": "10:step:acknowledge:channel"
+          "kind": "still_broken",
+          "issueKeyBefore": "9:step:channel",
+          "issueKeyAfter": "9:step:channel"
+        },
+        {
+          "citizenId": "CZ-R2-0003",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
+        },
+        {
+          "citizenId": "CZ-R2-0004",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
+        },
+        {
+          "citizenId": "CZ-R2-0005",
+          "before": "blocked",
+          "after": "route_open",
+          "kind": "fixed",
+          "issueKeyBefore": "9:step:channel"
+        },
+        {
+          "citizenId": "CZ-R2-0006",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0007",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0008",
+          "before": "unknown",
+          "after": "blocked",
+          "kind": "unchanged_other",
+          "issueKeyAfter": "9:step:channel"
+        },
+        {
+          "citizenId": "CZ-R2-0009",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
+        },
+        {
+          "citizenId": "CZ-R2-0010",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0011",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0012",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         }
       ],
       "newIssueKeys": [],
       "counts": {
         "fixed": 1,
-        "still_broken": 2,
+        "still_broken": 9,
         "side_effect": 1,
         "intended_change": 0,
-        "still_works": 2,
+        "still_works": 1,
         "unchanged_other": 11
       }
     },
@@ -1682,14 +3766,16 @@
           "before": "blocked",
           "after": "blocked",
           "kind": "still_broken",
-          "issueKeyBefore": "10:step:acknowledge:channel",
-          "issueKeyAfter": "10:step:acknowledge:channel"
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
           "citizenId": "CZ-0003",
-          "before": "route_open",
-          "after": "route_open",
-          "kind": "still_works"
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
           "citizenId": "CZ-0004",
@@ -1699,15 +3785,18 @@
         },
         {
           "citizenId": "CZ-0005",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
+          "before": "blocked",
+          "after": "route_open",
+          "kind": "fixed",
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-0006",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
           "citizenId": "CZ-0007",
@@ -1729,81 +3818,1121 @@
         },
         {
           "citizenId": "CZ-0010",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
-        },
-        {
-          "citizenId": "H1",
           "before": "route_open",
           "after": "route_open",
           "kind": "still_works"
         },
         {
-          "citizenId": "H2",
-          "before": "route_open",
-          "after": "route_open",
-          "kind": "still_works"
-        },
-        {
-          "citizenId": "H3",
+          "citizenId": "CZ-0011",
           "before": "blocked",
           "after": "blocked",
           "kind": "still_broken",
-          "issueKeyBefore": "10:step:acknowledge:channel",
-          "issueKeyAfter": "10:step:acknowledge:channel"
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         },
         {
-          "citizenId": "H4",
+          "citizenId": "CZ-R2-0001",
           "before": "blocked",
           "after": "unknown",
           "kind": "unchanged_other",
-          "issueKeyBefore": "10:step:acknowledge:channel"
+          "issueKeyBefore": "9:step:channel"
         },
         {
-          "citizenId": "H5",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
-        },
-        {
-          "citizenId": "H6",
-          "before": "excluded",
-          "after": "excluded",
-          "kind": "unchanged_other"
-        },
-        {
-          "citizenId": "H7",
+          "citizenId": "CZ-R2-0002",
           "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "9:step:channel",
+          "issueKeyAfter": "9:step:channel"
+        },
+        {
+          "citizenId": "CZ-R2-0003",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
+        },
+        {
+          "citizenId": "CZ-R2-0004",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
+        },
+        {
+          "citizenId": "CZ-R2-0005",
+          "before": "route_open",
           "after": "route_open",
-          "kind": "fixed",
-          "issueKeyBefore": "10:step:acknowledge:channel"
+          "kind": "still_works"
+        },
+        {
+          "citizenId": "CZ-R2-0006",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0007",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0008",
+          "before": "blocked",
+          "after": "unknown",
+          "kind": "unchanged_other",
+          "issueKeyBefore": "9:step:channel"
+        },
+        {
+          "citizenId": "CZ-R2-0009",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
+        },
+        {
+          "citizenId": "CZ-R2-0010",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0011",
+          "before": "excluded",
+          "after": "excluded",
+          "kind": "unchanged_other"
+        },
+        {
+          "citizenId": "CZ-R2-0012",
+          "before": "blocked",
+          "after": "blocked",
+          "kind": "still_broken",
+          "issueKeyBefore": "3:on_recipient_list",
+          "issueKeyAfter": "3:on_recipient_list"
         }
       ],
       "newIssueKeys": [],
       "counts": {
         "fixed": 1,
-        "still_broken": 2,
+        "still_broken": 9,
         "side_effect": 0,
         "intended_change": 0,
-        "still_works": 4,
+        "still_works": 3,
         "unchanged_other": 10
       }
     }
   ],
-  "aiLog": [],
+  "aiLog": [
+    {
+      "id": "ai-9409a7f9",
+      "purpose": "policy reading",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 2508,
+      "outputTokens": 160,
+      "latencyMs": 2309,
+      "costUsd": 0.009923999999999999,
+      "output": {
+        "readings": [
+          {
+            "clauseId": "13",
+            "status": "no_rule",
+            "plainSummary": "Lists the support contact channels available to applicants (S Pay Global and Talikhidmat Centre by phone, email, or online form).",
+            "quotes": [
+              "S Pay Global support by phone or email, and the Talikhidmat Centre by online form, phone or email."
+            ],
+            "ruleIds": []
+          }
+        ],
+        "rules": [],
+        "questions": []
+      },
+      "at": "2026-12-06T09:33:16.777Z"
+    },
+    {
+      "id": "ai-ee86c58f",
+      "purpose": "policy reading",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 3099,
+      "outputTokens": 4031,
+      "latencyMs": 22102,
+      "costUsd": 0.06976199999999999,
+      "output": {
+        "readings": [
+          {
+            "clauseId": "1",
+            "status": "no_rule",
+            "plainSummary": "States the purpose of SKAS: financial aid from the Sarawak Government for households and individuals earning RM5,000 and below to buy essential food items.",
+            "quotes": [
+              "financial aid from the Sarawak Government to help households and individuals earning RM5,000 and below buy essential food items"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "2",
+            "status": "unclear",
+            "plainSummary": "Recipients must be Sarawakian, hold a K identification card, and live in Sarawak — these conditions cannot be expressed with the available eligibility fields.",
+            "quotes": [
+              "Recipients must be Sarawakian, hold a K identification card and live in Sarawak"
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "3",
+            "status": "rule",
+            "plainSummary": "Recipients are drawn automatically from STR 2026 data; a person must already be on that recipient list.",
+            "quotes": [
+              "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically."
+            ],
+            "ruleIds": [
+              "R3"
+            ]
+          },
+          {
+            "clauseId": "4",
+            "status": "rule",
+            "plainSummary": "Category 1 covers married couples or single parents/widowed/divorced with eligible children whose gross monthly income is RM5,000 or below.",
+            "quotes": [
+              "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below"
+            ],
+            "ruleIds": [
+              "R4a",
+              "R4b"
+            ]
+          },
+          {
+            "clauseId": "5",
+            "status": "rule",
+            "plainSummary": "Category 2 covers singles or single parents/widowed/divorced with no eligible children, aged 21–59, with gross monthly income RM2,500 or below.",
+            "quotes": [
+              "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59"
+            ],
+            "ruleIds": [
+              "R5a",
+              "R5b",
+              "R5c"
+            ]
+          },
+          {
+            "clauseId": "6",
+            "status": "rule",
+            "plainSummary": "Category 3 covers single/widowed/divorced seniors aged 60 and above with no eligible children and gross monthly income RM5,000 or below.",
+            "quotes": [
+              "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above"
+            ],
+            "ruleIds": [
+              "R6"
+            ]
+          },
+          {
+            "clauseId": "7",
+            "status": "rule",
+            "plainSummary": "No new applications or appeals are accepted for SKAS 2026; if a name is not on the list, there is no recourse.",
+            "quotes": [
+              "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted."
+            ],
+            "ruleIds": [
+              "R7"
+            ]
+          },
+          {
+            "clauseId": "8",
+            "status": "no_rule",
+            "plainSummary": "Payment is made in three phases on 10 March, 15 May and 10 November 2026.",
+            "quotes": [
+              "Payment is in three phases: 10 March, 15 May and 10 November 2026."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "9",
+            "status": "rule",
+            "plainSummary": "To claim, the recipient must have an active S Pay Global account; new users must install and activate the app.",
+            "quotes": [
+              "To claim, the recipient must have an active S Pay Global account. New users must install the S Pay Global app and activate the account."
+            ],
+            "ruleIds": [
+              "R9a",
+              "R9b"
+            ]
+          },
+          {
+            "clauseId": "10",
+            "status": "rule",
+            "plainSummary": "The recipient must acknowledge the SKAS claim request once in the S Pay Global app, starting from 8 March 2026 and no later than mid-December 2026.",
+            "quotes": [
+              "The recipient must open the S Pay Global app and acknowledge the SKAS claim request once.",
+              "Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026."
+            ],
+            "ruleIds": [
+              "R10a",
+              "R10b"
+            ]
+          },
+          {
+            "clauseId": "11",
+            "status": "no_rule",
+            "plainSummary": "There are no fees associated with SKAS.",
+            "quotes": [
+              "There are no fees."
+            ],
+            "ruleIds": []
+          },
+          {
+            "clauseId": "12",
+            "status": "unclear",
+            "plainSummary": "Bedridden recipients who cannot use the assistance personally should approach the Welfare Department of Sarawak — it is unclear whether a proxy step or special channel applies.",
+            "quotes": [
+              "If a recipient is bedridden and cannot use the assistance personally, they should approach the Welfare Department of Sarawak."
+            ],
+            "ruleIds": []
+          }
+        ],
+        "rules": [
+          {
+            "id": "R3",
+            "clauseId": "3",
+            "quote": "Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R4a",
+            "clauseId": "4",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 1 Household – married",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "married"
+                ]
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              }
+            ]
+          },
+          {
+            "id": "R4b",
+            "clauseId": "4",
+            "quote": "Category 1 Household: married, or single parent, widow, widower or divorcee with eligible children; monthly gross income RM5,000 or below; no age limit; amount RM1,100.",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 1 Household – single parent/widowed/divorced with children",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": ">=",
+                "value": 1
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              }
+            ]
+          },
+          {
+            "id": "R5a",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 2 Single – standard",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 21
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          },
+          {
+            "id": "R5b",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 2 Single – person with disabilities",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 19
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          },
+          {
+            "id": "R5c",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 2 Single – standard (single marital status)",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 21
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          },
+          {
+            "id": "R6",
+            "clauseId": "6",
+            "quote": "Category 3 Senior Citizen without spouse: single, or single parent, widow, widower or divorcee without eligible children; monthly gross income RM5,000 or below; age 60 and above",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 3 Senior Citizen without spouse",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 5000
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "id": "R7",
+            "clauseId": "7",
+            "quote": "No new applications or appeals are opened for SKAS 2026. If a name is not listed, new applications or appeals are not accepted.",
+            "source": "document",
+            "kind": "list_required",
+            "appealAvailable": false
+          },
+          {
+            "id": "R9a",
+            "clauseId": "9",
+            "quote": "To claim, the recipient must have an active S Pay Global account.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "activate S Pay Global account",
+            "order": 1,
+            "channels": [
+              "app"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R9b",
+            "clauseId": "9",
+            "quote": "New users must install the S Pay Global app and activate the account.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "install S Pay Global app",
+            "order": 2,
+            "channels": [
+              "app"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "The recipient must open the S Pay Global app and acknowledge the SKAS claim request once. This covers all three phases.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 3,
+            "channels": [
+              "app"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026.",
+            "source": "document",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "excluded"
+          }
+        ],
+        "questions": [
+          {
+            "id": "Q2",
+            "clauseId": "2",
+            "text": "Clause 2 requires recipients to be Sarawakian, hold a K identification card, and live in Sarawak. None of these can be expressed with the available eligibility fields (householdIncome, age, eligibleChildren, householdType). Should these be treated as universal pre-screening criteria applied before any category check, or is there another way to encode them?",
+            "proposedReading": "Clause 2 sets three universal eligibility conditions (Sarawakian citizenship, K-card holder, Sarawak resident) that apply to all categories but cannot be encoded in the current rule fields, so no eligibility rule has been created for this clause."
+          },
+          {
+            "id": "Q5",
+            "clauseId": "5",
+            "text": "Clause 5 includes a separate age range (19–59) for 'persons with disabilities', but the rule fields have no disability flag. Should the 19–20 age extension be ignored until a disability field is available, or should Category 2 Single simply use age 19 as the lower bound for all applicants?",
+            "proposedReading": "R5a covers standard Category 2 applicants aged 21–59, while R5b covers persons with disabilities aged 19–59 using the same fields — the disability condition cannot be enforced by the system and is noted only in the category name."
+          },
+          {
+            "id": "Q10",
+            "clauseId": "10",
+            "text": "Clause 10 says acknowledgement 'must be done before mid-December 2026' but does not explicitly state that missing this deadline causes exclusion from the aid. Does failing to acknowledge before mid-December 2026 result in the recipient losing all three phases of payment?",
+            "proposedReading": "R10b treats the mid-December 2026 deadline as excluding the recipient from the aid if missed (lateOutcome: excluded)."
+          },
+          {
+            "id": "Q12",
+            "clauseId": "12",
+            "text": "Clause 12 says bedridden recipients 'should approach the Welfare Department of Sarawak'. Does this mean the Welfare Department can act as an authorised agent/proxy to complete the acknowledgement step on the recipient's behalf via a non-app channel (e.g. counter)?",
+            "proposedReading": "Clause 12 is currently read as background guidance with no rule, as it is unclear whether it creates a formal proxy or alternative-channel step."
+          }
+        ]
+      },
+      "at": "2026-12-06T09:33:36.563Z"
+    },
+    {
+      "id": "ai-142f0907",
+      "purpose": "policy answers",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 3259,
+      "outputTokens": 367,
+      "latencyMs": 2290,
+      "costUsd": 0.015282,
+      "output": {
+        "rules": [
+          {
+            "id": "R5a",
+            "clauseId": "5",
+            "quote": "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59",
+            "source": "document",
+            "kind": "eligibility",
+            "category": "Category 2 Single",
+            "conditions": [
+              {
+                "field": "householdType",
+                "op": "in",
+                "values": [
+                  "single",
+                  "single_parent",
+                  "widowed",
+                  "divorced"
+                ]
+              },
+              {
+                "field": "eligibleChildren",
+                "op": "==",
+                "value": 0
+              },
+              {
+                "field": "householdIncome",
+                "op": "<=",
+                "value": 2500
+              },
+              {
+                "field": "age",
+                "op": ">=",
+                "value": 21
+              },
+              {
+                "field": "age",
+                "op": "<=",
+                "value": 59
+              }
+            ]
+          }
+        ],
+        "readings": [
+          {
+            "clauseId": "5",
+            "status": "rule",
+            "plainSummary": "Category 2 covers singles or single parents/widowed/divorced with no eligible children, aged 21–59, with gross monthly income RM2,500 or below; the 19–20 disability age extension is omitted as the rule fields cannot enforce a disability flag.",
+            "quotes": [
+              "Category 2 Single: single, or single parent, widow, widower or divorcee with no eligible children; monthly gross income RM2,500 or below; age 21 to 59, or person with disabilities aged 19 to 59"
+            ],
+            "ruleIds": [
+              "R5a"
+            ]
+          }
+        ]
+      },
+      "at": "2026-12-06T09:34:18.135Z"
+    },
+    {
+      "id": "ai-6dfff77e",
+      "purpose": "test architect",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 3650,
+      "outputTokens": 2053,
+      "latencyMs": 14493,
+      "costUsd": 0.041745000000000004,
+      "output": {
+        "citizens": [
+          {
+            "name": "Dayang Norizan binti Kipli",
+            "story": "A bedridden widow in a rural Sarawak kampung, she cannot operate a smartphone and relies entirely on her adult daughter for daily care. Her daughter has never checked whether the app works for her mother.",
+            "levels": {
+              "incomeBand": "below",
+              "ageBand": "above",
+              "appAccess": "unknown",
+              "counterReachable": "false",
+              "onRecipientList": "true",
+              "actsOnDay": "in_window",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Jeffery Anak Linggi",
+            "story": "A young man living in a remote Orang Ulu longhouse deep upriver in Sarawak, the nearest service counter requires a full day's boat journey and his old phone cannot run the app. He only learns about the scheme after the acknowledgement window has closed.",
+            "levels": {
+              "incomeBand": "below",
+              "ageBand": "below",
+              "appAccess": "not_usable",
+              "counterReachable": "false",
+              "onRecipientList": "true",
+              "actsOnDay": "after_deadline",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Siti Rohani binti Musa",
+            "story": "A recently widowed mother in Sarawak who was the sole caregiver for her late husband; she is now raising her children alone and her income sits exactly at the household category limit. She tries to claim on time but discovers her name is missing from the list.",
+            "levels": {
+              "incomeBand": "at",
+              "ageBand": "below",
+              "appAccess": "usable",
+              "counterReachable": "true",
+              "onRecipientList": "false",
+              "actsOnDay": "in_window",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Mohd Faizal bin Hamdan",
+            "story": "A divorcee in Selangor who holds a Sarawak K identification card and believes he is still entitled to Sarawak-based schemes because he was born there. He acts within the claim window but has never needed the app before.",
+            "levels": {
+              "incomeBand": "below",
+              "ageBand": "below",
+              "appAccess": "unknown",
+              "counterReachable": "true",
+              "onRecipientList": "false",
+              "actsOnDay": "in_window",
+              "state": "SGR"
+            }
+          },
+          {
+            "name": "Puan Valentina Sibat",
+            "story": "A senior citizen in Sarawak who lives alone after her husband passed away; she has no children to help her and her income is exactly at the senior category threshold. She tries to use the app herself but finds it unusable due to failing eyesight.",
+            "levels": {
+              "incomeBand": "at",
+              "ageBand": "above",
+              "appAccess": "not_usable",
+              "counterReachable": "true",
+              "onRecipientList": "true",
+              "actsOnDay": "in_window",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Encik Rosaidi bin Taib",
+            "story": "A full-time unpaid caregiver for his disabled sibling in Sarawak, he has no personal income of his own and his household earnings fall below any applicable limit. He is on the recipient list but only attempts to acknowledge the claim after the December deadline has passed.",
+            "levels": {
+              "incomeBand": "below",
+              "ageBand": "at",
+              "appAccess": "usable",
+              "counterReachable": "true",
+              "onRecipientList": "true",
+              "actsOnDay": "after_deadline",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Noorlaila binti Suhaimi",
+            "story": "A single woman in Selangor who relocated from Sarawak for work and whose income now exceeds the single-category ceiling; she is still on the Sarawak recipient list from a previous cycle and acts within the claim window.",
+            "levels": {
+              "incomeBand": "above",
+              "ageBand": "below",
+              "appAccess": "usable",
+              "counterReachable": "false",
+              "onRecipientList": "true",
+              "actsOnDay": "in_window",
+              "state": "SGR"
+            }
+          },
+          {
+            "name": "Ting Siaw Fong",
+            "story": "An elderly woman in Sarawak who lives with her adult son; she was recently diagnosed with a cognitive condition that makes using any digital device impossible, and no one at home has verified whether the app can be used on her behalf.",
+            "levels": {
+              "incomeBand": "below",
+              "ageBand": "above",
+              "appAccess": "unknown",
+              "counterReachable": "false",
+              "onRecipientList": "true",
+              "actsOnDay": "in_window",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Ahmad Nazri bin Othman",
+            "story": "A person with a registered disability living in Selangor who was previously a Sarawak resident; his income sits exactly at the single-category limit and he is not on the recipient list, but he acts within the acknowledgement window.",
+            "levels": {
+              "incomeBand": "at",
+              "ageBand": "below",
+              "appAccess": "usable",
+              "counterReachable": "true",
+              "onRecipientList": "false",
+              "actsOnDay": "in_window",
+              "state": "SGR"
+            }
+          },
+          {
+            "name": "Irene Anak Landong",
+            "story": "A middle-aged single mother in a Sarawak longhouse community whose income is well above the household category limit; she is not on the recipient list and her phone cannot run the app, yet she hears about the scheme and tries to claim after the deadline.",
+            "levels": {
+              "incomeBand": "above",
+              "ageBand": "above",
+              "appAccess": "not_usable",
+              "counterReachable": "false",
+              "onRecipientList": "false",
+              "actsOnDay": "after_deadline",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Zulkifli bin Awang",
+            "story": "A recently widowed senior man in Sarawak whose income now exceeds the threshold after inheriting his late wife's pension; he is still on the recipient list from an earlier check and can reach a counter but cannot use the app on his own.",
+            "levels": {
+              "incomeBand": "above",
+              "ageBand": "above",
+              "appAccess": "not_usable",
+              "counterReachable": "true",
+              "onRecipientList": "true",
+              "actsOnDay": "in_window",
+              "state": "SWK"
+            }
+          },
+          {
+            "name": "Nurul Aisyah binti Ramlee",
+            "story": "A young woman in Selangor whose income exactly meets the single-category ceiling; she is not on the recipient list and acts within the window, but the app status on her borrowed phone has never been confirmed.",
+            "levels": {
+              "incomeBand": "at",
+              "ageBand": "above",
+              "appAccess": "unknown",
+              "counterReachable": "false",
+              "onRecipientList": "false",
+              "actsOnDay": "in_window",
+              "state": "SGR"
+            }
+          }
+        ]
+      },
+      "at": "2026-12-06T09:34:32.710Z"
+    },
+    {
+      "id": "ai-697e32ca",
+      "purpose": "fix proposal",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 2734,
+      "outputTokens": 308,
+      "latencyMs": 3727,
+      "costUsd": 0.012822,
+      "output": {
+        "clauseId": "3",
+        "newText": "3. Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically. Individuals who believe they meet the SKAS criteria but are not listed may submit a written appeal to the Welfare Department of Sarawak within 30 days of the publication of the recipient list; the Department will review and decide on each appeal.",
+        "expectedEffect": "People who qualify under SKAS criteria but were missed in the STR 2026 data will have a formal route to request inclusion, potentially helping the 8 affected test citizens. This directly addresses the current dead-end for unlisted individuals.",
+        "tradeoff": "Opening appeals creates additional administrative workload for the Welfare Department to review and adjudicate submissions; it also slightly increases the risk of fraudulent or ineligible claims being submitted through the appeals channel.",
+        "suggestedIntents": [
+          "add_route",
+          "clarify_wording"
+        ]
+      },
+      "at": "2026-12-06T09:34:36.480Z"
+    },
+    {
+      "id": "ai-9796b5ed",
+      "purpose": "fix proposal",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 2735,
+      "outputTokens": 240,
+      "latencyMs": 3019,
+      "costUsd": 0.011805,
+      "output": {
+        "clauseId": "9",
+        "newText": "9. To claim, the recipient must have an active S Pay Global account. New users must install the S Pay Global app or visit an authorised S Pay Global registration counter to activate the account.",
+        "expectedEffect": "Recipients who cannot install or use the S Pay Global app (for example, due to an incompatible device or limited digital literacy) can now activate their account in person at an authorised counter, unblocking them from claiming their aid.",
+        "tradeoff": "Authorised counters must be designated, staffed, and maintained, adding administrative burden; the locations and operating hours of those counters will also need to be communicated clearly to recipients to avoid confusion.",
+        "suggestedIntents": [
+          "add_route"
+        ]
+      },
+      "at": "2026-12-06T09:35:51.360Z"
+    },
+    {
+      "id": "ai-8271babe",
+      "purpose": "policy rereading",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 3918,
+      "outputTokens": 941,
+      "latencyMs": 5854,
+      "costUsd": 0.025868999999999996,
+      "output": {
+        "readings": [
+          {
+            "clauseId": "9",
+            "status": "rule",
+            "plainSummary": "Recipients must register and activate their SKAS claim in person at an authorised Welfare Department or Talikhidmat Centre counter, and no proxy is allowed.",
+            "quotes": [
+              "To claim, the recipient must register and activate their SKAS claim in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R9"
+            ]
+          },
+          {
+            "clauseId": "10",
+            "status": "unclear",
+            "plainSummary": "Recipients must acknowledge in person at an authorised counter before mid-December 2026, with no proxy allowed, but the exact cut-off date is not stated precisely.",
+            "quotes": [
+              "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R10a",
+              "R10b"
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "id": "R9",
+            "clauseId": "9",
+            "quote": "To claim, the recipient must register and activate their SKAS claim in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "activate",
+            "order": 1,
+            "channels": [
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 2,
+            "channels": [
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "must be done before mid-December 2026",
+            "source": "document",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "unknown"
+          }
+        ],
+        "questions": [
+          {
+            "id": "Q10a",
+            "clauseId": "10",
+            "text": "What is the exact cut-off date for acknowledgement? The clause says \"before mid-December 2026\" but does not give a precise date.",
+            "proposedReading": "The deadline for acknowledgement is treated as some unspecified date in mid-December 2026; no exact date is recorded."
+          },
+          {
+            "id": "Q10b",
+            "clauseId": "10",
+            "text": "If a recipient acknowledges after the mid-December 2026 deadline, do they lose their aid entirely (excluded), or is some other outcome applied?",
+            "proposedReading": "Missing the acknowledgement deadline has an unknown outcome; the clause does not state that late acknowledgement leads to exclusion."
+          }
+        ]
+      },
+      "at": "2026-12-06T09:35:57.235Z"
+    },
+    {
+      "id": "ai-6961ef3d",
+      "purpose": "policy answers",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 2813,
+      "outputTokens": 353,
+      "latencyMs": 2047,
+      "costUsd": 0.013734,
+      "output": {
+        "rules": [
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 2,
+            "channels": [
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "must be done before mid-December 2026",
+            "source": "document",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "excluded"
+          }
+        ],
+        "readings": [
+          {
+            "clauseId": "10",
+            "status": "rule",
+            "plainSummary": "Recipients must acknowledge in person at an authorised counter before mid-December 2026; no proxy is allowed, and missing the deadline excludes the recipient from the aid.",
+            "quotes": [
+              "Recipients must acknowledge at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026. No one may acknowledge on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R10a",
+              "R10b"
+            ]
+          }
+        ]
+      },
+      "at": "2026-12-06T09:36:33.892Z"
+    },
+    {
+      "id": "ai-f03f1dd5",
+      "purpose": "policy rereading",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "inputTokens": 3941,
+      "outputTokens": 907,
+      "latencyMs": 5007,
+      "costUsd": 0.025428,
+      "output": {
+        "readings": [
+          {
+            "clauseId": "9",
+            "status": "rule",
+            "plainSummary": "Recipients must register and activate their SKAS claim via the S Pay Global app or in person at an authorised counter; no proxy is allowed.",
+            "quotes": [
+              "To claim, the recipient must register and activate their SKAS claim through the S Pay Global app or in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R9"
+            ]
+          },
+          {
+            "clauseId": "10",
+            "status": "rule",
+            "plainSummary": "Recipients must acknowledge their claim via the S Pay Global app or at an authorised counter before mid-December 2026, covering all three phases, and late acknowledgement results in exclusion; no proxy is allowed.",
+            "quotes": [
+              "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026, or the recipient is excluded from the aid. No one may acknowledge on the recipient's behalf."
+            ],
+            "ruleIds": [
+              "R10a",
+              "R10b"
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "id": "R9",
+            "clauseId": "9",
+            "quote": "To claim, the recipient must register and activate their SKAS claim through the S Pay Global app or in person at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. No one may activate on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "activate",
+            "order": 1,
+            "channels": [
+              "app",
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10a",
+            "clauseId": "10",
+            "quote": "Recipients must acknowledge through the S Pay Global app or at an authorised counter of the Welfare Department of Sarawak or a Talikhidmat Centre. This covers all three phases. Acknowledgement opens from 8 March 2026 and must be done before mid-December 2026, or the recipient is excluded from the aid. No one may acknowledge on the recipient's behalf.",
+            "source": "document",
+            "kind": "step",
+            "stepName": "acknowledge",
+            "order": 2,
+            "channels": [
+              "app",
+              "counter"
+            ],
+            "proxyAllowed": false
+          },
+          {
+            "id": "R10b",
+            "clauseId": "10",
+            "quote": "must be done before mid-December 2026, or the recipient is excluded from the aid",
+            "source": "document",
+            "kind": "deadline",
+            "stepName": "acknowledge",
+            "lateOutcome": "excluded"
+          }
+        ],
+        "questions": [
+          {
+            "id": "Q10",
+            "clauseId": "10",
+            "text": "The clause says acknowledgement must be done 'before mid-December 2026'. What is the exact cut-off date?",
+            "proposedReading": "The deadline for acknowledgement is treated as some unspecified date in mid-December 2026; missing it results in exclusion from the aid."
+          }
+        ]
+      },
+      "at": "2026-12-06T09:36:38.966Z"
+    }
+  ],
   "approvals": [
     {
-      "at": "2026-12-05T01:05:00.000Z",
+      "at": "2026-12-06T09:34:18.148Z",
       "what": "Confirmed the reading of version 1"
     },
     {
-      "at": "2026-12-05T01:20:00.000Z",
+      "at": "2026-12-06T09:36:33.905Z",
       "what": "Confirmed the reading of version 2"
     },
     {
-      "at": "2026-12-05T01:35:00.000Z",
+      "at": "2026-12-06T09:37:06.281Z",
       "what": "Confirmed the reading of version 3"
+    }
+  ],
+  "pdfName": "policy.pdf",
+  "population": {
+    "mode": "public",
+    "states": [
+      "SWK",
+      "SGR"
+    ]
+  },
+  "fixSuggestions": [
+    {
+      "issueId": "CZ-001",
+      "clauseId": "3",
+      "newText": "3. Recipients are determined from Sumbangan Tunai Rahmah (STR) 2026 recipient data. STR 2026 recipients who meet the SKAS criteria are identified automatically. Individuals who believe they meet the SKAS criteria but are not listed may submit a written appeal to the Welfare Department of Sarawak within 30 days of the publication of the recipient list; the Department will review and decide on each appeal.",
+      "expectedEffect": "People who qualify under SKAS criteria but were missed in the STR 2026 data will have a formal route to request inclusion, potentially helping the 8 affected test citizens. This directly addresses the current dead-end for unlisted individuals.",
+      "tradeoff": "Opening appeals creates additional administrative workload for the Welfare Department to review and adjudicate submissions; it also slightly increases the risk of fraudulent or ineligible claims being submitted through the appeals channel.",
+      "suggestedIntents": [
+        "add_route",
+        "clarify_wording"
+      ],
+      "at": "2026-12-06T09:34:36.480Z"
+    },
+    {
+      "issueId": "CZ-002",
+      "clauseId": "9",
+      "newText": "9. To claim, the recipient must have an active S Pay Global account. New users must install the S Pay Global app or visit an authorised S Pay Global registration counter to activate the account.",
+      "expectedEffect": "Recipients who cannot install or use the S Pay Global app (for example, due to an incompatible device or limited digital literacy) can now activate their account in person at an authorised counter, unblocking them from claiming their aid.",
+      "tradeoff": "Authorised counters must be designated, staffed, and maintained, adding administrative burden; the locations and operating hours of those counters will also need to be communicated clearly to recipients to avoid confusion.",
+      "suggestedIntents": [
+        "add_route"
+      ],
+      "at": "2026-12-06T09:35:51.360Z"
     }
   ]
 }

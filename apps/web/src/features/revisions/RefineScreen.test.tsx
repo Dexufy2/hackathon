@@ -209,4 +209,71 @@ describe('RefineScreen', () => {
     await userEvent.click(within(question).getByRole('button', { name: 'Leave without saving' }));
     expect(leave.onLeave).toHaveBeenCalledOnce();
   });
+
+  it('lets the officer add, edit and remove another clause in the same version', async () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const clause4 = otherClauses.find((candidate) => candidate.id === '4')!;
+    const { props } = renderRefine({ otherClauses });
+
+    const picker = screen.getByRole('combobox', { name: 'Also change another clause' });
+    await userEvent.selectOptions(picker, '4');
+    const extraEditor = screen.getByRole('textbox', { name: 'Your new wording for clause 4' });
+    expect(extraEditor).toHaveValue(clause4.text);
+
+    await userEvent.clear(extraEditor);
+    await userEvent.type(extraEditor, 'Households under RM5,000 qualify.');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Change who qualifies' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
+
+    expect(props.onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      primaryChanged: false,
+      intents: ['change_eligibility'],
+      extraEdits: [{ clauseId: '4', original: clause4.text, text: 'Households under RM5,000 qualify.' }],
+    }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove clause 4' }));
+    expect(screen.queryByRole('textbox', { name: 'Your new wording for clause 4' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Also change another clause' })).toHaveFocus());
+  });
+
+  it('does not seed an unrelated clause from a multi-clause draft sent for another clause', () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const clause4 = otherClauses.find((candidate) => candidate.id === '4')!;
+    const sentDraft = {
+      primaryClauseId: '4',
+      text: 'Edited clause 4.',
+      intents: ['change_eligibility' as const],
+      note: '',
+      primaryChanged: true,
+      extraEdits: [{ clauseId: '3', original: 'Old 3.', text: 'Edited 3.' }],
+    };
+    const sent = {
+      edits: [{ clauseId: '4', newText: 'Edited clause 4.' }, { clauseId: '3', newText: 'Edited 3.' }],
+      intents: ['change_eligibility' as const],
+    };
+    const { rerender, props } = renderRefine({
+      otherClauses: [clause4],
+      phase: { kind: 'reading', version: 2, sent },
+      sentDraft,
+    });
+    rerender(<RefineScreen {...props} phase={{ kind: 'draft' }} />);
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(CLAUSE.text);
+  });
+
+  it('shows matching before-and-after quotes and title when reading a multi-clause change', () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const sent = {
+      edits: [
+        { clauseId: '10', newText: NEW_TEXT },
+        { clauseId: '4', newText: 'Households under RM5,000 qualify.' },
+      ],
+      intents: ['add_route' as const],
+    };
+    renderRefine({ otherClauses, phase: { kind: 'reading', version: 2, sent } });
+    expect(screen.getByRole('heading', { level: 2, name: 'Change to clauses 10 and 4' })).toBeInTheDocument();
+    expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
+    expect(screen.getByText(/Clause 4 .* version 1/)).toBeInTheDocument();
+    expect(screen.getByText(NEW_TEXT)).toBeInTheDocument();
+    expect(screen.getByText('Households under RM5,000 qualify.')).toBeInTheDocument();
+  });
 });

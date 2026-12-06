@@ -52,7 +52,9 @@ function describeBlock(issue: Issue, model: PolicyModel): string {
   const requirement = issue.key.slice(issue.clauseId.length + 1);
   if (requirement === 'on_recipient_list') return ON_LIST;
   const stepName = /^step:(.+):channel$/.exec(requirement)?.[1];
-  const step = model.rules.find((rule) => rule.kind === 'step' && rule.clauseId === issue.clauseId && rule.stepName === stepName);
+  const step = requirement === 'step:channel'
+    ? model.rules.find((rule) => rule.kind === 'step' && rule.clauseId === issue.clauseId && rule.channels.length > 0)
+    : model.rules.find((rule) => rule.kind === 'step' && rule.clauseId === issue.clauseId && rule.stepName === stepName);
   if (step?.kind !== 'step' || step.channels.length === 0) return SOME_BLOCKED;
   return `This issue blocks those who also can't ${step.channels.map((channel) => BARRIER_WORDS[channel]).join(' or ')}.`;
 }

@@ -51,6 +51,17 @@ describe('compareVersions', () => {
     const after = [blocked('A', '5', 'on_recipient_list'), blocked('B', '5', 'on_recipient_list'), blocked('C', '10', 'step:acknowledge:channel')];
     const r2 = compareVersions({ before: [blocked('A', '10', 'step:acknowledge:channel')], after, intents: [] });
     expect(r2.newIssueKeys).toEqual(['5:on_recipient_list']);
-    expect(r2.transitions[0]).toMatchObject({ kind: 'still_broken', issueKeyBefore: '10:step:acknowledge:channel', issueKeyAfter: '5:on_recipient_list' });
+    expect(r2.transitions[0]).toMatchObject({ kind: 'still_broken', issueKeyBefore: '10:step:channel', issueKeyAfter: '5:on_recipient_list' });
+  });
+  it('does not flag a reworded step name on the same clause as a new issue', () => {
+    const blocked = (id: string, requirement: string): Journey =>
+      ({ ...journey(id, 'blocked'), blockedBy: { ruleId: 'R9', clauseId: '9', requirement } });
+    const r = compareVersions({
+      before: [blocked('H2', 'step:activate S Pay Global account:channel')],
+      after: [blocked('H2', 'step:activate:channel')],
+      intents: ['add_route'],
+    });
+    expect(r.newIssueKeys).toEqual([]);
+    expect(r.transitions[0]).toMatchObject({ kind: 'still_broken', issueKeyBefore: '9:step:channel', issueKeyAfter: '9:step:channel' });
   });
 });

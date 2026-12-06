@@ -147,6 +147,7 @@ function RefineFlow({ outlet, detail, clause, notice }: RefineFlowProps) {
     <RefineScreen
       issue={issue}
       clause={clause}
+      otherClauses={base?.model.clauses.filter((candidate) => candidate.id !== clause.id)}
       baseVersion={base?.number ?? 1}
       witnesses={detail.witnesses}
       clauseText={clauseLookup(base)}

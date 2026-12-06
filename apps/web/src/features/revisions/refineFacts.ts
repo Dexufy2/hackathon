@@ -60,13 +60,18 @@ export function appliesAnswersWithAi(version: PolicyVersion): boolean {
   return version.model.questions.some((question) => question.answer?.kind === 'clarify' || question.answer?.kind === 'not_sure');
 }
 
-/** Builds the API's request for a new version from the draft of one clause. */
+/** Builds the API's request for a new version from the draft of one or more clauses. */
 export function versionInputOf(clauseId: string, draft: RefineDraft): VersionInput {
   const note = draft.note.trim();
+  const extraEdits = (draft.extraEdits ?? [])
+    .filter((extra) => extra.clauseId !== clauseId && extra.text.trim() !== extra.original.trim() && extra.text.trim() !== '')
+    .map((extra) => ({ clauseId: extra.clauseId, newText: extra.text.trim() }));
+  const includePrimary = draft.primaryChanged !== false || extraEdits.length === 0;
+  const edits = includePrimary ? [{ clauseId, newText: draft.text.trim() }, ...extraEdits] : extraEdits;
   return {
-    edits: [{ clauseId, newText: draft.text.trim() }],
+    edits,
     intents: draft.intents,
     ...(note ? { note } : {}),
-    ...(draft.usedSuggestion ? { suggestionIssueId: draft.usedSuggestion.issueId } : {}),
+    ...(includePrimary && draft.usedSuggestion ? { suggestionIssueId: draft.usedSuggestion.issueId } : {}),
   };
 }

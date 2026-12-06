@@ -14,20 +14,31 @@ interface ClauseEditorProps {
   onChange: (value: string) => void;
   /** The wording came from the AI's suggestion. */
   fromAi?: boolean;
+  /** Accessible label for the editor; defaults to "Your new wording". */
+  label?: string;
   /** The field itself, for moving focus to it after "Edit it". */
   ref?: Ref<HTMLTextAreaElement>;
   className?: string;
 }
 
 /** Shows the clause's new wording as an editable serif field with its draft tab. */
-export function ClauseEditor({ clauseId, draftVersion, value, onChange, fromAi = false, ref, className }: ClauseEditorProps) {
+export function ClauseEditor({
+  clauseId,
+  draftVersion,
+  value,
+  onChange,
+  fromAi = false,
+  label = refineWords.newWording,
+  ref,
+  className,
+}: ClauseEditorProps) {
   const fieldId = useId();
   const tabId = useId();
   const noteId = useId();
   return (
     <div className={['grid gap-1', className].filter(Boolean).join(' ')}>
       <label htmlFor={fieldId} className="text-meta font-semibold text-ink-muted">
-        {refineWords.newWording}
+        {label}
       </label>
       <div className="relative pt-3">
         <span
