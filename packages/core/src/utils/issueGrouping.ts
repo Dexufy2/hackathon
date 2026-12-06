@@ -18,9 +18,16 @@ export function severityFor(kind: IssueKind): Severity {
   return SEVERITY[kind];
 }
 
+/** Normalises a blocked requirement so AI-chosen step names do not split one clause's channel issue. */
+function requirementKeyOf(requirement: string): string {
+  return /^step:.+:channel$/.test(requirement) ? 'step:channel' : requirement;
+}
+
 /** Builds the issue key a journey adds a witness to, or undefined when it adds none. */
 export function issueKeyOf(journey: Journey): string | undefined {
-  if (journey.outcome === 'blocked' && journey.blockedBy) return `${journey.blockedBy.clauseId}:${journey.blockedBy.requirement}`;
+  if (journey.outcome === 'blocked' && journey.blockedBy) {
+    return `${journey.blockedBy.clauseId}:${requirementKeyOf(journey.blockedBy.requirement)}`;
+  }
   const cause = journey.unknownCause;
   if (journey.outcome !== 'unknown' || cause?.kind !== 'policy_unclear') return undefined;
   if (!cause.clauseId || !cause.ruleId) return undefined;

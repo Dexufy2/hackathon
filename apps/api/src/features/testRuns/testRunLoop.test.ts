@@ -136,7 +136,7 @@ describe('runTest', () => {
     expect(saved.runs).toEqual([run]);
     expect(saved.suite.length).toBe(run.journeys.length);
     expect(saved.suite.every((c) => c.round === 1 && c.id.startsWith('CZ-SWK-') && c.createdInVersion === 1)).toBe(true);
-    expect(saved.issues.map((i) => i.key)).toEqual(['10:step:acknowledge:channel']);
+    expect(saved.issues.map((i) => i.key)).toEqual(['10:step:channel']);
     expect(saved.aiLog).toHaveLength(1);
   });
 
@@ -299,7 +299,7 @@ describe('runTest', () => {
     const second = await reload(project.id);
     expect(second.runs.map((r) => r.id)).toEqual(['run-1', 'run-2']);
     expect(first.issues.map((i) => i.id)).toEqual(['CZ-001']);
-    expect(second.issues.map((i) => [i.id, i.key])).toEqual([['CZ-001', '10:step:acknowledge:channel']]);
+    expect(second.issues.map((i) => [i.id, i.key])).toEqual([['CZ-001', '10:step:channel']]);
     expect(second.suite.filter((c) => c.id === 'CZ-OFF-001')).toHaveLength(1);
     expect(second.suite.some((c) => c.id === 'OLD-0001')).toBe(false);
     expect(second.suite).toHaveLength(first.suite.length);

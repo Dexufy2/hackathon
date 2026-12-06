@@ -24,7 +24,7 @@ let dataDir: string;
 
 const WEB_ORIGIN = 'http://localhost:5173';
 const CONFIRMED_AT = '2026-12-05T00:00:00.000Z';
-const KEY = '10:step:acknowledge:channel';
+const KEY = '10:step:channel';
 const ADD_ROUTE: ChangeIntent[] = ['add_route'];
 const APP_OR_COUNTER = clause10(['app', 'counter']);
 const COUNTER_ONLY = clause10(['counter']);

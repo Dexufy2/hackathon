@@ -21,7 +21,7 @@ let dataDir: string;
 
 const WEB_ORIGIN = 'http://localhost:5173';
 const CONFIRMED_AT = '2026-12-05T00:00:00.000Z';
-const KEY = '10:step:acknowledge:channel';
+const KEY = '10:step:channel';
 const STILL_RUNNING = 'A test is already running. Wait for it to finish.';
 // Version 2 lets people acknowledge in the app or at a counter, so only someone who can do neither is blocked.
 const STUCK: ProposedCitizen = { name: 'Architect person 1', story: 'Lives far upriver.', levels: { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false' } };

@@ -3547,25 +3547,7 @@
     },
     {
       "id": "CZ-002",
-      "key": "9:step:activate S Pay Global account:channel",
-      "kind": "no_route",
-      "severity": "critical",
-      "type": "confirmed",
-      "title": "No way to complete activate S Pay Global account without the app",
-      "clauseId": "9",
-      "witnessIds": [],
-      "firstSeenVersion": 1,
-      "status": "new",
-      "history": [
-        {
-          "version": 1,
-          "status": "new"
-        }
-      ]
-    },
-    {
-      "id": "CZ-003",
-      "key": "9:step:activate:channel",
+      "key": "9:step:channel",
       "kind": "no_route",
       "severity": "critical",
       "type": "confirmed",
@@ -3574,12 +3556,16 @@
       "witnessIds": [
         "CZ-R2-0002"
       ],
-      "firstSeenVersion": 2,
+      "firstSeenVersion": 1,
       "status": "open",
       "history": [
         {
-          "version": 2,
+          "version": 1,
           "status": "new"
+        },
+        {
+          "version": 2,
+          "status": "open"
         },
         {
           "version": 3,
@@ -3620,14 +3606,14 @@
           "before": "blocked",
           "after": "excluded",
           "kind": "unchanged_other",
-          "issueKeyBefore": "9:step:activate S Pay Global account:channel"
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-0005",
           "before": "route_open",
           "after": "blocked",
           "kind": "side_effect",
-          "issueKeyAfter": "9:step:activate:channel"
+          "issueKeyAfter": "9:step:channel"
         },
         {
           "citizenId": "CZ-0006",
@@ -3674,15 +3660,15 @@
           "before": "unknown",
           "after": "blocked",
           "kind": "unchanged_other",
-          "issueKeyAfter": "9:step:activate:channel"
+          "issueKeyAfter": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0002",
           "before": "blocked",
           "after": "blocked",
           "kind": "still_broken",
-          "issueKeyBefore": "9:step:activate S Pay Global account:channel",
-          "issueKeyAfter": "9:step:activate:channel"
+          "issueKeyBefore": "9:step:channel",
+          "issueKeyAfter": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0003",
@@ -3705,7 +3691,7 @@
           "before": "blocked",
           "after": "route_open",
           "kind": "fixed",
-          "issueKeyBefore": "9:step:activate S Pay Global account:channel"
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0006",
@@ -3724,7 +3710,7 @@
           "before": "unknown",
           "after": "blocked",
           "kind": "unchanged_other",
-          "issueKeyAfter": "9:step:activate:channel"
+          "issueKeyAfter": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0009",
@@ -3755,9 +3741,7 @@
           "issueKeyAfter": "3:on_recipient_list"
         }
       ],
-      "newIssueKeys": [
-        "9:step:activate:channel"
-      ],
+      "newIssueKeys": [],
       "counts": {
         "fixed": 1,
         "still_broken": 9,
@@ -3804,7 +3788,7 @@
           "before": "blocked",
           "after": "route_open",
           "kind": "fixed",
-          "issueKeyBefore": "9:step:activate:channel"
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-0006",
@@ -3851,15 +3835,15 @@
           "before": "blocked",
           "after": "unknown",
           "kind": "unchanged_other",
-          "issueKeyBefore": "9:step:activate:channel"
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0002",
           "before": "blocked",
           "after": "blocked",
           "kind": "still_broken",
-          "issueKeyBefore": "9:step:activate:channel",
-          "issueKeyAfter": "9:step:activate:channel"
+          "issueKeyBefore": "9:step:channel",
+          "issueKeyAfter": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0003",
@@ -3900,7 +3884,7 @@
           "before": "blocked",
           "after": "unknown",
           "kind": "unchanged_other",
-          "issueKeyBefore": "9:step:activate:channel"
+          "issueKeyBefore": "9:step:channel"
         },
         {
           "citizenId": "CZ-R2-0009",
