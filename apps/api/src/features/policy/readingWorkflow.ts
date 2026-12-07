@@ -3,6 +3,7 @@ import {
   type AiCall, type Clause, type PolicyModel, type Project, type ReadingChunk, type Result,
 } from '@civic/core';
 import { readClauses, type ReadingContext } from '../../services/ai/policyReader.js';
+import { filterRelevantClauses } from '../../services/ai/sectionFilter.js';
 import { runLimits } from '../../services/appSettings.js';
 import { ingestPolicyDocument, validatePolicyUpload } from '../../services/documentService.js';
 import { durable } from '../../services/durableJobs.js';
@@ -24,6 +25,7 @@ interface LocalUploadInput { projectId: string; pdfName: string; bytes: Uint8Arr
 export const ALREADY_CONFIRMED = 'This policy is already confirmed. Make changes on the Fix screen.';
 const STILL_READING = 'This policy is still being read. Wait for it to finish.';
 const DEFINITION_WORDS = /definition|interpretation|takrif|tafsiran/i;
+const SKIPPED_BOILERPLATE_SUMMARY = 'Skipped non-rule background or administrative section.';
 
 /** Builds what every chunk is read with: the first non-empty line as the title, and any definitions clauses. */
 function buildContext(pages: string[], clauses: Clause[]): ReadingContext {
@@ -91,21 +93,52 @@ async function readPooled(chunks: Clause[][], read: ChunkReader): Promise<Result
   return failure ?? ok(parts);
 }
 
-/** Reads pages into a policy model: split, read in token-budgeted chunks, re-ask once for skipped clauses. */
+/** Builds deterministic no_rule readings for boilerplate clauses skipped by the section relevance pre-filter. */
+function skippedBoilerplateChunk(skipped: Clause[]): ReadingChunk {
+  return {
+    readings: skipped.map((clause) => ({
+      clauseId: clause.id,
+      status: 'no_rule' as const,
+      plainSummary: SKIPPED_BOILERPLATE_SUMMARY,
+      quotes: [],
+      ruleIds: [],
+    })),
+    rules: [],
+    questions: [],
+  };
+}
+
+/** Reads pages into a policy model: split, filter boilerplate, read in token-budgeted chunks, re-ask once for missing clauses. */
 export async function runReading(pages: string[], emit: JobListener, log: SpendLog): Promise<Result<PolicyModel>> {
   const clauses = splitClauses(pages);
-  const read = chunkReader(buildContext(pages, clauses), emit, log);
-  emit({ type: 'progress', message: `Found ${clauses.length} clauses. Reading them now.` });
-  const first = await readPooled(chunkClauses(clauses), read);
+  const context = buildContext(pages, clauses);
+  const filtered = await filterRelevantClauses(clauses, context.title, log);
+  if (filtered.usedAi && filtered.call) log(filtered.call);
+
+  const { kept, skipped } = filtered;
+  const skippedParts: ReadingChunk[] = skipped.length > 0 ? [skippedBoilerplateChunk(skipped)] : [];
+
+  if (skipped.length > 0) {
+    emit({
+      type: 'progress',
+      message: `Skipped ${skipped.length} non-rule boilerplate ${skipped.length === 1 ? 'clause' : 'clauses'}. Reading ${kept.length} policy ${kept.length === 1 ? 'clause' : 'clauses'}.`,
+    });
+  }
+  emit({ type: 'progress', message: `Found ${kept.length} ${kept.length === 1 ? 'clause' : 'clauses'}. Reading them now.` });
+
+  const read = chunkReader(context, emit, log);
+  const first = await readPooled(chunkClauses(kept), read);
   if (!first.ok) return first;
-  const missing = findMissing(clauses, first.data);
-  if (missing.length === 0) return ok(assembleModel(clauses, first.data));
+
+  const firstParts = [...skippedParts, ...first.data];
+  const missing = findMissing(clauses, firstParts);
+  if (missing.length === 0) return ok(assembleModel(clauses, firstParts));
   emit({ type: 'progress', message: `Reading ${missing.length} skipped ${missing.length === 1 ? 'clause' : 'clauses'} again.` });
   const second = await readPooled(chunkClauses(missing), read);
   if (!second.ok) return second;
   // The re-ask replaces everything the first pass said about those clauses, so nothing is doubled.
   const reasked = new Set(missing.map((clause) => clause.id));
-  return ok(assembleModel(clauses, [...first.data.map((part) => withoutClauses(part, reasked)), ...second.data]));
+  return ok(assembleModel(clauses, [...firstParts.map((part) => withoutClauses(part, reasked)), ...second.data]));
 }
 
 /** Counts what a reading found, for the job's done event. */

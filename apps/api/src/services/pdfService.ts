@@ -10,6 +10,7 @@ import {
   cleanExtractedPages,
   countVisibleChars,
   extractImagesFromOperatorList,
+  prioritizeVisionPages,
   triagePdfPages,
   type PdfPageInspection,
   type PdfTextSpan,
@@ -21,7 +22,7 @@ import {
 // 3. Targeted Claude Haiku 4.5 vision fallback ONLY for flagged pages, sliced with pdf-lib in batches of 8.
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
-export const MAX_VISION_PAGES = 60;
+export const MAX_VISION_PAGES = 24;
 export const VISION_BATCH_SIZE = 8;
 
 const MIN_VISIBLE_CHARS = 40;
@@ -44,6 +45,7 @@ export interface PdfExtractOptions {
 export interface PdfExtractResult {
   pages: string[];
   visionPages: number[];
+  skippedVisionPages: number[];
   calls: AiCall[];
 }
 
@@ -242,7 +244,7 @@ async function transcribeFlaggedPages(
         prompt: buildVisionPrompt(batch),
         schema: VisionTranscriptionSchema,
         toolName: 'record_page_transcriptions',
-        maxTokens: 6000,
+        maxTokens: 4500,
         document: {
           name: label,
           format: 'pdf',
@@ -295,22 +297,27 @@ export async function extractPdfText(
   if (triage.flaggedPages.length === 0) {
     const visible = countVisibleChars(local.cleanedPages.join(''));
     if (visible < MIN_VISIBLE_CHARS) return fail(EMPTY_PDF, 'empty_document');
-    return ok({ pages: local.cleanedPages, visionPages: [], calls: [] });
+    return ok({ pages: local.cleanedPages, visionPages: [], skippedVisionPages: [], calls: [] });
   }
 
-  if (triage.flaggedPages.length > MAX_VISION_PAGES) {
-    return fail(
-      `This PDF has ${triage.flaggedPages.length} pages that need visual reading, which exceeds the ${MAX_VISION_PAGES}-page limit. Upload a smaller document or a digital text PDF.`,
-      'too_many_pages',
-    );
+  const { selectedPages, skippedPages } = prioritizeVisionPages(
+    local.inspections,
+    triage,
+    MAX_VISION_PAGES,
+  );
+
+  if (skippedPages.length > 0) {
+    const capMessage = `Capped AI vision to ${selectedPages.length} of ${triage.flaggedPages.length} flagged pages (prioritized by lowest text density and table complexity); remaining ${skippedPages.length} pages use local text.`;
+    console.info(`[pdfService] ${capMessage}`);
+    options?.emit?.({ type: 'progress', message: capMessage });
+  } else {
+    options?.emit?.({
+      type: 'progress',
+      message: `Using AI vision on ${selectedPages.length} of ${local.cleanedPages.length} ${selectedPages.length === 1 ? 'page' : 'pages'} with scans, images, or complex tables.`,
+    });
   }
 
-  options?.emit?.({
-    type: 'progress',
-    message: `Using AI vision on ${triage.flaggedPages.length} of ${local.cleanedPages.length} ${triage.flaggedPages.length === 1 ? 'page' : 'pages'} with scans, images, or complex tables.`,
-  });
-
-  const vision = await transcribeFlaggedPages(bytes, triage.flaggedPages, options);
+  const vision = await transcribeFlaggedPages(bytes, selectedPages, options);
   if (!vision.ok) return vision;
 
   // Merge locally-extracted cleaned pages with Haiku transcriptions in exact 1-based page order.
@@ -325,5 +332,10 @@ export async function extractPdfText(
     return fail(EMPTY_PDF, 'empty_document');
   }
 
-  return ok({ pages: merged, visionPages: triage.flaggedPages, calls: vision.data.calls });
+  return ok({
+    pages: merged,
+    visionPages: selectedPages,
+    skippedVisionPages: skippedPages,
+    calls: vision.data.calls,
+  });
 }

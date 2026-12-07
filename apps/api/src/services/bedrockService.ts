@@ -59,8 +59,9 @@ const REQUEST_TIMEOUT_MS = 90_000;
 const CUT_OFF = 'The AI answer was cut off';
 const MALFORMED = 'The AI answer did not match the expected format.';
 const MAX_DOC_NAME_LENGTH = 100;
-const TOKENS_PER_PDF_PAGE_ESTIMATE = 2000;
+const TOKENS_PER_PDF_PAGE_ESTIMATE = 1600;
 const BYTES_PER_PDF_PAGE_FALLBACK = 50_000;
+const RESERVED_INPUT_HEADROOM_TOKENS = 1024;
 const CACHE_READ_RATE = 0.1;
 const CACHE_WRITE_RATE = 1.25;
 
@@ -165,11 +166,12 @@ function estimateReservedInputTokens<T>(req: JsonRequest<T>, prompt: string): nu
     Buffer.byteLength(schemaJson) +
     Buffer.byteLength(req.toolName) +
     Buffer.byteLength(req.purpose);
+  const textTokens = Math.ceil(textBytes / 3);
   const docTokens = req.document
     ? (req.document.pageCount ?? Math.max(1, Math.ceil(req.document.bytes.byteLength / BYTES_PER_PDF_PAGE_FALLBACK))) *
       TOKENS_PER_PDF_PAGE_ESTIMATE
     : 0;
-  return textBytes + docTokens + 4096;
+  return textTokens + docTokens + RESERVED_INPUT_HEADROOM_TOKENS;
 }
 
 /** Waits for a free request slot; slots are handed out in the order calls asked for them. */
@@ -247,11 +249,20 @@ async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result
       const reservedInput = estimateReservedInputTokens(req, prompt);
       const reserved = await reserveSpend(Math.ceil(1e6 * estimateCost(req.tier, reservedInput, req.maxTokens)));
       if (!reserved.ok) return reserved;
-      const sent = await sendOnce(req, prompt);
-      if (sent.ok && sent.data.response.usage) {
-        await reserved.data(Math.ceil(1e6 * usageCost(req.tier, sent.data.response.usage)));
+      let actualMicros = 0;
+      try {
+        const sent = await sendOnce(req, prompt);
+        if (sent.ok && sent.data.response.usage) {
+          actualMicros = Math.ceil(1e6 * usageCost(req.tier, sent.data.response.usage));
+        }
+        return sent;
+      } finally {
+        try {
+          await reserved.data(actualMicros);
+        } catch (settleError) {
+          console.error(`[civic-zero] Failed to settle reserved AI spend (${actualMicros} micros):`, settleError);
+        }
       }
-      return sent;
     }
     const allowed = await checkBudget();
     if (!allowed.ok) return allowed;

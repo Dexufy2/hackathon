@@ -56,6 +56,15 @@ export interface PdfTriageResult {
   flaggedPages: number[];
   /** Reasons each flagged page was selected. */
   reasons: Record<number, TriageReason[]>;
+  /** Deterministic priority score per flagged page (higher = more urgent for AI vision). */
+  priorities: Record<number, number>;
+}
+
+export interface PrioritizedVisionPages {
+  /** Top prioritized 1-based page numbers to send to vision, sorted ascending. */
+  selectedPages: number[];
+  /** Remaining overflow 1-based page numbers that fall back to local text, sorted ascending. */
+  skippedPages: number[];
 }
 
 export interface PdfOperatorOps {
@@ -76,16 +85,22 @@ const HEADER_FOOTER_BAND = 2;
 const LOW_TEXT_VISIBLE_CHARS = 80;
 const MIN_DOC_VISIBLE_CHARS = 40;
 
-const TINY_IMAGE_AREA_RATIO = 0.04;
-const TINY_IMAGE_MAX_WIDTH = 120;
-const TINY_IMAGE_MAX_HEIGHT = 80;
+const TINY_IMAGE_AREA_RATIO = 0.06;
+const TINY_IMAGE_MAX_WIDTH = 140;
+const TINY_IMAGE_MAX_HEIGHT = 90;
 
-const LARGE_IMAGE_AREA_RATIO = 0.08;
-const LARGE_IMAGE_MIN_WIDTH = 200;
-const LARGE_IMAGE_MIN_HEIGHT = 120;
+const MAX_BANNER_ASPECT_RATIO = 5;
+const FULL_PAGE_SCAN_AREA_RATIO = 0.6;
+
+const LARGE_IMAGE_AREA_RATIO = 0.15;
+const LARGE_IMAGE_MIN_WIDTH = 260;
+const LARGE_IMAGE_MIN_HEIGHT = 180;
 
 const REPEATED_IMAGE_MIN_PAGES = 3;
-const REPEATED_IMAGE_RATIO = 0.3;
+const REPEATED_IMAGE_RATIO = 0.2;
+
+const MIN_COLUMN_GAP_PT = 24;
+const BULLET_OR_CLAUSE_PREFIX = /^(?:\d+(?:\.\d+)*[.)]?|\([a-z0-9]+\)|[a-z][.)]|[ivxlcdm]+[.)]|[•·▪▫–—-])$/i;
 
 const STANDALONE_PAGE_NUMBER =
   /^(?:[-–—]\s*)?\d{1,4}(?:\s*[-–—])?$|^(?:page|muka\s+surat|halaman|ms\.?)\s*\d{1,4}(?:\s*(?:of|daripada|\/)\s*\d{1,4})?$|^\d{1,4}\s*(?:\/|of|daripada)\s*\d{1,4}$/i;
@@ -96,7 +111,7 @@ const TOC_HEADING =
 const TOC_DOTTED_OR_SPACED_ENTRY = /(?:\.{3,}|…+)\s*[ivxlcdm\d]{1,4}\s*$|(?:\S[ \t]{2,})\d{1,3}\s*$/i;
 const TOC_UNDER_HEADING_ENTRY = /^(?:(?:\d+(?:\.\d+)*|[A-Z]|[IVXLCDM]+)[.)]?\s+)?\S.{1,100}?\s+\d{1,3}\s*$/i;
 
-const TABLE_CUE = /\b(?:jadual|lampiran|table|schedule|kadar\s+bantuan|kategori)\b/i;
+const TABLE_CUE = /\b(?:jadual|lampiran|table|schedule|kadar\s+bantuan|ringkasan\s+kadar)\b/i;
 const MARKDOWN_PIPE_TABLE = /^\|.+\|\s*$/m;
 const CELL_VALUE_LINE = /^(?:RM\s?[\d,]+(?:\.\d{2})?|[<>]=?\s*RM?\s?[\d,]+|\d+(?:\.\d+)?%?|Kategori\s*\d+|B\d{1,2}|M\d{1,2}|T\d{1,2}|Ya|Tidak|Yes|No|N\/A|-)$/i;
 
@@ -299,13 +314,26 @@ export function cleanExtractedPages(rawPages: string[]): CleanedPagesResult {
   return { pages: cleanedPages, tocPages };
 }
 
-/** Tells whether an image is tiny (e.g. ministry crest, logo, or small icon). */
+/** Tells whether an image is a narrow decorative horizontal/vertical banner or divider rule. */
+function isNarrowBanner(img: PdfImageBox): boolean {
+  if (img.areaRatio >= FULL_PAGE_SCAN_AREA_RATIO) return false;
+  const width = Math.max(1, img.width);
+  const height = Math.max(1, img.height);
+  return width / height > MAX_BANNER_ASPECT_RATIO || height / width > MAX_BANNER_ASPECT_RATIO;
+}
+
+/** Tells whether an image is tiny or decorative (e.g. ministry crest, logo, divider, or small icon). */
 function isTinyImage(img: PdfImageBox): boolean {
-  return img.areaRatio < TINY_IMAGE_AREA_RATIO || (img.width < TINY_IMAGE_MAX_WIDTH && img.height < TINY_IMAGE_MAX_HEIGHT);
+  return (
+    img.areaRatio < TINY_IMAGE_AREA_RATIO ||
+    (img.width < TINY_IMAGE_MAX_WIDTH && img.height < TINY_IMAGE_MAX_HEIGHT) ||
+    isNarrowBanner(img)
+  );
 }
 
 /** Tells whether a non-tiny, non-repeated image is large enough to be a meaningful diagram/chart/table scan. */
 function isLargeImage(img: PdfImageBox): boolean {
+  if (isNarrowBanner(img)) return false;
   return img.areaRatio >= LARGE_IMAGE_AREA_RATIO || (img.width >= LARGE_IMAGE_MIN_WIDTH && img.height >= LARGE_IMAGE_MIN_HEIGHT);
 }
 
@@ -361,42 +389,63 @@ function countMultiColumnRows(spans: PdfTextSpan[] | undefined): number {
     }
   }
 
-  // Count rows with >= 3 distinct columns separated by noticeable horizontal gaps (>= 18pt).
+  // Count rows with >= 3 distinct short cell-like columns separated by >= 24pt gaps,
+  // ignoring leading indented bullet/clause prefixes (e.g. "1.1   Text...").
   let multiColRows = 0;
   for (const row of rows) {
     row.sort((a, b) => a.x - b.x);
-    let columns = 1;
-    let prevRight = row[0]!.x + Math.max(0, row[0]!.width);
-    for (let i = 1; i < row.length; i += 1) {
+    let startIdx = 0;
+    if (
+      row.length >= 2 &&
+      BULLET_OR_CLAUSE_PREFIX.test(row[0]!.text.trim()) &&
+      row[1]!.x - (row[0]!.x + Math.max(0, row[0]!.width)) >= MIN_COLUMN_GAP_PT
+    ) {
+      startIdx = 1;
+    }
+    if (row.length - startIdx < 3) continue;
+
+    const cells: string[] = [row[startIdx]!.text.trim()];
+    let prevRight = row[startIdx]!.x + Math.max(0, row[startIdx]!.width);
+    for (let i = startIdx + 1; i < row.length; i += 1) {
       const curr = row[i]!;
       const gap = curr.x - prevRight;
-      if (gap >= 18) columns += 1;
+      if (gap >= MIN_COLUMN_GAP_PT) {
+        cells.push(curr.text.trim());
+      } else {
+        cells[cells.length - 1] = `${cells[cells.length - 1]} ${curr.text.trim()}`.trim();
+      }
       prevRight = Math.max(prevRight, curr.x + Math.max(0, curr.width));
     }
-    if (columns >= 3) multiColRows += 1;
+
+    if (cells.length >= 3 && cells.every((cell) => cell.length <= 45)) {
+      multiColRows += 1;
+    }
   }
 
   return multiColRows;
 }
 
-/** Detects whether a page likely contains a garbled or flattened multi-column table. */
-function hasGarbledTable(page: PdfPageInspection): boolean {
+/** Detects whether a page likely contains a garbled or flattened multi-column table and scores signal strength. */
+function analyzeGarbledTable(page: PdfPageInspection): { flagged: boolean; signalStrength: number } {
   const text = page.cleanedText;
-  if (!text || MARKDOWN_PIPE_TABLE.test(text)) return false;
+  if (!text || MARKDOWN_PIPE_TABLE.test(text)) return { flagged: false, signalStrength: 0 };
 
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (lines.length < 4) return false;
+  if (lines.length < 4) return { flagged: false, signalStrength: 0 };
 
   const hasCue = TABLE_CUE.test(text);
   const multiColRows = countMultiColumnRows(page.textSpans);
 
-  // Coordinate-based grid detection: dense multi-column rows without Markdown pipe formatting.
-  if (hasCue && multiColRows >= 3) return true;
-  if (multiColRows >= 5) return true;
+  // Clean-prose guard: readable full sentences should not be flagged unless coordinate grid is overwhelming.
+  const proseLines = lines.filter((l) => l.length >= 50 && /\s/.test(l) && !/\S[ \t]{3,}\S/.test(l));
+  const veryShortLines = lines.filter((l) => l.length <= 24);
+  const isCleanProse =
+    proseLines.length / lines.length >= 0.5 &&
+    veryShortLines.length / lines.length < 0.35;
+  if (isCleanProse && multiColRows < 8) {
+    return { flagged: false, signalStrength: 0 };
+  }
 
-  if (!hasCue) return false;
-
-  // Text-based flattened-table heuristics when table/appendix cues are present.
   const shortLines = lines.filter((l) => l.length <= 26);
   const cellLikeLines = lines.filter((l) => CELL_VALUE_LINE.test(l));
   const multiSpaceColumns = lines.filter((l) => /\S[ \t]{3,}\S/.test(l));
@@ -413,11 +462,26 @@ function hasGarbledTable(page: PdfPageInspection): boolean {
     }
   }
 
-  if (multiSpaceColumns.length >= 3) return true;
-  if (cellLikeLines.length >= 4 && shortLines.length >= 8) return true;
-  if (longestShortRun >= 6 && shortLines.length / lines.length >= 0.45) return true;
+  const signalStrength = Math.min(
+    900,
+    multiColRows * 40 + multiSpaceColumns.length * 30 + cellLikeLines.length * 15 + longestShortRun * 15,
+  );
 
-  return false;
+  // Coordinate-based grid detection: dense multi-column rows without Markdown pipe formatting.
+  if (multiColRows >= 8) return { flagged: true, signalStrength };
+  if (!hasCue) return { flagged: false, signalStrength: 0 };
+  if (multiColRows >= 5) return { flagged: true, signalStrength };
+
+  // Text-based flattened-table heuristics when explicit table/appendix cues are present.
+  if (multiSpaceColumns.length >= 5) return { flagged: true, signalStrength };
+  if (cellLikeLines.length >= 6 && shortLines.length >= 10 && shortLines.length / lines.length >= 0.55) {
+    return { flagged: true, signalStrength };
+  }
+  if (longestShortRun >= 8 && shortLines.length / lines.length >= 0.6) {
+    return { flagged: true, signalStrength };
+  }
+
+  return { flagged: false, signalStrength: 0 };
 }
 
 /** Triages every inspected PDF page and returns ONLY the pages that need Haiku vision fallback. */
@@ -426,40 +490,75 @@ export function triagePdfPages(inspections: PdfPageInspection[]): PdfTriageResul
   const repeated = findRepeatedImages(inspections);
   const flaggedPages: number[] = [];
   const reasons: Record<number, TriageReason[]> = {};
+  const priorities: Record<number, number> = {};
 
   for (const page of inspections) {
     if (page.isToc) continue;
 
     const pageReasons: TriageReason[] = [];
+    const reasonScores: number[] = [];
     const visible = countVisibleChars(page.cleanedText);
+    const hasNonTinyImage = page.images.some((img) => !isTinyImage(img));
 
-    // 1. Scanned / low-text page
-    if (visible < LOW_TEXT_VISIBLE_CHARS && (page.images.length > 0 || totalDocVisible < MIN_DOC_VISIBLE_CHARS)) {
+    // 1. Scanned / low-text page (ignore minimal divider pages without non-tiny images in digital PDFs)
+    if (visible < LOW_TEXT_VISIBLE_CHARS && (hasNonTinyImage || totalDocVisible < MIN_DOC_VISIBLE_CHARS)) {
       pageReasons.push('scanned_or_low_text');
+      reasonScores.push(3000 - Math.min(visible, 1000));
     }
 
-    // 2. Large unique embedded image (ignoring tiny logos/crests and repeated watermarks/headers)
-    const hasLargeUnique = page.images.some((img) => {
-      if (isTinyImage(img)) return false;
-      if (repeated.keys.has(img.key)) return false;
-      if (img.signature && repeated.signatures.has(img.signature)) return false;
-      return isLargeImage(img);
-    });
-    if (hasLargeUnique) {
+    // 2. Large unique embedded image (ignoring tiny logos/crests, narrow banners, and repeated watermarks/headers)
+    let maxUniqueAreaRatio = 0;
+    for (const img of page.images) {
+      if (isTinyImage(img)) continue;
+      if (repeated.keys.has(img.key)) continue;
+      if (img.signature && repeated.signatures.has(img.signature)) continue;
+      if (isLargeImage(img)) {
+        maxUniqueAreaRatio = Math.max(maxUniqueAreaRatio, img.areaRatio);
+      }
+    }
+    if (maxUniqueAreaRatio > 0) {
       pageReasons.push('large_unique_image');
+      reasonScores.push(1000 + Math.round(maxUniqueAreaRatio * 1000));
     }
 
     // 3. Garbled / flattened multi-column table
-    if (hasGarbledTable(page)) {
+    const tableAnalysis = analyzeGarbledTable(page);
+    if (tableAnalysis.flagged) {
       pageReasons.push('garbled_table');
+      reasonScores.push(2000 + tableAnalysis.signalStrength);
     }
 
     if (pageReasons.length > 0) {
       flaggedPages.push(page.pageNumber);
       reasons[page.pageNumber] = pageReasons;
+      priorities[page.pageNumber] = Math.max(...reasonScores);
     }
   }
 
   flaggedPages.sort((a, b) => a - b);
-  return { flaggedPages, reasons };
+  return { flaggedPages, reasons, priorities };
+}
+
+/** Selects up to maxPages highest-priority flagged pages for vision, returning selected and skipped pages sorted ascending. */
+export function prioritizeVisionPages(
+  _inspections: PdfPageInspection[],
+  triage: PdfTriageResult,
+  maxPages: number,
+): PrioritizedVisionPages {
+  const sortedAll = [...triage.flaggedPages].sort((a, b) => a - b);
+  if (maxPages <= 0) {
+    return { selectedPages: [], skippedPages: sortedAll };
+  }
+  if (sortedAll.length <= maxPages) {
+    return { selectedPages: sortedAll, skippedPages: [] };
+  }
+
+  const ranked = [...sortedAll].sort((a, b) => {
+    const scoreDiff = (triage.priorities[b] ?? 0) - (triage.priorities[a] ?? 0);
+    return scoreDiff !== 0 ? scoreDiff : a - b;
+  });
+
+  const selectedPages = ranked.slice(0, maxPages).sort((a, b) => a - b);
+  const skippedPages = ranked.slice(maxPages).sort((a, b) => a - b);
+  return { selectedPages, skippedPages };
 }

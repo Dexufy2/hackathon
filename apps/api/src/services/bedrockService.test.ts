@@ -293,13 +293,243 @@ describe('prompt caching, document blocks, and cache pricing', () => {
       expect(res.ok).toBe(true);
       expect(reserveSpend).toHaveBeenCalledTimes(1);
       const reservedMicros = (reserveSpend.mock.calls[0] as unknown as [number])[0];
-      // 4 pages * 2000 tokens + ~4500 text/overhead = ~12500 input ($0.0125) + 6000 out ($0.03) = ~$0.043 (43,000 micros), far below $1!
-      expect(reservedMicros).toBeLessThan(100_000);
+      // 4 pages * 1600 tokens + ceil(textBytes/3) + 1024 = ~7600 input ($0.0076) + 6000 out ($0.03) = ~$0.038 (38,000 micros), far below $1!
+      expect(reservedMicros).toBeLessThan(50_000);
       expect(settle).toHaveBeenCalledTimes(1);
       // Actual Haiku cost: 4000*$1 + 1000*$0.1 + 500*$5 = $0.0066 -> 6600 micros
       expect((settle.mock.calls[0] as unknown as [number])[0]).toBe(6600);
     } finally {
       vi.doUnmock('./cloudSpend.js');
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
+  });
+
+  it('refunds 100% of reserved spend (settle(0)) on failed, throttled, or missing-usage AWS calls without masking errors', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AUTH_MODE', 'cognito');
+    vi.stubEnv('CIVIC_STORAGE', 'aws');
+    vi.stubEnv('CIVIC_TABLE', 'state');
+    vi.stubEnv('CIVIC_DATA_BUCKET', 'bucket');
+    vi.stubEnv('COGNITO_USER_POOL_ID', 'ap-southeast-5_test');
+    vi.stubEnv('COGNITO_CLIENT_ID', 'client');
+    vi.stubEnv('COGNITO_DOMAIN', 'https://test.invalid');
+
+    const settlements: number[] = [];
+    const reserveSpend = vi.fn(async () => ({
+      ok: true as const,
+      data: vi.fn(async (actual: number) => { settlements.push(actual); }),
+    }));
+    vi.doMock('./cloudSpend.js', () => ({ reserveSpend }));
+
+    try {
+      const awsBedrock = await import('./bedrockService.js');
+      const { identity } = await import('./identity.js');
+
+      // 1. Throttled Bedrock call -> must settle to 0 (zero leak!)
+      awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
+      const throttled = await identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
+      expect(throttled).toMatchObject({ ok: false, kind: 'throttled' });
+      expect(settlements).toEqual([0]);
+
+      // 2. Response with missing usage -> must settle to 0 (zero leak!)
+      awsBedrock.setSendForTests(vi.fn().mockResolvedValue({
+        output: { message: { role: 'assistant', content: [{ toolUse: { toolUseId: 't-1', name: 'give_greeting', input: { greeting: 'Hi' } as never } }] } },
+        stopReason: 'tool_use',
+        $metadata: {},
+      }));
+      const noUsage = await identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
+      expect(noUsage.ok).toBe(true);
+      expect(settlements).toEqual([0, 0]);
+
+      // 3. Settlement error is caught and logged safely without masking the underlying Bedrock result
+      reserveSpend.mockResolvedValueOnce({
+        ok: true as const,
+        data: vi.fn(async () => { throw new Error('DynamoDB transient error'); }),
+      });
+      awsBedrock.setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Still OK' })));
+      const resilient = await identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
+      expect(resilient).toMatchObject({ ok: true, data: { data: { greeting: 'Still OK' } } });
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('./cloudSpend.js');
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
+  });
+
+  it('keeps a simulated 50-page Bahasa Melayu policy well under $1.00 actual and peak reserved spend in AWS mode', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AUTH_MODE', 'cognito');
+    vi.stubEnv('CIVIC_STORAGE', 'aws');
+    vi.stubEnv('CIVIC_TABLE', 'state');
+    vi.stubEnv('CIVIC_DATA_BUCKET', 'bucket');
+    vi.stubEnv('COGNITO_USER_POOL_ID', 'ap-southeast-5_test');
+    vi.stubEnv('COGNITO_CLIENT_ID', 'client');
+    vi.stubEnv('COGNITO_DOMAIN', 'https://test.invalid');
+    vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '2');
+    vi.stubEnv('CIVIC_USER_LIMIT_USD', '1');
+
+    const { TransactionCanceledException } = await import('@aws-sdk/client-dynamodb');
+    const { TransactWriteCommand } = await import('@aws-sdk/lib-dynamodb');
+
+    try {
+      const awsStorage = await import('./awsStorage.js');
+      const awsBedrock = await import('./bedrockService.js');
+      const { identity } = await import('./identity.js');
+
+      // Stateful DynamoDB spend ledger enforcing exact atomic room checks across GLOBAL, USER, and RUN caps.
+      const balances = new Map<string, number>();
+      const seenTokens = new Set<string>();
+      let peakRunMicros = 0;
+
+      vi.spyOn(awsStorage.db, 'send').mockImplementation(async (cmd) => {
+        if (!(cmd instanceof TransactWriteCommand)) return {};
+        const token = cmd.input.ClientRequestToken;
+        if (token && seenTokens.has(token)) return {};
+        const items = cmd.input.TransactItems ?? [];
+        for (const item of items) {
+          const update = item.Update;
+          if (!update?.Key) continue;
+          const k = `${update.Key.pk}|${update.Key.sk}`;
+          const current = balances.get(k) ?? 0;
+          const room = update.ExpressionAttributeValues?.[':room'] as number | undefined;
+          if (room !== undefined && current > room) {
+            throw new TransactionCanceledException({
+              $metadata: {},
+              message: 'Budget cap reached',
+              CancellationReasons: [{ Code: 'ConditionalCheckFailed' }],
+            });
+          }
+        }
+        for (const item of items) {
+          const update = item.Update;
+          if (!update?.Key) continue;
+          const k = `${update.Key.pk}|${update.Key.sk}`;
+          const delta = (update.ExpressionAttributeValues?.[':amount'] ?? update.ExpressionAttributeValues?.[':delta'] ?? 0) as number;
+          const next = (balances.get(k) ?? 0) + delta;
+          balances.set(k, next);
+          if (String(update.Key.sk).startsWith('SPEND#')) {
+            peakRunMicros = Math.max(peakRunMicros, next);
+          }
+        }
+        if (token) seenTokens.add(token);
+        return {};
+      });
+
+      const bigClausePrompt = 'Fasal kelayakan isi rumah berpendapatan bawah RM5,000 sebulan di Sarawak. '.repeat(170); // ~12.4 KB (~3100 tokens)
+      const cachedContext = 'Polisi: Garis Panduan Bantuan SKAS 2026\nTafsiran: Isi rumah bermaksud ahli keluarga yang tinggal bersama. '.repeat(50);
+
+      let callIndex = 0;
+      awsBedrock.setSendForTests(vi.fn(async (input) => {
+        const idx = callIndex++;
+        // Call 0: Section relevance pre-filter (Haiku 4.5, ~2300 in, ~150 out)
+        if (idx === 0) {
+          return reply({ greeting: 'filtered' }, 'tool_use', { inputTokens: 2300, outputTokens: 150, totalTokens: 2450 });
+        }
+        // Calls 1-2: 2 Haiku vision PDF batches (4 pages each, 7000 in, 2000 out)
+        if (idx === 1 || idx === 2) {
+          return reply({ greeting: `vision-${idx}` }, 'tool_use', { inputTokens: 7000, outputTokens: 2000, totalTokens: 9000 });
+        }
+        // Call 3: Simulated transient throttle (must refund 100%, 0 leak!)
+        if (idx === 3) {
+          throw Object.assign(new Error('rate limit'), { name: 'ThrottlingException' });
+        }
+        // Call 4: Chunk 1 (cache write 3500, regular 3000, output 1800)
+        if (idx === 4) {
+          return reply({ greeting: 'chunk-1' }, 'tool_use', {
+            inputTokens: 3000,
+            cacheWriteInputTokens: 3500,
+            cacheReadInputTokens: 0,
+            outputTokens: 1800,
+            totalTokens: 8300,
+          });
+        }
+        // Calls 5-8: Chunks 2-5 (cache read 3500, regular 3000, output 1800)
+        expect(input.modelId).toBe(config.models.fast);
+        return reply({ greeting: `chunk-${idx - 3}` }, 'tool_use', {
+          inputTokens: 3000,
+          cacheWriteInputTokens: 0,
+          cacheReadInputTokens: 3500,
+          outputTokens: 1800,
+          totalTokens: 8300,
+        });
+      }));
+
+      await identity.run({ owner: 'alice', operation: 'job-50p' }, async () => {
+        // 1. Section relevance filter (Haiku 4.5, maxTokens 1500)
+        const filterRes = await awsBedrock.callForJson({
+          ...request,
+          purpose: 'section relevance filter',
+          tier: 'fast',
+          maxTokens: 1500,
+          prompt: 'Section index '.repeat(300),
+        });
+        expect(filterRes.ok).toBe(true);
+
+        // 2. Two Haiku vision batches (4 pages each)
+        const visionBytes = new Uint8Array(2 * 1024 * 1024).fill(1);
+        for (let b = 0; b < 2; b += 1) {
+          const visionRes = await awsBedrock.callForJson({
+            ...request,
+            purpose: 'pdf vision extraction',
+            tier: 'fast',
+            maxTokens: 6000,
+            document: { name: `batch-${b + 1}.pdf`, format: 'pdf', bytes: visionBytes, pageCount: 4 },
+          });
+          expect(visionRes.ok).toBe(true);
+        }
+
+        // 3. One throttled chunk failure (must refund 100%)
+        const throttledRes = await awsBedrock.callForJson({
+          ...request,
+          purpose: 'policy reading',
+          tier: 'fast',
+          maxTokens: 4500,
+          cacheSystem: true,
+          cachedContext,
+          prompt: bigClausePrompt,
+        });
+        expect(throttledRes).toMatchObject({ ok: false, kind: 'throttled' });
+
+        // 4. Five concurrent/pooled Haiku 4.5 cached clause-reading chunks
+        const chunkResults = await Promise.all(
+          Array.from({ length: 5 }, (_, i) =>
+            awsBedrock.callForJson({
+              ...request,
+              purpose: `policy reading chunk ${i + 1}`,
+              tier: 'fast',
+              maxTokens: 4500,
+              cacheSystem: true,
+              cachedContext,
+              prompt: bigClausePrompt,
+            }),
+          ),
+        );
+        expect(chunkResults.every((r) => r.ok)).toBe(true);
+      });
+
+      const finalRunUsd = (balances.get('USER#alice|SPEND#job-50p') ?? 0) / 1e6;
+      const finalUserUsd = (balances.get('USER#alice|SPEND') ?? 0) / 1e6;
+      const finalGlobalUsd = (balances.get('GLOBAL|SPEND') ?? 0) / 1e6;
+      const peakRunUsd = peakRunMicros / 1e6;
+
+      // Exact expected actual spend:
+      // Filter: 2300*$1 + 150*$5 = $0.00305
+      // Vision (x2): 2 * (7000*$1 + 2000*$5) = $0.03400
+      // Chunk 1: 3000*$1 + 3500*$1.25 + 1800*$5 = $0.016375
+      // Chunks 2-5: 4 * (3000*$1 + 3500*$0.1 + 1800*$5) = $0.049400
+      // Total actual = $0.102825 (~$0.103), zero leak from throttled call!
+      expect(finalRunUsd).toBeCloseTo(0.102825, 4);
+      expect(finalUserUsd).toBeCloseTo(finalRunUsd, 6);
+      expect(finalGlobalUsd).toBeCloseTo(finalRunUsd, 6);
+      expect(finalRunUsd).toBeLessThan(0.25);
+      // Peak reservation (even with 3 concurrent chunks in flight) stays far under the $1.00 run cap!
+      expect(peakRunUsd).toBeLessThan(0.25);
+    } finally {
+      vi.restoreAllMocks();
       vi.unstubAllEnvs();
       vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
       vi.resetModules();

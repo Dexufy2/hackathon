@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanExtractedPages,
   extractImagesFromOperatorList,
+  prioritizeVisionPages,
   triagePdfPages,
   type PdfPageInspection,
 } from './pdfTriage.js';
@@ -176,18 +177,124 @@ describe('triagePdfPages', () => {
       { text: 'Bujang', x: 50, y: 660, width: 40, height: 10 },
       { text: 'RM2,500', x: 200, y: 660, width: 45, height: 10 },
       { text: 'RM375', x: 400, y: 660, width: 35, height: 10 },
+      { text: 'Warga Emas', x: 50, y: 640, width: 60, height: 10 },
+      { text: 'RM5,000', x: 200, y: 640, width: 45, height: 10 },
+      { text: 'RM600', x: 400, y: 640, width: 35, height: 10 },
+      { text: 'OKU', x: 50, y: 620, width: 25, height: 10 },
+      { text: 'RM5,000', x: 200, y: 620, width: 45, height: 10 },
+      { text: 'RM500', x: 400, y: 620, width: 35, height: 10 },
     ];
 
     const inspections: PdfPageInspection[] = [
       makePage({ pageNumber: 1 }),
       makePage({ pageNumber: 2, cleanedText: garbledJadual }),
       makePage({ pageNumber: 3, cleanedText: cleanPipeTable }),
-      makePage({ pageNumber: 4, cleanedText: 'Lampiran A: Ringkasan Kategori Penerima Bantuan\nIsi Rumah RM5000 RM1100\nBujang RM2500 RM375\nWarga Emas RM5000 RM600', textSpans: spans }),
+      makePage({ pageNumber: 4, cleanedText: 'Lampiran A: Ringkasan Kategori Penerima Bantuan\nIsi Rumah RM5000 RM1100\nBujang RM2500 RM375\nWarga Emas RM5000 RM600\nOKU RM5000 RM500', textSpans: spans }),
     ];
 
     const result = triagePdfPages(inspections);
     expect(result.flaggedPages).toEqual([2, 4]);
     expect(result.reasons[2]).toEqual(['garbled_table']);
     expect(result.reasons[4]).toEqual(['garbled_table']);
+  });
+
+  it('does not false-positive on normal BM prose mentioning Kategori, Kadar Bantuan, or indented clauses', () => {
+    const bmProseWithKategori = [
+      '3.1 Kelayakan Kategori Penerima Bantuan Kerajaan Negeri Sarawak',
+      'Pemohon dalam kategori isi rumah hendaklah merupakan warganegara Malaysia yang bermastautin tetap di Sarawak.',
+      'Kadar Bantuan yang ditetapkan adalah tertakluk kepada semakan pendapatan isi rumah terkini daripada LHDNM.',
+      'Sekiranya pemohon termasuk dalam kategori warga emas tanpa pasangan, permohonan boleh dibuat melalui pejabat daerah.',
+      'Semua maklumat kategori pendapatan akan disahkan secara automatik melalui pangkalan data rasmi kerajaan negeri.',
+    ].join('\n');
+
+    const indentedClauses = [
+      '4.0 Prosedur Permohonan dan Semakan',
+      '1.1   Pemohon hendaklah mengemukakan salinan kad pengenalan yang sah di kaunter perkhidmatan berhampiran.',
+      '(a)   Dokumen sokongan pendapatan bulanan bagi tempoh tiga bulan terkini hendaklah dilampirkan bersama.',
+      '(b)   Pengesahan ketua kampung diperlukan sekiranya pemohon bekerja sendiri tanpa penyata gaji rasmi.',
+      '1.2   Permohonan yang tidak lengkap akan dikembalikan kepada pemohon untuk tindakan pembetulan segera.',
+    ].join('\n');
+
+    const clauseSpans = [
+      { text: '1.1', x: 50, y: 700, width: 18, height: 10 },
+      { text: 'Pemohon hendaklah', x: 100, y: 700, width: 100, height: 10 },
+      { text: 'mengemukakan salinan', x: 240, y: 700, width: 110, height: 10 },
+      { text: '(a)', x: 50, y: 680, width: 15, height: 10 },
+      { text: 'Dokumen sokongan', x: 100, y: 680, width: 95, height: 10 },
+      { text: 'pendapatan bulanan', x: 235, y: 680, width: 105, height: 10 },
+      { text: '(b)', x: 50, y: 660, width: 15, height: 10 },
+      { text: 'Pengesahan ketua', x: 100, y: 660, width: 90, height: 10 },
+      { text: 'kampung diperlukan', x: 230, y: 660, width: 100, height: 10 },
+    ];
+
+    const inspections: PdfPageInspection[] = [
+      makePage({ pageNumber: 1, cleanedText: bmProseWithKategori }),
+      makePage({ pageNumber: 2, cleanedText: indentedClauses, textSpans: clauseSpans }),
+    ];
+
+    const result = triagePdfPages(inspections);
+    expect(result.flaggedPages).toEqual([]);
+  });
+
+  it('ignores narrow decorative banners, tiny crests (< 6%), repeated logos (>= 20%), and minimal divider pages', () => {
+    const narrowHorizontalBanner = { key: 'banner_h', signature: 'geo:520x14@36,780', width: 520, height: 14, areaRatio: 0.015 };
+    const narrowVerticalRule = { key: 'rule_v', signature: 'geo:10x700@24,60', width: 10, height: 700, areaRatio: 0.014 };
+    const smallCrest = { key: 'crest_small', signature: 'geo:130x85@40,740', width: 130, height: 85, areaRatio: 0.022 };
+    const repeatedLogo = { key: 'logo_rep', signature: 'geo:280x190@150,600', width: 280, height: 190, areaRatio: 0.11 };
+    const largeDiagram = { key: 'diag_p6', signature: 'geo:320x240@120,240', width: 320, height: 240, areaRatio: 0.16 };
+
+    const inspections: PdfPageInspection[] = [
+      makePage({ pageNumber: 1, images: [narrowHorizontalBanner, smallCrest, repeatedLogo] }),
+      makePage({ pageNumber: 2, images: [narrowVerticalRule, repeatedLogo] }),
+      makePage({ pageNumber: 3, cleanedText: 'BAHAGIAN II', images: [smallCrest] }), // minimal divider with tiny crest
+      makePage({ pageNumber: 4, cleanedText: 'LAMPIRAN', images: [] }), // minimal divider with no image
+      makePage({ pageNumber: 5, images: [] }),
+      makePage({ pageNumber: 6, images: [largeDiagram] }),
+      makePage({ pageNumber: 7, images: [] }),
+      makePage({ pageNumber: 8, images: [] }),
+    ];
+
+    // repeatedLogo appears on 2/8 = 25% (>= 20%), so it is ignored; only page 6 has a large unique image.
+    const result = triagePdfPages(inspections);
+    expect(result.flaggedPages).toEqual([6]);
+    expect(result.reasons[6]).toEqual(['large_unique_image']);
+  });
+
+  it('prioritizes scanned_or_low_text > garbled_table > large_unique_image and caps at maxPages', () => {
+    const garbledText = [
+      'Jadual 1: Kadar Bantuan',
+      'Kumpulan',
+      'Pendapatan',
+      'Kadar',
+      'Kategori 1',
+      '<= RM5,000',
+      'RM1,100',
+      'Kategori 2',
+      '<= RM2,500',
+      'RM375',
+      'Kategori 3',
+      '<= RM1,500',
+      'RM600',
+    ].join('\n');
+
+    const inspections: PdfPageInspection[] = [
+      makePage({ pageNumber: 1, images: [{ key: 'img1', width: 300, height: 260, areaRatio: 0.16 }] }),
+      makePage({ pageNumber: 2, cleanedText: garbledText }),
+      makePage({ pageNumber: 3, cleanedText: 'Low text 40 chars here for scan', images: [{ key: 's3', width: 500, height: 700, areaRatio: 0.7 }] }),
+      makePage({ pageNumber: 4, images: [{ key: 'img4', width: 450, height: 450, areaRatio: 0.4 }] }),
+      makePage({ pageNumber: 5, cleanedText: 'Scan', images: [{ key: 's5', width: 500, height: 700, areaRatio: 0.7 }] }),
+    ];
+
+    const triage = triagePdfPages(inspections);
+    expect(triage.flaggedPages).toEqual([1, 2, 3, 4, 5]);
+    // Page 5 (4 visible chars) > Page 3 (26 visible chars) > Page 2 (garbled_table) > Page 4 (0.40) > Page 1 (0.16)
+    expect(triage.priorities[5]!).toBeGreaterThan(triage.priorities[3]!);
+    expect(triage.priorities[3]!).toBeGreaterThan(triage.priorities[2]!);
+    expect(triage.priorities[2]!).toBeGreaterThan(triage.priorities[4]!);
+    expect(triage.priorities[4]!).toBeGreaterThan(triage.priorities[1]!);
+
+    const capped = prioritizeVisionPages(inspections, triage, 3);
+    expect(capped.selectedPages).toEqual([2, 3, 5]); // sorted ascending
+    expect(capped.skippedPages).toEqual([1, 4]); // sorted ascending
   });
 });

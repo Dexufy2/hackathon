@@ -76,14 +76,14 @@ export async function readClauses(chunk: Clause[], context: ReadingContext, onSp
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy reading',
-    tier: 'reasoning',
+    tier: 'fast',
     system: READ_SYSTEM,
     cacheSystem: true,
     cachedContext: buildReadCachedContext(context),
     prompt: buildReadPrompt(chunk),
     schema: ReadingChunkSchema,
     toolName: 'record_reading',
-    maxTokens: 6000,
+    maxTokens: 4500,
     onSpend,
   });
 }
@@ -110,14 +110,14 @@ export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpen
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy rereading',
-    tier: 'reasoning',
+    tier: 'fast',
     system: READ_SYSTEM,
     cacheSystem: true,
     cachedContext: buildRereadCachedContext(model, edited),
     prompt: buildRereadPrompt(edited),
     schema: ReadingChunkSchema,
     toolName: 'record_reading',
-    maxTokens: 6000,
+    maxTokens: 4500,
     onSpend,
   });
 }
@@ -171,13 +171,13 @@ export async function applyAnswers(model: PolicyModel, answered: Question[], onS
   Promise<Result<{ data: AnswerUpdate; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'policy answers',
-    tier: 'reasoning',
+    tier: 'fast',
     system: APPLY_SYSTEM,
     cacheSystem: true,
     prompt: buildApplyPrompt(model, answered),
     schema: AnswerUpdateSchema,
     toolName: 'record_updated_reading',
-    maxTokens: 4000,
+    maxTokens: 3500,
     onSpend,
   });
   if (!asked.ok) return asked;

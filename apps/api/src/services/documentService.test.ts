@@ -85,6 +85,7 @@ describe('documentService', () => {
     expect(res.data.format).toBe('pdf');
     expect(res.data.pages).toHaveLength(2);
     expect(res.data.visionPages).toEqual([]);
+    expect(res.data.skippedVisionPages).toEqual([]);
     expect(res.data.calls).toEqual([]);
   });
 
@@ -95,6 +96,7 @@ describe('documentService', () => {
     expect(res.data.format).toBe('docx');
     expect(res.data.pages[0]).toContain('1. Households earning RM5,000 or below qualify');
     expect(res.data.visionPages).toEqual([]);
+    expect(res.data.skippedVisionPages).toEqual([]);
     expect(res.data.calls).toEqual([]);
   });
 
