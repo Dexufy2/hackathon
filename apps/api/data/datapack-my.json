@@ -1,5 +1,5 @@
 {
-  "builtAt": "2026-12-05T12:04:42.411Z",
+  "builtAt": "2026-12-07T10:11:50.884Z",
   "national": {
     "code": "MY",
     "name": "Malaysia",
@@ -518,7 +518,85 @@
       "https://open.dosm.gov.my/data-catalogue/hies_malaysia_percentile (2024)",
       "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
       "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-    ]
+    ],
+    "domains": {
+      "income": {
+        "year": 2024,
+        "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+        "meanMonthlyRm": 8960,
+        "medianMonthlyRm": 7152,
+        "expenditureMeanMonthlyRm": 5464,
+        "gini": 0.342
+      },
+      "poverty": {
+        "year": 2024,
+        "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+        "absolutePct": 5.7,
+        "hardcorePct": 0.11,
+        "relativePct": 11.6
+      },
+      "inflation": {
+        "year": 2026,
+        "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+        "date": "2026-10-01",
+        "overallYoyPct": 1.8,
+        "foodYoyPct": 1.7,
+        "housingYoyPct": 2,
+        "healthYoyPct": 1.3,
+        "transportYoyPct": 4.1
+      },
+      "demographics": {
+        "year": 2023,
+        "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+        "totalPopulation": 33379500,
+        "youthSharePct": 26.2,
+        "workingAgeSharePct": 66.1,
+        "seniorSharePct": 11.3,
+        "femaleSharePct": 47.7,
+        "citizenSharePct": 91.1
+      },
+      "labour": {
+        "year": 2025,
+        "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+        "participationRatePct": 70.8,
+        "unemploymentRatePct": 3,
+        "employed": 16580800,
+        "unemployed": 507300,
+        "outsideLabourForce": 7033500,
+        "femaleParticipationRatePct": 56.6
+      },
+      "education": {
+        "year": 2025,
+        "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+        "primaryCompletionPct": 99.2,
+        "lowerSecondaryCompletionPct": 98,
+        "upperSecondaryCompletionPct": 97.5
+      },
+      "hospitalBeds": {
+        "year": 2024,
+        "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+        "totalBeds": 52048,
+        "bedsPer10kPop": 15.6
+      },
+      "healthcareStaff": {
+        "year": 2022,
+        "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+        "totalStaff": 167690,
+        "doctors": 58193,
+        "nurses": 79397,
+        "staffPer10kPop": 50.2
+      },
+      "economy": {
+        "year": 2025,
+        "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+        "realGdpRmMillion": 1693695.8,
+        "servicesPct": 61,
+        "manufacturingPct": 23.6,
+        "agriculturePct": 6.3,
+        "constructionPct": 4.4,
+        "miningPct": 3.3
+      }
+    }
   },
   "states": [
     {
@@ -1040,7 +1118,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 9484,
+          "medianMonthlyRm": 7712,
+          "expenditureMeanMonthlyRm": 5927,
+          "gini": 0.348
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 2.5,
+          "hardcorePct": 0.01,
+          "relativePct": 13.7
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.3,
+          "foodYoyPct": 3,
+          "housingYoyPct": 2.4,
+          "healthYoyPct": 1.3,
+          "transportYoyPct": 3.6
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 4100900,
+          "youthSharePct": 27.4,
+          "workingAgeSharePct": 66.7,
+          "seniorSharePct": 11.1,
+          "femaleSharePct": 46.6,
+          "citizenSharePct": 91.8
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 72,
+          "unemploymentRatePct": 2.3,
+          "employed": 2124300,
+          "unemployed": 49400,
+          "outsideLabourForce": 843900,
+          "femaleParticipationRatePct": 51.1
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 96.9,
+          "lowerSecondaryCompletionPct": 98.2,
+          "upperSecondaryCompletionPct": 98.2
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 5448,
+          "bedsPer10kPop": 13.3
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 14634,
+          "doctors": 5023,
+          "nurses": 7055,
+          "staffPer10kPop": 35.7
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 170947.5,
+          "servicesPct": 54.8,
+          "manufacturingPct": 28,
+          "agriculturePct": 10.8,
+          "constructionPct": 4.7,
+          "miningPct": 0.4
+        }
+      }
     },
     {
       "code": "KDH",
@@ -1561,7 +1717,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 5793,
+          "medianMonthlyRm": 4895,
+          "expenditureMeanMonthlyRm": 4028,
+          "gini": 0.334
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 8.4,
+          "hardcorePct": 0.08,
+          "relativePct": 13.4
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.5,
+          "foodYoyPct": 2,
+          "housingYoyPct": 3.8,
+          "healthYoyPct": 2.4,
+          "transportYoyPct": 2.7
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 2187500,
+          "youthSharePct": 27.6,
+          "workingAgeSharePct": 62.6,
+          "seniorSharePct": 13,
+          "femaleSharePct": 49,
+          "citizenSharePct": 95.4
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 66,
+          "unemploymentRatePct": 2.5,
+          "employed": 961800,
+          "unemployed": 24700,
+          "outsideLabourForce": 507400,
+          "femaleParticipationRatePct": 50.1
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 101.4,
+          "lowerSecondaryCompletionPct": 98.5,
+          "upperSecondaryCompletionPct": 97.1
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 2919,
+          "bedsPer10kPop": 13.3
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 10372,
+          "doctors": 3179,
+          "nurses": 4981,
+          "staffPer10kPop": 47.4
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 56303.1,
+          "servicesPct": 56,
+          "manufacturingPct": 30.1,
+          "agriculturePct": 10.5,
+          "constructionPct": 2.5,
+          "miningPct": 0.2
+        }
+      }
     },
     {
       "code": "KTN",
@@ -2082,7 +2316,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 5265,
+          "medianMonthlyRm": 4083,
+          "expenditureMeanMonthlyRm": 3825,
+          "gini": 0.356
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 11.5,
+          "hardcorePct": 0.11,
+          "relativePct": 10.8
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.1,
+          "foodYoyPct": -0.2,
+          "housingYoyPct": 1.5,
+          "healthYoyPct": 1.1,
+          "transportYoyPct": 4.7
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1857600,
+          "youthSharePct": 29.1,
+          "workingAgeSharePct": 60.4,
+          "seniorSharePct": 10.8,
+          "femaleSharePct": 49.8,
+          "citizenSharePct": 97.8
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 58.1,
+          "unemploymentRatePct": 3.5,
+          "employed": 695800,
+          "unemployed": 25400,
+          "outsideLabourForce": 519700,
+          "femaleParticipationRatePct": 43.8
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 102.4,
+          "lowerSecondaryCompletionPct": 99.3,
+          "upperSecondaryCompletionPct": 98.1
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 2987,
+          "bedsPer10kPop": 16.1
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 12097,
+          "doctors": 4056,
+          "nurses": 5688,
+          "staffPer10kPop": 65.1
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 29775.8,
+          "servicesPct": 71.8,
+          "manufacturingPct": 4.7,
+          "agriculturePct": 19.8,
+          "constructionPct": 2,
+          "miningPct": 1.5
+        }
+      }
     },
     {
       "code": "MLK",
@@ -2603,7 +2915,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 8686,
+          "medianMonthlyRm": 6891,
+          "expenditureMeanMonthlyRm": 6212,
+          "gini": 0.337
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 3,
+          "hardcorePct": 0,
+          "relativePct": 10.3
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.8,
+          "foodYoyPct": 2.2,
+          "housingYoyPct": 2.9,
+          "healthYoyPct": 3.2,
+          "transportYoyPct": 1.9
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1027500,
+          "youthSharePct": 26.8,
+          "workingAgeSharePct": 66.8,
+          "seniorSharePct": 10.4,
+          "femaleSharePct": 47.3,
+          "citizenSharePct": 92.2
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 70.7,
+          "unemploymentRatePct": 1.6,
+          "employed": 521200,
+          "unemployed": 8300,
+          "outsideLabourForce": 219700,
+          "femaleParticipationRatePct": 58.3
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 97.4,
+          "lowerSecondaryCompletionPct": 98.4,
+          "upperSecondaryCompletionPct": 97.2
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 1349,
+          "bedsPer10kPop": 13.1
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 5624,
+          "doctors": 2121,
+          "nurses": 2426,
+          "staffPer10kPop": 54.7
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 50286,
+          "servicesPct": 52.4,
+          "manufacturingPct": 35.4,
+          "agriculturePct": 9.3,
+          "constructionPct": 2.5,
+          "miningPct": 0.1
+        }
+      }
     },
     {
       "code": "NSN",
@@ -3124,7 +3514,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 7305,
+          "medianMonthlyRm": 5591,
+          "expenditureMeanMonthlyRm": 5115,
+          "gini": 0.343
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 4,
+          "hardcorePct": 0,
+          "relativePct": 11.9
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.6,
+          "foodYoyPct": 2.8,
+          "housingYoyPct": 3.1,
+          "healthYoyPct": 1.8,
+          "transportYoyPct": 5.4
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1224300,
+          "youthSharePct": 24.6,
+          "workingAgeSharePct": 63.8,
+          "seniorSharePct": 12,
+          "femaleSharePct": 48.1,
+          "citizenSharePct": 94.5
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 66.4,
+          "unemploymentRatePct": 2.8,
+          "employed": 552500,
+          "unemployed": 15800,
+          "outsideLabourForce": 288100,
+          "femaleParticipationRatePct": 51.1
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 100,
+          "lowerSecondaryCompletionPct": 97.7,
+          "upperSecondaryCompletionPct": 97.3
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 1977,
+          "bedsPer10kPop": 16.1
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 7248,
+          "doctors": 2876,
+          "nurses": 3037,
+          "staffPer10kPop": 59.2
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 55767.3,
+          "servicesPct": 53.1,
+          "manufacturingPct": 37.3,
+          "agriculturePct": 6.2,
+          "constructionPct": 2.7,
+          "miningPct": 0.4
+        }
+      }
     },
     {
       "code": "PHG",
@@ -3645,7 +4113,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 6066,
+          "medianMonthlyRm": 4975,
+          "expenditureMeanMonthlyRm": 4368,
+          "gini": 0.319
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 5.9,
+          "hardcorePct": 0.03,
+          "relativePct": 6.8
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.2,
+          "foodYoyPct": 2.6,
+          "housingYoyPct": 2.4,
+          "healthYoyPct": 3,
+          "transportYoyPct": 2.1
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1642700,
+          "youthSharePct": 26,
+          "workingAgeSharePct": 65.1,
+          "seniorSharePct": 10.3,
+          "femaleSharePct": 46.9,
+          "citizenSharePct": 94.5
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 65.4,
+          "unemploymentRatePct": 1.8,
+          "employed": 751500,
+          "unemployed": 13700,
+          "outsideLabourForce": 404600,
+          "femaleParticipationRatePct": 47.8
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 98.2,
+          "lowerSecondaryCompletionPct": 97.6,
+          "upperSecondaryCompletionPct": 97.5
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 2646,
+          "bedsPer10kPop": 16.1
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 9586,
+          "doctors": 2927,
+          "nurses": 4336,
+          "staffPer10kPop": 58.4
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 70962.3,
+          "servicesPct": 52.6,
+          "manufacturingPct": 20.8,
+          "agriculturePct": 22.4,
+          "constructionPct": 3.3,
+          "miningPct": 0.8
+        }
+      }
     },
     {
       "code": "PRK",
@@ -4166,7 +4712,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 6173,
+          "medianMonthlyRm": 4687,
+          "expenditureMeanMonthlyRm": 4232,
+          "gini": 0.298
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 6.9,
+          "hardcorePct": 0.06,
+          "relativePct": 11.4
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.5,
+          "foodYoyPct": 1.6,
+          "housingYoyPct": 1.8,
+          "healthYoyPct": -0.3,
+          "transportYoyPct": 2.2
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 2540400,
+          "youthSharePct": 25.9,
+          "workingAgeSharePct": 63.6,
+          "seniorSharePct": 14.6,
+          "femaleSharePct": 47.9,
+          "citizenSharePct": 94.5
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 67,
+          "unemploymentRatePct": 3.5,
+          "employed": 1151400,
+          "unemployed": 41600,
+          "outsideLabourForce": 588700,
+          "femaleParticipationRatePct": 50.9
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 100.2,
+          "lowerSecondaryCompletionPct": 97.4,
+          "upperSecondaryCompletionPct": 97.7
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 6021,
+          "bedsPer10kPop": 23.7
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 13561,
+          "doctors": 4214,
+          "nurses": 6782,
+          "staffPer10kPop": 53.4
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 91529.4,
+          "servicesPct": 61.8,
+          "manufacturingPct": 21.1,
+          "agriculturePct": 13.6,
+          "constructionPct": 2.7,
+          "miningPct": 0.6
+        }
+      }
     },
     {
       "code": "PLS",
@@ -4687,7 +5311,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 5996,
+          "medianMonthlyRm": 4950,
+          "expenditureMeanMonthlyRm": 4084,
+          "gini": 0.334
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 3.6,
+          "hardcorePct": 0,
+          "relativePct": 11.3
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1,
+          "foodYoyPct": 0.6,
+          "housingYoyPct": 1.7,
+          "healthYoyPct": 1.1,
+          "transportYoyPct": 1.8
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 292700,
+          "youthSharePct": 31.6,
+          "workingAgeSharePct": 68.4,
+          "seniorSharePct": 12.1,
+          "femaleSharePct": 50.1,
+          "citizenSharePct": 96.7
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 62.3,
+          "unemploymentRatePct": 3.9,
+          "employed": 128900,
+          "unemployed": 5200,
+          "outsideLabourForce": 81100,
+          "femaleParticipationRatePct": 47.9
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 100.4,
+          "lowerSecondaryCompletionPct": 97,
+          "upperSecondaryCompletionPct": 96.5
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 517,
+          "bedsPer10kPop": 17.7
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 2116,
+          "doctors": 654,
+          "nurses": 998,
+          "staffPer10kPop": 72.3
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 6675.6,
+          "servicesPct": 71.2,
+          "manufacturingPct": 7.7,
+          "agriculturePct": 16.5,
+          "constructionPct": 2.4,
+          "miningPct": 0.5
+        }
+      }
     },
     {
       "code": "PNG",
@@ -5208,7 +5910,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 9152,
+          "medianMonthlyRm": 7386,
+          "expenditureMeanMonthlyRm": 5850,
+          "gini": 0.311
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 1.9,
+          "hardcorePct": 0.03,
+          "relativePct": 15.1
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.6,
+          "foodYoyPct": 1.5,
+          "housingYoyPct": 2.6,
+          "healthYoyPct": 0.5,
+          "transportYoyPct": 3.4
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1771600,
+          "youthSharePct": 25.7,
+          "workingAgeSharePct": 68.7,
+          "seniorSharePct": 12.3,
+          "femaleSharePct": 48.8,
+          "citizenSharePct": 91.1
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 72.2,
+          "unemploymentRatePct": 1.9,
+          "employed": 935900,
+          "unemployed": 18100,
+          "outsideLabourForce": 367100,
+          "femaleParticipationRatePct": 58.3
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 97,
+          "lowerSecondaryCompletionPct": 97.9,
+          "upperSecondaryCompletionPct": 97.9
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 2129,
+          "bedsPer10kPop": 12
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 8192,
+          "doctors": 2996,
+          "nurses": 3846,
+          "staffPer10kPop": 46.2
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 130283.4,
+          "servicesPct": 46.7,
+          "manufacturingPct": 47.3,
+          "agriculturePct": 1.7,
+          "constructionPct": 3.3,
+          "miningPct": 0.1
+        }
+      }
     },
     {
       "code": "SBH",
@@ -5729,7 +6509,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 6498,
+          "medianMonthlyRm": 4890,
+          "expenditureMeanMonthlyRm": 3547,
+          "gini": 0.405
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 17.7,
+          "hardcorePct": 0.73,
+          "relativePct": 14.2
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.9,
+          "foodYoyPct": 0.8,
+          "housingYoyPct": 2.6,
+          "healthYoyPct": 0.8,
+          "transportYoyPct": 6.7
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 3592800,
+          "youthSharePct": 31.6,
+          "workingAgeSharePct": 67.1,
+          "seniorSharePct": 8.6,
+          "femaleSharePct": 47.8,
+          "citizenSharePct": 74.4
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 70.3,
+          "unemploymentRatePct": 7.2,
+          "employed": 1731300,
+          "unemployed": 134400,
+          "outsideLabourForce": 786700,
+          "femaleParticipationRatePct": 55.2
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 100,
+          "lowerSecondaryCompletionPct": 96.6,
+          "upperSecondaryCompletionPct": 96.3
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 5097,
+          "bedsPer10kPop": 14.2
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 16345,
+          "doctors": 4193,
+          "nurses": 8151,
+          "staffPer10kPop": 45.5
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 88774,
+          "servicesPct": 52.1,
+          "manufacturingPct": 7.2,
+          "agriculturePct": 13.9,
+          "constructionPct": 4.4,
+          "miningPct": 22
+        }
+      }
     },
     {
       "code": "SWK",
@@ -6250,7 +7108,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 6947,
+          "medianMonthlyRm": 5504,
+          "expenditureMeanMonthlyRm": 4281,
+          "gini": 0.361
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 8.4,
+          "hardcorePct": 0.11,
+          "relativePct": 14.6
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 0.6,
+          "foodYoyPct": 1,
+          "housingYoyPct": -1.9,
+          "healthYoyPct": 1.5,
+          "transportYoyPct": 3.7
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 2509500,
+          "youthSharePct": 26,
+          "workingAgeSharePct": 66.9,
+          "seniorSharePct": 12.7,
+          "femaleSharePct": 48.3,
+          "citizenSharePct": 94.5
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 69.8,
+          "unemploymentRatePct": 3.2,
+          "employed": 1218100,
+          "unemployed": 40500,
+          "outsideLabourForce": 544700,
+          "femaleParticipationRatePct": 52.6
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 99.6,
+          "lowerSecondaryCompletionPct": 96.3,
+          "upperSecondaryCompletionPct": 96.3
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 4189,
+          "bedsPer10kPop": 16.7
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 13374,
+          "doctors": 4005,
+          "nurses": 6645,
+          "staffPer10kPop": 53.3
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 153511.2,
+          "servicesPct": 39.3,
+          "manufacturingPct": 24.9,
+          "agriculturePct": 10.2,
+          "constructionPct": 4.2,
+          "miningPct": 20.9
+        }
+      }
     },
     {
       "code": "SGR",
@@ -6771,7 +7707,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 13296,
+          "medianMonthlyRm": 10726,
+          "expenditureMeanMonthlyRm": 7266,
+          "gini": 0.332
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 0.9,
+          "hardcorePct": 0,
+          "relativePct": 8.5
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.1,
+          "foodYoyPct": 1.7,
+          "housingYoyPct": 2,
+          "healthYoyPct": 1.5,
+          "transportYoyPct": 4.5
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 7205300,
+          "youthSharePct": 23.4,
+          "workingAgeSharePct": 67.4,
+          "seniorSharePct": 11.4,
+          "femaleSharePct": 46.9,
+          "citizenSharePct": 91.3
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 78.4,
+          "unemploymentRatePct": 2,
+          "employed": 4048200,
+          "unemployed": 81100,
+          "outsideLabourForce": 1138200,
+          "femaleParticipationRatePct": 70.7
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 96.8,
+          "lowerSecondaryCompletionPct": 98.6,
+          "upperSecondaryCompletionPct": 97.9
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 8334,
+          "bedsPer10kPop": 11.6
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 24009,
+          "doctors": 10374,
+          "nurses": 10376,
+          "staffPer10kPop": 33.3
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 460113.6,
+          "servicesPct": 60.8,
+          "manufacturingPct": 28.5,
+          "agriculturePct": 1.1,
+          "constructionPct": 5.8,
+          "miningPct": 0.2
+        }
+      }
     },
     {
       "code": "TRG",
@@ -7292,7 +8306,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 7627,
+          "medianMonthlyRm": 6627,
+          "expenditureMeanMonthlyRm": 5219,
+          "gini": 0.263
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 5.8,
+          "hardcorePct": 0.08,
+          "relativePct": 9.9
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.3,
+          "foodYoyPct": 0.7,
+          "housingYoyPct": 2.5,
+          "healthYoyPct": 1.3,
+          "transportYoyPct": 3.8
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1209400,
+          "youthSharePct": 27.1,
+          "workingAgeSharePct": 62.4,
+          "seniorSharePct": 9.5,
+          "femaleSharePct": 48.7,
+          "citizenSharePct": 97.2
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 60.8,
+          "unemploymentRatePct": 2.8,
+          "employed": 487800,
+          "unemployed": 13800,
+          "outsideLabourForce": 323200,
+          "femaleParticipationRatePct": 42.7
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 101.4,
+          "lowerSecondaryCompletionPct": 98.3,
+          "upperSecondaryCompletionPct": 97.3
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 1971,
+          "bedsPer10kPop": 16.3
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 7438,
+          "doctors": 2119,
+          "nurses": 3370,
+          "staffPer10kPop": 61.5
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 40596.6,
+          "servicesPct": 53,
+          "manufacturingPct": 35.6,
+          "agriculturePct": 7.5,
+          "constructionPct": 3.2,
+          "miningPct": 0.6
+        }
+      }
     },
     {
       "code": "KUL",
@@ -7813,7 +8905,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 13985,
+          "medianMonthlyRm": 10802,
+          "expenditureMeanMonthlyRm": 8178,
+          "gini": 0.375
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 1,
+          "hardcorePct": 0,
+          "relativePct": 11.8
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 1.8,
+          "foodYoyPct": 1.8,
+          "housingYoyPct": 1.2,
+          "healthYoyPct": 0.9,
+          "transportYoyPct": 6.7
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 1998600,
+          "youthSharePct": 21,
+          "workingAgeSharePct": 71.7,
+          "seniorSharePct": 10.1,
+          "femaleSharePct": 46.6,
+          "citizenSharePct": 89.4
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 75.8,
+          "unemploymentRatePct": 2.6,
+          "employed": 1166400,
+          "unemployed": 31600,
+          "outsideLabourForce": 381500,
+          "femaleParticipationRatePct": 66.9
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 92.4,
+          "lowerSecondaryCompletionPct": 97.8,
+          "upperSecondaryCompletionPct": 97.6
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 5498,
+          "bedsPer10kPop": 27.5
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 18941,
+          "doctors": 7331,
+          "nurses": 10170,
+          "staffPer10kPop": 94.8
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 265104,
+          "servicesPct": 91.7,
+          "manufacturingPct": 2.6,
+          "agriculturePct": 0,
+          "constructionPct": 5.1,
+          "miningPct": 0.1
+        }
+      }
     },
     {
       "code": "LBN",
@@ -8334,7 +9504,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 8555,
+          "medianMonthlyRm": 7383,
+          "expenditureMeanMonthlyRm": 4497,
+          "gini": 0.327
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 2,
+          "hardcorePct": 0,
+          "relativePct": 13.7
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.2,
+          "foodYoyPct": 1.1,
+          "housingYoyPct": 3,
+          "healthYoyPct": 3.4,
+          "transportYoyPct": 4.1
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 99500,
+          "youthSharePct": 25.1,
+          "workingAgeSharePct": 65.1,
+          "seniorSharePct": 8.1,
+          "femaleSharePct": 48.5,
+          "citizenSharePct": 88
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 67.9,
+          "unemploymentRatePct": 6.3,
+          "employed": 44400,
+          "unemployed": 3000,
+          "outsideLabourForce": 22500,
+          "femaleParticipationRatePct": 49.9
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 94.1,
+          "lowerSecondaryCompletionPct": 97.7,
+          "upperSecondaryCompletionPct": 96.6
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 122,
+          "bedsPer10kPop": 12.3
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 601,
+          "doctors": 102,
+          "nurses": 359,
+          "staffPer10kPop": 60.4
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 8700.2,
+          "servicesPct": 80.2,
+          "manufacturingPct": 15.8,
+          "agriculturePct": 1.5,
+          "constructionPct": 1.8,
+          "miningPct": 0
+        }
+      }
     },
     {
       "code": "PJY",
@@ -8855,7 +10103,85 @@
         "https://open.dosm.gov.my/data-catalogue/hies_state_percentile (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)",
         "https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)"
-      ]
+      ],
+      "domains": {
+        "income": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hies_state",
+          "meanMonthlyRm": 13846,
+          "medianMonthlyRm": 10769,
+          "expenditureMeanMonthlyRm": 9186,
+          "gini": 0.324
+        },
+        "poverty": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hh_poverty_state",
+          "absolutePct": 0.2,
+          "hardcorePct": 0,
+          "relativePct": 10.9
+        },
+        "inflation": {
+          "year": 2026,
+          "source": "https://open.dosm.gov.my/data-catalogue/cpi_state_inflation",
+          "date": "2026-10-01",
+          "overallYoyPct": 2.3,
+          "foodYoyPct": 2.6,
+          "housingYoyPct": 1.8,
+          "healthYoyPct": -1.6,
+          "transportYoyPct": 5
+        },
+        "demographics": {
+          "year": 2023,
+          "source": "https://open.dosm.gov.my/data-catalogue/population_state",
+          "totalPopulation": 119200,
+          "youthSharePct": 16.1,
+          "workingAgeSharePct": 60.6,
+          "seniorSharePct": 3.4,
+          "femaleSharePct": 50.6,
+          "citizenSharePct": 96.4
+        },
+        "labour": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/lfs_state_sex",
+          "participationRatePct": 79,
+          "unemploymentRatePct": 1.1,
+          "employed": 61300,
+          "unemployed": 700,
+          "outsideLabourForce": 16400,
+          "femaleParticipationRatePct": 79.7
+        },
+        "education": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/completion_school_state",
+          "primaryCompletionPct": 108.4,
+          "lowerSecondaryCompletionPct": 98,
+          "upperSecondaryCompletionPct": 100.5
+        },
+        "hospitalBeds": {
+          "year": 2024,
+          "source": "https://open.dosm.gov.my/data-catalogue/hospital_beds",
+          "totalBeds": 844,
+          "bedsPer10kPop": 70.8
+        },
+        "healthcareStaff": {
+          "year": 2022,
+          "source": "https://open.dosm.gov.my/data-catalogue/healthcare_staff",
+          "totalStaff": 3552,
+          "doctors": 2023,
+          "nurses": 1177,
+          "staffPer10kPop": 298
+        },
+        "economy": {
+          "year": 2025,
+          "source": "https://open.dosm.gov.my/data-catalogue/gdp_state_real_supply",
+          "realGdpRmMillion": 14365.9,
+          "servicesPct": 96.4,
+          "manufacturingPct": 0,
+          "agriculturePct": 0,
+          "constructionPct": 3.5,
+          "miningPct": 0
+        }
+      }
     }
   ]
 }

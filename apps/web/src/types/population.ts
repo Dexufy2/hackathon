@@ -1,13 +1,17 @@
-import type { FactKey, IncomeLimit, RejectedRow, StateEvidence } from '@civic/core';
+import type { FactKey, IncomeLimit, PolicyDomain, RejectedRow, StateEvidence } from '@civic/core';
 
 // Population answers as the API sends them (apps/api/src/features/population/publicWorkflow.ts and privateWorkflow.ts).
 // The web never imports the API, so the answer shapes are declared again here and must stay equal to it. A state's
 // evidence and the income limit come from @civic/core, which works them out for both.
 
-export type { IncomeLimit, StateEvidence } from '@civic/core';
+export type { IncomeLimit, PolicyDomain, StateEvidence, StateIndicator } from '@civic/core';
 
 /** PUT /population/public: the income limit used and the evidence of each picked state. */
-export interface PublicEvidence { incomeLimit: IncomeLimit | null; states: StateEvidence[] }
+export interface PublicEvidence {
+  incomeLimit: IncomeLimit | null;
+  states: StateEvidence[];
+  relevantDomains?: PolicyDomain[];
+}
 
 /** POST /population/csv: the file's headers, a guessed column mapping and the first rows. */
 export interface CsvPreview { headers: string[]; guessedMapping: Record<string, FactKey>; preview: string[][] }

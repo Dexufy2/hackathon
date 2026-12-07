@@ -26,8 +26,17 @@ export type { FactorKey, Factor, Situation, CoverageReport } from './types/cover
 
 export type { ChangeIntent, TransitionKind, Transition, ChangeDecision, RetestResult } from './types/retest.js';
 
-export type { PercentileBin, StateData, NationalData, DataPack } from './types/dataPack.js';
-export { PercentileBinSchema, StateDataSchema, NationalDataSchema, DataPackSchema } from './types/dataPack.js';
+export type {
+  PercentileBin, Provenance, IncomeStats, PovertyStats, InflationStats, DemographicsStats,
+  LabourStats, EducationStats, HealthcareBedsStats, HealthcareStaffStats, EconomyStats,
+  StateDomains, StateData, NationalData, DataPack,
+} from './types/dataPack.js';
+export {
+  PercentileBinSchema, ProvenanceSchema, IncomeStatsSchema, PovertyStatsSchema, InflationStatsSchema,
+  DemographicsStatsSchema, LabourStatsSchema, EducationStatsSchema, HealthcareBedsStatsSchema,
+  HealthcareStaffStatsSchema, EconomyStatsSchema, StateDomainsSchema, StateDataSchema,
+  NationalDataSchema, DataPackSchema,
+} from './types/dataPack.js';
 
 export type { PolicyVersion, Population, Run, AiCall, FixSuggestion, Project } from './types/project.js';
 
@@ -51,6 +60,8 @@ export { compareVersions } from './utils/retestCompare.js';
 export { FACT_LABELS } from './utils/factLabels.js';
 export type { ShareRange, HouseholdRange } from './utils/impactEstimate.js';
 export { estimateShareBelow, estimateHouseholds } from './utils/impactEstimate.js';
+export type { PolicyDomain, StateIndicator } from './utils/policyDomains.js';
+export { POLICY_DOMAINS, DOMAIN_LABELS, selectRelevantDomains, extractStateIndicators } from './utils/policyDomains.js';
 export type { IncomeLimit, StateEvidence } from './utils/stateEvidence.js';
 export { EVIDENCE_UNKNOWNS, confirmedModel, findIncomeLimit, describeState } from './utils/stateEvidence.js';
 export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitizens.js';

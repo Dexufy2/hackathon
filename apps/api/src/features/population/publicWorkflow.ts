@@ -1,6 +1,6 @@
 import {
-  confirmedModel, describeState, fail, findIncomeLimit, ok,
-  type DataPack, type IncomeLimit, type Result, type StateCode, type StateData, type StateEvidence,
+  confirmedModel, describeState, fail, findIncomeLimit, ok, selectRelevantDomains,
+  type DataPack, type IncomeLimit, type PolicyDomain, type Result, type StateCode, type StateData, type StateEvidence,
 } from '@civic/core';
 import { loadDataPack } from '../../services/dataPackService.js';
 import { loadProject, updateProject } from '../../services/projectStore.js';
@@ -9,7 +9,11 @@ import { loadProject, updateProject } from '../../services/projectStore.js';
 // share under the confirmed income limit, internet access, sources, and what the data can't tell. The evidence
 // itself is worked out in @civic/core, which the web also uses to show any place the officer points at.
 
-export interface PublicEvidence { incomeLimit: IncomeLimit | null; states: StateEvidence[] }
+export interface PublicEvidence {
+  incomeLimit: IncomeLimit | null;
+  states: StateEvidence[];
+  relevantDomains: PolicyDomain[];
+}
 
 const NOT_CONFIRMED = 'Confirm the policy reading first.';
 
@@ -37,5 +41,10 @@ export async function choosePublicStates(projectId: string, codes: StateCode[]):
   const saved = await updateProject(projectId, (project) => ok({ ...project, population: { mode: 'public', states: codes } }));
   if (!saved.ok) return saved;
   const incomeLimit = findIncomeLimit(model);
-  return ok({ incomeLimit, states: states.data.map((state) => describeState(state, incomeLimit)) });
+  const relevantDomains = selectRelevantDomains(model);
+  return ok({
+    incomeLimit,
+    relevantDomains,
+    states: states.data.map((state) => describeState(state, incomeLimit, relevantDomains)),
+  });
 }

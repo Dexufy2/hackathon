@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { CircleDashed } from 'lucide-react';
-import type { StateCode } from '@civic/core';
+import type { StateCode, StateIndicator } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { FactTag } from '@components/FactTag/FactTag';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
@@ -70,9 +70,12 @@ function EvidenceBody({ place, evidence, figures, onRetry }: EvidenceBodyProps) 
   return <Figures evidence={evidence} incomeLimit={figures.incomeLimit} />;
 }
 
-/** Lists the place's households, its share under the income line, its internet access, and what we don't know. */
+/** Lists the place's households, its share under the income line, its internet access, matched indicators, and unknowns. */
 function Figures({ evidence, incomeLimit }: { evidence: PlaceEvidence; incomeLimit: IncomeLimit | null }) {
   const { households, shareBelow, householdsBelow, internetAccessPct, sources } = evidence;
+  const additionalIndicators = (evidence.indicators ?? []).filter(
+    (indicator) => indicator.domain !== 'digital' && indicator.key !== 'internetAccessPct',
+  );
   return (
     <div>
       <dl>
@@ -94,6 +97,7 @@ function Figures({ evidence, incomeLimit }: { evidence: PlaceEvidence; incomeLim
           {internetAccessPct ? w.internetShare(internetAccessPct.value) : null}
         </Figure>
       </dl>
+      {additionalIndicators.length > 0 && <PolicyIndicators items={additionalIndicators} />}
       <Unknowns items={evidence.unknowns} />
     </div>
   );
@@ -146,6 +150,35 @@ function SourceName({ name, url }: { name: string; url: string | null }) {
     <a href={url} target="_blank" rel="noreferrer">
       {name}
     </a>
+  );
+}
+
+/** Shows policy-matched state indicators from OpenDOSM, each with its From data tag, year and source link. */
+function PolicyIndicators({ items }: { items: readonly StateIndicator[] }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="border-b border-hairline py-4">
+      <h3 id={headingId} className="text-table font-semibold text-ink">{w.policyIndicators}</h3>
+      <dl className="mt-2.5 grid gap-3">
+        {items.map((indicator) => {
+          const url = indicator.source.startsWith('https://') ? indicator.source : null;
+          return (
+            <div key={indicator.key}>
+              <dt className="text-meta text-ink-muted">{indicator.label}</dt>
+              <dd className="mt-0.5 flex items-start justify-between gap-3">
+                <span className="text-body font-semibold text-ink">{indicator.formattedValue}</span>
+                <FactTag source="data" className="mt-1" />
+              </dd>
+              <dd className="mt-0.5 text-meta text-ink-muted">
+                {indicator.year}
+                {' · '}
+                <SourceName name={w.indicatorSourceName(indicator.source)} url={url} />
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
   );
 }
 

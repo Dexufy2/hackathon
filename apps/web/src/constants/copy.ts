@@ -704,6 +704,19 @@ function populationRows(count: number): string {
   return `${populationCount(count)} ${count === 1 ? 'row' : 'rows'}`;
 }
 
+/** Friendly English names for OpenDOSM state data catalogues used by dynamic policy indicators. */
+const INDICATOR_SOURCE_NAMES: Record<string, string> = {
+  hies_state: 'DOSM household income & expenditure',
+  hh_poverty_state: 'DOSM household poverty',
+  population_state: 'DOSM population',
+  cpi_state_inflation: 'DOSM consumer price index',
+  lfs_state_sex: 'DOSM labour force survey',
+  completion_school_state: 'DOSM school completion',
+  hospital_beds: 'DOSM hospital beds',
+  healthcare_staff: 'DOSM healthcare staff',
+  gdp_state_real_supply: 'DOSM state GDP',
+};
+
 export const populationWords = {
   /** The top bar's status line and the locked panel's heading. */
   heading: 'Choose who to test',
@@ -766,6 +779,11 @@ export const populationWords = {
     income: 'DOSM household income survey',
     households: 'DOSM household profile',
     internet: 'DOSM household internet access',
+  },
+  policyIndicators: 'Related state context',
+  indicatorSourceName: (sourceUrl: string) => {
+    const id = sourceUrl.split('/').filter(Boolean).at(-1) ?? '';
+    return INDICATOR_SOURCE_NAMES[id] ?? (id ? `DOSM ${id}` : 'OpenDOSM');
   },
 
   // Our own list

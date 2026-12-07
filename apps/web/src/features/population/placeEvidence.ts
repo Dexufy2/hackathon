@@ -1,4 +1,13 @@
-import { confirmedModel, describeState, findIncomeLimit, type DataPack, type PolicyVersion, type StateCode } from '@civic/core';
+import {
+  confirmedModel,
+  describeState,
+  findIncomeLimit,
+  selectRelevantDomains,
+  type DataPack,
+  type PolicyModel,
+  type PolicyVersion,
+  type StateCode,
+} from '@civic/core';
 import { populationWords } from '@constants/copy';
 import type { IncomeLimit } from '@domain/population';
 import type { PlaceEvidence } from './populationTypes';
@@ -27,8 +36,13 @@ export function incomeLimitOf(versions: readonly PolicyVersion[]): IncomeLimit |
 }
 
 /** Works out every place's figures in the data pack against the policy's income line, keyed by the place's code. */
-export function evidenceByPlace(pack: DataPack, limit: IncomeLimit | null): Partial<Record<StateCode, PlaceEvidence>> {
-  return Object.fromEntries(pack.states.map((state) => [state.code, { ...describeState(state, limit), incomeYear: state.incomeYear }]));
+export function evidenceByPlace(
+  pack: DataPack,
+  limit: IncomeLimit | null,
+  model?: PolicyModel | null,
+): Partial<Record<StateCode, PlaceEvidence>> {
+  const domains = model ? selectRelevantDomains(model) : undefined;
+  return Object.fromEntries(pack.states.map((state) => [state.code, { ...describeState(state, limit, domains), incomeYear: state.incomeYear }]));
 }
 
 /** Finds the source of one kind of figure among a place's sources, named in plain words; null when none matches. */

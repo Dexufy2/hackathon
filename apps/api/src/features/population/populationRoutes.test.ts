@@ -95,6 +95,7 @@ describe('PUT /api/projects/:id/population/public', () => {
     expect(body.states[0]?.unknowns).toContain('How many of these households can use the app');
     expect(body).toEqual({
       incomeLimit: { op: '<', value: 4670 },
+      relevantDomains: ['income_poverty', 'demographics', 'digital'],
       states: [{
         code: 'SWK', name: 'Sarawak',
         households: { year: 2024, count: 656300 },
@@ -103,9 +104,52 @@ describe('PUT /api/projects/:id/population/public', () => {
         internetAccessPct: { year: 2025, value: 91.7 },
         sources: expect.arrayContaining([expect.stringContaining('hies_state_percentile')]),
         unknowns: ['How many of these households can use the app', 'How far people live from a counter'],
+        domains: ['income_poverty', 'demographics', 'digital'],
+        indicators: expect.arrayContaining([
+          expect.objectContaining({
+            domain: 'income_poverty',
+            key: 'poverty_absolute',
+            year: 2024,
+            source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+          }),
+          expect.objectContaining({
+            domain: 'digital',
+            key: 'internet_access',
+            year: 2025,
+            source: 'https://open.dosm.gov.my/data-catalogue/hh_access_internet',
+          }),
+        ]),
       }],
     });
     expect((await reload(id)).population).toEqual({ mode: 'public', states: ['SWK'] });
+  });
+
+  it('selects dynamic policy domains and returns matching OpenDOSM indicators with source and year', async () => {
+    const model = fixtureModel(['app']);
+    model.clauses = [
+      ...model.clauses,
+      { id: '99', page: 2, text: 'Provides clinic and hospital subsidy to offset rising cost of living and inflation.' },
+    ];
+    const { id } = await makeProject([version(model)]);
+    const res = await putJson(id, 'public', { states: ['SWK'] });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as PublicEvidence;
+    expect(body.relevantDomains).toEqual(['income_poverty', 'demographics', 'inflation', 'digital', 'healthcare']);
+    expect(body.states[0]?.domains).toEqual(body.relevantDomains);
+    expect(body.states[0]?.indicators).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        domain: 'inflation',
+        key: 'cpi_overall_yoy',
+        year: expect.any(Number),
+        source: 'https://open.dosm.gov.my/data-catalogue/cpi_state_inflation',
+      }),
+      expect.objectContaining({
+        domain: 'healthcare',
+        key: 'hospital_beds_per_10k',
+        year: expect.any(Number),
+        source: 'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+      }),
+    ]));
   });
 
   it('refuses an empty state list', async () => {

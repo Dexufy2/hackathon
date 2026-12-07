@@ -1,6 +1,9 @@
 import { queueWork, runningJob } from '../../services/workQueue.js';
-import { fail, ok, type AiCall, type Population, type Project, type Result, type StateData } from '@civic/core';
-import { writeReport, type ReportFacts, type ReportText } from '../../services/ai/reportWriter.js';
+import {
+  confirmedModel, extractStateIndicators, fail, ok, selectRelevantDomains,
+  type AiCall, type Population, type Project, type Result, type StateData,
+} from '@civic/core';
+import { writeReport, type ReportFacts, type ReportStateIndicator, type ReportText } from '../../services/ai/reportWriter.js';
 import { loadDataPack } from '../../services/dataPackService.js';
 import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
@@ -28,6 +31,12 @@ function tableName(source: string): string {
   return `DOSM table ${source.split('/').at(-1) ?? source}`;
 }
 
+/** Names a dynamic indicator's DOSM table with its year, as in "DOSM table hh_poverty_state (2024)". */
+function indicatorTableName(source: string, year: number): string {
+  const base = tableName(source);
+  return /\(\d{4}\)$/.test(base) ? base : `${base} (${year})`;
+}
+
 /** Names the data behind the population: the officer's own list, or the DOSM tables of the picked states. */
 function findDataSources(population: Population | undefined, states: StateData[]): string[] {
   if (population?.mode === 'private') return [`Your own list of ${plural(population.rowCount, 'person', 'people')}`];
@@ -39,7 +48,34 @@ function findDataSources(population: Population | undefined, states: StateData[]
 async function loadContext(project: Project): Promise<ReportContext> {
   const pack = await loadDataPack();
   const states = pack.ok ? pack.data.states : [];
-  return { dataSources: findDataSources(project.population, states), stateNames: Object.fromEntries(states.map((s) => [s.code, s.name])) };
+  const baseSources = findDataSources(project.population, states);
+  const stateNames = Object.fromEntries(states.map((s) => [s.code, s.name]));
+  const population = project.population;
+  const model = population?.mode === 'public' ? confirmedModel(project.versions) : null;
+  if (!model || population?.mode !== 'public') {
+    return { dataSources: baseSources, stateNames };
+  }
+  const domains = selectRelevantDomains(model);
+  const picked = states.filter((state) => population.states.includes(state.code));
+  const stateIndicators: ReportStateIndicator[] = picked.flatMap((state) =>
+    extractStateIndicators(state, domains).map((ind) => ({
+      state: state.name,
+      domain: ind.domain,
+      label: ind.label,
+      value: ind.formattedValue,
+      year: ind.year,
+      source: ind.source,
+    })),
+  );
+  if (stateIndicators.length === 0) {
+    return { dataSources: baseSources, stateNames };
+  }
+  const indicatorSources = stateIndicators.map((ind) => indicatorTableName(ind.source, ind.year));
+  return {
+    dataSources: [...new Set([...baseSources, ...indicatorSources])],
+    stateNames,
+    stateIndicators,
+  };
 }
 
 /** Builds a project's report as it is now. Once the summary is written it carries writtenAt, and stale says whether the

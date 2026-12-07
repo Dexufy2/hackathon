@@ -118,6 +118,45 @@ describe('writeReport', () => {
     expect(onSpend).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts Bahasa Melayu text citing real stateIndicators figures while still rejecting foreign numbers', async () => {
+    const factsWithIndicators: ReportFacts = {
+      ...facts,
+      stateIndicators: [
+        {
+          state: 'Sarawak',
+          domain: 'income_poverty',
+          label: 'Absolute poverty rate',
+          value: '8.4%',
+          year: 2024,
+          source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+        },
+        {
+          state: 'Sarawak',
+          domain: 'healthcare',
+          label: 'Hospital beds per 10,000 population',
+          value: '17.6',
+          year: 2023,
+          source: 'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+        },
+      ],
+    };
+    const validText = {
+      summary: 'Ujian versi 1 merangkumi 7 warganegara ujian dengan 2 Disekat oleh Fasal 10 (CZ-001). Di Sarawak, kadar kemiskinan mutlak ialah 8.4% pada tahun 2024 dan katil hospital ialah 17.6 pada tahun 2023.',
+      recommendations: ['Semak Fasal 10 bagi isu CZ-001 untuk isi rumah terjejas.'],
+    };
+    setSendForTests(vi.fn().mockResolvedValue(reply(validText)));
+    expect(await writeReport(factsWithIndicators)).toMatchObject({ ok: true, data: { data: validText } });
+
+    const sendForeign = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'Kadar kemiskinan Sarawak ialah 99.9% pada tahun 2024.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(validText));
+    setSendForTests(sendForeign);
+    const retried = await writeReport(factsWithIndicators);
+    expect(retried).toMatchObject({ ok: true, data: { data: validText } });
+    const { prompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(prompt).toContain('These numbers are not in the facts: 99.');
+  });
+
   it('fails with the error kind when the call fails', async () => {
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
     expect(await writeReport(facts)).toMatchObject({ ok: false, kind: 'throttled' });

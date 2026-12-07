@@ -75,4 +75,82 @@ describe('EvidencePanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
+
+  it('renders matched dynamic domain indicators with From data tags, years, and OpenDOSM links without duplicating internet access', () => {
+    const withIndicators: PlaceEvidence = {
+      ...SARAWAK,
+      domains: ['income_poverty', 'digital', 'healthcare'],
+      indicators: [
+        {
+          domain: 'income_poverty',
+          key: 'poverty_absolute',
+          label: 'Absolute poverty rate',
+          formattedValue: '9.8%',
+          value: 9.8,
+          year: 2022,
+          source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+        },
+        {
+          domain: 'digital',
+          key: 'internet_access',
+          label: 'Households with internet access',
+          formattedValue: '91.7%',
+          value: 91.7,
+          year: 2025,
+          source: 'https://open.dosm.gov.my/data-catalogue/hh_access_internet',
+        },
+        {
+          domain: 'healthcare',
+          key: 'hospital_beds_per_10k',
+          label: 'Hospital beds per 10,000 people',
+          formattedValue: '17.2',
+          value: 17.2,
+          year: 2023,
+          source: 'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+        },
+      ],
+    };
+
+    render(<EvidencePanel place="SWK" figures={{ ...READY, byPlace: { SWK: withIndicators } }} onRetry={() => {}} />);
+
+    const contextSection = screen.getByRole('region', { name: 'Related state context' });
+    expect(within(contextSection).getByText('Absolute poverty rate')).toBeInTheDocument();
+    expect(within(contextSection).getByText('9.8%')).toBeInTheDocument();
+    expect(within(contextSection).getByRole('link', { name: 'DOSM household poverty' })).toHaveAttribute(
+      'href',
+      'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+    );
+    expect(contextSection).toHaveTextContent('2022 · DOSM household poverty');
+
+    expect(within(contextSection).getByText('Hospital beds per 10,000 people')).toBeInTheDocument();
+    expect(within(contextSection).getByText('17.2')).toBeInTheDocument();
+    expect(within(contextSection).getByRole('link', { name: 'DOSM hospital beds' })).toHaveAttribute(
+      'href',
+      'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+    );
+    expect(within(contextSection).getAllByText('From data')).toHaveLength(2);
+    expect(within(contextSection).queryByText('Households with internet access')).not.toBeInTheDocument();
+  });
+
+  it('omits the related state context section when indicators are absent or only digital', () => {
+    render(<EvidencePanel place="SWK" figures={READY} onRetry={() => {}} />);
+    expect(screen.queryByRole('region', { name: 'Related state context' })).not.toBeInTheDocument();
+
+    const digitalOnly: PlaceEvidence = {
+      ...SARAWAK,
+      indicators: [
+        {
+          domain: 'digital',
+          key: 'internetAccessPct',
+          label: 'Households with internet access',
+          formattedValue: '91.7%',
+          value: 91.7,
+          year: 2025,
+          source: 'https://open.dosm.gov.my/data-catalogue/hh_access_internet',
+        },
+      ],
+    };
+    render(<EvidencePanel place="SWK" figures={{ ...READY, byPlace: { SWK: digitalOnly } }} onRetry={() => {}} />);
+    expect(screen.queryByRole('region', { name: 'Related state context' })).not.toBeInTheDocument();
+  });
 });
