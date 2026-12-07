@@ -27,7 +27,7 @@ export function ProjectLayout() {
   const { project, error, reload } = useProject(projectId);
   const spend = useSpend();
   const reloadSpend = spend.reload;
-  const { statusLine, runCost, setStatusLine, setRunCostUsd } = useTopBarSlots(`${projectId ?? ''}/${current}`);
+  const { statusLine, runCost, setStatusLine, setRunCostUsd, title: screenTitle, setScreenTitle } = useTopBarSlots(`${projectId ?? ''}/${current}`);
   const steps = useMemo(() => deriveStepStates(project, current), [project, current]);
 
   const reloadAll = useCallback(async (): Promise<Result<Project>> => {
@@ -35,16 +35,16 @@ export function ProjectLayout() {
     return answer;
   }, [reload, reloadSpend]);
   const context = useMemo<ProjectOutletContext | null>(
-    () => (project ? { project, reload: reloadAll, steps, setStatusLine, setRunCostUsd } : null),
-    [project, reloadAll, steps, setStatusLine, setRunCostUsd],
+    () => (project ? { project, reload: reloadAll, steps, setStatusLine, setRunCostUsd, setScreenTitle } : null),
+    [project, reloadAll, steps, setStatusLine, setRunCostUsd, setScreenTitle],
   );
 
   return (
     <AppShell
       projectName={null}
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
-      // Step 1's screen is titled by its job; the rail keeps the step name "Prepare".
-      title={current === 'prepare' ? prepareWords.pageTitle : stepNames[current]}
+      // Step 1's screen is titled by its job, and Step 3 by what its simulation is doing; the rail keeps the step names.
+      title={screenTitle ?? (current === 'prepare' ? prepareWords.pageTitle : stepNames[current])}
       status={statusLine ?? project?.name}
       policy={policyPillOf(project)}
       spend={spendPillOf(spend)}

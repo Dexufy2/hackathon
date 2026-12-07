@@ -13,6 +13,19 @@ import { rulesOfKind } from './rulesEngine.js';
 
 const BAND_LEVELS = ['below', 'at', 'above'];
 const FLAG_LEVELS = ['true', 'false'];
+
+/** The youngest age a test citizen is given: DOSM's working-age floor. A younger "applicant", such as the age 0 a
+ * "no age limit" rule read as age >= 0 used to produce, is not a person who could apply. */
+export const MIN_TEST_AGE = 15;
+
+/** Lists the age bands a test citizen can stand in against an age limit: below needs a limit above MIN_TEST_AGE, at
+ * needs one of at least MIN_TEST_AGE, and above is always reachable. */
+export function reachableAgeBands(limit: number): string[] {
+  return BAND_LEVELS.filter((level) => {
+    if (level === 'below') return limit > MIN_TEST_AGE;
+    return level === 'at' ? limit >= MIN_TEST_AGE : true;
+  });
+}
 const APP_CHOICES = ['usable', 'not_usable'] as const;
 const DAY_CHOICES = ['in_window', 'after_deadline'] as const;
 
@@ -80,9 +93,10 @@ function makeFactor(key: FactorKey, levels: string[]): Factor {
 export function buildFactorCatalogue(model: PolicyModel, states: StateCode[]): Factor[] {
   const steps = rulesOfKind(model.rules, 'step');
   const distinctStates = [...new Set(states)];
+  const [ageCondition] = conditionsOn(model, 'age');
   const candidates: Candidate[] = [
     { key: 'incomeBand', levels: BAND_LEVELS, applies: conditionsOn(model, 'householdIncome').length > 0 },
-    { key: 'ageBand', levels: BAND_LEVELS, applies: conditionsOn(model, 'age').length > 0 },
+    { key: 'ageBand', levels: ageCondition ? reachableAgeBands(ageCondition.value) : BAND_LEVELS, applies: ageCondition !== undefined },
     { key: 'appAccess', levels: [...APP_CHOICES, 'unknown'], applies: steps.some(step => step.channels.includes('app')) },
     { key: 'counterReachable', levels: FLAG_LEVELS, applies: true },
     { key: 'hasHelper', levels: FLAG_LEVELS, applies: steps.some(step => step.proxyAllowed !== false) },

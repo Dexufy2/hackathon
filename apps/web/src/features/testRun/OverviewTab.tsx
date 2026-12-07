@@ -1,0 +1,169 @@
+import { ArrowRight } from 'lucide-react';
+import type { Outcome, PopulationImpact, Run } from '@civic/core';
+import { Button } from '@components/ui/button';
+import { outcomeTones, statusClassNames } from '@constants/theme';
+import { cn } from '@utils/cn';
+import { mostAffected, type CitizenMix, type IssueSummary, type UnmodelledClause } from './overviewFacts';
+import type { CoverageSummary } from './scenarioCoverage';
+import { DistributionBar, EvidenceLabel, Figure, OutcomeWord, Section } from './Step3Parts';
+import { OUTCOME_ORDER, formatCount, formatPct, overviewWords as w } from './testRunCopy';
+
+// The Overview tab, the completed screen's default: population impact, the most affected groups, how much was
+// covered, the evidence status and what was not modelled, then the two next steps. The executive summary with the
+// critical risks sits above the tabs, so this tab is about the scale and the strength of the evidence.
+
+export interface OverviewTabProps {
+  run: Run;
+  impact?: PopulationImpact;
+  issues: IssueSummary;
+  sample: Record<Outcome, number>;
+  coverage: CoverageSummary;
+  mix: CitizenMix;
+  places: string;
+  privateList: boolean;
+  unmodelled: UnmodelledClause[];
+  onViewMethodology: () => void;
+  onReviewIssues?: () => void;
+}
+
+const IMPACT_KEYS: Record<Outcome, keyof PopulationImpact['overall']> = {
+  route_open: 'eligible', blocked: 'blocked', excluded: 'notCovered', unknown: 'unclear',
+};
+
+/** Shows the Overview tab. */
+export function OverviewTab(props: OverviewTabProps) {
+  const { run, impact, issues, sample, coverage, mix, places, privateList, unmodelled, onViewMethodology, onReviewIssues } = props;
+  return (
+    <div className="grid gap-8">
+      {impact ? <ImpactSummary impact={impact} places={places} /> : <SampleSummary sample={sample} privateList={privateList} />}
+      {impact && <AffectedGroups impact={impact} />}
+      <Section title={w.coverageHeading} aside={<EvidenceLabel kind="simulated" />}>
+        <dl className="grid overflow-hidden rounded-panel border border-hairline sm:grid-cols-3 sm:divide-x sm:divide-hairline max-sm:divide-y max-sm:divide-hairline">
+          <Figure value={impact ? formatCount(impact.sampleSize) : '—'} label={w.coverageHouseholds} note={impact ? undefined : w.noEstimate} />
+          <Figure value={formatCount(mix.total)} label={w.coverageCitizens} note={mixNote(mix)} />
+          <Figure value={`${run.rounds}`} label={w.coverageRounds} note={roundsNote(run)} />
+        </dl>
+        <ul className="grid gap-1 text-table text-ink">
+          <li>{w.scenariosLine(coverage.tested + coverage.inconclusive, coverage.testable)}</li>
+          {coverage.insufficient > 0 && <li className="text-ink-muted">{w.noDataLine(coverage.insufficient)}</li>}
+        </ul>
+      </Section>
+      <Section title={w.evidenceHeading} aside={<EvidenceLabel kind="potential" />}>
+        <ul className="grid gap-1 text-table text-ink">
+          <li>{w.evidenceConfirmed(issues.confirmed)}</li>
+          <li>{w.evidenceJudgement(issues.judgement)}</li>
+          <li className="text-ink-muted">{w.evidenceReviewed}</li>
+        </ul>
+      </Section>
+      <Limits unmodelled={unmodelled} />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
+        <Button type="button" variant="outline" onClick={onViewMethodology}>{w.viewMethodology}</Button>
+        {onReviewIssues && issues.total > 0 && (
+          <Button type="button" onClick={onReviewIssues}>
+            {w.reviewIssues}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Says where the citizens came from, as in "100 in round 1 · 24 added in rounds 2–3". */
+function mixNote(mix: CitizenMix): string | undefined {
+  const first = mix.byRound.find((entry) => entry.round === 1)?.count ?? 0;
+  const later = mix.total - first;
+  if (later <= 0) return undefined;
+  return `${formatCount(first)} in round 1 · ${formatCount(later)} added in later rounds`;
+}
+
+/** Says why a finished run played fewer than three rounds. */
+function roundsNote(run: Run): string | undefined {
+  if (run.status === 'done' && run.rounds < 3) return `of up to 3 · ${run.stopReason || 'Further rounds not required'}`;
+  return run.status === 'incomplete' ? 'of up to 3 · stopped early' : 'of up to 3';
+}
+
+/** The four modelled outcomes, their households, the bar and the conditional sentence. */
+function ImpactSummary({ impact, places }: { impact: PopulationImpact; places: string }) {
+  const shares = Object.fromEntries(OUTCOME_ORDER.map((outcome) => [outcome, impact.overall[IMPACT_KEYS[outcome]].pct])) as Record<Outcome, number>;
+  return (
+    <Section title={w.impactHeading} aside={<EvidenceLabel kind="modelled" />}>
+      <p className="text-meta text-ink-muted">{w.impactBasis(impact.totalHouseholds, places, impact.dataYear)}</p>
+      <dl className="grid grid-cols-2 overflow-hidden rounded-panel border border-hairline sm:grid-cols-4 sm:divide-x sm:divide-hairline max-sm:gap-px max-sm:bg-hairline">
+        {OUTCOME_ORDER.map((outcome) => {
+          const count = impact.overall[IMPACT_KEYS[outcome]];
+          return (
+            <div key={outcome} className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
+              <dt className="text-meta"><OutcomeWord outcome={outcome} /></dt>
+              <dd className={cn('font-num text-count tabular-nums', statusClassNames[outcomeTones[outcome]].ink)}>{formatPct(count.pct)}</dd>
+              <dd className="font-num text-table tabular-nums text-ink-muted">{`${formatCount(count.households)} households`}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      <DistributionBar shares={shares} label={w.distributionLabel} />
+      <p className="max-w-[72ch] text-table text-ink">{w.blockedSentence(impact.overall.blocked.households, impact.overall.blocked.pct)}</p>
+    </Section>
+  );
+}
+
+/** Outcomes across the simulated citizens, when there is no population estimate. */
+function SampleSummary({ sample, privateList }: { sample: Record<Outcome, number>; privateList: boolean }) {
+  const total = OUTCOME_ORDER.reduce((sum, outcome) => sum + sample[outcome], 0);
+  return (
+    <Section title={w.sampleHeading} aside={<EvidenceLabel kind="simulated" />}>
+      <p className="text-meta text-ink-muted">{`${w.noEstimate} ${privateList ? w.noEstimateWhy.private : w.noEstimateWhy.missing}`}</p>
+      <dl className="grid grid-cols-2 overflow-hidden rounded-panel border border-hairline sm:grid-cols-4 sm:divide-x sm:divide-hairline max-sm:gap-px max-sm:bg-hairline">
+        {OUTCOME_ORDER.map((outcome) => (
+          <div key={outcome} className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
+            <dt className="text-meta"><OutcomeWord outcome={outcome} /></dt>
+            <dd className={cn('font-num text-count tabular-nums', statusClassNames[outcomeTones[outcome]].ink)}>{formatCount(sample[outcome])}</dd>
+            <dd className="font-num text-table tabular-nums text-ink-muted">{formatPct(total > 0 ? (sample[outcome] / total) * 100 : 0)}</dd>
+          </div>
+        ))}
+      </dl>
+      <DistributionBar shares={sample} label={w.distributionLabel} />
+      <p className="text-meta text-ink-muted">{w.sampleBasis(total)}</p>
+    </Section>
+  );
+}
+
+/** The vulnerable groups ranked by their blocked share, as labelled bars; never added together. */
+function AffectedGroups({ impact }: { impact: PopulationImpact }) {
+  const groups = mostAffected(impact);
+  if (groups.length === 0) return null;
+  const top = Math.max(...groups.map((group) => group.outcomes.blocked.pct), 1);
+  return (
+    <Section title={w.groupsHeading} aside={<EvidenceLabel kind="modelled" />}>
+      <ul className="grid gap-2.5">
+        {groups.map((group) => (
+          <li key={group.key} className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_13rem]">
+            <span className="text-table text-ink">{group.label}</span>
+            <span aria-hidden="true" className="h-2.5 overflow-hidden rounded-tag bg-disabled">
+              <span className="block h-full rounded-tag bg-blocked" style={{ width: `${(group.outcomes.blocked.pct / top) * 100}%` }} />
+            </span>
+            <span className="font-num text-table tabular-nums text-ink sm:text-right">{w.groupBlocked(group.outcomes.blocked.pct)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-meta text-ink-muted">{w.groupsNote}</p>
+    </Section>
+  );
+}
+
+/** What the run could not apply: clauses with no checkable rule, and the two fields the rule format lacks. */
+export function Limits({ unmodelled }: { unmodelled: UnmodelledClause[] }) {
+  return (
+    <Section title={w.limitsHeading}>
+      <div className="grid gap-2 rounded-panel border border-side-effect/30 bg-side-effect-tint/60 px-4 py-3.5">
+        <p className="text-table text-ink">{w.limitsLead}</p>
+        <ul className="grid list-disc gap-1 pl-5 text-table text-ink">
+          {unmodelled.map((clause) => (
+            <li key={clause.clauseId}>{w.clauseLimit(clause.clauseId, clause.summary)}</li>
+          ))}
+          <li>{w.schemaLimit}</li>
+        </ul>
+      </div>
+    </Section>
+  );
+}

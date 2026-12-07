@@ -22,4 +22,7 @@ export interface ProjectOutletContext {
   /** Shows the current job's cost beside the spend, as in "This run USD 0.12"; label replaces "This run", such as
    * "This retest". null hides it. Cleared when the step or the project changes. */
   setRunCostUsd: (usd: number | null, label?: string) => void;
+  /** Replaces the top bar's title for this screen, as Step 3 does with "Testing your policy" while a simulation runs;
+   * null puts the step's own title back. Cleared when the step or the project changes. */
+  setScreenTitle?: (text: string | null) => void;
 }
