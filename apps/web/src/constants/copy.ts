@@ -899,3 +899,30 @@ export const populationImpactWords = {
   stateColumn: 'State',
   projectedHouseholds: 'Projected households',
 } as const;
+
+/** The sign-in page: what Civic Zero does, what signing in does, and the AWS services and data it is built on. */
+export const loginWords = {
+  product: 'Civic Zero',
+  tagline: 'Policy testing for Malaysian aid programmes',
+  title: 'Test a policy on people before it takes effect',
+  lead: 'Upload a draft aid policy and see, with evidence, who it leaves without a way to claim, before anyone is turned away.',
+  stepsLabel: 'How it works',
+  steps: [
+    { name: 'Read', body: 'AI reads each clause of your PDF. You check and confirm the reading.' },
+    { name: 'Test', body: 'Test citizens grounded in official DOSM data walk through every rule. Code decides each outcome, never the AI.' },
+    { name: 'Fix', body: 'Revise a clause and replay the same citizens to see who it helps and who it hurts.' },
+  ],
+  panelTitle: 'Sign in',
+  panelBody: 'Open your private workspace with your officer account.',
+  signIn: 'Sign in to your workspace',
+  signInNote: 'You continue to the secure sign-in page run by Amazon Cognito, where you can also create an account.',
+  loading: 'Checking your sign-in…',
+  errorTitle: "We couldn't reach the sign-in service.",
+  errorBody: 'Check your connection, then try again.',
+  retry: 'Try again',
+  privacy: 'Each workspace is private to its account. Rows from an uploaded list are never sent to the AI.',
+  builtWith: 'Built on AWS',
+  services: ['Amazon Bedrock', 'Amazon Cognito', 'AWS Lambda', 'Amazon API Gateway', 'Amazon DynamoDB', 'Amazon S3', 'Amazon CloudFront'],
+  models: 'AI on Amazon Bedrock: Claude Sonnet 4.6, Claude Haiku 4.5 and Amazon Nova 2 Lite',
+  data: 'Data: OpenDOSM, Department of Statistics Malaysia',
+} as const;
