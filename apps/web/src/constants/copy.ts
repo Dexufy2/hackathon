@@ -899,3 +899,17 @@ export const populationImpactWords = {
   stateColumn: 'State',
   projectedHouseholds: 'Projected households',
 } as const;
+
+/** The sign-in page: what Civic Zero does, what signing in does, and the AWS services and data it is built on. */
+export const loginWords = {
+  product: 'Civic Zero',
+  subtitle: 'Read the policy. Test it on citizens. Fix what fails.',
+  loading: 'Checking your sign-in…',
+  redirecting: 'Taking you to the secure sign-in page…',
+  fallback: 'Continue to sign-in',
+  errorTitle: "We couldn't reach the sign-in service.",
+  errorBody: 'Check your connection, then try again.',
+  retry: 'Try again',
+  builtWith: 'Built on AWS',
+  services: ['Amazon Bedrock', 'Amazon Cognito', 'AWS Lambda', 'Amazon API Gateway', 'Amazon DynamoDB', 'Amazon S3', 'Amazon CloudFront'],
+} as const;
