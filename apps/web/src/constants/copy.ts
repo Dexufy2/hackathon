@@ -13,7 +13,8 @@ export const stepNames: Record<StepKey, string> = {
   prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Results', report: 'Report',
 };
 
-// The one line under a locked step that says what unlocks it. Prepare comes first, so nothing ever locks it.
+// What unlocks a locked step, shown as the step's tooltip (and read to screen readers) beside its compact "Locked"
+// status. Prepare comes first, so nothing ever locks it.
 export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
   population: 'Confirm the reading to unlock',
   test: 'Choose who to test to unlock',
@@ -24,10 +25,13 @@ export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
 };
 
 export const stepStateWords: Record<StepState, string> = {
-  done: 'Done', current: 'You are here', ready: 'Ready', locked: 'Locked',
+  done: 'Done', current: 'Active', ready: 'Ready', locked: 'Locked',
 };
 
-/** The rail on Home, where no policy check is open: the seven steps as a quiet preview, none of them "You are here". */
+/** A locked step's tooltip, as in "Locked. Run a test to unlock". */
+export const stepLockedHint = (unlockLine: string) => `${stepStateWords.locked}. ${unlockLine}`;
+
+/** The rail on Home, where no policy check is open: the seven steps as a quiet preview, none of them "Active". */
 export const stepPreviewWords = {
   lead: 'Every policy check follows these steps.',
   /** The line under a step's name in the preview, as in "Step 3". */
@@ -704,18 +708,84 @@ function prepareClauseList(clauseIds: string[]): string {
   return `${clauseIds.slice(0, -1).join(', ')} and ${clauseIds.at(-1)}`;
 }
 
-// Prepare (Task 17): the reading check bar, the PDF's pages, what the reader understood of each clause, its questions
-// and Confirm. Chip marks: ✓ a rule, ○ no rule needed, ? needs your answer.
+// Prepare (Task 17, redesigned as "Review policy interpretation"): the summary strip, the three review tabs, the
+// decision-framed clarifications, the clause cards, the original document beside them, and the confirmation footer.
 export const prepareWords = {
-  clausesRead: (read: number, total: number) => `${read} of ${total} clauses read`,
-  marks: { rule: 'Turned into a rule', no_rule: 'No rule needed', ask: 'Needs your answer' },
-  /** A chip's name, as in "Clause 4: Needs your answer". */
-  chip: (clauseId: string, mark: string) => `Clause ${clauseId}: ${mark}`,
-  checkLabel: 'Reading check',
-  questionsLeft: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} left`,
+  /** The top bar's title on this step; the rail keeps the step name "Prepare". */
+  pageTitle: 'Review policy interpretation',
+  pageLead: 'Verify how Civic Zero understands your policy.',
+  /** The three-metric strip at the top. */
+  summaryLabel: 'Interpretation summary',
+  metricClauses: 'Clauses',
+  metricRules: 'Rules',
+  metricAttention: 'Needs attention',
+  clausesIdentified: (count: number) => `${count} identified`,
+  rulesExtracted: (count: number) => `${count} extracted`,
+  questionsCount: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'}`,
+  /** Under a metric, when it helps: unread clauses, where the rules go, and answers marked Not sure. */
+  unreadNote: (count: number) => `${count} could not be read`,
+  rulesNote: 'Drive the test run',
+  allResolved: 'All resolved',
+  uncertainNote: (count: number) => `${count} marked as uncertain`,
   /** The top bar's status line while questions are open. */
   questionsToAnswer: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} to answer`,
-  confirm: 'Confirm this reading',
+  /** The review tabs. */
+  tabsLabel: 'Review the interpretation',
+  tabAttention: (count: number) => `Needs attention (${count})`,
+  tabClauses: 'All clauses',
+  tabRules: 'Extracted rules',
+  /** A clarification, framed as a policy decision. */
+  clarificationOf: (index: number, total: number) => `Clarification ${index} of ${total}`,
+  clauseBadge: (clauseId: string, page: number) => `Clause ${clauseId} · Page ${page}`,
+  understoodLabel: 'What Civic Zero understood',
+  notInterpreted: 'Civic Zero could not interpret this clause yet.',
+  whyMatters: 'Why this matters',
+  whyRules: (count: number) =>
+    count === 1 ? 'Your answer decides how the test run applies this rule:' : `Your answer decides how the test run applies these ${count} rules:`,
+  whyNoRule: 'The test run has no rule from this clause yet.',
+  decision: 'Your decision',
+  acceptProposed: 'Accept the proposed reading',
+  writeOwn: 'Write my own reading',
+  writeOwnHint: 'When you confirm, Civic Zero rewrites this clause from your words.',
+  notSure: 'Not sure',
+  notSureHint:
+    "Civic Zero won't guess. The clause stays marked as uncertain, so the test run and the report show it as unclear instead of as a firm rule.",
+  ownReadingLabel: 'What does this clause mean?',
+  writeFirst: 'Write what this clause means first.',
+  chooseFirst: 'Choose an answer first.',
+  saveAndContinue: 'Save and continue',
+  saveAnswer: 'Save answer',
+  yourAnswer: 'Your answer',
+  answerWords: { confirm: 'Proposed reading accepted', clarify: 'Your own reading', not_sure: 'Not sure' },
+  uncertain: 'Marked as uncertain',
+  needsAnswer: 'Needs answer',
+  resolved: 'Resolved',
+  changeAnswer: 'Change answer',
+  allClarifications: 'All clarifications',
+  resolvedTitle: 'All questions resolved',
+  resolvedBody: 'Check your answers below, then confirm the interpretation.',
+  confirmedQuestionsTitle: 'Your answers',
+  noQuestionsTitle: 'Nothing needs your attention',
+  noQuestionsBody: 'Civic Zero asked no questions about this policy.',
+  /** A clause card's four layers. */
+  status: { rule: 'Sets a rule', no_rule: 'No rule', unclear: 'Unclear', unread: 'Not read' },
+  pagePill: (page: number) => `Page ${page}`,
+  interpretation: "Civic Zero's interpretation",
+  extractedRule: (count: number) => (count === 1 ? 'Extracted rule' : `Extracted rules (${count})`),
+  viewPassage: 'View original passage',
+  confirmInterpretation: 'Confirm interpretation',
+  editInterpretation: 'Edit interpretation',
+  proposedReading: 'Proposed reading',
+  noRules: 'No rules were extracted from this policy.',
+  ruleFrom: (clauseId: string) => `From clause ${clauseId}`,
+  basedOn: 'Based on',
+  fromDocument: 'From the document',
+  fromAnswer: 'From your answer',
+  /** The persistent footer: clarification progress beside Confirm. */
+  footerLabel: 'Confirm the interpretation',
+  resolvedOf: (resolved: number, total: number) => `${resolved} of ${total} ${total === 1 ? 'question' : 'questions'} resolved`,
+  noQuestionsToResolve: 'No questions to resolve',
+  confirm: 'Confirm & continue',
   answerFirst: (count: number) => (count === 1 ? 'Answer the last question first.' : `Answer the ${count} questions first.`),
   /** Confirm held while Clarify words are typed but not saved, as in "Save or clear your answer for clause 6 first." */
   saveFirst: (clauseIds: string[]) =>
@@ -737,25 +807,27 @@ export const prepareWords = {
   readingUsesAi: READING_USES_AI,
   /** A failed reading, with the job's reason; its own full stop is dropped so the sentence reads once. */
   readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
+  readingStatus: 'Reading status',
   tryAgain: 'Try again',
   chooseAnother: 'Choose another file',
-  empty: 'Start from Home by dropping a policy document.',
+  empty: 'No policy document yet. Go to the Dashboard and start a New Policy Check to upload one or pick a ready-to-use policy.',
+  backToDashboard: 'Go to the Dashboard',
   nothingRead: 'Nothing has been read yet.',
-  understood: 'What I understood',
-  clauseCount: (count: number) => `${count} ${count === 1 ? 'clause' : 'clauses'}`,
-  show: 'Show',
-  all: 'All',
-  questions: (count: number) => `Questions (${count})`,
-  noQuestions: 'The reader asked no questions.',
-  /** The reading panel's scrolling body, for keyboard users. */
-  readingBody: 'Clauses as understood',
-  fromDocument: 'From the document',
-  fromAnswer: 'From your answer',
+  understood: 'Policy interpretation',
+  /** The original document viewer. */
+  documentTitle: 'Original document',
+  documentNote: 'Showing the text Civic Zero read from each page of your file.',
   policyPdf: 'Policy document',
   pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
   pageText: (page: number) => `Text read from page ${page}`,
+  goToPage: 'Go to page',
   previousPage: 'Previous page',
   nextPage: 'Next page',
+  zoomOut: 'Zoom out',
+  zoomIn: 'Zoom in',
+  zoomReset: (percent: number) => `Reset zoom, now ${percent}%`,
+  hideDocument: 'Hide document',
+  showDocument: 'Show document',
   replacePdf: 'Replace the policy file',
   replaceTitle: 'Replace the policy document?',
   replaceBody: `The reading, your answers and every later step of this policy check are cleared. ${READING_USES_AI}`,
@@ -768,6 +840,25 @@ export const prepareWords = {
       ? `Your answer for clause ${prepareClauseList(clauseIds)} isn't saved.`
       : `Your answers for clauses ${prepareClauseList(clauseIds)} aren't saved.`,
   leave: 'Leave without saving',
+} as const;
+
+// An extracted rule as a compact key-value table on Prepare: only the fields the rule really has.
+export const ruleFactWords = {
+  kinds: { eligibility: 'Eligibility', list_required: 'Recipient list', step: 'Step', deadline: 'Deadline' },
+  category: 'Category',
+  fields: { householdIncome: 'Household income', age: 'Age', eligibleChildren: 'Eligible children', householdType: 'Household type' },
+  onList: 'Recipient list',
+  required: 'Required',
+  appeal: 'Appeal allowed',
+  step: 'Step',
+  stepValue: (order: number, name: string) => `${order} · ${name}`,
+  channels: 'Channels',
+  channelNames: { app: 'App', counter: 'Counter', phone: 'Phone', agent: 'Helper' },
+  proxy: 'Someone may act for them',
+  late: 'If late',
+  lateOutcome: { excluded: 'Not covered', unknown: 'Unknown' },
+  yesNo: { yes: 'Yes', no: 'No', unknown: 'Unknown' },
+  source: 'Source',
 } as const;
 
 // One plain line per rule the reader found, on Prepare. Amounts use factValueWords.ringgit; household types use

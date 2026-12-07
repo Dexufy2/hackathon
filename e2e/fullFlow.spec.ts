@@ -16,10 +16,13 @@ async function openExample(page: Page): Promise<MockApi> {
   return server;
 }
 
-/** Moves to one step via the left rail, checks its h1 and screen h2 are visible, and asserts no horizontal overflow. */
-async function visitStep(page: Page, stepName: string, screenHeading: string | RegExp): Promise<void> {
+/**
+ * Moves to one step via the left rail, checks its h1 (the step name, or the screen's own title when it has one) and
+ * screen h2 are visible, and asserts no horizontal overflow.
+ */
+async function visitStep(page: Page, stepName: string, screenHeading: string | RegExp, title = stepName): Promise<void> {
   await page.locator('aside[data-surface="rail"]').getByRole('link', { name: new RegExp(`^${stepName}\\b`) }).click();
-  await expect(page.getByRole('heading', { level: 1, name: stepName })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: screenHeading })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 }
@@ -27,7 +30,7 @@ async function visitStep(page: Page, stepName: string, screenHeading: string | R
 test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 retests', async ({ page }) => {
   const server = await openExample(page);
 
-  await visitStep(page, 'Prepare', 'What I understood');
+  await visitStep(page, 'Prepare', 'Policy interpretation', 'Review policy interpretation');
   await visitStep(page, 'Population', 'Places');
   await visitStep(page, 'Test', 'Test finished');
 

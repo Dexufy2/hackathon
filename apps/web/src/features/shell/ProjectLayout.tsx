@@ -4,7 +4,7 @@ import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
 import { BackToWorkspaceLink, OpenCheckName } from '@components/WorkspaceNav/WorkspaceNav';
-import { shellWords, stepNames, stepOrder } from '@constants/copy';
+import { prepareWords, shellWords, stepNames, stepOrder } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
 import { useSpend } from '@hooks/useSpend';
@@ -43,7 +43,8 @@ export function ProjectLayout() {
     <AppShell
       projectName={null}
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
-      title={stepNames[current]}
+      // Step 1's screen is titled by its job; the rail keeps the step name "Prepare".
+      title={current === 'prepare' ? prepareWords.pageTitle : stepNames[current]}
       status={statusLine ?? project?.name}
       policy={policyPillOf(project)}
       spend={spendPillOf(spend)}
