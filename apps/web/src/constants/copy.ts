@@ -903,21 +903,13 @@ export const populationImpactWords = {
 /** The sign-in page: what Civic Zero does, what signing in does, and the AWS services and data it is built on. */
 export const loginWords = {
   product: 'Civic Zero',
-  title: 'Test a policy on people before it takes effect',
   subtitle: 'Read the policy. Test it on citizens. Fix what fails.',
-  lead: 'Upload a draft aid policy and see, with evidence, who it leaves without a way to claim, before anyone is turned away.',
-  hello: 'Hello,',
-  greetings: { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening' },
-  panelTitle: 'Sign in to Civic Zero',
-  panelBody: 'Open your private workspace with your officer account.',
-  signIn: 'Sign in to your workspace',
-  signInNote: 'You continue to the secure sign-in page run by Amazon Cognito.',
   loading: 'Checking your sign-in…',
+  redirecting: 'Taking you to the secure sign-in page…',
+  fallback: 'Continue to sign-in',
   errorTitle: "We couldn't reach the sign-in service.",
   errorBody: 'Check your connection, then try again.',
   retry: 'Try again',
-  privacy: 'Each workspace is private to its account. Rows from an uploaded list are never sent to the AI.',
-  newHere: 'New to Civic Zero? Create an account on the next page.',
   builtWith: 'Built on AWS',
   services: ['Amazon Bedrock', 'Amazon Cognito', 'AWS Lambda', 'Amazon API Gateway', 'Amazon DynamoDB', 'Amazon S3', 'Amazon CloudFront'],
 } as const;

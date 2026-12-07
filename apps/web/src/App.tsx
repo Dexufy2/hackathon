@@ -18,7 +18,7 @@ function previewState(): LoginState | null {
   return PREVIEW_STATES.find((state) => state === asked) ?? null;
 }
 
-/** Root component: the sign-in page until there is a session, then the page the URL names. */
+/** Root component: the way in until there is a session, then the page the URL names. */
 export default function App() {
   const [state, setState] = useState<Session | 'loading' | 'error'>('loading');
   const [preview] = useState(previewState);
@@ -27,6 +27,12 @@ export default function App() {
     void session().then((value) => { if (active) setState(value); }, () => { if (active) setState('error'); });
     return () => { active = false; };
   }, []);
+  // A signed-out visitor goes straight to the Cognito page, where sign-in and sign-up both live. No loop: a failed
+  // return from Cognito makes session() reject, which shows the error state, and Try again reloads a clean URL.
+  useEffect(() => {
+    if (preview || state !== 'signed-out') return;
+    void signIn().catch(() => setState('error'));
+  }, [preview, state]);
   if (preview) return <LoginScreen state={preview} onSignIn={() => undefined} onRetry={() => location.reload()} />;
   if (state === 'local') return <RouterProvider router={router} />;
   if (state === 'signed-in') return <>
