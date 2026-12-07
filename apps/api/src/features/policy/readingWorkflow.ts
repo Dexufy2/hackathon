@@ -65,6 +65,29 @@ function chunkReader(context: ReadingContext, emit: JobListener, log: SpendLog):
           if (!rightResult.ok) return rightResult;
           return ok(combineReadings(leftResult.data, rightResult.data));
         }
+        if (chunk.length === 1) {
+          const clause = chunk[0]!;
+          console.warn(`[civic-zero] Clause ${clause.id} hit AI output limit; marked for manual review.`);
+          emit({
+            type: 'progress',
+            message: `Clause ${clause.id} hit the output limit; marked for manual review.`,
+          });
+          return ok({
+            readings: [{
+              clauseId: clause.id,
+              status: 'unclear',
+              plainSummary: 'This clause was too long to read in one pass. Check it yourself.',
+              quotes: [],
+              ruleIds: [],
+            }],
+            rules: [],
+            questions: [{
+              id: '',
+              clauseId: clause.id,
+              text: `Clause ${clause.id} was too long for the AI to read in one pass. What does it require?`,
+            }],
+          });
+        }
       }
       return read;
     }

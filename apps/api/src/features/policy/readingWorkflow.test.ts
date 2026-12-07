@@ -266,11 +266,48 @@ describe('runReading', () => {
     expect(calls.map((c) => c.purpose)).toEqual(['policy reading (cut off)', 'policy reading', 'policy reading']);
   });
 
-  it('returns max_tokens when a single-clause chunk cannot be split further', async () => {
-    mockReadClauses.mockResolvedValue(fail('The AI answer was cut off', 'max_tokens'));
-    const r = await runReading(policyPages(1), noop, noop);
-    expect(r).toMatchObject({ ok: false, kind: 'max_tokens' });
-    expect(mockReadClauses).toHaveBeenCalledTimes(1);
+  it('degrades gracefully when a single-clause chunk hits max_tokens without re-asking it', async () => {
+    const events: JobEvent[] = [];
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockReadClauses.mockImplementation(async (chunk) => {
+        if (chunk.some((c) => c.id === '2')) {
+          return fail('The AI answer was cut off', 'max_tokens');
+        }
+        return answer(honestReading(chunk));
+      });
+
+      const r = await runReading(policyPages(3), (e) => { events.push(e); }, noop);
+      if (!r.ok) throw new Error(r.error);
+
+      // Initial [1,2,3] -> splits [1] and [2,3] -> [2,3] splits [2] and [3] -> [2] hits max_tokens once, no pass-2 re-ask!
+      expect(mockReadClauses).toHaveBeenCalledTimes(5);
+      expect(mockReadClauses.mock.calls.map(([c]) => c.map((x) => x.id))).toEqual([
+        ['1', '2', '3'],
+        ['1'],
+        ['2', '3'],
+        ['2'],
+        ['3'],
+      ]);
+      expect(r.data.readings.find((x) => x.clauseId === '1')).toMatchObject({ status: 'rule', ruleIds: ['R1'] });
+      expect(r.data.readings.find((x) => x.clauseId === '3')).toMatchObject({ status: 'rule', ruleIds: ['R3'] });
+      expect(r.data.readings.find((x) => x.clauseId === '2')).toEqual({
+        clauseId: '2',
+        status: 'unclear',
+        plainSummary: 'This clause was too long to read in one pass. Check it yourself.',
+        quotes: [],
+        ruleIds: [],
+      });
+      expect(r.data.questions).toEqual([{
+        id: 'Q1',
+        clauseId: '2',
+        text: 'Clause 2 was too long for the AI to read in one pass. What does it require?',
+      }]);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Clause 2 hit AI output limit; marked for manual review.'));
+      expect(events.some((e) => e.type === 'progress' && /Clause 2 hit the output limit; marked for manual review\./.test(e.message))).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('stops with the AI error when a chunk cannot be read', async () => {
