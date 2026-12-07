@@ -7,7 +7,11 @@ describe('fetchBundledFile', () => {
   });
 
   it('returns a File when the response is ok and non-empty', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['%PDF-1.4'], { type: 'application/pdf' }), { status: 200 })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+    } as unknown as Response));
     const result = await fetchBundledFile('/samples/skas.pdf', 'skas.pdf', 'application/pdf');
     expect(result.ok).toBe(true);
     if (result.ok) {
