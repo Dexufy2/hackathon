@@ -1,5 +1,5 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
-import type { ImpactDelta, PopulationImpact } from '@civic/core';
+import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, type ImpactDelta, type PopulationImpact } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../config/env.js';
 import { setSendForTests } from '../bedrockService.js';
@@ -255,6 +255,67 @@ describe('writeReport', () => {
     expect(retried).toMatchObject({ ok: true, data: { data: validText } });
     const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
     expect(retryPrompt).toContain('These numbers are not in the facts: 999888.');
+  });
+
+  it('accepts Bahasa Melayu text citing 10000-profile statistical microsimulation and methodological caveat while rejecting foreign numbers', async () => {
+    const microsimImpact: PopulationImpact = {
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      totalHouseholds: 682400,
+      statesIncluded: ['SWK'],
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+      overall: {
+        eligible: { pct: 62.5, households: 426500, sampleCount: 6250 },
+        blocked: { pct: 25.0, households: 170600, sampleCount: 2500 },
+        notCovered: { pct: 10.0, households: 68240, sampleCount: 1000 },
+        unclear: { pct: 2.5, households: 17060, sampleCount: 250 },
+      },
+      byState: [
+        {
+          state: 'SWK',
+          stateName: 'Sarawak',
+          totalHouseholds: 682400,
+          sampleSize: DEFAULT_MICROSIM_COUNT,
+          outcomes: {
+            eligible: { pct: 62.5, households: 426500, sampleCount: 6250 },
+            blocked: { pct: 25.0, households: 170600, sampleCount: 2500 },
+            notCovered: { pct: 10.0, households: 68240, sampleCount: 1000 },
+            unclear: { pct: 2.5, households: 17060, sampleCount: 250 },
+          },
+        },
+      ],
+      vulnerableGroups: [],
+      dataYear: 2024,
+    };
+    const microsimFacts: ReportFacts = {
+      ...facts,
+      populationImpact: microsimImpact,
+      limits: [...facts.limits, MICROSIM_CAVEAT],
+    };
+    const validMicrosimText = {
+      summary: 'Melalui mikrosimulasi statistik ke atas 10000 profil sintetik OpenDOSM, dianggarkan 426500 isi rumah (62.5%) Boleh menuntut manakala 170600 isi rumah (25%) Disekat pada Fasal 10 (CZ-001); anggapan tertakluk kepada model populasi sintetik OpenDOSM.',
+      recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 bagi membantu 170600 isi rumah yang Disekat.'],
+    };
+    const sendValid = vi.fn().mockResolvedValue(reply(validMicrosimText));
+    setSendForTests(sendValid);
+    const res = await writeReport(microsimFacts);
+    expect(res).toMatchObject({ ok: true, data: { data: validMicrosimText } });
+
+    const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toContain('mikrosimulasi statistik');
+    expect(system).toContain('anggapan tertakluk kepada model populasi sintetik');
+    expect(prompt).toContain('"sampleSize": 10000');
+    expect(prompt).toContain('"method": "statistical_microsimulation"');
+    expect(prompt).toContain(MICROSIM_CAVEAT);
+
+    const sendForeign = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'Mikrosimulasi ke atas 25000 profil menunjukkan kesan besar.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(validMicrosimText));
+    setSendForTests(sendForeign);
+    const retried = await writeReport(microsimFacts);
+    expect(retried).toMatchObject({ ok: true, data: { data: validMicrosimText } });
+    const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(retryPrompt).toContain('These numbers are not in the facts: 25000.');
   });
 
   it('fails with the error kind when the call fails', async () => {

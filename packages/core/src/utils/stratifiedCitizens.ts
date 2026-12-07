@@ -26,6 +26,7 @@ export interface StratifiedOptions {
   count?: number;
   round?: number;
   idPrefix?: string;
+  lightweight?: boolean;
 }
 
 const DEFAULT_COUNT = 100;
@@ -194,38 +195,59 @@ export function allocateStateCounts(states: StateData[], count: number): Map<Sta
   return result;
 }
 
-/** Finds the closest percentile bin for integer percentile 1..100 and samples an income within [min, max]. */
+interface PercentileLookupEntry {
+  min: number;
+  spread: number;
+}
+
+/** Precomputes an O(1) 100-slot lookup table mapping percentile 1..100 to its income sampling [min, spread]. */
+function buildPercentileLookup(sortedBins: readonly PercentileBin[]): PercentileLookupEntry[] {
+  if (sortedBins.length === 0) return [];
+  const exactByP = new Map<number, number>();
+  for (let i = 0; i < sortedBins.length; i += 1) {
+    const p = sortedBins[i]!.p;
+    if (!exactByP.has(p)) exactByP.set(p, i);
+  }
+
+  const lookup: PercentileLookupEntry[] = new Array<PercentileLookupEntry>(100);
+  for (let percentile = 1; percentile <= 100; percentile += 1) {
+    let binIndex = exactByP.get(percentile) ?? -1;
+    if (binIndex === -1) {
+      binIndex = 0;
+      let minDistance = Infinity;
+      for (let i = 0; i < sortedBins.length; i += 1) {
+        const distance = Math.abs(sortedBins[i]!.p - percentile);
+        if (distance < minDistance) {
+          minDistance = distance;
+          binIndex = i;
+        }
+      }
+    }
+
+    const bin = sortedBins[binIndex]!;
+    if (bin.max !== null && bin.max >= bin.min) {
+      lookup[percentile - 1] = { min: bin.min, spread: bin.max - bin.min };
+    } else {
+      // Open-ended top percentile (p100 where max === null): cap safely using previous bin width or 50% of min.
+      const prevBin = binIndex > 0 ? sortedBins[binIndex - 1] : undefined;
+      const prevWidth = prevBin && prevBin.max !== null ? Math.max(prevBin.max - prevBin.min, 1000) : Math.max(Math.round(bin.min * 0.5), 5000);
+      const spread = bin.min > 0 ? Math.min(prevWidth, Math.round(bin.min * 0.5)) : 5000;
+      lookup[percentile - 1] = { min: bin.min, spread };
+    }
+  }
+  return lookup;
+}
+
+/** Samples an income within the precomputed bin for integer percentile 1..100 in O(1) time. */
 function sampleIncomeForPercentile(
   percentile: number,
-  sortedBins: readonly PercentileBin[],
+  lookup: readonly PercentileLookupEntry[],
   fallbackIncome: number,
   rng: () => number,
 ): number {
-  if (sortedBins.length === 0) return Math.round(fallbackIncome);
-
-  let binIndex = sortedBins.findIndex(bin => bin.p === percentile);
-  if (binIndex === -1) {
-    binIndex = 0;
-    let minDistance = Infinity;
-    for (let i = 0; i < sortedBins.length; i += 1) {
-      const distance = Math.abs(sortedBins[i]!.p - percentile);
-      if (distance < minDistance) {
-        minDistance = distance;
-        binIndex = i;
-      }
-    }
-  }
-
-  const bin = sortedBins[binIndex]!;
-  if (bin.max !== null && bin.max >= bin.min) {
-    return Math.round(bin.min + rng() * (bin.max - bin.min));
-  }
-
-  // Open-ended top percentile (p100 where max === null): cap safely using previous bin width or 50% of min.
-  const prevBin = binIndex > 0 ? sortedBins[binIndex - 1] : undefined;
-  const prevWidth = prevBin && prevBin.max !== null ? Math.max(prevBin.max - prevBin.min, 1000) : Math.max(Math.round(bin.min * 0.5), 5000);
-  const spread = bin.min > 0 ? Math.min(prevWidth, Math.round(bin.min * 0.5)) : 5000;
-  return Math.round(bin.min + rng() * spread);
+  if (lookup.length === 0) return Math.round(fallbackIncome);
+  const entry = lookup[percentile - 1]!;
+  return Math.round(entry.min + rng() * entry.spread);
 }
 
 /** Derives poverty classification strictly from percentile vs OpenDOSM hardcorePct / absolutePct. */
@@ -403,6 +425,7 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
   if (matchedStates.length === 0) return [];
 
   const idPrefix = options.idPrefix ?? (matchedStates.length === 1 ? `CZ-${matchedStates[0]!.code}` : 'CZ');
+  const lightweight = options.lightweight ?? false;
   const allocations = allocateStateCounts(matchedStates, count);
   const seedHash = fnv1a32(String(options.seed));
   const rng = mulberry32(seedHash);
@@ -416,12 +439,13 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
 
     const sortedBins = [...state.incomePercentiles].sort((a, b) => a.p - b.p);
     const hasPercentiles = sortedBins.length > 0;
+    const percentileLookup = buildPercentileLookup(sortedBins);
     const fallbackIncome = state.domains?.income?.medianMonthlyRm ?? DEFAULT_EXPENDITURE_MEAN_RM;
     const expMean = state.domains?.income?.expenditureMeanMonthlyRm;
     const poverty = state.domains?.poverty;
     const demo = state.domains?.demographics;
     const ageShares = normalizedAgeShares(state);
-    const stateContext = buildStateContext(state);
+    const stateContext = lightweight ? undefined : buildStateContext(state);
 
     const femaleShare = clamp((demo?.femaleSharePct ?? DEFAULT_FEMALE_SHARE * 100) / 100, 0, 1);
     const citizenShare = clamp((demo?.citizenSharePct ?? DEFAULT_CITIZEN_SHARE * 100) / 100, 0, 1);
@@ -470,7 +494,7 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
     for (let i = 0; i < n; i += 1) {
       const stratumPos = (i + rng()) * (100 / n);
       const incomePercentile = clampInt(Math.floor(stratumPos) + 1, 1, 100);
-      const householdIncome = sampleIncomeForPercentile(incomePercentile, sortedBins, fallbackIncome, rng);
+      const householdIncome = sampleIncomeForPercentile(incomePercentile, percentileLookup, fallbackIncome, rng);
       const povertyStatus = derivePovertyStatus(incomePercentile, poverty);
       const belowMeanExpenditure = expMean !== undefined
         ? householdIncome < expMean
@@ -518,7 +542,7 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
       }
     }
 
-    const provenance: Record<string, 'data' | 'assumed'> = {
+    const provenance: Record<string, 'data' | 'assumed'> | undefined = lightweight ? undefined : {
       state: 'data',
       householdIncome: hasPercentiles ? 'data' : 'assumed',
       incomePercentile: hasPercentiles ? 'data' : 'assumed',
@@ -539,6 +563,14 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
       actsOnDay: 'assumed',
     };
 
+    const stateEvidenceRef = state.households ? `hh_profile_state (${state.households.year})` : undefined;
+    const incomeEvidenceRef = hasPercentiles ? `hies_state_percentile (${state.incomeYear})` : undefined;
+    const ageEvidenceRef = demo ? `population_state (${demo.year})` : undefined;
+    const internetEvidenceRef = state.internetAccessPct ? `hh_access_internet (${state.internetAccessPct.year})` : undefined;
+    const incomeSource: 'data' | 'assumed' = hasPercentiles ? 'data' : 'assumed';
+    const demoSource: 'data' | 'assumed' = demo ? 'data' : 'assumed';
+    const internetSource: 'data' | 'assumed' = state.internetAccessPct ? 'data' : 'assumed';
+
     for (const draft of drafts) {
       const householdType = sampleHouseholdType(draft.ageBand, rng);
       const eligibleChildren = sampleEligibleChildren(householdType, draft.ageBand, rng);
@@ -554,19 +586,19 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
           key: 'state',
           value: state.code,
           source: 'data',
-          ...(state.households ? { evidenceRef: `hh_profile_state (${state.households.year})` } : {}),
+          ...(stateEvidenceRef ? { evidenceRef: stateEvidenceRef } : {}),
         },
         {
           key: 'householdIncome',
           value: draft.householdIncome,
-          source: hasPercentiles ? 'data' : 'assumed',
-          ...(hasPercentiles ? { evidenceRef: `hies_state_percentile (${state.incomeYear})` } : {}),
+          source: incomeSource,
+          ...(incomeEvidenceRef ? { evidenceRef: incomeEvidenceRef } : {}),
         },
         {
           key: 'age',
           value: draft.age,
-          source: demo ? 'data' : 'assumed',
-          ...(demo ? { evidenceRef: `population_state (${demo.year})` } : {}),
+          source: demoSource,
+          ...(ageEvidenceRef ? { evidenceRef: ageEvidenceRef } : {}),
         },
         { key: 'householdType', value: householdType, source: 'assumed' },
         { key: 'eligibleChildren', value: eligibleChildren, source: 'assumed' },
@@ -574,35 +606,47 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
         {
           key: 'appAccess',
           value: draft.hasInternet ? 'usable' : 'not_usable',
-          source: state.internetAccessPct ? 'data' : 'assumed',
-          ...(state.internetAccessPct ? { evidenceRef: `hh_access_internet (${state.internetAccessPct.year})` } : {}),
+          source: internetSource,
+          ...(internetEvidenceRef ? { evidenceRef: internetEvidenceRef } : {}),
         },
         { key: 'counterReachable', value: counterReachable, source: 'assumed' },
         { key: 'hasHelper', value: hasHelper, source: 'assumed' },
         { key: 'actsOnDay', value: actsOnDay, source: 'assumed' },
       ];
 
-      const profile: CitizenProfile = {
-        sex: draft.sex,
-        citizenship: draft.citizenship,
-        ageBand: draft.ageBand,
-        employmentStatus: draft.employmentStatus,
-        povertyStatus: draft.povertyStatus,
-        belowMeanExpenditure: draft.belowMeanExpenditure,
-        hasInternet: draft.hasInternet,
-        incomePercentile: draft.incomePercentile,
-        ...(stateContext ? { stateContext: { ...stateContext } } : {}),
-        provenance: { ...provenance },
-      };
+      const profile: CitizenProfile = lightweight
+        ? {
+          sex: draft.sex,
+          citizenship: draft.citizenship,
+          ageBand: draft.ageBand,
+          employmentStatus: draft.employmentStatus,
+          povertyStatus: draft.povertyStatus,
+          belowMeanExpenditure: draft.belowMeanExpenditure,
+          hasInternet: draft.hasInternet,
+          incomePercentile: draft.incomePercentile,
+        }
+        : {
+          sex: draft.sex,
+          citizenship: draft.citizenship,
+          ageBand: draft.ageBand,
+          employmentStatus: draft.employmentStatus,
+          povertyStatus: draft.povertyStatus,
+          belowMeanExpenditure: draft.belowMeanExpenditure,
+          hasInternet: draft.hasInternet,
+          incomePercentile: draft.incomePercentile,
+          ...(stateContext ? { stateContext: { ...stateContext } } : {}),
+          ...(provenance ? { provenance: { ...provenance } } : {}),
+        };
 
-      const name = pickNameForSex(globalIndex + (seedHash % 97), draft.sex).name;
+      const name = lightweight ? '' : pickNameForSex(globalIndex + (seedHash % 97), draft.sex).name;
+      const story = lightweight ? '' : buildFallbackStory(name, draft.age, state.name, draft.householdIncome, profile);
       const id = `${idPrefix}-${String(globalIndex + 1).padStart(4, '0')}`;
       globalIndex += 1;
 
       citizens.push({
         id,
         name,
-        story: buildFallbackStory(name, draft.age, state.name, draft.householdIncome, profile),
+        story,
         facts,
         origin: 'stratified',
         round,

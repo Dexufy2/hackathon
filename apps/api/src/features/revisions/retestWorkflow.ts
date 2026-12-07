@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  compareVersions, computeImpactDelta, computePopulationImpact, fail, groupIssues, ok, runJourney,
+  compareVersions, computeImpactDelta, fail, groupIssues, ok, runJourney, runStatisticalMicrosimulation,
   type ChangeDecision, type Citizen, type DataPack, type Journey, type PolicyVersion, type Project, type Result, type RetestResult,
 } from '@civic/core';
 import { loadDataPack } from '../../services/dataPackService.js';
@@ -49,17 +49,20 @@ function applyRetest(project: Project, toVersion: number, dataPack?: DataPack): 
   const compared = compareVersions({ before, after, intents: to.intent ?? [] });
   let result: RetestResult = compared;
   if (project.population?.mode === 'public' && dataPack) {
-    const beforeImpact = computePopulationImpact({
+    const microsimSeed = `${project.id}:microsim`;
+    const beforeImpact = runStatisticalMicrosimulation({
+      model: from.model,
       dataPack,
-      citizens: project.suite,
-      journeys: before,
       states: project.population.states,
+      seed: microsimSeed,
+      version: from.number,
     });
-    const afterImpact = computePopulationImpact({
+    const afterImpact = runStatisticalMicrosimulation({
+      model: to.model,
       dataPack,
-      citizens: project.suite,
-      journeys: after,
       states: project.population.states,
+      seed: microsimSeed,
+      version: to.number,
     });
     if (beforeImpact && afterImpact) {
       result = {

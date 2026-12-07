@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import type {
-  ChangeIntent, ImpactDelta, Issue, IssueStatus, Journey, Outcome, PolicyVersion, PopulationImpact, Project, RetestResult, Severity, TransitionKind,
+import {
+  MICROSIM_CAVEAT,
+  type ChangeIntent, type ImpactDelta, type Issue, type IssueStatus, type Journey, type Outcome, type PolicyVersion,
+  type PopulationImpact, type Project, type RetestResult, type Severity, type TransitionKind,
 } from '@civic/core';
 import type { ReportFacts, ReportStateIndicator } from '../../services/ai/reportWriter.js';
 
@@ -77,13 +79,16 @@ export function countOutcomes(journeys: Journey[]): Record<Outcome, number> {
 
 /** Lists the limits that hold for the project: who its test citizens are, whether DOSM data was used, whether the AI
  * proposed anyone, and how unknown facts and outcomes were handled. */
-export function buildLimits(project: Project): string[] {
+export function buildLimits(project: Project, context?: Pick<ReportContext, 'populationImpact'>): string[] {
   const mode = project.population?.mode;
   const hasStratified = project.suite.some((citizen) => citizen.origin === 'stratified');
   const aiProposed = project.suite.some((citizen) => citizen.origin === 'architect');
+  const impact = context?.populationImpact;
+  const microsimCaveat = impact?.caveat
+    ?? (impact?.method === 'statistical_microsimulation' ? MICROSIM_CAVEAT : undefined);
   return [
     mode === 'private' ? LIST_LIMIT : SYNTHETIC_LIMIT, ...(mode === 'public' ? [DOSM_LIMIT] : []),
-    ...(hasStratified ? [STRATIFIED_LIMIT] : []),
+    ...(microsimCaveat ? [microsimCaveat] : hasStratified ? [STRATIFIED_LIMIT] : []),
     ...(aiProposed ? [AI_LIMIT] : []), UNKNOWN_LIMIT, RULES_LIMIT,
   ];
 }
@@ -156,7 +161,7 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     versions, ...runFacts(project), clausesNotTested: untestedClauses(project), issues: sortIssues(project.issues).map(issueFact),
     retests: project.retests.map(retestFact), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
-    limits: buildLimits(project),
+    limits: buildLimits(project, context),
     ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),
     ...(context.populationImpact ? { populationImpact: context.populationImpact } : {}),
     ...(context.impactDelta ? { impactDelta: context.impactDelta } : {}),

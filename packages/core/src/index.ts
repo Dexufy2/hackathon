@@ -25,11 +25,11 @@ export {
 export type { Outcome, JourneyStep, SimulationNote, Journey } from './types/journey.js';
 
 export type {
-  OutcomeCount, OutcomeBreakdown, StateImpact, VulnerableGroupKey, VulnerableGroupImpact,
+  ImpactMethod, OutcomeCount, OutcomeBreakdown, StateImpact, VulnerableGroupKey, VulnerableGroupImpact,
   PopulationImpact, StateImpactDelta, ImpactDelta,
 } from './types/impact.js';
 export {
-  OutcomeCountSchema, OutcomeBreakdownSchema, StateImpactSchema, VulnerableGroupKeySchema,
+  ImpactMethodSchema, OutcomeCountSchema, OutcomeBreakdownSchema, StateImpactSchema, VulnerableGroupKeySchema,
   VulnerableGroupImpactSchema, PopulationImpactSchema, StateImpactDeltaSchema, ImpactDeltaSchema,
 } from './types/impact.js';
 
@@ -70,8 +70,10 @@ export type { PickedName } from './utils/malaysianNames.js';
 export { pickName, pickNameForSex } from './utils/malaysianNames.js';
 export type { StratifiedOptions } from './utils/stratifiedCitizens.js';
 export { allocateStateCounts, generateStratifiedCitizens } from './utils/stratifiedCitizens.js';
-export type { PopulationImpactInput } from './utils/populationImpact.js';
-export { computePopulationImpact, computeImpactDelta } from './utils/populationImpact.js';
+export type { PopulationImpactInput, MicrosimulationOptions } from './utils/populationImpact.js';
+export {
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, computePopulationImpact, runStatisticalMicrosimulation, computeImpactDelta,
+} from './utils/populationImpact.js';
 export { severityFor, issueKeyOf, groupIssues } from './utils/issueGrouping.js';
 export { compareVersions } from './utils/retestCompare.js';
 export { FACT_LABELS } from './utils/factLabels.js';

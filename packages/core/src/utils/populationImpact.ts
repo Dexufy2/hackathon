@@ -12,17 +12,40 @@ import type {
   VulnerableGroupKey,
 } from '../types/impact.js';
 import type { Journey, Outcome } from '../types/journey.js';
+import type { PolicyModel } from '../types/policy.js';
 import { readChoice, readNumber } from './factReader.js';
+import {
+  checkDeadline,
+  checkRecipientList,
+  evaluateEligibility,
+  findRoute,
+  rulesOfKind,
+} from './rulesEngine.js';
+import { generateStratifiedCitizens } from './stratifiedCitizens.js';
 
-// OpenDOSM-weighted population impact projection and Before/After version delta computation.
-// Weights only stratified citizens (or pairwise citizens when neither stratified nor private rows
-// exist). Never weights AI-generated architect edge cases or private CSV rows.
+// OpenDOSM-weighted population impact projection, 10,000-profile in-memory statistical
+// microsimulation, and Before/After version delta computation. Weights only stratified
+// citizens (or pairwise citizens when neither stratified nor private rows exist). Never
+// weights AI-generated architect edge cases or private CSV rows.
+
+export const DEFAULT_MICROSIM_COUNT = 10_000;
+export const MICROSIM_CAVEAT =
+  'Population estimates are modelled from 10,000 OpenDOSM synthetic profiles and are conditional on the synthetic population model.';
 
 export interface PopulationImpactInput {
   dataPack: DataPack;
   citizens: Citizen[];
   journeys: Journey[];
   states?: StateCode[];
+}
+
+export interface MicrosimulationOptions {
+  model: PolicyModel;
+  dataPack: DataPack;
+  states: StateCode[];
+  seed: string | number;
+  version?: number;
+  count?: number;
 }
 
 interface WeightedRecord {
@@ -264,6 +287,169 @@ export function computePopulationImpact(input: PopulationImpactInput): Populatio
     byState,
     vulnerableGroups,
     dataYear,
+  };
+}
+
+/**
+ * Runs a fast, deterministic, in-memory statistical microsimulation across `count` (default 10,000)
+ * OpenDOSM synthetic profiles, evaluates each through `runJourney` directly into household-weighted
+ * accumulators, and discards all raw profiles and journeys so only the compact PopulationImpact is returned.
+ */
+export function runStatisticalMicrosimulation(options: MicrosimulationOptions): PopulationImpact | null {
+  const count = options.count ?? DEFAULT_MICROSIM_COUNT;
+  const version = options.version ?? 1;
+  if (count <= 0 || options.states.length === 0) return null;
+
+  const stateDataMap = new Map<StateCode, StateData>(options.dataPack.states.map(state => [state.code, state]));
+  const validStates: StateCode[] = [];
+  const seenStates = new Set<StateCode>();
+  for (const code of options.states) {
+    if (seenStates.has(code)) continue;
+    const stateData = stateDataMap.get(code);
+    if (!stateData?.households || stateData.households.count <= 0) continue;
+    seenStates.add(code);
+    validStates.push(code);
+  }
+  if (validStates.length === 0) return null;
+
+  const profiles = generateStratifiedCitizens({
+    dataPack: options.dataPack,
+    states: validStates,
+    seed: options.seed,
+    version,
+    count,
+    lightweight: true,
+  });
+  if (profiles.length === 0) return null;
+
+  const stateCounts = new Map<StateCode, number>();
+  for (const citizen of profiles) {
+    const code = readStateCode(citizen);
+    if (!code || !seenStates.has(code)) continue;
+    stateCounts.set(code, (stateCounts.get(code) ?? 0) + 1);
+  }
+
+  const orderedStates = validStates.filter(code => (stateCounts.get(code) ?? 0) > 0);
+  if (orderedStates.length === 0) return null;
+
+  interface StateBucket {
+    stateData: StateData;
+    sampleSize: number;
+    weight: number;
+    acc: OutcomeAccumulator;
+  }
+
+  const stateBuckets = new Map<StateCode, StateBucket>();
+  let totalHouseholds = 0;
+  let sampleSize = 0;
+  let dataYear = options.dataPack.national.households?.year ?? options.dataPack.national.incomeYear;
+
+  for (const code of orderedStates) {
+    const stateData = stateDataMap.get(code)!;
+    const stateSample = stateCounts.get(code)!;
+    const stateHouseholds = stateData.households!.count;
+    dataYear = Math.max(dataYear, stateData.households!.year);
+    totalHouseholds += stateHouseholds;
+    sampleSize += stateSample;
+    stateBuckets.set(code, {
+      stateData,
+      sampleSize: stateSample,
+      weight: stateHouseholds / stateSample,
+      acc: emptyAcc(),
+    });
+  }
+
+  const overallAcc = emptyAcc();
+  const groupAccs = VULNERABLE_GROUPS.map(spec => ({
+    spec,
+    sampleSize: 0,
+    weight: 0,
+    acc: emptyAcc(),
+  }));
+
+  const eligibilityRules = rulesOfKind(options.model.rules, 'eligibility');
+  const listRules = rulesOfKind(options.model.rules, 'list_required');
+  const stepRules = rulesOfKind(options.model.rules, 'step').sort((a, b) => a.order - b.order);
+  const deadlineRules = rulesOfKind(options.model.rules, 'deadline');
+
+  const evaluateOutcome = (citizen: Citizen): Outcome => {
+    const elig = evaluateEligibility(eligibilityRules, citizen);
+    if (elig.result === 'fail') return 'excluded';
+    if (elig.result === 'unknown') return 'unknown';
+
+    for (const rule of listRules) {
+      const verdict = checkRecipientList(rule, citizen);
+      if (verdict.result === 'fail') return 'blocked';
+      if (verdict.result === 'unknown') return 'unknown';
+    }
+
+    for (const rule of stepRules) {
+      const verdict = findRoute(rule, citizen);
+      if (verdict.result === 'fail') return 'blocked';
+      if (verdict.result === 'unknown') return 'unknown';
+    }
+
+    for (const rule of deadlineRules) {
+      const verdict = checkDeadline(rule, citizen);
+      if (verdict.result === 'fail') return 'excluded';
+      if (verdict.result === 'unknown') return 'unknown';
+    }
+
+    return 'route_open';
+  };
+
+  for (const citizen of profiles) {
+    const code = readStateCode(citizen);
+    if (!code) continue;
+    const bucket = stateBuckets.get(code);
+    if (!bucket) continue;
+    const outcome = evaluateOutcome(citizen);
+    const weight = bucket.weight;
+    addOutcome(bucket.acc, outcome, weight);
+    addOutcome(overallAcc, outcome, weight);
+
+    for (const group of groupAccs) {
+      if (!group.spec.matches(citizen)) continue;
+      group.sampleSize += 1;
+      group.weight += weight;
+      addOutcome(group.acc, outcome, weight);
+    }
+  }
+
+  const byState: StateImpact[] = orderedStates.map(code => {
+    const bucket = stateBuckets.get(code)!;
+    return {
+      state: code,
+      stateName: bucket.stateData.name,
+      totalHouseholds: bucket.stateData.households!.count,
+      sampleSize: bucket.sampleSize,
+      outcomes: toBreakdown(bucket.acc),
+    };
+  });
+
+  const vulnerableGroups: VulnerableGroupImpact[] = groupAccs.map(group => ({
+    key: group.spec.key,
+    label: group.spec.label,
+    labelBm: group.spec.labelBm,
+    sampleSize: group.sampleSize,
+    projectedHouseholds: Math.round(group.weight),
+    outcomes: toBreakdown(group.acc),
+  }));
+
+  const caveat = sampleSize === DEFAULT_MICROSIM_COUNT
+    ? MICROSIM_CAVEAT
+    : `Population estimates are modelled from ${sampleSize.toLocaleString('en-US')} OpenDOSM synthetic profiles and are conditional on the synthetic population model.`;
+
+  return {
+    sampleSize,
+    totalHouseholds,
+    statesIncluded: orderedStates,
+    overall: toBreakdown(overallAcc),
+    byState,
+    vulnerableGroups,
+    dataYear,
+    method: 'statistical_microsimulation',
+    caveat,
   };
 }
 

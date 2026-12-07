@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
   type Citizen, type Fact, type ImpactDelta, type Issue, type PolicyModel, type PolicyVersion, type Population,
   type PopulationImpact, type Project, type Run, type Transition,
 } from '@civic/core';
@@ -711,5 +711,76 @@ describe('stratified populationImpact and impactDelta', () => {
     expect(everything).not.toContain('rahsia.csv');
     expect(everything).not.toContain('Stratified Secret');
     expect(everything).not.toContain('1234');
+  });
+
+  it('surfaces 10,000-profile statistical microsimulation count and methodological caveat in GET /report, ReportFacts, and BM summary', async () => {
+    const sent: ConverseCommandInput[] = [];
+    const bmMicrosimText = {
+      summary: 'Mikrosimulasi statistik ke atas 10000 profil sintetik OpenDOSM menganggarkan 400000 isi rumah (60%) Boleh menuntut di Sarawak; anggapan tertakluk kepada model populasi sintetik OpenDOSM.',
+      recommendations: ['Semak Fasal 10 bagi isi rumah yang Disekat.'],
+    };
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(bmMicrosimText); });
+
+    const suite = [
+      stratifiedCitizen('SWK-S1', true, false),
+      stratifiedCitizen('SWK-S2', false, true),
+    ];
+    const microsimImpact: PopulationImpact = {
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      totalHouseholds: 666_667,
+      statesIncluded: ['SWK'],
+      dataYear: 2024,
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+      overall: {
+        eligible: { pct: 60.0, households: 400_000, sampleCount: 6000 },
+        blocked: { pct: 25.0, households: 166_667, sampleCount: 2500 },
+        notCovered: { pct: 15.0, households: 100_000, sampleCount: 1500 },
+        unclear: { pct: 0, households: 0, sampleCount: 0 },
+      },
+      byState: [
+        {
+          state: 'SWK',
+          stateName: 'Sarawak',
+          totalHouseholds: 666_667,
+          sampleSize: DEFAULT_MICROSIM_COUNT,
+          outcomes: {
+            eligible: { pct: 60.0, households: 400_000, sampleCount: 6000 },
+            blocked: { pct: 25.0, households: 166_667, sampleCount: 2500 },
+            notCovered: { pct: 15.0, households: 100_000, sampleCount: 1500 },
+            unclear: { pct: 0, households: 0, sampleCount: 0 },
+          },
+        },
+      ],
+      vulnerableGroups: [],
+    };
+    const runV1: Run = { ...makeRun(suite, V1_MODEL), id: 'run-microsim', version: 1, populationImpact: microsimImpact };
+    const project = await saveProject({
+      pdfName: 'skas-2026.pdf',
+      versions: twoVersions(),
+      population: SWK,
+      suite,
+      runs: [runV1],
+      issues: [makeIssue()],
+    });
+
+    const report = await getReport(project.id);
+    expect(report.sections.map((s) => s.title)).toEqual(TITLES);
+    expect(report.populationImpact).toEqual(microsimImpact);
+
+    const tested = sectionOf(report, 'Who was tested');
+    expect(tested.list?.some((line) => line.includes('10,000 synthetic profiles'))).toBe(true);
+    expect(tested.list).toContain(MICROSIM_CAVEAT);
+
+    const limits = sectionOf(report, 'Limits of the evidence');
+    expect(limits.list).toContain(MICROSIM_CAVEAT);
+
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(sent).toHaveLength(1);
+    const sentFacts = factsSent(sent[0]);
+    expect(sentFacts.populationImpact?.sampleSize).toBe(10_000);
+    expect(sentFacts.populationImpact?.method).toBe('statistical_microsimulation');
+    expect(sentFacts.populationImpact?.caveat).toBe(MICROSIM_CAVEAT);
+    expect(sentFacts.limits).toContain(MICROSIM_CAVEAT);
   });
 });

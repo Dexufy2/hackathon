@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { ImpactDelta, PopulationImpact } from '@civic/core';
+import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, type ImpactDelta, type PopulationImpact } from '@civic/core';
 import { PopulationImpactCard } from './PopulationImpactCard';
 
 function makeImpact(overrides: Partial<PopulationImpact> = {}): PopulationImpact {
@@ -125,5 +125,33 @@ describe('PopulationImpactCard', () => {
     expect(screen.getByText('Change from version 1 to version 2')).toBeInTheDocument();
     expect(screen.getByText('+12,400 eligible households (+4.2 pp)')).toBeInTheDocument();
     expect(screen.getByText('-8,100 blocked households (-2.7 pp)')).toBeInTheDocument();
+  });
+
+  it('renders 10,000-profile statistical microsimulation badge, subtitle, and methodological caveat with zero h3 headings', () => {
+    render(
+      <PopulationImpactCard
+        impact={makeImpact({
+          sampleSize: DEFAULT_MICROSIM_COUNT,
+          method: 'statistical_microsimulation',
+          caveat: MICROSIM_CAVEAT,
+        })}
+      />,
+    );
+    const region = screen.getByRole('region', { name: 'Weighted population impact' });
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
+    expect(
+      within(region).getByText('Estimated Malaysian households · statistical microsimulation (separate from the 100 AI-simulated citizen journeys)'),
+    ).toBeInTheDocument();
+    expect(
+      within(region).getByText('10,000 OpenDOSM synthetic profiles · weighted to 1,250,000 Malaysian households · DOSM 2024'),
+    ).toBeInTheDocument();
+    expect(within(region).getByText(MICROSIM_CAVEAT)).toBeInTheDocument();
+  });
+
+  it('renders caveat when provided without statistical_microsimulation method', () => {
+    const customCaveat = 'Custom methodological caveat for synthetic households.';
+    render(<PopulationImpactCard impact={makeImpact({ caveat: customCaveat })} />);
+    expect(screen.getByText(customCaveat)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
   });
 });

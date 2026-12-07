@@ -46,6 +46,9 @@ export const VulnerableGroupImpactSchema = z.object({
 });
 export type VulnerableGroupImpact = z.infer<typeof VulnerableGroupImpactSchema>;
 
+export const ImpactMethodSchema = z.enum(['statistical_microsimulation', 'citizen_sample']);
+export type ImpactMethod = z.infer<typeof ImpactMethodSchema>;
+
 export const PopulationImpactSchema = z.object({
   sampleSize: z.number(),
   totalHouseholds: z.number(),
@@ -54,6 +57,8 @@ export const PopulationImpactSchema = z.object({
   byState: z.array(StateImpactSchema),
   vulnerableGroups: z.array(VulnerableGroupImpactSchema),
   dataYear: z.number(),
+  method: ImpactMethodSchema.optional(),
+  caveat: z.string().optional(),
 });
 export type PopulationImpact = z.infer<typeof PopulationImpactSchema>;
 
