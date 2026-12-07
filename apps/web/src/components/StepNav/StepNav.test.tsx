@@ -2,19 +2,17 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { StepKey, StepState } from '@constants/copy';
-import { motionQueries } from '@constants/theme';
 import { StepNav } from './StepNav';
 
-// jsdom has no matchMedia, and GSAP's matchMedia needs one: answer as a browser with full or reduced motion would.
 const realMatchMedia = window.matchMedia;
 
-/** Makes window.matchMedia match only the given motion query. */
-function stubMotion(mode: 'full' | 'reduced'): void {
+/** Simulates a browser reporting prefers-reduced-motion: reduce. */
+function stubOsReducedMotion(): void {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     writable: true,
     value: (query: string) => ({
-      matches: query === motionQueries[mode], media: query, onchange: null, addListener: () => {}, removeListener: () => {},
+      matches: query === '(prefers-reduced-motion: reduce)', media: query, onchange: null, addListener: () => {}, removeListener: () => {},
       addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
     }),
   });
@@ -114,14 +112,12 @@ describe('StepNav', () => {
   });
 
   it('animates nothing on first render', () => {
-    stubMotion('full');
     renderNav('p1', MIDWAY);
     expect(markerPart('marker', 'refine')?.style.opacity).toBe('');
     expect(markerPart('lock', 'refine')?.style.opacity).toBe('');
   });
 
   it('cross-fades the padlock to the new marker when a step unlocks', () => {
-    stubMotion('full');
     const { update } = renderNav('p1', MIDWAY);
     update({ ...MIDWAY, retest: 'ready' });
     expect(Number(markerPart('marker', 'retest')?.style.opacity)).toBeLessThan(1);
@@ -129,11 +125,11 @@ describe('StepNav', () => {
     expect(markerPart('marker', 'refine')?.style.opacity).toBe('');
   });
 
-  it('jumps straight to the unlocked marker under reduced motion', () => {
-    stubMotion('reduced');
+  it('always cross-fades the padlock even when the browser reports prefers-reduced-motion: reduce', () => {
+    stubOsReducedMotion();
     const { update } = renderNav('p1', MIDWAY);
     update({ ...MIDWAY, retest: 'ready' });
-    expect(markerPart('marker', 'retest')?.style.opacity).toBe('1');
-    expect(markerPart('lock', 'retest')?.style.opacity).toBe('0');
+    expect(Number(markerPart('marker', 'retest')?.style.opacity)).toBeLessThan(1);
+    expect(Number(markerPart('lock', 'retest')?.style.opacity)).toBeGreaterThan(0);
   });
 });

@@ -7,8 +7,8 @@ import { Button } from '@components/ui/button';
 import { homeWords, shellWords, stepNames } from '@constants/copy';
 import type { TestListStatus, TestRow } from './useTestList';
 
-// Home's "Your tests" panel: the count in its header, then one 56 px row per past test with its name, the day it was
-// made and the step it is at. A row opens the project, which goes to that step. Only the list scrolls.
+// Home's "Your tests" panel: the count in its header, then comfortable full-bleed rows showing each past test's name,
+// creation day, and current step badge. A row opens the project at that step. Grows naturally with the page.
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -26,7 +26,7 @@ export function TestList({ status, tests, onRetry }: TestListProps) {
       header={
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="home-tests" className="text-title text-ink">{homeWords.yourTests}</h2>
-          {status === 'ready' && <span className="text-meta text-ink-muted">{homeWords.testCount(tests.length)}</span>}
+          {status === 'ready' && <span className="text-meta tabular-nums text-ink-muted">{homeWords.testCount(tests.length)}</span>}
         </div>
       }
       bodyClassName="p-0"
@@ -38,7 +38,7 @@ export function TestList({ status, tests, onRetry }: TestListProps) {
 
 /** Picks what the list body shows for its state. */
 function ListBody({ status, tests, onRetry }: TestListProps) {
-  if (status === 'loading') return <LoadingRows className="p-4" />;
+  if (status === 'loading') return <LoadingRows className="p-5" />;
   if (status === 'failed') {
     return (
       <EmptyState
@@ -53,9 +53,9 @@ function ListBody({ status, tests, onRetry }: TestListProps) {
   }
   if (tests.length === 0) return <EmptyState title={homeWords.empty} />;
   return (
-    <ul>
+    <ul className="divide-y divide-hairline">
       {tests.map((test) => (
-        <li key={test.id} className="border-b border-hairline last:border-b-0">
+        <li key={test.id}>
           <TestLink test={test} />
         </li>
       ))}
@@ -68,20 +68,21 @@ function TestLink({ test }: { test: TestRow }) {
   return (
     <Link
       to={`/projects/${encodeURIComponent(test.id)}`}
-      className="flex h-14 flex-col justify-center px-4 text-ink no-underline -outline-offset-2 hover:bg-panel-hover"
+      className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-5 py-3.5 text-ink no-underline -outline-offset-2 transition-colors hover:bg-panel-hover design:px-6"
     >
-      <span className="truncate text-table font-semibold">{test.name}</span>
-      <span className="flex items-center gap-1.5 text-meta text-ink-muted">
-        <time dateTime={test.createdAt}>{readableDay(test.createdAt)}</time>
-        {test.step && (
-          <>
-            <span aria-hidden="true">·</span>
-            <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="sr-only">{`${homeWords.currentStep}: `}</span>
-            {stepNames[test.step]}
-          </>
-        )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body font-semibold text-ink">{test.name}</span>
+        <time dateTime={test.createdAt} className="mt-0.5 block text-meta text-ink-muted">
+          {readableDay(test.createdAt)}
+        </time>
       </span>
+      {test.step && (
+        <span className="inline-flex flex-none items-center gap-1 rounded-tag border border-hairline bg-subtle px-2.5 py-1 text-meta font-semibold text-ink">
+          <span className="sr-only">{`${homeWords.currentStep}: `}</span>
+          {stepNames[test.step]}
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-muted" />
+        </span>
+      )}
     </Link>
   );
 }

@@ -32,25 +32,25 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
   );
   return (
     <article aria-labelledby={nameId} className={['@container', className].filter(Boolean).join(' ')}>
-      <div className="grid gap-4 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-6">
+      <div className="grid gap-5 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-8">
         <section>
           <h3 id={nameId} className="text-title text-ink">
             {citizen.name} <span className="font-num text-meta font-normal text-ink-muted tabular-nums">{citizen.id}</span>
           </h3>
           {labels.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-1.5">
+            <ul className="mt-2.5 flex flex-wrap gap-1.5">
               {labels.map((label) => (
-                <li key={label} className="inline-flex h-6 items-center rounded-tag border border-hairline bg-panel px-2 text-meta text-ink-muted">
+                <li key={label} className="inline-flex h-6 items-center rounded-tag border border-hairline bg-subtle px-2.5 text-meta text-ink-muted">
                   {label}
                 </li>
               ))}
             </ul>
           )}
-          <dl className="mt-3 grid gap-2">
+          <dl className="mt-4 divide-y divide-hairline/70">
             {citizen.facts.map((fact) => (
-              <div key={fact.key}>
+              <div key={fact.key} className="py-2 first:pt-0 last:pb-0">
                 <dt className="text-meta text-ink-muted">{FACT_LABELS[fact.key]}</dt>
-                <dd className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <dd className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-2">
                   <span className="text-table font-semibold text-ink">{factValueText(fact)}</span>
                   <FactTag source={fact.source} />
                 </dd>

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { ClauseId, Issue } from '@civic/core';
 import { CitizenCard, type ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { CitizenRow } from '@components/CitizenRow/CitizenRow';
@@ -8,10 +8,10 @@ import { Pane } from '@components/Pane/Pane';
 import { issuesWords } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 import { sharedBlockedClause } from './issueProjectFacts';
+import { useContentReveal } from './useIssuesMotion';
 
-// "Who this affects": the issue's test citizens as one-line rows in a list capped at 166 px (three and a half rows,
-// so a cut-off row shows it scrolls), then the chosen one's CitizenCard below, which scrolls on its own. The card
-// stacks below 560 px of its own width, which this column always is.
+// "Who this affects": promoted directly below the policy clause so officers immediately see the impacted citizens and
+// inspect their full journeys without hunting down the page. Switches smoothly between citizen cards with GSAP.
 
 interface IssueWitnessesProps {
   issue: Issue;
@@ -23,39 +23,60 @@ interface IssueWitnessesProps {
   clauseText: (clauseId: ClauseId) => ClauseSource | undefined;
 }
 
-/** Shows who an issue affects and the chosen citizen's card. */
+/** Shows who an issue affects alongside the selected citizen's full journey card with smooth switch transitions. */
 export function IssueWitnesses({ issue, witnesses, selectedId, onSelect, clauseText }: IssueWitnessesProps) {
   const headingId = useId();
+  const cardRegionRef = useRef<HTMLDivElement>(null);
   const open = witnesses.find((witness) => witness.citizen.id === selectedId) ?? witnesses[0];
+
+  useContentReveal(cardRegionRef, open?.citizen.id ?? 'none');
+
   return (
     <Pane
       aria-labelledby={headingId}
-      bodyLabel={open ? issuesWords.citizenCard(open.citizen.name) : undefined}
       header={
-        <>
-          <h2 id={headingId} className="text-title text-ink">{issuesWords.whoThisAffects}</h2>
-          <p className="text-meta text-ink-muted">
-            {issuesWords.witnessCount(witnesses.length, sharedBlockedClause(issue, witnesses))}
-          </p>
-          {witnesses.length > 0 && (
-            <ul aria-labelledby={headingId} className="relative -mx-1 mt-1.5 -mb-1 grid max-h-[166px] gap-1.5 overflow-auto p-1">
-              {witnesses.map(({ citizen, journey }) => (
-                <li key={citizen.id}>
-                  <CitizenRow
-                    citizen={citizen}
-                    outcome={journey.outcome}
-                    selected={citizen.id === open?.citizen.id}
-                    onOpen={() => onSelect(citizen.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h2 id={headingId} className="text-title text-ink">{issuesWords.whoThisAffects}</h2>
+              <span className="rounded-tag bg-subtle px-2 py-0.5 font-num text-caption tabular-nums text-ink-muted">
+                {witnesses.length}
+              </span>
+            </div>
+            <p className="mt-1 text-meta text-ink-muted">
+              {issuesWords.witnessCount(witnesses.length, sharedBlockedClause(issue, witnesses))}
+            </p>
+          </div>
+        </div>
       }
     >
       {open ? (
-        <CitizenCard key={open.citizen.id} citizen={open.citizen} journey={open.journey} clauseText={clauseText} />
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(256px,0.92fr)_minmax(0,1.45fr)]">
+          <ul
+            aria-labelledby={headingId}
+            className="grid min-w-0 grid-cols-1 max-h-[340px] gap-2 overflow-x-hidden overflow-y-auto p-0.5 lg:max-h-[480px]"
+          >
+            {witnesses.map(({ citizen, journey }) => (
+              <li key={citizen.id} className="min-w-0">
+                <CitizenRow
+                  citizen={citizen}
+                  outcome={journey.outcome}
+                  selected={citizen.id === open.citizen.id}
+                  onOpen={() => onSelect(citizen.id)}
+                />
+              </li>
+            ))}
+          </ul>
+          <div
+            ref={cardRegionRef}
+            role="region"
+            aria-label={issuesWords.citizenCard(open.citizen.name)}
+            tabIndex={0}
+            className="min-w-0 rounded-control border border-hairline bg-subtle/45 p-4 sm:p-5"
+          >
+            <CitizenCard key={open.citizen.id} citizen={open.citizen} journey={open.journey} clauseText={clauseText} />
+          </div>
+        </div>
       ) : (
         <EmptyState title={issuesWords.noWitnesses} className="px-0" />
       )}

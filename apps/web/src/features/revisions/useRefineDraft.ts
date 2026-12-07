@@ -37,10 +37,16 @@ export interface RefineDraftState {
   setExtraText: (clauseId: ClauseId, text: string) => void;
   /** Removes an added clause from this draft. */
   removeClause: (clauseId: ClauseId) => void;
+  /** Restores one clause's wording back to its confirmed version text. */
+  resetClause: (clauseId: ClauseId) => void;
   /** Puts the suggestion's wording in the editor, and its intents when none are ticked yet. */
   takeSuggestion: (suggestion: FixSuggestion) => void;
   /** Puts the clause's own wording back and clears extra clauses, intents and note. */
   reset: () => void;
+  /** Number of clauses whose trimmed wording differs from their confirmed text. */
+  modifiedCount: number;
+  /** Whether a modified clause was cleared to empty text. */
+  hasEmptyChange: boolean;
   /** At least one clause's wording differs from its confirmed wording. */
   changed: boolean;
   /** Something was typed, added or ticked that a discard would lose. */
@@ -57,7 +63,8 @@ export function useRefineDraft(clauseId: ClauseId, original: string, seed?: Refi
   const extras = draft.extraEdits ?? [];
   const changedExtras = extras.filter((extra) => extra.text.trim() !== extra.original.trim());
   const anyEmpty = (primaryChanged && wording === '') || changedExtras.some((extra) => extra.text.trim() === '');
-  const changed = primaryChanged || changedExtras.length > 0;
+  const modifiedCount = (primaryChanged ? 1 : 0) + changedExtras.length;
+  const changed = modifiedCount > 0;
 
   return {
     draft: { ...draft, primaryClauseId: clauseId, primaryChanged },
@@ -70,16 +77,24 @@ export function useRefineDraft(clauseId: ClauseId, original: string, seed?: Refi
         if (list.some((extra) => extra.clauseId === clause.id)) return current;
         return { ...current, extraEdits: [...list, { clauseId: clause.id, original: clause.text, text: clause.text }] };
       }),
-    setExtraText: (clauseId, text) =>
+    setExtraText: (targetId, text) =>
       setDraft((current) => ({
         ...current,
-        extraEdits: (current.extraEdits ?? []).map((extra) => (extra.clauseId === clauseId ? { ...extra, text } : extra)),
+        extraEdits: (current.extraEdits ?? []).map((extra) => (extra.clauseId === targetId ? { ...extra, text } : extra)),
       })),
-    removeClause: (clauseId) =>
+    removeClause: (targetId) =>
       setDraft((current) => ({
         ...current,
-        extraEdits: (current.extraEdits ?? []).filter((extra) => extra.clauseId !== clauseId),
+        extraEdits: (current.extraEdits ?? []).filter((extra) => extra.clauseId !== targetId),
       })),
+    resetClause: (targetId) =>
+      setDraft((current) => {
+        if (targetId === clauseId) return { ...current, text: original, usedSuggestion: undefined };
+        return {
+          ...current,
+          extraEdits: (current.extraEdits ?? []).map((extra) => (extra.clauseId === targetId ? { ...extra, text: extra.original } : extra)),
+        };
+      }),
     takeSuggestion: (suggestion) =>
       setDraft((current) => ({
         ...current,
@@ -88,6 +103,8 @@ export function useRefineDraft(clauseId: ClauseId, original: string, seed?: Refi
         usedSuggestion: suggestion,
       })),
     reset: () => setDraft({ primaryClauseId: clauseId, text: original, intents: [], note: '' }),
+    modifiedCount,
+    hasEmptyChange: anyEmpty,
     changed,
     touched: changed || extras.length > 0 || draft.intents.length > 0 || draft.note.trim() !== '',
     ready: changed && !anyEmpty && draft.intents.length > 0,

@@ -1,4 +1,4 @@
-import type { Citizen, ClauseId, Journey, Run } from '@civic/core';
+import type { Citizen, ClauseId, Journey, Outcome, Run } from '@civic/core';
 import { outcomeWords, stateNames, testRunWords } from '@constants/copy';
 
 // The activity feed's sentences: one plain line per tested citizen, as in "Aminah, 67, Sarawak: Blocked at clause 10.",
@@ -8,7 +8,7 @@ import { outcomeWords, stateNames, testRunWords } from '@constants/copy';
 /** How many sentences the feed keeps. */
 export const FEED_LIMIT = 50;
 
-export interface FeedLine { id: string; text: string }
+export interface FeedLine { id: string; text: string; outcome?: Outcome }
 
 /** Writes the run's newest sentences first, at most 50; citizens not loaded yet are left out until they are. */
 export function feedLines(run: Run | undefined, citizens: Citizen[]): FeedLine[] {
@@ -17,7 +17,7 @@ export function feedLines(run: Run | undefined, citizens: Citizen[]): FeedLine[]
   const lines: FeedLine[] = [];
   for (const journey of [...run.journeys].reverse()) {
     const citizen = byId.get(journey.citizenId);
-    if (citizen) lines.push({ id: journey.citizenId, text: sentenceFor(citizen, journey) });
+    if (citizen) lines.push({ id: journey.citizenId, text: sentenceFor(citizen, journey), outcome: journey.outcome });
     if (lines.length === FEED_LIMIT) break;
   }
   return lines;

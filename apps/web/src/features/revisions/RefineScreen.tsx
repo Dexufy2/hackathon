@@ -1,28 +1,32 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { Clause, ClauseId, FixSuggestion, Issue, PolicyVersion, Question } from '@civic/core';
-import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { Pane } from '@components/Pane/Pane';
 import { QuestionCard, type QuestionAnswer } from '@components/QuestionCard/QuestionCard';
-import { Button } from '@components/ui/button';
-import { refineWords } from '@constants/copy';
+import { StageLoader } from '@components/StageLoader/StageLoader';
+import { refineWords, words } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 import type { JobEvent } from '@domain/jobs';
 import type { VersionInput } from '@domain/revisions';
-import { ClauseEditor } from './ClauseEditor';
+import { ClausePickerDrawer } from './ClausePickerDrawer';
+import { ClauseRevisionCard } from './ClauseRevisionCard';
+import { ClauseStrip, type DraftClauseTab } from './ClauseStrip';
 import { IntentPicker, IntentSummary } from './IntentPicker';
 import { ProblemLine } from './ProblemLine';
 import { RefineActions, type LeaveQuestion } from './RefineActions';
-import { versionInputOf } from './refineFacts';
+import { buildRefineStage, versionInputOf } from './refineFacts';
+import { refineWorkbenchWords } from './refineLocalCopy';
 import { RefineWho } from './RefineWho';
-import { SuggestionSlot, type SuggestionView } from './SuggestionSlot';
+import type { SuggestionView } from './SuggestionSlot';
 import { useRefineDraft, type RefineDraft } from './useRefineDraft';
+import { useRevealMotion } from './useRefineMotion';
 
-// The Refine screen, drawn from data alone. On the left, the change: the clause as it stands ("Version 1") directly
-// above the editable copy, the AI's suggestion in its slot, Suggest a wording, and what the change should do. Once the
-// draft is sent it shows the new wording read-only, the AI's reading, and any questions the reading raised, inline,
-// before the retest runs. On the right, who the change is for. RefineRoute feeds it and runs the jobs.
+// The Refine screen, drawn from data alone. On the left, the multi-clause drafting workbench: a live clause strip
+// with a searchable policy clause picker, per-clause before/after revision cards (with the AI suggestion integrated
+// on the issue's primary clause), and what the change should achieve. Once sent, it shows each changed clause's
+// before-and-after wording read-only, the intent summary, and any questions the reading raised inline before the
+// retest runs. On the right, who the change is for. RefineRoute feeds it and runs the jobs.
 
 /** What a read version is going through after Retest is pressed: its reading confirmed, then its retest. */
 export type VersionStep = 'confirming' | 'retesting';
@@ -66,7 +70,7 @@ export interface RefineScreenProps {
   leave?: LeaveQuestion | null;
 }
 
-/** Shows the change beside who it is for. */
+/** Shows the multi-clause change workbench beside who it is for. */
 export function RefineScreen(props: RefineScreenProps) {
   const { issue, clause, witnesses, clauseText, phase, sentDraft, onUnsavedChange } = props;
   // Coming back while a version of this clause is read starts from the words that were sent, so a failed reading
@@ -90,7 +94,7 @@ export function RefineScreen(props: RefineScreenProps) {
 
   const used = draftState.draft.usedSuggestion;
   return (
-    <div className="grid h-full min-h-0 grid-cols-[482px_minmax(0,1fr)] gap-gutter design:grid-cols-[532px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.8fr)_minmax(300px,360px)] design:grid-cols-[minmax(0,1fr)_360px]">
       <ChangePanel
         {...props}
         draftState={draftState}
@@ -106,7 +110,7 @@ interface ChangePanelProps extends RefineScreenProps {
   onClarifyDraft: (questionId: string, text: string) => void;
 }
 
-/** The left panel: the clause, the draft or the read version, and the action bar. */
+/** The left panel: the multi-clause draft workbench or the read version comparison, and the action bar. */
 function ChangePanel(props: ChangePanelProps) {
   const { issue, clause, otherClauses, baseVersion, phase, draftState, suiteSize, notice, onCreate, onRetest, leave } = props;
   const headingId = useId();
@@ -114,13 +118,18 @@ function ChangePanel(props: ChangePanelProps) {
   const retestButton = useRef<HTMLButtonElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const suggestButton = useRef<HTMLButtonElement>(null);
+  const phaseBodyRef = useRef<HTMLDivElement>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   const draftVersion = phase.kind === 'read' ? phase.version.number : baseVersion + 1;
   const questions = openQuestions(phase);
   const unanswered = questions.filter((question) => !question.answer).length;
   const changedIds = changedClauseIdsOf(phase, clause.id, draftState.draft);
   const beforeQuotes = changedIds.map((id) => quoteBefore(phase, id, clause, otherClauses, baseVersion));
   const primaryBefore = beforeQuotes[0] ?? quoteBefore(phase, clause.id, clause, otherClauses, baseVersion);
+
   useFocusOnceRead(phase, questions.length > 0 ? firstQuestion : retestButton);
+  useRevealMotion(phaseBodyRef, phase.kind, { fromY: 8, duration: 0.22, skipInitial: true });
 
   return (
     <Pane
@@ -129,7 +138,7 @@ function ChangePanel(props: ChangePanelProps) {
         <>
           <h2 id={headingId} className="text-title text-ink">{refineWords.changeTitle(changedIds)}</h2>
           <p className="truncate text-meta text-ink-muted">{refineWords.forIssue(issue.id, issue.title)}</p>
-          {notice && <p className="text-meta text-ink">{notice}</p>}
+          {notice && <p className="mt-1 text-meta text-ink">{notice}</p>}
         </>
       }
       actions={
@@ -140,10 +149,14 @@ function ChangePanel(props: ChangePanelProps) {
           baseVersion={primaryBefore.version}
           ready={draftState.ready}
           touched={draftState.touched}
+          modifiedCount={draftState.modifiedCount}
+          hasEmptyChange={draftState.hasEmptyChange}
+          intentsCount={draftState.draft.intents.length}
           unanswered={unanswered}
           suiteSize={suiteSize}
           onCreate={() => onCreate(draftState.draft)}
           onDiscard={() => {
+            setPickerOpen(false);
             draftState.reset();
             // A suggestion that was taken stands in place of the editor again once the draft is gone, so focus goes
             // to Suggest a wording when the editor isn't drawn.
@@ -155,186 +168,238 @@ function ChangePanel(props: ChangePanelProps) {
         />
       }
     >
-      <p className="text-meta font-semibold text-ink-muted">{refineWords.version(primaryBefore.version)}</p>
-      {beforeQuotes.map((before) => (
-        <ClauseQuote key={before.clauseId} clauseId={before.clauseId} text={before.text} page={before.page} version={before.version} />
-      ))}
-      {phase.kind === 'draft' ? (
-        <DraftBody {...props} draftVersion={draftVersion} editorRef={editor} suggestRef={suggestButton} />
-      ) : (
-        <SentBody {...props} changedIds={changedIds} firstQuestionRef={firstQuestion} />
-      )}
+      <div ref={phaseBodyRef} className="min-w-0">
+        {phase.kind === 'draft' ? (
+          <DraftBody
+            {...props}
+            draftVersion={draftVersion}
+            pickerOpen={pickerOpen}
+            onPickerOpenChange={setPickerOpen}
+            editorRef={editor}
+            suggestRef={suggestButton}
+          />
+        ) : (
+          <SentBody
+            {...props}
+            changedIds={changedIds}
+            beforeQuotes={beforeQuotes}
+            firstQuestionRef={firstQuestion}
+          />
+        )}
+      </div>
     </Pane>
   );
 }
 
 interface DraftBodyProps extends ChangePanelProps {
   draftVersion: number;
+  pickerOpen: boolean;
+  onPickerOpenChange: (open: boolean) => void;
   editorRef: RefObject<HTMLTextAreaElement | null>;
   suggestRef: RefObject<HTMLButtonElement | null>;
 }
 
-/** The draft: the suggestion slot, the editable copy, Suggest a wording, extra clauses and what the change should do. */
+/** The draft workbench: multi-clause strip, searchable clause picker, per-clause revision cards, and intent picker. */
 function DraftBody({
-  clause, otherClauses, baseVersion, draftVersion, suggestion, onSuggest, onDismissSuggestion, draftState, editorRef, suggestRef,
+  clause,
+  otherClauses,
+  baseVersion,
+  draftVersion,
+  suggestion,
+  onSuggest,
+  onDismissSuggestion,
+  draftState,
+  pickerOpen,
+  onPickerOpenChange,
+  editorRef,
+  suggestRef,
 }: DraftBodyProps) {
-  const { draft, setText, setIntents, setNote, takeSuggestion } = draftState;
+  const { draft, setText, setIntents, setNote, setExtraText, addClause, removeClause, resetClause, takeSuggestion } = draftState;
+  const pickerId = useId();
   const intentsRef = useRef<HTMLDivElement>(null);
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
+  const extraRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const cardsContainerRef = useRef<HTMLDivElement>(null);
+  const [activeClauseId, setActiveClauseId] = useState<ClauseId>(clause.id);
+
+  const extras = draft.extraEdits ?? [];
+  const addedIds = new Set(extras.map((extra) => extra.clauseId));
+  const allOthers = otherClauses ?? [];
+  const availableCount = allOthers.filter((candidate) => !addedIds.has(candidate.id)).length;
+
   // A suggestion stands in place of the editor until its wording is taken.
   const taken = suggestion.suggestion !== undefined && draft.usedSuggestion?.at === suggestion.suggestion.at;
-  const showing = suggestion.status === 'shown' && !taken;
-  // Words the officer typed for this clause: anything other than the clause as it stands or the suggestion they last took.
   const typedOwn = draft.primaryChanged === true && draft.text.trim() !== (draft.usedSuggestion?.newText.trim() ?? '');
+
+  const clauseTabs: DraftClauseTab[] = [
+    {
+      clauseId: clause.id,
+      primary: true,
+      modified: draft.primaryChanged === true,
+      empty: draft.primaryChanged === true && draft.text.trim() === '',
+    },
+    ...extras.map((extra) => {
+      const trimmed = extra.text.trim();
+      const modified = trimmed !== extra.original.trim();
+      return {
+        clauseId: extra.clauseId,
+        primary: false,
+        modified,
+        empty: modified && trimmed === '',
+      };
+    }),
+  ];
+
+  const resolvedActiveId = clauseTabs.some((tab) => tab.clauseId === activeClauseId) ? activeClauseId : clause.id;
 
   /** Puts the suggestion's wording in the editor, then moves focus on: into the editor to change it, or to the intents. */
   const take = (how: 'use' | 'edit', chosen: FixSuggestion) => {
     takeSuggestion(chosen);
-    // The editor is drawn again once the suggestion steps aside, so focus moves after that render.
     requestAnimationFrame(() => (how === 'edit' ? editorRef.current?.focus() : intentsRef.current?.querySelector('input')?.focus()));
   };
 
+  /** Focuses and scrolls smoothly to a clause's revision card when picked from the top strip. */
+  const jumpToClause = (targetId: ClauseId) => {
+    setActiveClauseId(targetId);
+    const card = cardsContainerRef.current?.querySelector<HTMLElement>(`[data-clause-card="${targetId}"]`);
+    card?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    const targetInput = targetId === clause.id ? editorRef.current : extraRefs.current[targetId];
+    requestAnimationFrame(() => targetInput?.focus());
+  };
+
+  /** Adds a clause from the policy picker and marks it active. */
+  const handleAddClause = (picked: Clause) => {
+    addClause(picked);
+    setActiveClauseId(picked.id);
+  };
+
+  /** Removes an added clause and returns focus safely to the add trigger or primary editor. */
+  const handleRemoveClause = (targetId: ClauseId) => {
+    removeClause(targetId);
+    if (resolvedActiveId === targetId) setActiveClauseId(clause.id);
+    requestAnimationFrame(() => (addTriggerRef.current ?? editorRef.current)?.focus());
+  };
+
   return (
-    <>
-      <SuggestionSlot
-        clauseId={clause.id}
-        view={taken ? { status: 'idle' } : suggestion}
-        replacesTyping={typedOwn}
-        onTake={take}
-        onDismiss={onDismissSuggestion}
-        className="mt-3"
-      />
-      {!showing && (
-        <ClauseEditor
-          ref={editorRef}
-          clauseId={clause.id}
+    <div className="grid gap-4">
+      <div>
+        <ClauseStrip
           draftVersion={draftVersion}
-          value={draft.text}
-          onChange={setText}
-          fromAi={draft.usedSuggestion !== undefined}
-          className="mt-3"
+          clauses={clauseTabs}
+          activeClauseId={resolvedActiveId}
+          availableCount={availableCount}
+          pickerOpen={pickerOpen}
+          pickerId={pickerId}
+          addTriggerRef={addTriggerRef}
+          onSelectClause={jumpToClause}
+          onRemoveClause={handleRemoveClause}
+          onTogglePicker={() => onPickerOpenChange(!pickerOpen)}
         />
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <ActionWithReason
-          ref={suggestRef}
-          label={refineWords.suggest}
-          variant="secondary"
-          size="sm"
-          disabledReason={suggestion.status === 'running' ? refineWords.suggestRunning : undefined}
-          onClick={onSuggest}
+        {pickerOpen && allOthers.length > 0 && (
+          <ClausePickerDrawer
+            id={pickerId}
+            draftVersion={draftVersion}
+            otherClauses={allOthers}
+            addedIds={addedIds}
+            onAdd={handleAddClause}
+            onRemove={(targetId) => removeClause(targetId)}
+            onClose={() => {
+              onPickerOpenChange(false);
+              requestAnimationFrame(() => {
+                if (!document.activeElement || document.activeElement === document.body) addTriggerRef.current?.focus();
+              });
+            }}
+          />
+        )}
+      </div>
+
+      <div ref={cardsContainerRef} className="grid gap-4">
+        <ClauseRevisionCard
+          clauseId={clause.id}
+          page={clause.page}
+          baseVersion={baseVersion}
+          draftVersion={draftVersion}
+          originalText={clause.text}
+          draftText={draft.text}
+          primary
+          active={resolvedActiveId === clause.id}
+          editorRef={editorRef}
+          suggestRef={suggestRef}
+          onFocusCard={() => setActiveClauseId(clause.id)}
+          onChangeText={setText}
+          onResetWording={() => resetClause(clause.id)}
+          ai={{
+            suggestion,
+            taken,
+            replacesTyping: typedOwn,
+            fromAi: draft.usedSuggestion !== undefined,
+            onSuggest,
+            onTake: take,
+            onDismissSuggestion,
+          }}
         />
-        {suggestion.status !== 'running' && <span className="text-meta text-ink-muted">{refineWords.suggestUsesAi}</span>}
-      </div>
-      <ExtraClauses
-        otherClauses={otherClauses}
-        baseVersion={baseVersion}
-        draftVersion={draftVersion}
-        draftState={draftState}
-        editorRef={editorRef}
-      />
-      <div ref={intentsRef}>
-        <IntentPicker chosen={draft.intents} note={draft.note} onChosenChange={setIntents} onNoteChange={setNote} className="mt-4" />
-      </div>
-    </>
-  );
-}
 
-interface ExtraClausesProps {
-  otherClauses?: Clause[];
-  baseVersion: number;
-  draftVersion: number;
-  draftState: ReturnType<typeof useRefineDraft>;
-  editorRef: RefObject<HTMLTextAreaElement | null>;
-}
-
-/** Additional clauses added to the same version, plus a compact picker to add more. */
-function ExtraClauses({ otherClauses, baseVersion, draftVersion, draftState, editorRef }: ExtraClausesProps) {
-  const selectId = useId();
-  const selectRef = useRef<HTMLSelectElement>(null);
-  const extraRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
-  const extras = draftState.draft.extraEdits ?? [];
-  const addedIds = new Set(extras.map((extra) => extra.clauseId));
-  const available = (otherClauses ?? []).filter((candidate) => !addedIds.has(candidate.id));
-  if (extras.length === 0 && available.length === 0) return null;
-
-  return (
-    <div className="mt-4 grid gap-3">
-      {extras.map((extra) => {
-        const source = otherClauses?.find((candidate) => candidate.id === extra.clauseId);
-        return (
-          <div key={extra.clauseId} className="border-t border-hairline pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-meta font-semibold text-ink-muted">{refineWords.version(baseVersion)}</p>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  draftState.removeClause(extra.clauseId);
-                  requestAnimationFrame(() => (selectRef.current ?? editorRef.current)?.focus());
-                }}
-              >
-                {refineWords.removeClause(extra.clauseId)}
-              </Button>
-            </div>
-            <ClauseQuote clauseId={extra.clauseId} text={extra.original} page={source?.page} version={baseVersion} />
-            <ClauseEditor
-              ref={(node) => {
+        {extras.map((extra) => {
+          const source = allOthers.find((candidate) => candidate.id === extra.clauseId);
+          return (
+            <ClauseRevisionCard
+              key={extra.clauseId}
+              clauseId={extra.clauseId}
+              page={source?.page}
+              baseVersion={baseVersion}
+              draftVersion={draftVersion}
+              originalText={extra.original}
+              draftText={extra.text}
+              primary={false}
+              active={resolvedActiveId === extra.clauseId}
+              animateOnMount
+              editorRef={(node) => {
                 extraRefs.current[extra.clauseId] = node;
               }}
-              clauseId={extra.clauseId}
-              draftVersion={draftVersion}
-              label={refineWords.newWordingFor(extra.clauseId)}
-              value={extra.text}
-              onChange={(value) => draftState.setExtraText(extra.clauseId, value)}
-              className="mt-2"
+              onFocusCard={() => setActiveClauseId(extra.clauseId)}
+              onChangeText={(value) => setExtraText(extra.clauseId, value)}
+              onResetWording={() => resetClause(extra.clauseId)}
+              onRemove={() => handleRemoveClause(extra.clauseId)}
             />
-          </div>
-        );
-      })}
-      {available.length > 0 && (
-        <div className="grid gap-1">
-          <label htmlFor={selectId} className="text-meta font-semibold text-ink-muted">
-            {refineWords.alsoChange}
-          </label>
-          <select
-            ref={selectRef}
-            id={selectId}
-            value=""
-            onChange={(event) => {
-              const picked = available.find((candidate) => candidate.id === event.target.value);
-              if (!picked) return;
-              draftState.addClause(picked);
-              requestAnimationFrame(() => extraRefs.current[picked.id]?.focus());
-            }}
-            className="w-full rounded-control border border-control bg-panel px-2.5 py-1.5 text-table text-ink"
-          >
-            <option value="">{refineWords.chooseClause}</option>
-            {available.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {refineWords.clauseOption(candidate.id, clipPreview(candidate.text))}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+          );
+        })}
+      </div>
+
+      <div ref={intentsRef}>
+        <IntentPicker chosen={draft.intents} note={draft.note} onChosenChange={setIntents} onNoteChange={setNote} />
+      </div>
     </div>
   );
 }
 
-/** Shortens a clause's text to a single-line preview for the clause picker. */
-function clipPreview(text: string): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  return clean.length <= 64 ? clean : `${clean.slice(0, 61)}…`;
+interface BeforeQuote {
+  clauseId: ClauseId;
+  text: string;
+  page?: number;
+  version: number;
 }
 
 interface SentBodyProps extends ChangePanelProps {
   changedIds: ClauseId[];
+  beforeQuotes: BeforeQuote[];
   firstQuestionRef: RefObject<HTMLElement | null>;
 }
 
-/** The sent version: its new wording read-only, what it should do, and the reading's questions once read. */
-function SentBody({ changedIds, phase, draftState, answeringId, answerError, onAnswer, onClarifyDraft, firstQuestionRef }: SentBodyProps) {
+/** The sent version: each changed clause's before-and-after wording read-only, what it should do, and inline questions. */
+function SentBody({
+  changedIds,
+  beforeQuotes,
+  phase,
+  draftState,
+  suiteSize,
+  answeringId,
+  answerError,
+  onAnswer,
+  onClarifyDraft,
+  firstQuestionRef,
+}: SentBodyProps) {
   const { draft } = draftState;
+  const questionsRef = useRef<HTMLElement>(null);
   const read = phase.kind === 'read' ? phase.version : undefined;
   const sent = phase.kind === 'reading' ? phase.sent : undefined;
   const number = read?.number ?? (phase.kind === 'reading' ? phase.version : 0);
@@ -346,26 +411,56 @@ function SentBody({ changedIds, phase, draftState, answeringId, answerError, onA
     || sent?.suggestionIssueId !== undefined
     || (draft.primaryChanged !== false && draft.usedSuggestion !== undefined);
   const questions = openQuestions(phase);
+  const stage = buildRefineStage(phase, suiteSize);
+
+  useRevealMotion(questionsRef, questions.length, { fromY: 8, duration: 0.22 });
 
   return (
-    <>
-      <p className="mt-3 text-meta font-semibold text-ink-muted">{refineWords.newWording}</p>
-      {changedIds.map((clauseId) => (
-        <ClauseQuote
-          key={clauseId}
-          clauseId={clauseId}
-          text={read?.model.clauses.find((candidate) => candidate.id === clauseId)?.text ?? sentText(clauseId)}
-          version={number}
-        />
-      ))}
-      {fromAi && <p className="mt-1 text-meta text-draft-violet">{refineWords.editedFromAi}</p>}
-      <IntentSummary chosen={read?.intent ?? sent?.intents ?? draft.intents} note={read ? read.intentNote : (sent?.note ?? draft.note)} className="mt-3" />
+    <div className="grid gap-4">
+      {stage && <StageLoader {...stage} variant="inline" />}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-meta font-semibold tabular-nums text-ink-muted">
+          {refineWorkbenchWords.sentChangesHeading(changedIds.length, number)}
+        </p>
+        {fromAi && <p className="text-meta font-semibold text-draft-violet">{refineWords.editedFromAi}</p>}
+      </div>
+
+      <div className="grid gap-4">
+        {beforeQuotes.map((before) => {
+          const afterText = read?.model.clauses.find((candidate) => candidate.id === before.clauseId)?.text ?? sentText(before.clauseId);
+          return (
+            <article key={before.clauseId} className="rounded-panel border border-hairline bg-panel p-4">
+              <header className="flex flex-wrap items-center gap-2 border-b border-hairline pb-2.5">
+                <span className="inline-flex h-6 items-center rounded-tag border border-quote-frame/70 bg-clause-tab px-2 text-meta font-semibold tabular-nums text-ink">
+                  {`${words.clause} ${before.clauseId}`}
+                </span>
+                {before.page !== undefined && (
+                  <span className="text-meta tabular-nums text-ink-muted">{refineWorkbenchWords.pageMeta(before.page)}</span>
+                )}
+              </header>
+              <div className="mt-3 grid gap-3">
+                <div>
+                  <p className="text-meta font-semibold text-ink-muted">{refineWords.version(before.version)}</p>
+                  <ClauseQuote clauseId={before.clauseId} text={before.text} page={before.page} version={before.version} />
+                </div>
+                <div>
+                  <p className="text-meta font-semibold text-ink-muted">{refineWords.newWording}</p>
+                  <ClauseQuote clauseId={before.clauseId} text={afterText} version={number} />
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <IntentSummary chosen={read?.intent ?? sent?.intents ?? draft.intents} note={read ? read.intentNote : (sent?.note ?? draft.note)} />
+
       {questions.length > 0 && (
-        <section aria-label={refineWords.questionsTitle(number)} className="mt-4">
+        <section ref={questionsRef} aria-label={refineWords.questionsTitle(number)} className="mt-1">
           <h3 className="text-table font-semibold text-ink">{refineWords.questionsTitle(number)}</h3>
           <p className="text-meta text-ink-muted">{refineWords.questionsLead}</p>
           {answerError && <ProblemLine live className="mt-2">{answerError}</ProblemLine>}
-          <div className="mt-2 grid gap-3">
+          <div className="mt-2.5 grid gap-3">
             {questions.map((question, index) => (
               <QuestionCard
                 key={question.id}
@@ -379,7 +474,7 @@ function SentBody({ changedIds, phase, draftState, answeringId, answerError, onA
           </div>
         </section>
       )}
-    </>
+    </div>
   );
 }
 
@@ -401,14 +496,17 @@ function openQuestions(phase: VersionPhase): Question[] {
 
 /** Lists the clause ids that this phase is changing, so the heading and before/after quotes stay aligned. */
 function changedClauseIdsOf(phase: VersionPhase, primaryId: ClauseId, draft: RefineDraft): ClauseId[] {
-  if (phase.kind === 'draft') return [primaryId];
+  if (phase.kind === 'draft') {
+    const extras = (draft.extraEdits ?? []).map((extra) => extra.clauseId);
+    return [primaryId, ...extras];
+  }
   if (phase.kind === 'read') return phase.version.editedClauseIds.length > 0 ? phase.version.editedClauseIds : [primaryId];
   if (phase.sent) return phase.sent.edits.map((edit) => edit.clauseId);
   return versionInputOf(primaryId, draft).edits.map((edit) => edit.clauseId);
 }
 
 /** One clause as it stood before the change: the latest confirmed wording for a draft/reading, or the version before a read one. */
-function quoteBefore(phase: VersionPhase, clauseId: ClauseId, primary: Clause, otherClauses: Clause[] | undefined, baseVersion: number) {
+function quoteBefore(phase: VersionPhase, clauseId: ClauseId, primary: Clause, otherClauses: Clause[] | undefined, baseVersion: number): BeforeQuote {
   const pool = [primary, ...(otherClauses ?? [])];
   const current = pool.find((candidate) => candidate.id === clauseId) ?? primary;
   if (phase.kind !== 'read') return { clauseId, text: current.text, page: current.page, version: baseVersion };

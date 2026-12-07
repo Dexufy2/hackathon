@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { Issue } from '@civic/core';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
@@ -16,6 +16,7 @@ import { RefineScreen } from './RefineScreen';
 import { freshRetestState, latestConfirmed } from './retestFacts';
 import { useFixJob } from './useFixJob';
 import { useLeaveGuard } from './useLeaveGuard';
+import { useRevealMotion } from './useRefineMotion';
 import { useVersionFlow } from './useVersionFlow';
 
 // The Refine step's route element. It picks the issue (?issue=CZ-001, else the first open one; a version still being
@@ -98,15 +99,22 @@ function RefineLoader({ outlet, issue, notice }: RefineLoaderProps) {
   return <RefineFlow outlet={outlet} detail={loaded.detail} clause={loaded.detail.clause} notice={notice} />;
 }
 
-/** The two panels while the issue loads: their titles and still rows. */
+/** The two panels while the issue loads: their titles and gently pulsing placeholder rows. */
 function RefineLoading({ clauseId }: { clauseId: string }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useRevealMotion(rootRef, clauseId, { fromY: 6, duration: 0.2 });
+
   return (
-    <div className="grid h-full min-h-0 grid-cols-[482px_minmax(0,1fr)] gap-gutter design:grid-cols-[532px_minmax(0,1fr)]">
+    <div ref={rootRef} className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
       <Pane header={<h2 className="text-title text-ink">{refineWords.changeTitle(clauseId)}</h2>}>
-        <LoadingRows rows={4} />
+        <div className="animate-pulse">
+          <LoadingRows rows={4} />
+        </div>
       </Pane>
       <Pane header={<h2 className="text-title text-ink">{refineWords.whoTitle}</h2>}>
-        <LoadingRows rows={3} />
+        <div className="animate-pulse">
+          <LoadingRows rows={3} />
+        </div>
       </Pane>
     </div>
   );

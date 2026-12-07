@@ -9,26 +9,24 @@ import { Button } from '@components/ui/button';
 import { prepareWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
 import { confirmUsesAi, countRead, markOf, openQuestions, type ClauseMark } from './readingFacts';
+import type { ReadingCounts } from './readingProgress';
 
-// The reading check bar across the top of Prepare: how many clauses were read, one chip per clause (✓ a rule, ○ no
-// rule needed, ? needs your answer) that takes the officer to its clause, the legend, and the always-reachable
-// "2 questions left" with "Confirm this reading", held back with its reason until nothing is left to answer and no
-// Clarify words wait unsaved. When an answer is Clarify or Not sure, a line says Confirm uses AI. While the policy is
-// read it shows the job's progress line instead of the chips; a failed reading shows why, with Try again when there is
-// something to try, and a line that says reading again uses AI. Once the reading is confirmed, the bar shows that
-// record and the way on to Population.
+// The reading check bar across the top of Prepare: progress summary, clause jump chips with their mark legend, and
+// the primary Confirm / Go to Population action. Wraps cleanly on all screen widths.
 
 const MARKS: Record<ClauseMark, { Icon: LucideIcon; chip: string; icon: string }> = {
-  rule: { Icon: Check, chip: 'border-hairline bg-panel', icon: 'text-can' },
-  no_rule: { Icon: Circle, chip: 'border-hairline bg-panel', icon: 'text-ink-muted' },
-  ask: { Icon: CircleQuestionMark, chip: 'border-dashed border-unknown bg-unknown-tint', icon: 'text-unknown' },
+  rule: { Icon: Check, chip: 'border-hairline bg-panel hover:bg-panel-hover', icon: 'text-can' },
+  no_rule: { Icon: Circle, chip: 'border-hairline bg-panel hover:bg-panel-hover', icon: 'text-ink-muted' },
+  ask: { Icon: CircleQuestionMark, chip: 'border-dashed border-unknown bg-unknown-tint hover:border-signboard', icon: 'text-unknown' },
 };
 
-/** What the bar knows about the reading job: running (with its line) or failed (with its event). */
+/** What the bar knows about the reading job: running (with its line and counts) or failed (with its event). */
 export interface BarJob {
   state: 'idle' | 'running' | 'failed';
   /** The line while running, such as "Reading clauses 1 to 12" or "Uploading policy.pdf". */
   line?: string;
+  /** Structured clause progress for the focused StageLoader when reading events arrive. */
+  counts?: ReadingCounts;
   /** The failed event, for its message. */
   failed?: JobEvent;
 }
@@ -57,7 +55,7 @@ export function ReadingCheckBar(props: ReadingCheckBarProps) {
   return (
     <section
       aria-label={prepareWords.checkLabel}
-      className="flex flex-none flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-panel border border-hairline bg-panel px-4 py-3"
+      className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 rounded-panel border border-hairline bg-panel px-5 py-4 design:px-6 design:py-5"
     >
       <div className="min-w-0 flex-1">
         {job.state === 'idle' && model ? <ChipStrip model={model} onChip={props.onChip} /> : <JobLine job={job} onRetry={props.onRetry} />}
@@ -86,32 +84,32 @@ function JobLine({ job, onRetry }: { job: BarJob; onRetry?: () => void }) {
 function TryAgain({ onRetry }: { onRetry: () => void }) {
   const noteId = useId();
   return (
-    <div className="grid justify-items-end gap-1">
+    <div className="grid justify-items-start gap-1 sm:justify-items-end">
       <Button variant="outline" size="sm" aria-describedby={noteId} onClick={onRetry}>
         {prepareWords.tryAgain}
       </Button>
-      <p id={noteId} className="max-w-[230px] text-right text-table text-ink-muted">
+      <p id={noteId} className="max-w-[260px] text-meta text-ink-muted sm:text-right">
         {prepareWords.readingUsesAi}
       </p>
     </div>
   );
 }
 
-/** Shows "13 of 13 clauses read" and one chip per clause, with the legend of the three marks. */
+/** Shows "13 of 13 clauses read", the legend of the three marks, and one jump chip per clause. */
 function ChipStrip({ model, onChip }: { model: PolicyModel; onChip: (clauseId: ClauseId) => void }) {
   return (
-    <div className="grid gap-1.5">
-      <ul className="flex flex-wrap gap-1">
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+        <p className="text-body font-semibold tabular-nums text-ink">{prepareWords.clausesRead(countRead(model), model.clauses.length)}</p>
+        <Legend />
+      </div>
+      <ul className="flex flex-wrap gap-1.5">
         {model.clauses.map((clause) => (
           <li key={clause.id}>
             <ClauseChip clauseId={clause.id} mark={markOf(model, clause.id)} onChip={onChip} />
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <p className="text-table font-semibold text-ink">{prepareWords.clausesRead(countRead(model), model.clauses.length)}</p>
-        <Legend />
-      </div>
     </div>
   );
 }
@@ -126,7 +124,7 @@ function ClauseChip({ clauseId, mark, onChip }: { clauseId: ClauseId; mark: Clau
       aria-label={name}
       title={name}
       onClick={() => onChip(clauseId)}
-      className={`inline-flex h-7 min-w-7 items-center gap-1 rounded-tag border px-1.5 font-num text-meta tabular-nums text-ink hover:border-control design:h-8 design:min-w-8 ${look.chip}`}
+      className={`inline-flex h-8 min-w-8 cursor-pointer items-center justify-center gap-1 rounded-tag border px-2 font-num text-meta tabular-nums text-ink transition-colors hover:border-control ${look.chip}`}
     >
       {clauseId}
       <RecordChange value={mark} className="inline-flex">
@@ -136,14 +134,14 @@ function ClauseChip({ clauseId, mark, onChip }: { clauseId: ClauseId; mark: Clau
   );
 }
 
-/** Names the three marks once, under the chips. */
+/** Names the three marks once, beside the clause count. */
 function Legend() {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-muted">
       {(Object.keys(MARKS) as ClauseMark[]).map((mark) => {
         const { Icon, icon } = MARKS[mark];
         return (
-          <li key={mark} className="inline-flex items-center gap-1">
+          <li key={mark} className="inline-flex items-center gap-1.5">
             <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${icon}`} />
             {prepareWords.marks[mark]}
           </li>
@@ -160,21 +158,23 @@ function ConfirmAction({ model, job, unsavedClauses = [], confirming = false, st
   const reason = holdReason({ model, job, open, unsavedClauses, stillConfirming });
   const aiNote = !reason && model && confirmUsesAi(model) ? prepareWords.confirmUsesAi : undefined;
   return (
-    <div className="flex flex-none items-start gap-4">
+    <div className="flex flex-wrap items-start gap-4 sm:justify-end">
       {model && job.state !== 'running' && (
-        <p className="pt-2.5 text-table font-semibold tabular-nums text-ink">{prepareWords.questionsLeft(open)}</p>
+        <p className="inline-flex h-10 items-center rounded-control border border-hairline bg-subtle px-3 text-table font-semibold tabular-nums text-ink">
+          {prepareWords.questionsLeft(open)}
+        </p>
       )}
-      <div className="grid justify-items-end gap-1">
+      <div className="grid justify-items-start gap-1.5 sm:justify-items-end">
         <ActionWithReason
           label={prepareWords.confirm}
           disabledReason={reason}
           busy={confirming}
           onClick={onConfirm}
           aria-describedby={aiNote ? noteId : undefined}
-          className="max-w-[230px] flex-col items-end text-right"
+          className="max-w-[260px] flex-col items-start sm:items-end sm:text-right"
         />
         {aiNote && (
-          <p id={noteId} className="max-w-[230px] text-right text-table text-ink-muted">
+          <p id={noteId} className="max-w-[260px] text-meta text-ink-muted sm:text-right">
             {aiNote}
           </p>
         )}
@@ -203,7 +203,7 @@ function holdReason({ model, job, open, unsavedClauses, stillConfirming }: HoldF
 /** Shows the confirmation record and the way on to Population. */
 function ConfirmedRecord({ confirmed, onNext }: { confirmed: { what: string; at?: string }; onNext: () => void }) {
   return (
-    <div className="flex flex-none items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <ApprovalLine what={confirmed.what} at={confirmed.at} />
       <Button onClick={onNext}>{prepareWords.goToPopulation}</Button>
     </div>

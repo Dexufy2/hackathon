@@ -1,7 +1,12 @@
-// Whether this page can run the app's motion at all. GSAP's matchMedia asks the browser about prefers-reduced-motion
-// through window.matchMedia; a page without it (jsdom in tests) gets no motion and shows every end state at once.
+// Browser motion capability helpers.
+// The app runs full motion unconditionally; shared GSAP hooks play directly inside useGSAP without reduced-motion skips.
 
-/** Says whether window.matchMedia exists, which gsap.matchMedia() needs before it can play or skip any motion. */
+/** Says whether window.matchMedia exists in the current environment (true in browsers, false in unstubbed jsdom). */
 export function canMatchMedia(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+}
+
+/** Says whether an element has real browser layout (false in jsdom, where GSAP clearProps reparents and drops focus). */
+export function hasLayout(element: HTMLElement): boolean {
+  return element.offsetParent !== null || element.getBoundingClientRect().width > 0;
 }

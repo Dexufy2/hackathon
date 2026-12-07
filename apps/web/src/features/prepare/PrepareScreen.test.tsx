@@ -117,10 +117,36 @@ describe('PrepareScreen', () => {
     expect(screen.getByRole('article', { name: 'Clause 1' })).toHaveFocus();
   });
 
-  it('shows the reading under way, with Confirm held until it finishes', () => {
-    render(<PrepareScreen {...props({ version: null, job: { state: 'running', line: 'Reading clauses 1 to 12' } })} />);
-    expect(bar().getByRole('status')).toHaveTextContent('Reading clauses 1 to 12');
+  it('shows the reading under way with StageLoader, with Confirm held until it finishes', () => {
+    render(
+      <PrepareScreen
+        {...props({
+          version: null,
+          pdfName: 'skas-2026.pdf',
+          job: { state: 'running', line: 'Read 1 of 13 clauses', counts: { read: 1, total: 13, again: false } },
+        })}
+      />,
+    );
+    expect(bar().getByRole('status')).toHaveTextContent('Read 1 of 13 clauses');
+    expect(screen.getAllByText('Read 1 of 13 clauses')).toHaveLength(1);
     expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription('Wait for the reading to finish.');
+    expect(screen.getByRole('heading', { name: 'Reading your policy document' })).toBeInTheDocument();
+    expect(screen.getByText('1 / 13 clauses analysed')).toBeInTheDocument();
+    expect(screen.getByText('8%')).toBeInTheDocument();
+  });
+
+  it('shows an inline StageLoader above the workspace while reading a replacement policy', () => {
+    render(
+      <PrepareScreen
+        {...props({
+          pdfName: 'skas-v2.pdf',
+          job: { state: 'running', line: 'Read 4 of 8 clauses', counts: { read: 4, total: 8, again: false } },
+        })}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Reading replacement policy' })).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Clauses as understood' })).toBeInTheDocument();
   });
 
   it('shows a refused scan with "Choose another file", which takes a new PDF', async () => {

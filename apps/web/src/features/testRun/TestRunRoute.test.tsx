@@ -256,7 +256,7 @@ describe('TestRunRoute', () => {
     saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
     latestStream().open();
     latestStream().send(progress(1));
-    expect(await screen.findByText('Kong Ah Seng, Sarawak: Blocked at clause 10.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Siti, Sarawak: /)).toBeInTheDocument();
     expect(reloadSpy).toHaveBeenCalledTimes(calls + 1);
     expect(screen.getByText('Round 1 done: 7 citizens tested.')).toBeInTheDocument();
     await waitFor(() => expect(setRunCostUsd).toHaveBeenLastCalledWith(0.05));
@@ -314,7 +314,7 @@ describe('TestRunRoute', () => {
     saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
     latestStream().open();
     latestStream().send(progress(1));
-    expect(await screen.findByText('Kong Ah Seng, Sarawak: Blocked at clause 10.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Siti, Sarawak: /)).toBeInTheDocument();
   });
 
   it('asks again when the officer comes back mid-run, and follows the job the API names', async () => {
@@ -436,5 +436,30 @@ describe('TestRunRoute', () => {
     await act(() => router.navigate('/projects/p1/test'));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(FakeEventSource.instances.map((source) => source.url)).toEqual([eventsUrl('j-5'), eventsUrl('j-5')]);
+  });
+
+  it('shows the completion preview banner after a live run finishes without auto-redirecting, and opens Issues on click', async () => {
+    vi.useFakeTimers();
+    saved = projectWith([runOf({ status: 'done' })]);
+    const savedRouter = openTestStep();
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(savedRouter.state.location.pathname).toBe('/projects/p1/test');
+    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+
+    const liveRouter = openTestStep(false, { jobId: 'j-live' });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    latestStream().open();
+    saved = projectWith([runOf({ id: 'run-live', status: 'done' })]);
+    latestStream().send({ type: 'done', data: { runId: 'run-live' } });
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByText('Test finished — ready to review')).toBeInTheDocument();
+
+    // Never redirects automatically so the officer can preview the Test results first.
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(liveRouter.state.location.pathname).toBe('/projects/p1/test');
+
+    vi.useRealTimers();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Issues' }));
+    expect(liveRouter.state.location.pathname).toBe('/projects/p1/issues');
   });
 });

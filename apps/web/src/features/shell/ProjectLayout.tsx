@@ -44,6 +44,7 @@ export function ProjectLayout() {
       policy={policyPillOf(project)}
       spend={spendPillOf(spend)}
       runCost={runCost}
+      revealKey={`${projectId ?? ''}/${current}`}
       // Until the project arrives the rail shows plain names, not six "Locked" lines. A new key once it arrives, so
       // the steps it unlocks on load don't play the unlock motion.
       rail={<StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} current={current} states={steps} loading={!project} />}

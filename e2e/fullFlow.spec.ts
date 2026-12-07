@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EXAMPLE_ID, mockApi, type MockApi } from './mockApi.js';
-import { expectNoPageScroll } from './pageChecks.js';
+import { expectNoHorizontalOverflow } from './pageChecks.js';
 
-// Full-flow checks on the SKAS 2026 example at 1440 × 900 and 1280 × 800 (see playwright.config.ts). All project reads
-// and the example creation are answered by mockApi.ts from the committed fixture, with zero writes to the real server
-// and zero AI calls.
+// Full-flow checks on the SKAS 2026 example at 1440 × 900 and 1280 × 800 (see playwright.config.ts), plus responsive
+// reflow checks across narrow tablet and compact laptop sizes. All project reads and example creation are answered by
+// mockApi.ts from the committed fixture, with zero writes to the real server and zero AI calls.
 
 /** Opens Home, clicks the SKAS 2026 example button, and waits until its initial redirect settles. */
 async function openExample(page: Page): Promise<MockApi> {
@@ -15,12 +15,12 @@ async function openExample(page: Page): Promise<MockApi> {
   return server;
 }
 
-/** Moves to one step via the left rail, checks its h1 and screen h2 are visible, and asserts no page scroll. */
+/** Moves to one step via the left rail, checks its h1 and screen h2 are visible, and asserts no horizontal overflow. */
 async function visitStep(page: Page, stepName: string, screenHeading: string | RegExp): Promise<void> {
   await page.locator('aside[data-surface="rail"]').getByRole('link', { name: new RegExp(`^${stepName}\\b`) }).click();
   await expect(page.getByRole('heading', { level: 1, name: stepName })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: screenHeading })).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 }
 
 test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 retests', async ({ page }) => {
@@ -37,7 +37,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   const citizenCard = page.getByRole('region', { name: /citizen card/i }).getByRole('article');
   await expect(citizenCard).toBeVisible();
   await expect(citizenCard.getByText(new RegExp(`clause ${firstClauseId}`, 'i')).first()).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
   await visitStep(page, 'Refine', `Change to clause ${firstClauseId}`);
 
@@ -47,7 +47,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText(/This change removes \d+ households? that could claim before\./);
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
   // Version 3 retest: allowing app or counter restores app-only households, so no side-effect banner is shown.
   server.exampleUpTo = undefined;
@@ -56,12 +56,35 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 3' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/This change removes/)).toHaveCount(0);
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
   await visitStep(page, 'Report', 'Contents');
   await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('Issues, Refine, Retest, and Report reflow cleanly on narrow tablet and compact laptop viewports', async ({ page }) => {
+  const server = await openExample(page);
+  const viewports = [
+    { width: 768, height: 900 },
+    { width: 1024, height: 768 },
+  ];
+  const routes = [
+    { path: `/projects/${EXAMPLE_ID}/issues/CZ-001`, heading: 'Who this affects' },
+    { path: `/projects/${EXAMPLE_ID}/refine`, heading: /^Change to clause/ },
+    { path: `/projects/${EXAMPLE_ID}/retest`, heading: 'Retest of version 3' },
+    { path: `/projects/${EXAMPLE_ID}/report`, heading: 'Impact report for SKAS 2026 example' },
+  ];
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    for (const route of routes) {
+      await page.goto(route.path);
+      await expect(page.getByRole('heading', { level: 2, name: route.heading })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+  }
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 

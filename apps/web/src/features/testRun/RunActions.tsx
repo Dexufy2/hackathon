@@ -42,7 +42,7 @@ export function RunActions(props: RunActionsProps) {
   const barRef = useRef<HTMLDivElement>(null);
   useFocusKeeper(barRef, firstControl);
   return (
-    <div ref={barRef} tabIndex={-1} className="flex w-full flex-wrap items-center gap-3 outline-none">
+    <div ref={barRef} data-run-actions="" tabIndex={-1} className="flex w-full flex-wrap items-center gap-3 outline-none">
       <ActionsFor {...props} />
     </div>
   );
@@ -90,10 +90,10 @@ function RunningActions({ standing, lastProgress, covered, onStop, stopping, sto
 /** The finished line and "See issues". */
 function DoneActions({ doneReason = '', onSeeIssues }: RunActionsProps) {
   return (
-    <>
-      <JobProgressLine status="done" runningText={testRunWords.running} doneText={testRunWords.finished(doneReason)} className="w-full" />
+    <div className="flex w-full flex-wrap items-center justify-between gap-3">
+      <JobProgressLine status="done" runningText={testRunWords.running} doneText={testRunWords.finished(doneReason)} className="min-w-0 flex-1" />
       <Button onClick={onSeeIssues}>{testRunWords.seeIssues}</Button>
-    </>
+    </div>
   );
 }
 
@@ -101,13 +101,13 @@ function DoneActions({ doneReason = '', onSeeIssues }: RunActionsProps) {
 function ResumeActions({ onResume, resuming, resumeError }: RunActionsProps) {
   const noteId = useId();
   return (
-    <>
+    <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
       <ActionWithReason label={testRunWords.resume} onClick={() => onResume?.()} busy={resuming} aria-describedby={noteId} />
-      <p id={noteId} className="w-full text-table text-ink-muted">
+      <p id={noteId} className="text-table text-ink-muted">
         {testRunWords.resumeNote}
       </p>
       {resumeError && <ErrorLine text={resumeError} />}
-    </>
+    </div>
   );
 }
 

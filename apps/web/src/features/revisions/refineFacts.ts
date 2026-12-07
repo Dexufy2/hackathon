@@ -1,5 +1,8 @@
 import type { ClauseId, Issue, PolicyVersion, Project } from '@civic/core';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
+import type { StageStep } from '@components/StageLoader/StageLoader';
+import { refineWords } from '@constants/copy';
+import type { JobEvent } from '@domain/jobs';
 import type { VersionInput } from '@domain/revisions';
 import { latestConfirmed, needsRetest } from './retestFacts';
 import type { RefineDraft } from './useRefineDraft';
@@ -74,4 +77,61 @@ export function versionInputOf(clauseId: string, draft: RefineDraft): VersionInp
     ...(note ? { note } : {}),
     ...(includePrimary && draft.usedSuggestion ? { suggestionIssueId: draft.usedSuggestion.issueId } : {}),
   };
+}
+
+/** Props slice driving the inline StageLoader while Refine reads a revision or replays the test suite. */
+export interface RefineStage {
+  title: string;
+  badge: string;
+  statusText: string;
+  progressPct?: number;
+  steps: StageStep[];
+}
+
+export type RefineStageInput =
+  | { kind: 'draft' }
+  | { kind: 'reading'; version: number; last?: JobEvent }
+  | { kind: 'read'; version: PolicyVersion; step?: 'confirming' | 'retesting' };
+
+/** Builds the inline StageLoader steps while a revised version is being read, confirmed, or retested. */
+export function buildRefineStage(phase: RefineStageInput, suiteSize: number): RefineStage | null {
+  const replayLabel = `Replaying all ${suiteSize} test citizens (deterministic)`;
+  if (phase.kind === 'reading') {
+    const liveMessage = phase.last?.type === 'progress' ? phase.last.message : undefined;
+    return {
+      title: `Preparing version ${phase.version}`,
+      badge: `Version ${phase.version}`,
+      statusText: liveMessage ?? refineWords.reading(phase.version),
+      steps: [
+        { id: 'read', label: 'Reading revised clauses with AI', state: 'active' },
+        { id: 'ambiguities', label: 'Checking for ambiguities', state: 'pending' },
+        { id: 'replay', label: replayLabel, state: 'pending' },
+        { id: 'retest', label: 'Opening Retest results', state: 'pending' },
+      ],
+    };
+  }
+  if (phase.kind === 'read' && phase.step) {
+    const number = phase.version.number;
+    const isRetesting = phase.step === 'retesting';
+    return {
+      title: `Retesting version ${number}`,
+      badge: `Version ${number}`,
+      statusText: isRetesting ? refineWords.replaying(suiteSize, number) : refineWords.confirming(number),
+      progressPct: isRetesting ? 82 : 55,
+      steps: [
+        { id: 'read', label: 'Reading revised clauses with AI', state: 'done' },
+        { id: 'ambiguities', label: 'Checking for ambiguities', state: 'done' },
+        {
+          id: 'replay',
+          label: replayLabel,
+          detail: isRetesting
+            ? 'Running deterministic policy rules across every citizen'
+            : 'Confirming reading and preparing citizen replay',
+          state: 'active',
+        },
+        { id: 'retest', label: 'Opening Retest results', state: 'pending' },
+      ],
+    };
+  }
+  return null;
 }

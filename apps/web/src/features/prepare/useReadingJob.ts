@@ -6,7 +6,7 @@ import { useJobEvents, type JobEventsState } from '@hooks/useJobEvents';
 import { uploadPolicy } from '@services/policyApi';
 import type { BarJob } from './ReadingCheckBar';
 import { recallReadingJob, rememberReadingJob } from './readingJobMemory';
-import { readingProgress } from './readingProgress';
+import { readingCounts, readingProgress } from './readingProgress';
 
 // Prepare's reading job: which job to follow (the ?job= that Home hands over, or the one this tab remembers), its
 // line for the check bar, and uploading a new PDF from Prepare itself. When the job ends the project is fetched again,
@@ -81,10 +81,12 @@ function withoutJob(current: URLSearchParams): URLSearchParams {
   return next;
 }
 
-/** Works out what the check bar shows of the job: the upload, the reading's line, or why it failed. */
+/** Works out what the check bar shows of the job: the upload, the reading's line and counts, or why it failed. */
 function barJob(uploading: string | null, feed: JobEventsState): BarJob {
   if (uploading) return { state: 'running', line: homeWords.uploading(uploading) };
-  if (feed.status === 'running') return { state: 'running', line: readingProgress(feed.events) };
+  if (feed.status === 'running') {
+    return { state: 'running', line: readingProgress(feed.events), counts: readingCounts(feed.events) };
+  }
   if (feed.status === 'failed') return { state: 'failed', failed: feed.last };
   return { state: 'idle' };
 }

@@ -139,9 +139,12 @@ describe('ReportScreen', () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
-  it('holds Save as PDF back while the summary is being written, and says why', () => {
+  it('holds Save as PDF back and shows the inline StageLoader while the summary is being written', () => {
     render(<ReportScreen report={NOT_WRITTEN} job={{ status: 'running', last: { type: 'progress', message: 'Writing the summary.' } }} />);
     expect(screen.getByRole('status')).toHaveTextContent('Writing the summary from the verified results');
+    expect(screen.getByRole('heading', { name: 'Writing executive summary' })).toBeInTheDocument();
+    expect(screen.getByText('Analysing verified test results & microsimulation')).toBeInTheDocument();
+    expect(screen.getByText('Drafting plain-English executive summary')).toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Save as PDF' });
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription('Wait for the summary to finish.');

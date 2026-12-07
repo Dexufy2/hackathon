@@ -148,4 +148,36 @@ describe('RetestScreen', () => {
     expect(document.querySelector('ins')).toHaveTextContent('Added: app or at a counter.');
     expect(document.querySelector('del')).toHaveTextContent('Removed: app.');
   });
+
+  it('surfaces weighted population impact deltas and state breakdown when impactDelta is present', async () => {
+    const withDelta: RetestResult = {
+      ...fixRetest(),
+      impactDelta: {
+        fromVersion: 1,
+        toVersion: 2,
+        eligibleHouseholdsDelta: 12400,
+        eligiblePctDelta: 4.2,
+        blockedHouseholdsDelta: -12400,
+        blockedPctDelta: -4.2,
+        notCoveredHouseholdsDelta: 0,
+        notCoveredPctDelta: 0,
+        unclearHouseholdsDelta: 0,
+        unclearPctDelta: 0,
+        byStateDelta: [
+          { state: 'SWK', stateName: 'Sarawak', eligibleHouseholdsDelta: 8200, blockedHouseholdsDelta: -8200 },
+          { state: 'SBH', stateName: 'Sabah', eligibleHouseholdsDelta: 4200, blockedHouseholdsDelta: -4200 },
+        ],
+      },
+    };
+    render(<RetestScreen result={withDelta} citizens={fixtureCitizens()} />);
+    const impact = screen.getByRole('region', { name: 'Weighted population impact' });
+    expect(within(impact).getByText('Change from version 1 to version 2')).toBeInTheDocument();
+    expect(within(impact).getByText('+12,400 eligible households (+4.2 pp)')).toBeInTheDocument();
+    expect(within(impact).getByText('-12,400 blocked households (-4.2 pp)')).toBeInTheDocument();
+
+    await userEvent.click(within(impact).getByRole('button', { name: 'By state' }));
+    expect(within(impact).getByText('Sarawak')).toBeInTheDocument();
+    expect(within(impact).getByText('+8,200')).toBeInTheDocument();
+    expect(within(impact).getByText('-8,200')).toBeInTheDocument();
+  });
 });

@@ -20,6 +20,7 @@ export const colors = {
   violetTint: '#F3F0FA',
   violetFrame: '#7C66C2',
   railSoft: '#C9D8EC',
+  railHover: '#145AA5',
   railLine: '#3A6BA6',
   railFocus: '#FFD34D',
   signboardHover: '#093C72',
@@ -92,10 +93,12 @@ export const motion = {
   recordChange: { duration: 0.16, ease: 'power2.out' },
   /** A step unlocks: the padlock cross-fades to an open circle. */
   stepUnlock: { duration: 0.2, ease: 'power2.out' },
+  /** A step screen enters when switching routes: subtle vertical settle and fade at full motion. */
+  screenEnter: { duration: 0.22, fromY: 6, ease: 'power2.out' },
 } as const;
 
-/** The gsap.matchMedia() conditions: full motion, or reduced, where gsap.set jumps straight to the end state. */
+/** Full-motion media conditions kept for compatibility; the app always runs full motion. */
 export const motionQueries = {
-  full: '(prefers-reduced-motion: no-preference)',
-  reduced: '(prefers-reduced-motion: reduce)',
+  full: 'all',
+  reduced: 'not all',
 } as const;

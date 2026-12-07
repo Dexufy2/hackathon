@@ -33,7 +33,8 @@ export function StartTesting({ disabledReason, replacesSuite, busy, error, onSta
     <>
       <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         {!disabledReason && (
-          <span id={noteId} role="status" className="text-table text-ink-muted">
+          <span id={noteId} role="status" className="inline-flex items-center gap-2 text-table text-ink-muted">
+            {busy && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-signboard animate-pulse" />}
             {busy ? w.starting : w.usesAi}
           </span>
         )}

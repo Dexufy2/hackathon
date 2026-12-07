@@ -1,18 +1,15 @@
-import { useRef } from 'react';
-import type { Citizen, PolicyModel, Run } from '@civic/core';
+import { useRef, type ReactNode } from 'react';
+import type { Citizen, Run } from '@civic/core';
 import { Pane } from '@components/Pane/Pane';
-import { PopulationImpactCard } from '@components/PopulationImpactCard/PopulationImpactCard';
 import { SituationMap } from '@components/SituationMap/SituationMap';
 import type { SituationCell, SituationKey } from '@domain/situation';
-import { CitizenBrowser } from './CitizenBrowser';
 import { hasTestedCell } from './runView';
 import { SelectedSituation } from './SelectedSituation';
 import { useFocusKeeper } from './useFocusKeeper';
 
-// The Test screen's centrepiece: the round header, the Situation Map, and under it who is in the chosen situation.
-// The map plays its update motion when a cell changes. A first fill is not a change, so the map is drawn afresh (a new
-// key) the moment a run's first tested cells arrive: they appear at once, and only the rounds after them fade in. A
-// cell that had focus then gets it back in the new map.
+// The Test screen's Situation Map panel: the round or finished header, the full-width Situation Map, and below it the
+// chosen situation's citizens expanding naturally. Redraws afresh on the first tested cells so initial fills appear
+// without motion, keeping focus on the same map cell across the redraw.
 
 interface SituationPanelProps {
   title: string;
@@ -23,27 +20,30 @@ interface SituationPanelProps {
   onSelect: (cell: SituationCell) => void;
   citizens: Citizen[];
   run?: Run;
-  model?: PolicyModel;
+  /** Optional shortcut action rendered on the right side of the header (e.g. jump to All Citizens). */
+  headerAction?: ReactNode;
 }
 
 /** Shows the map under its round header, with the chosen situation's citizens below it. */
-export function SituationPanel({ title, cells, runKey, selected, onSelect, citizens, run, model }: SituationPanelProps) {
+export function SituationPanel({ title, cells, runKey, selected, onSelect, citizens, run, headerAction }: SituationPanelProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   useFocusKeeper(mapRef, sameCell);
   const tested = hasTestedCell(cells);
   const chosen = selected && findCell(cells, selected);
   return (
-    <Pane header={<h2 className="text-title text-ink">{title}</h2>} bodyClassName="flex flex-col gap-4">
-      {run?.populationImpact && (
-        <PopulationImpactCard impact={run.populationImpact} delta={run.impactDelta} className="flex-none" />
-      )}
-      <div ref={mapRef} className="flex-none">
+    <Pane
+      header={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-title text-ink">{title}</h2>
+          {headerAction}
+        </div>
+      }
+      bodyClassName="flex flex-col gap-5"
+    >
+      <div ref={mapRef}>
         <SituationMap key={`${runKey}:${tested ? 'tested' : 'empty'}`} cells={cells} selected={selected} onSelect={onSelect} />
       </div>
       <SelectedSituation cell={chosen} citizens={citizens} run={run} />
-      {run && run.journeys.length > 0 && citizens.length > 0 && (
-        <CitizenBrowser citizens={citizens} run={run} model={model} />
-      )}
     </Pane>
   );
 }

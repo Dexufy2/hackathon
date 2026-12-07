@@ -1,34 +1,40 @@
 import type { ReactNode } from 'react';
 import { cn } from '@utils/cn';
 
-// One work panel of a screen: a pinned header, one body that is the panel's only scroller, and a pinned action bar.
-// It fills its grid cell, so a screen lays its panels out in a grid and the page itself never scrolls. A body of plain
-// text has nothing to tab to, so bodyLabel makes the body itself a labelled, focusable region the keyboard can scroll.
+// A work panel of a screen: header, body, and optional footer action bar. By default a Pane grows naturally with its
+// content so the page scrolls smoothly without nested scrollbar traps. Pass `scrollable` only for bounded reference
+// panels or long live logs (such as a sticky PDF viewer or an activity feed) that genuinely need internal scrolling.
 
 export interface PaneProps {
-  /** The pinned top: the panel's h2 title, its count line, its filters. */
+  /** The top band: the panel's h2 title, count line, or controls. */
   header: ReactNode;
-  /** The body, the only part that scrolls. */
+  /** The panel body. */
   children: ReactNode;
-  /** The pinned action bar; left out, there is no bar. */
+  /** Optional footer action bar; left out, there is no bar. */
   actions?: ReactNode;
-  /** Classes for the body; they win over its default 16 px padding, so "p-0" gives full-bleed rows. */
+  /** Opt-in bounded scroll mode for sticky reference panes or long activity logs. Defaults to natural document flow. */
+  scrollable?: boolean;
+  /** Classes for the body; they win over default padding, so "p-0" gives full-bleed rows or tables. */
   bodyClassName?: string;
-  /** Names the body and makes it focusable (a labelled region), for bodies of plain text the keyboard must scroll. */
+  /** Names the body and makes it a focusable labelled region, for screen readers and keyboard scrolling. */
   bodyLabel?: string;
   className?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
 }
 
-/** Lays out a panel as a pinned header, a scrolling body and, when given, a pinned action bar. */
-export function Pane({ header, children, actions, bodyClassName, bodyLabel, className, ...labels }: PaneProps) {
+/** Lays out a panel section with header, naturally flowing (or optionally scrollable) body, and optional action bar. */
+export function Pane({ header, children, actions, scrollable = false, bodyClassName, bodyLabel, className, ...labels }: PaneProps) {
   return (
     <section
       {...labels}
-      className={cn('flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-panel border border-hairline bg-panel', className)}
+      className={cn(
+        'flex min-w-0 flex-col rounded-panel border border-hairline bg-panel',
+        scrollable && 'min-h-0 overflow-hidden',
+        className,
+      )}
     >
-      <div data-slot="pane-header" className="flex-none border-b border-hairline px-4 py-3">
+      <div data-slot="pane-header" className="flex-none border-b border-hairline px-5 py-4 design:px-6">
         {header}
       </div>
       <div
@@ -36,12 +42,19 @@ export function Pane({ header, children, actions, bodyClassName, bodyLabel, clas
         role={bodyLabel ? 'region' : undefined}
         aria-label={bodyLabel}
         tabIndex={bodyLabel ? 0 : undefined}
-        className={cn('relative min-h-0 flex-1 overflow-auto px-4 py-3', bodyClassName)}
+        className={cn(
+          'relative px-5 py-5 design:px-6',
+          scrollable && 'min-h-0 flex-1 overflow-auto',
+          bodyClassName,
+        )}
       >
         {children}
       </div>
       {actions && (
-        <div data-slot="pane-actions" className="flex flex-none flex-wrap items-center gap-3 border-t border-hairline bg-panel px-4 py-3">
+        <div
+          data-slot="pane-actions"
+          className="flex flex-none flex-wrap items-center gap-3 rounded-b-panel border-t border-hairline bg-subtle/60 px-5 py-4 design:px-6"
+        >
           {actions}
         </div>
       )}

@@ -11,8 +11,8 @@ import type { IncomeLimit } from '@domain/population';
 import { figureSource, type FigureKind } from './placeEvidence';
 import type { PlaceEvidence, PlaceFigures } from './populationTypes';
 
-// The evidence panel: the official DOSM figures for the place in focus. Each number carries a From data tag and its own
-// year and source. It ends with what the figures can't tell, so the officer never reads more into them than is there.
+// The evidence panel: the official DOSM figures for the place in focus. Sticky beside the place picker on desktop so
+// figures stay visible while exploring states. Ends with what the figures can't tell.
 
 const w = populationWords;
 
@@ -30,10 +30,11 @@ export function EvidencePanel({ place, figures, onRetry }: EvidencePanelProps) {
   return (
     <Pane
       aria-labelledby={headingId}
+      className="split:sticky split:top-[calc(var(--spacing-topbar)+1.5rem)]"
       header={
         <>
           <h2 id={headingId} className="text-title text-ink">{place ? `${stateNames[place]} (${place})` : w.officialFigures}</h2>
-          {place && <p className="text-meta text-ink-muted">{w.officialFigures}</p>}
+          {place && <p className="mt-0.5 text-meta text-ink-muted">{w.officialFigures}</p>}
         </>
       }
     >
@@ -48,7 +49,7 @@ interface EvidenceBodyProps extends EvidencePanelProps {
 
 /** Picks what the panel body says: a prompt, the loading rows, the failure with Try again, or the figures. */
 function EvidenceBody({ place, evidence, figures, onRetry }: EvidenceBodyProps) {
-  if (!place) return <EmptyState className="px-0" title={w.pointAtPlace} />;
+  if (!place) return <EmptyState className="px-0 py-4" title={w.pointAtPlace} />;
   const name = stateNames[place];
   if (figures.status === 'loading') {
     return (
@@ -61,7 +62,7 @@ function EvidenceBody({ place, evidence, figures, onRetry }: EvidenceBodyProps) 
   if (figures.status === 'failed' || !evidence) {
     return (
       <EmptyState
-        className="px-0"
+        className="px-0 py-4"
         title={w.figuresFailed(name)}
         action={<Button variant="outline" size="sm" onClick={onRetry}>{shellWords.tryAgain}</Button>}
       />
@@ -78,7 +79,7 @@ function Figures({ evidence, incomeLimit }: { evidence: PlaceEvidence; incomeLim
   );
   return (
     <div>
-      <dl>
+      <dl className="divide-y divide-hairline">
         <Figure label={w.households} kind="households" sources={sources} year={households?.year ?? null}>
           {households ? w.householdCount(households.count) : null}
         </Figure>
@@ -119,19 +120,19 @@ function Figure({ label, kind, sources, year, children, detail }: FigureProps) {
   const source = figureSource(sources, kind);
   const shownYear = year ?? source?.year ?? null;
   return (
-    <div className="border-b border-hairline py-3 first:pt-0">
-      <dt className="text-meta text-ink-muted">{label}</dt>
+    <div className="py-3.5 first:pt-0">
+      <dt className="text-meta font-semibold text-ink-muted">{label}</dt>
       {children === null ? (
-        <dd className="mt-0.5 text-body text-ink-muted">{w.noFigure}</dd>
+        <dd className="mt-1 text-body text-ink-muted">{w.noFigure}</dd>
       ) : (
         <>
-          <dd className="mt-0.5 flex items-start justify-between gap-3">
-            <span className="text-body font-semibold text-ink">{children}</span>
-            <FactTag source="data" className="mt-1" />
+          <dd className="mt-1 flex items-start justify-between gap-3">
+            <span className="text-body font-semibold tabular-nums text-ink">{children}</span>
+            <FactTag source="data" className="mt-0.5" />
           </dd>
-          {detail && <dd className="mt-0.5 text-table text-ink">{detail}</dd>}
+          {detail && <dd className="mt-1 text-table text-ink">{detail}</dd>}
           {(shownYear !== null || source) && (
-            <dd className="mt-1 text-meta text-ink-muted">
+            <dd className="mt-1.5 text-meta text-ink-muted">
               {shownYear}
               {shownYear !== null && source && ' · '}
               {source && <SourceName name={source.name} url={source.url} />}
@@ -153,23 +154,23 @@ function SourceName({ name, url }: { name: string; url: string | null }) {
   );
 }
 
-/** Shows policy-matched state indicators from OpenDOSM, each with its From data tag, year and source link. */
+/** Shows policy-matched state indicators from OpenDOSM in a compact two-column metric grid, each tagged From data. */
 function PolicyIndicators({ items }: { items: readonly StateIndicator[] }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="border-b border-hairline py-4">
+    <section aria-labelledby={headingId} className="border-t border-hairline py-4">
       <h3 id={headingId} className="text-table font-semibold text-ink">{w.policyIndicators}</h3>
-      <dl className="mt-2.5 grid gap-3">
+      <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         {items.map((indicator) => {
           const url = indicator.source.startsWith('https://') ? indicator.source : null;
           return (
-            <div key={indicator.key}>
-              <dt className="text-meta text-ink-muted">{indicator.label}</dt>
-              <dd className="mt-0.5 flex items-start justify-between gap-3">
-                <span className="text-body font-semibold text-ink">{indicator.formattedValue}</span>
-                <FactTag source="data" className="mt-1" />
+            <div key={indicator.key} className="min-w-0 border-b border-hairline/60 pb-2.5">
+              <dt className="text-caption leading-snug text-ink-muted">{indicator.label}</dt>
+              <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-num text-table font-semibold tabular-nums text-ink">{indicator.formattedValue}</span>
+                <FactTag source="data" />
               </dd>
-              <dd className="mt-0.5 text-meta text-ink-muted">
+              <dd className="mt-0.5 truncate text-caption text-ink-muted">
                 {indicator.year}
                 {' · '}
                 <SourceName name={w.indicatorSourceName(indicator.source)} url={url} />
@@ -186,13 +187,13 @@ function PolicyIndicators({ items }: { items: readonly StateIndicator[] }) {
 function Unknowns({ items }: { items: readonly string[] }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="pt-4">
+    <section aria-labelledby={headingId} className="mt-1 border-t border-hairline pt-4">
       <h3 id={headingId} className="text-table font-semibold text-ink">{w.whatWeDontKnow}</h3>
-      <ul className="mt-2 grid gap-1.5">
+      <ul className="mt-2.5 grid gap-2">
         {items.map((item) => (
-          <li key={item} className="flex items-start gap-2 text-table text-ink">
-            <CircleDashed aria-hidden="true" className="mt-1 size-3 shrink-0 text-ink-muted" />
-            {item}
+          <li key={item} className="flex items-start gap-2 text-table text-ink-muted">
+            <CircleDashed aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-ink-muted" />
+            <span className="text-ink">{item}</span>
           </li>
         ))}
       </ul>

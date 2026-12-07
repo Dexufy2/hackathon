@@ -16,6 +16,8 @@ interface CitizenBrowserProps {
   citizens: Citizen[];
   run?: Run;
   model?: PolicyModel;
+  /** Removes the top divider when rendered inside its own dedicated tab pane. */
+  standalone?: boolean;
 }
 
 interface PairedRow {
@@ -37,7 +39,7 @@ function stateLabel(code: string): string {
 }
 
 /** Shows all tested citizens with outcome/state filtering, pagination (20 per page), and expandable detail cards. */
-export function CitizenBrowser({ citizens, run, model }: CitizenBrowserProps) {
+export function CitizenBrowser({ citizens, run, model, standalone = false }: CitizenBrowserProps) {
   const [outcomeFilter, setOutcomeFilter] = useState<'all' | Outcome>('all');
   const [stateFilter, setStateFilter] = useState<'all' | string>('all');
   const [page, setPage] = useState(1);
@@ -101,7 +103,10 @@ export function CitizenBrowser({ citizens, run, model }: CitizenBrowserProps) {
   };
 
   return (
-    <section aria-label="All tested citizens" className="border-t border-hairline pt-3">
+    <section
+      aria-label="All tested citizens"
+      className={standalone ? undefined : 'border-t border-hairline pt-3'}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-table font-semibold text-ink">{citizenBrowserWords.heading}</h3>
         {filtered.length > 0 && (

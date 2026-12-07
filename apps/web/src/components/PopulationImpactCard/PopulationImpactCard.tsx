@@ -49,7 +49,7 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
   return (
     <section
       aria-labelledby={headingId}
-      className={cn('rounded-card border border-hairline bg-panel p-4', className)}
+      className={cn('rounded-panel border border-hairline bg-panel p-5 shadow-xs', className)}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>

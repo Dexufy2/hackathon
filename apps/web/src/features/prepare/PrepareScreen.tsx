@@ -5,21 +5,20 @@ import { Banner } from '@components/Banner/Banner';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { isAccepted } from '@components/FileDropzone/fileAccept';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
-import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import type { QuestionAnswer } from '@components/QuestionCard/QuestionCard';
+import { StageLoader } from '@components/StageLoader/StageLoader';
 import { Button } from '@components/ui/button';
 import { homeWords, POLICY_ACCEPT, prepareWords } from '@constants/copy';
 import { PdfPagePane } from './PdfPagePane';
 import { ReadingCheckBar, type BarJob } from './ReadingCheckBar';
 import { ReadingPane, type ReadingFilter } from './ReadingPane';
+import { buildReadingStage } from './readingProgress';
 import { scrollIntoPanel } from './scrollIntoPanel';
 
-// The Prepare screen: the reading check bar across the top, then the PDF's page (400 px, 336 at 1280) beside what the
-// reader understood of each clause and its questions. It only draws what it is given and reports what the officer
-// does; PrepareRoute fetches, saves and follows the reading job. Before anything is read, one panel holds the state:
-// the reading under way, a refused file (such as a scan) with "Choose another file", or where to start. A file chosen
-// here that is not an accepted policy document is refused on the spot with Home's line, before anything is sent.
+// The Prepare screen: the reading check bar across the top, then a fluid two-column workspace with the naturally
+// scrolling reading & questions column taking primary width beside a sticky PDF page reference panel on desktop.
+// Pure presentation; PrepareRoute handles fetching, saving, and following the reading job.
 
 /** Asked when the officer leaves with typed words that aren't saved. */
 export interface LeaveQuestion {
@@ -60,7 +59,7 @@ export interface PrepareScreenProps {
   onNext: () => void;
 }
 
-/** Lays out Prepare: the check bar, any notice, then the PDF page beside the reading (or the one state panel). */
+/** Lays out Prepare: the check bar, any notice, then the reading beside the sticky PDF reference (or state panel). */
 export function PrepareScreen(props: PrepareScreenProps) {
   const { version, job } = props;
   const picker = useRef<HTMLInputElement>(null);
@@ -77,9 +76,10 @@ export function PrepareScreen(props: PrepareScreenProps) {
     if (accepted) props.onFile(file);
   };
   const retry = props.canRetry ? props.onRetry : version ? undefined : chooseFile;
+  const readingStage = job.state === 'running' ? buildReadingStage(job, { pdfName: props.pdfName, replacing: Boolean(version) }) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-gutter">
+    <div className="flex flex-col gap-gutter">
       <ReadingCheckBar
         model={version?.model ?? null}
         confirmed={confirmed}
@@ -94,33 +94,36 @@ export function PrepareScreen(props: PrepareScreenProps) {
       />
       <Notices {...props} uploadError={refusal} />
       {version ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[336px_minmax(0,1fr)] gap-gutter design:grid-cols-[400px_minmax(0,1fr)]">
-          <PdfPagePane
-            model={version.model}
-            pdfName={props.pdfName}
-            page={view.page}
-            onPage={view.setPage}
-            focusedClause={view.focused}
-            onReplace={confirmed || job.state === 'running' ? undefined : chooseFile}
-          />
-          <ReadingPane
-            version={version}
-            filter={view.filter}
-            onFilter={view.setFilter}
-            focusedClause={view.focused}
-            onFocusClause={view.focusClause}
-            registerClause={view.registerClause}
-            saving={props.saving}
-            confirming={props.confirming}
-            answerError={props.answerError}
-            onAnswer={props.onAnswer}
-            onDraftChange={props.onDraftChange}
-          />
-        </div>
+        <>
+          {readingStage && <StageLoader {...readingStage} variant="inline" />}
+          <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+            <ReadingPane
+              version={version}
+              filter={view.filter}
+              onFilter={view.setFilter}
+              focusedClause={view.focused}
+              onFocusClause={view.focusClause}
+              registerClause={view.registerClause}
+              saving={props.saving}
+              confirming={props.confirming}
+              answerError={props.answerError}
+              onAnswer={props.onAnswer}
+              onDraftChange={props.onDraftChange}
+            />
+            <PdfPagePane
+              model={version.model}
+              pdfName={props.pdfName}
+              page={view.page}
+              onPage={view.setPage}
+              focusedClause={view.focused}
+              onReplace={confirmed || job.state === 'running' ? undefined : chooseFile}
+            />
+          </div>
+        </>
+      ) : readingStage ? (
+        <StageLoader {...readingStage} variant="stage" />
       ) : (
-        <div className="min-h-0 flex-1">
-          <NoReadingPane job={job} uploadError={refusal} onChooseFile={chooseFile} />
-        </div>
+        <NoReadingPane job={job} uploadError={refusal} onChooseFile={chooseFile} />
       )}
       <input
         ref={picker}
@@ -141,7 +144,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
 /** Shows the notices between the bar and the panels: the leave question and a failed Confirm. */
 function Notices({ leave, confirmError, uploadError, version }: PrepareScreenProps) {
   return (
-    <div className="grid flex-none gap-2 empty:hidden">
+    <div className="grid gap-3 empty:hidden">
       <InlineConfirm
         open={Boolean(leave)}
         title={prepareWords.leaveTitle}
@@ -163,7 +166,7 @@ interface NoReadingPaneProps {
   onChooseFile: () => void;
 }
 
-/** Fills the reading panel before anything is read: the reading under way, a refused file, or where to start. */
+/** Fills the reading panel before anything is read: a refused file, a stopped reading, or where to start. */
 function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
   const chooseAnother = (
     <Button variant="outline" onClick={onChooseFile}>
@@ -171,7 +174,6 @@ function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
     </Button>
   );
   const body = (() => {
-    if (job.state === 'running') return <LoadingRows rows={4} />;
     if (uploadError) return <EmptyState title={uploadError} body={prepareWords.readingUsesAi} action={chooseAnother} />;
     // Try again in the check bar says reading again uses AI, so this says only that nothing was read.
     if (job.state === 'failed') return <EmptyState title={prepareWords.nothingRead} />;

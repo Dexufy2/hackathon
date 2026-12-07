@@ -99,6 +99,29 @@ describe('IssuesScreen', () => {
     expect(screen.getByText('"Sarawakian" is not defined')).toBeInTheDocument();
   });
 
+  it('provides one-click triage summary chips with live counts that filter and toggle cleanly', async () => {
+    const user = userEvent.setup();
+    renderList();
+    const quickFilters = screen.getByRole('group', { name: 'Quick filters' });
+    const criticalChip = within(quickFilters).getByRole('button', { name: /Critical\s*1/ });
+    const openChip = within(quickFilters).getByRole('button', { name: /Open\s*2/ });
+    const fixedChip = within(quickFilters).getByRole('button', { name: /Fixed\s*1/ });
+
+    await user.click(criticalChip);
+    expect(criticalChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: '1 of 3 issues' })).toBeInTheDocument();
+
+    await user.click(openChip);
+    expect(openChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: '2 of 3 issues' })).toBeInTheDocument();
+
+    await user.click(fixedChip);
+    expect(screen.getByRole('heading', { level: 2, name: '1 of 3 issues' })).toBeInTheDocument();
+
+    await user.click(fixedChip);
+    expect(screen.getByRole('heading', { level: 2, name: '3 issues' })).toBeInTheDocument();
+  });
+
   it('shows the Locked line before any test has run, and no list', () => {
     render(<IssuesScreen locked issues={ISSUES} />);
     expect(screen.getByText('Run a test to unlock.')).toBeVisible();

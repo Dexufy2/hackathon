@@ -591,6 +591,14 @@ export const homeWords = {
   listFailed: "We couldn't load your tests. Check the app is running, then try again.",
   /** A row's current step, read by screen readers as "Current step: Retest". */
   currentStep: 'Current step',
+  /** Concise four-stage orientation strip across the top of Home. */
+  howItWorksLabel: 'How Civic Zero works',
+  workflowSteps: [
+    { title: 'Upload policy', detail: 'Drop a PDF, DOCX, TXT, or Markdown policy draft.' },
+    { title: 'Check reading', detail: 'Confirm the extracted rules and clarify ambiguous clauses.' },
+    { title: 'Test citizens', detail: 'Run Malaysian household profiles from DOSM or your own CSV.' },
+    { title: 'Fix & report', detail: 'Inspect blocked groups, test wording edits, and export an A4 report.' },
+  ],
 } as const;
 
 /** Joins clause numbers in plain words for Prepare: "6", "6 and 10", "2, 6 and 10". */

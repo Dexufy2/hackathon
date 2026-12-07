@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { issuesWords } from '@constants/copy';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
@@ -10,18 +10,17 @@ import { useListedIssues } from './issueListContext';
 import { clauseSourceOf, latestConfirmedVersion, testedPlace } from './issueProjectFacts';
 import { useAskAboutIssue } from './useAskAboutIssue';
 import { useIssueDetail } from './useIssueData';
+import { useContentReveal } from './useIssuesMotion';
 
-// The open issue, /projects/:id/issues/:issueId: a link that can be shared. It is the child of IssuesRoute and draws
-// in the list's Outlet, in the wide column, as two panels: the issue and Who this affects. Moving between issues
-// keeps it mounted, so the question typed and the citizen chosen are kept per issue. The impact line comes only with
-// the issue list, which IssuesRoute hands down, so on first open the panels wait for both and nothing arrives late.
-// While the next issue loads, the one shown stays, dimmed and inert, then the new one opens at its top.
+// The open issue, /projects/:id/issues/:issueId: draws in the right workspace column in real officer triage order:
+// (1) Hero Header + Impact + Policy Clause & AI Judgement, (2) Who This Affects + Citizen Card, (3) Ask AI helper
+// card at the bottom. Animates smoothly between issues with GSAP and preserves per-issue drafts and citizen choices.
 
-const COLUMNS = 'grid h-full min-h-0 grid-cols-[minmax(0,1fr)_var(--side-panel-width)] grid-rows-[minmax(0,1fr)] gap-gutter';
+const STACK = 'flex min-w-0 flex-col gap-gutter';
 /** Dims the issue being left, only once the next one takes a moment, so a quick switch never blinks. */
 const WAITING = 'opacity-60 transition-opacity delay-150';
 
-/** Loads the open issue and draws its panels, with Ask about this issue and the chosen citizen. */
+/** Loads the open issue and renders its hero evidence, affected citizens, and bottom Ask AI helper card. */
 export function IssueDetailRoute() {
   const { project, reload } = useProjectOutlet();
   const { issueId = '' } = useParams();
@@ -30,10 +29,13 @@ export function IssueDetailRoute() {
   const shownId = result?.ok ? result.data.issue.id : issueId;
   const asked = useAskAboutIssue(project.id, shownId, reload);
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
+  useContentReveal(workspaceRef, result?.ok ? result.data.issue.id : 'loading');
 
   if (!result || !listed) {
     return (
-      <div className={COLUMNS}>
+      <div className={STACK}>
         <IssueDetailLoading issueId={issueId} />
         <IssueWitnessesLoading />
       </div>
@@ -41,7 +43,7 @@ export function IssueDetailRoute() {
   }
   if (!result.ok) {
     return (
-      <div className={COLUMNS}>
+      <div className={STACK}>
         <IssueDetailFailed issueId={issueId} message={result.error} />
       </div>
     );
@@ -52,8 +54,14 @@ export function IssueDetailRoute() {
   const impact = listed.find((candidate) => candidate.id === issue.id)?.impact;
   const projectPath = `/projects/${encodeURIComponent(project.id)}`;
   const issuePath = `${projectPath}/issues/${encodeURIComponent(issue.id)}`;
+
   return (
-    <div className={cn(COLUMNS, pending && WAITING)} aria-busy={pending || undefined} inert={pending || undefined}>
+    <div
+      ref={workspaceRef}
+      className={cn(STACK, pending && WAITING)}
+      aria-busy={pending || undefined}
+      inert={pending || undefined}
+    >
       <IssueDetail
         key={`detail:${issue.id}`}
         issue={issue}
@@ -64,19 +72,6 @@ export function IssueDetailRoute() {
         evidenceLimit={issuesWords.evidenceLimit(testedPlace(project))}
         link={`${window.location.origin}${issuePath}`}
         refineHref={`${projectPath}/refine?issue=${encodeURIComponent(issue.id)}`}
-        ask={
-          <AskAboutIssue
-            draft={asked.draft}
-            onDraftChange={asked.setDraft}
-            onAsk={asked.ask}
-            asking={asked.asking}
-            question={asked.question}
-            answer={asked.answer}
-            error={asked.error}
-            errorKind={asked.errorKind}
-            heldReason={clause ? undefined : issuesWords.clauseGone}
-          />
-        }
       />
       <IssueWitnesses
         key={`witnesses:${issue.id}`}
@@ -85,6 +80,18 @@ export function IssueDetailRoute() {
         selectedId={chosen[issue.id]}
         onSelect={(citizenId) => setChosen((all) => ({ ...all, [issue.id]: citizenId }))}
         clauseText={clauseSourceOf(version)}
+      />
+      <AskAboutIssue
+        key={`ask:${issue.id}`}
+        draft={asked.draft}
+        onDraftChange={asked.setDraft}
+        onAsk={asked.ask}
+        asking={asked.asking}
+        question={asked.question}
+        answer={asked.answer}
+        error={asked.error}
+        errorKind={asked.errorKind}
+        heldReason={clause ? undefined : issuesWords.clauseGone}
       />
     </div>
   );

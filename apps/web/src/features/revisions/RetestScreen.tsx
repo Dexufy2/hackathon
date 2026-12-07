@@ -8,15 +8,16 @@ import type { JobEvent, JobStatus } from '@domain/jobs';
 import { ProblemLine } from './ProblemLine';
 import { RetestChangePanel } from './RetestChangePanel';
 import { RetestCounts } from './RetestCounts';
+import { RetestImpactDeltaCard } from './RetestImpactDeltaCard';
 import { SettleIssueRow, type MarkFixedHandler } from './SettleIssueRow';
 import { SideEffectBanner, type DecideHandler } from './SideEffectBanner';
 import { TransitionTable } from './TransitionTable';
 import type { IssueToSettle, RetestChange } from './retestFacts';
 
-// The Retest screen, drawn from data alone: the read-only change on the left, and on the right how every test
-// citizen moved. The right panel runs in the layout's order: the side-effect banner first (when the change took the
-// claim away from anyone), the four counts, the transition table with side effects first, then each issue the change
-// touched with Mark fixed. "Look for new issues" sits in the action bar with its progress line. RetestRoute feeds it.
+// The Retest screen, laid out vertically-first for clarity at every resolution: any side-effect warning banner spans
+// the full width at the top, followed by the full-width read-only clause change card (with Start next version), and
+// then the spacious full-width results panel holding the four-card count strip, horizontally-safe transition table,
+// touched issues with Mark fixed, and the Look for new issues action bar. Pure presentation; RetestRoute feeds it.
 
 /** The discovery job behind "Look for new issues", as RetestRoute follows it. */
 export interface DiscoveryState {
@@ -48,43 +49,43 @@ export interface RetestScreenProps {
   onStartNextVersion?: () => void;
 }
 
-/** Shows a retest: the change, the side-effect banner, the four counts, the table, the issues and Look for new issues. */
+/** Shows a retest vertically: any side-effect banner, the clause change summary, and the full-width results panel. */
 export function RetestScreen(props: RetestScreenProps) {
-  const { change, onStartNextVersion } = props;
-  const columns = change ? 'grid-cols-[482px_minmax(0,1fr)] design:grid-cols-[532px_minmax(0,1fr)]' : 'grid-cols-1';
+  const { result, citizens, change, onDecide, onStartNextVersion } = props;
   return (
-    <div className={`grid h-full min-h-0 gap-gutter ${columns}`}>
+    <div className="flex flex-col gap-gutter">
+      <SideEffectBanner result={result} citizens={citizens} onDecide={onDecide} />
       {change && <RetestChangePanel change={change} onStartNextVersion={onStartNextVersion} />}
       <RetestResults {...props} />
     </div>
   );
 }
 
-/** Draws the results panel: banner, counts, table and issues, with Look for new issues in the action bar. */
-function RetestResults({ result, citizens, earlier, issues = [], fresh, onDecide, onMarkFixed, discovery }: RetestScreenProps) {
+/** Draws the full-width results panel: four count cards, transition table, touched issues, and Look for new issues. */
+function RetestResults({ result, citizens, earlier, issues = [], fresh, onMarkFixed, discovery }: RetestScreenProps) {
   const titleId = useId();
   const nothingMoved = result.transitions.every((transition) => transition.before === transition.after);
   return (
     <Pane
       aria-labelledby={titleId}
       header={
-        <>
+        <div>
           <h2 id={titleId} className="text-title text-ink">
             {retestWords.resultsTitle(result.toVersion)}
           </h2>
-          <p className="text-meta text-ink-muted">{retestWords.replayed(result.transitions.length)}</p>
-        </>
+          <p className="mt-0.5 text-meta text-ink-muted">{retestWords.replayed(result.transitions.length)}</p>
+        </div>
       }
       actions={discovery && <DiscoveryBar discovery={discovery} />}
     >
-      <SideEffectBanner result={result} citizens={citizens} onDecide={onDecide} className="mb-3" />
       <RetestCounts result={result} />
-      {nothingMoved && <p className="mt-3 text-body text-ink">{retestWords.nothingChanged(result.toVersion + 1)}</p>}
-      <TransitionTable result={result} citizens={citizens} earlier={earlier} fresh={fresh} className="mt-2" />
+      {result.impactDelta && <RetestImpactDeltaCard delta={result.impactDelta} fresh={fresh} className="mt-4" />}
+      {nothingMoved && <p className="mt-4 text-body text-ink">{retestWords.nothingChanged(result.toVersion + 1)}</p>}
+      <TransitionTable result={result} citizens={citizens} earlier={earlier} fresh={fresh} className="mt-5" />
       {issues.length > 0 && (
-        <section className="mt-5" aria-label={retestWords.issuesTitle}>
-          <h3 className="text-table font-semibold text-ink">{retestWords.issuesTitle}</h3>
-          <ul>
+        <section className="mt-6 border-t border-hairline pt-5" aria-label={retestWords.issuesTitle}>
+          <h3 className="text-title text-ink">{retestWords.issuesTitle}</h3>
+          <ul className="mt-2">
             {issues.map(({ issue, fixedAt, clauseUnclear }) => (
               <SettleIssueRow
                 key={issue.id}

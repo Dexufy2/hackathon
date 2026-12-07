@@ -267,7 +267,10 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     await userEvent.click(editor);
     await userEvent.paste(NEW_TEXT);
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Also change another clause' }), '4');
+    await userEvent.click(screen.getByRole('button', { name: /Add clause/ }));
+    const picker = screen.getByRole('region', { name: 'Add clauses to version 2' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Add clause 4 to this version' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
     const extraEditor = screen.getByRole('textbox', { name: 'Your new wording for clause 4' });
     await userEvent.clear(extraEditor);
     await userEvent.click(extraEditor);

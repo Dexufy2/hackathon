@@ -54,7 +54,7 @@ export function SettleIssueRow({ issue, fixedAt, clauseUnclear, result, citizens
   };
 
   return (
-    <li className="border-b border-hairline py-3 last:border-b-0">
+    <li className="border-b border-hairline py-4 last:border-b-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="font-num text-meta text-ink-muted tabular-nums">{issue.id}</span>
         <span className="min-w-0 flex-1 basis-48">

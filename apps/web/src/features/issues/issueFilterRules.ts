@@ -1,14 +1,23 @@
 import type { Issue, IssueStatus, Severity } from '@civic/core';
 
-// The issue list's three filters: severity, type ("Confirmed by rules", "Needs your judgement") and status. 'all'
-// means the filter is off. The option lists are in the order the selects show them.
+// The issue list's three filters: severity, type ("Confirmed by rules", "Needs your judgement") and status (including
+// 'open_all' for every still-open issue: new, open or reopened). 'all' means the filter is off.
 
 export type IssueType = Issue['type'];
+export type StatusFilter = IssueStatus | 'open_all' | 'all';
 
 export interface IssueFilters {
   severity: Severity | 'all';
   type: IssueType | 'all';
-  status: IssueStatus | 'all';
+  status: StatusFilter;
+}
+
+export interface IssueSummary {
+  total: number;
+  critical: number;
+  judgement: number;
+  open: number;
+  fixed: number;
 }
 
 export const NO_FILTERS: IssueFilters = { severity: 'all', type: 'all', status: 'all' };
@@ -17,16 +26,36 @@ export const SEVERITY_OPTIONS: readonly Severity[] = ['critical', 'medium', 'low
 export const TYPE_OPTIONS: readonly IssueType[] = ['confirmed', 'judgement'];
 export const STATUS_OPTIONS: readonly IssueStatus[] = ['new', 'open', 'reopened', 'fixed'];
 
+const OPEN_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
+
 /** Says whether an issue passes every filter that is on. */
 export function matchesFilters(issue: Issue, filters: IssueFilters): boolean {
+  const statusMatches =
+    filters.status === 'all' ||
+    (filters.status === 'open_all' ? OPEN_STATUSES.includes(issue.status) : issue.status === filters.status);
   return (
     (filters.severity === 'all' || issue.severity === filters.severity) &&
     (filters.type === 'all' || issue.type === filters.type) &&
-    (filters.status === 'all' || issue.status === filters.status)
+    statusMatches
   );
 }
 
 /** Says whether any filter is on, so Clear filters has something to clear. */
 export function isFiltering(filters: IssueFilters): boolean {
   return filters.severity !== 'all' || filters.type !== 'all' || filters.status !== 'all';
+}
+
+/** Computes executive triage counts across all issues for the top summary bar. */
+export function summarizeIssues(issues: readonly Issue[]): IssueSummary {
+  let critical = 0;
+  let judgement = 0;
+  let open = 0;
+  let fixed = 0;
+  for (const issue of issues) {
+    if (issue.severity === 'critical') critical += 1;
+    if (issue.type === 'judgement') judgement += 1;
+    if (issue.status === 'fixed') fixed += 1;
+    else if (OPEN_STATUSES.includes(issue.status)) open += 1;
+  }
+  return { total: issues.length, critical, judgement, open, fixed };
 }

@@ -1,21 +1,20 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import gsap from 'gsap';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { motion, motionQueries } from '@constants/theme';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { motion } from '@constants/theme';
 import type { SituationCell } from '@domain/situation';
 import { SituationMap } from './SituationMap';
 
-// jsdom has no matchMedia, and GSAP's matchMedia needs one: answer as a browser with full or reduced motion would.
 const realMatchMedia = window.matchMedia;
 
-/** Makes window.matchMedia match only the given motion query. */
-function stubMotion(mode: 'full' | 'reduced'): void {
+/** Simulates a browser reporting prefers-reduced-motion: reduce. */
+function stubOsReducedMotion(): void {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     writable: true,
     value: (query: string) => ({
-      matches: query === motionQueries[mode],
+      matches: query === '(prefers-reduced-motion: reduce)',
       media: query,
       onchange: null,
       addListener: () => {},
@@ -47,7 +46,6 @@ function blockedTint(): HTMLElement {
 }
 
 describe('SituationMap', () => {
-  beforeEach(() => stubMotion('full'));
   afterEach(() => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: realMatchMedia });
     vi.restoreAllMocks();
@@ -127,11 +125,11 @@ describe('SituationMap', () => {
     expect(blockedTint().style.opacity).toBe('0');
   });
 
-  it('jumps straight to the end state under reduced motion', () => {
-    stubMotion('reduced');
+  it('always fades the tint in even when the browser reports prefers-reduced-motion: reduce', () => {
+    stubOsReducedMotion();
     const { rerender } = render(mapWithCount(2));
     rerender(mapWithCount(3));
-    expect(blockedTint().style.opacity).toBe('1');
+    expect(blockedTint().style.opacity).toBe('0');
   });
 
   it('plays at most once a second; a change inside that second shows at once, without motion', () => {

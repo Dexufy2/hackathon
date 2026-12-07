@@ -1,5 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId } from 'react';
 import { Link } from 'react-router';
+import { ArrowRight } from 'lucide-react';
 import type { Clause, Issue } from '@civic/core';
 import { AiSuggestion } from '@components/AiSuggestion/AiSuggestion';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
@@ -12,15 +13,11 @@ import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
 import { Button } from '@components/ui/button';
 import { issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
-import { IssueStatusTag, IssueTypeTag } from './IssueTags';
+import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
 
-// The open issue's panel. The pinned header names it (severity, ID, status, type, title, how many test citizens still
-// in the test it affects, the same count as Who this affects) beside a ghost Copy link. The body reads in the layout's order: the impact line (public mode only, the API's words), what the
-// test can't show, the clause quote, the AI's note on a judgement issue, then Ask about this issue. The action bar holds
-// the one primary action, Suggest a fix, a link to Refine with this issue preloaded. Marking an issue fixed happens on
-// Retest, so here the status is only shown.
-
-const BODY = 'px-4 pt-3 pb-4 design:px-5 design:pt-3.5 design:pb-4.5';
+// Hero issue summary and policy clause evidence panel. Promotes the primary "Suggest a fix" CTA and "Copy link" right
+// into the hero header so officers can act immediately, followed by the highlighted Impact Callout + evidence limit,
+// the warm policy-paper ClauseQuote, and any AI judgement note.
 
 export interface IssueDetailProps {
   issue: Issue;
@@ -38,60 +35,55 @@ export interface IssueDetailProps {
   link: string;
   /** Where Suggest a fix goes: Refine with this issue preloaded. */
   refineHref: string;
-  /** The Ask about this issue section. */
-  ask: ReactNode;
 }
 
-/** Shows one issue's evidence, with Copy link in the header and Suggest a fix in the action bar. */
+/** Shows the open issue's hero header with primary actions, impact callout, offending policy clause, and AI note. */
 export function IssueDetail(props: IssueDetailProps) {
-  const { issue, reach, clause, version, impact, evidenceLimit, link, refineHref, ask } = props;
+  const { issue, reach, clause, version, impact, evidenceLimit, link, refineHref } = props;
   const headingId = useId();
+
   return (
     <Pane
       aria-labelledby={headingId}
-      bodyClassName={BODY}
-      header={<IssueHeader issue={issue} reach={reach} headingId={headingId} link={link} />}
-      actions={
-        <Button asChild>
-          <Link to={refineHref} className="no-underline">
-            {issuesWords.suggestFix}
-          </Link>
-        </Button>
+      bodyClassName="space-y-5"
+      header={
+        <IssueHeroHeader
+          issue={issue}
+          reach={reach}
+          headingId={headingId}
+          link={link}
+          refineHref={refineHref}
+        />
       }
     >
-      {impact && (
-        <p className="mb-2 text-table text-ink">
-          {impact} <FactTag source="data" className="align-[-1px]" />
-        </p>
-      )}
-      <p className="text-table text-ink-muted">{evidenceLimit}</p>
+      <ImpactCallout impact={impact} evidenceLimit={evidenceLimit} />
       {clause ? (
-        <ClauseQuote clauseId={clause.id} text={clause.text} page={clause.page} version={version} className="mt-3" />
+        <ClauseQuote clauseId={clause.id} text={clause.text} page={clause.page} version={version} />
       ) : (
-        <p className="mt-3 text-table text-ink-muted">{issuesWords.clauseGone}</p>
+        <p className="text-table text-ink-muted">{issuesWords.clauseGone}</p>
       )}
       {issue.type === 'judgement' && issue.aiNote && (
-        <AiSuggestion className="mt-4">
+        <AiSuggestion>
           <p className="text-body text-ink">{issue.aiNote}</p>
           <p className="mt-2 text-meta text-ink-muted">{issuesWords.judgementNote}</p>
         </AiSuggestion>
       )}
-      <div className="mt-4">{ask}</div>
     </Pane>
   );
 }
 
-interface IssueHeaderProps {
+interface IssueHeroHeaderProps {
   issue: Issue;
   reach: number;
   headingId: string;
   link: string;
+  refineHref: string;
 }
 
-/** The pinned header: the issue's tags, title and reach, with Copy link on the right and its status line below. */
-function IssueHeader({ issue, reach, headingId, link }: IssueHeaderProps) {
+/** Hero header: issue badges, clause pill, bold title, reach, and up-front Suggest a fix + Copy link actions. */
+function IssueHeroHeader({ issue, reach, headingId, link, refineHref }: IssueHeroHeaderProps) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
+    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <SeverityBadge severity={issue.severity} />
@@ -100,13 +92,35 @@ function IssueHeader({ issue, reach, headingId, link }: IssueHeaderProps) {
             <IssueStatusTag status={issue.status} />
           </RecordChange>
           <IssueTypeTag type={issue.type} />
+          <ClauseChip clauseId={issue.clauseId} />
         </div>
-        <h2 id={headingId} className="mt-2 text-section text-ink">
+        <h2 id={headingId} className="mt-2.5 text-section tracking-[-0.02em] text-ink">
           {issue.title}
         </h2>
-        <p className="mt-0.5 text-table text-ink-muted">{issuesWords.affects(reach)}</p>
+        <p className="mt-1.5 text-table font-semibold text-ink-muted">{issuesWords.affects(reach)}</p>
       </div>
-      <CopyLinkButton key={issue.id} link={link} />
+      <div className="grid grid-cols-[auto_auto] items-center justify-start gap-2 sm:justify-end">
+        <Button asChild>
+          <Link to={refineHref} className="no-underline">
+            {issuesWords.suggestFix}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </Button>
+        <CopyLinkButton key={issue.id} link={link} />
+      </div>
+    </div>
+  );
+}
+
+/** Highlighted summary callout presenting real-world population stakes alongside the scope of test evidence. */
+function ImpactCallout({ impact, evidenceLimit }: { impact?: string; evidenceLimit: string }) {
+  if (!impact) return <p className="text-table text-ink-muted">{evidenceLimit}</p>;
+  return (
+    <div className="rounded-control border border-hairline bg-subtle px-4 py-3.5">
+      <p className="text-body leading-relaxed text-ink">
+        {impact} <FactTag source="data" className="ml-1 align-[-1px]" />
+      </p>
+      <p className="mt-2 border-t border-hairline/70 pt-2 text-meta text-ink-muted">{evidenceLimit}</p>
     </div>
   );
 }
@@ -120,10 +134,10 @@ export function IssueDetailLoading({ issueId }: { issueId: string }) {
   );
 }
 
-/** The issue's panels when it couldn't be opened, spanning both columns, with the server's reason. */
+/** The issue's panel when it couldn't be opened, showing the server's reason. */
 export function IssueDetailFailed({ issueId, message }: { issueId: string; message: string }) {
   return (
-    <Pane className="col-span-2" header={<h2 className="text-title text-ink">{`${words.issue} ${issueId}`}</h2>}>
+    <Pane header={<h2 className="text-title text-ink">{`${words.issue} ${issueId}`}</h2>}>
       <EmptyState title={message} />
     </Pane>
   );

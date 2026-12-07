@@ -2,7 +2,7 @@ import { FileDropzone } from '@components/FileDropzone/FileDropzone';
 import { homeWords, POLICY_ACCEPT } from '@constants/copy';
 
 // Home's main action: the shared drop zone set up for a policy document, with Home's own words for a refused file and
-// for the upload under way. 360 px tall at the design width and 300 px at 1280.
+// for the upload under way. Scales cleanly across desktop and compact viewports.
 
 interface UploadDropzoneProps {
   onFile: (file: File) => void;
@@ -22,7 +22,7 @@ export function UploadDropzone({ onFile, uploading, error }: UploadDropzoneProps
       busy={uploading !== undefined}
       busyText={uploading === undefined ? undefined : homeWords.uploading(uploading)}
       error={error}
-      className="h-[300px] design:h-[360px]"
+      className="min-h-[220px] design:min-h-[264px]"
     />
   );
 }

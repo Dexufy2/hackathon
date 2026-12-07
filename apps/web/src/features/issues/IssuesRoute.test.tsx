@@ -184,6 +184,17 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.queryByText("This is the AI's view. Rules couldn't decide this case.")).not.toBeInTheDocument();
   });
 
+  it('promotes Suggest a fix into the hero header and places Who this affects ahead of Ask about this issue', async () => {
+    openAt('/projects/p1/issues/CZ-001');
+    const suggestFix = await screen.findByRole('link', { name: 'Suggest a fix' });
+    const clauseTab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
+    const whoHeading = screen.getByRole('heading', { level: 2, name: 'Who this affects' });
+    const askButton = screen.getByRole('button', { name: 'Ask about this issue' });
+    expect(suggestFix.compareDocumentPosition(clauseTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(clauseTab.compareDocumentPosition(whoHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(whoHeading.compareDocumentPosition(askButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('lists who the issue affects and shows the chosen citizen’s card', async () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');

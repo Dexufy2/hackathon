@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Run } from '@civic/core';
@@ -70,13 +70,6 @@ function progress(round: number, cells: SituationCell[], citizensTested = 38): J
 }
 
 const blockedCell: SituationCell = { income: 'below', access: 'none', count: 2, worst: 'blocked', citizenIds: ['H3'] };
-
-/** Finds a map cell's tint layer. */
-function tintOf(cell: HTMLElement): HTMLElement {
-  const tint = cell.querySelector<HTMLElement>('[data-slot="cell-tint"]');
-  if (!tint) throw new Error('The cell has no tint layer');
-  return tint;
-}
 
 describe('TestRunScreen', () => {
   beforeEach(() => stubMotion('full'));
@@ -169,9 +162,11 @@ describe('TestRunScreen', () => {
     expect(spent).toHaveTextContent('Assumed for this test');
   });
 
-  it('writes one plain sentence per tested citizen, newest first', () => {
+  it('writes one plain sentence per tested citizen, newest first, in the Activity Log tab', async () => {
+    const user = userEvent.setup();
     const people = citizens();
     render(<TestRunScreen events={[]} run={runOf(people)} citizens={people} model={MODEL} />);
+    await user.click(screen.getByRole('tab', { name: /Activity Log/ }));
     const feed = screen.getByRole('region', { name: 'Activity' });
     const lines = within(feed).getAllByRole('listitem').map((item) => item.textContent);
     expect(lines).toHaveLength(7);
@@ -180,9 +175,11 @@ describe('TestRunScreen', () => {
     expect(lines.at(-1)).toMatch(/^Faridah, 60, Sarawak: /);
   });
 
-  it('keeps only the last 50 sentences', () => {
+  it('keeps only the last 50 sentences in the Activity Log tab and previews recent ones on Overview', async () => {
+    const user = userEvent.setup();
     const many = Array.from({ length: 60 }, (_, index) => ({ ...household('H3'), id: `CZ-${index}`, name: `Person ${index}` }));
     render(<TestRunScreen events={[]} run={runOf(many)} citizens={many} model={MODEL} />);
+    await user.click(screen.getByRole('button', { name: 'View full log' }));
     const lines = within(screen.getByRole('region', { name: 'Activity' })).getAllByRole('listitem');
     expect(lines).toHaveLength(50);
     expect(lines[0]).toHaveTextContent('Person 59');
@@ -199,30 +196,76 @@ describe('TestRunScreen', () => {
     expect(within(chosen).getByText('Blocked')).toBeInTheDocument();
   });
 
-  it('announces the chosen situation, and keeps it chosen when a live update changes its count', async () => {
+  it('renders focused StageLoader stages without below-the-fold map clutter while running', () => {
     const people = citizens();
-    const shown = (events: JobEvent[]) => <TestRunScreen events={events} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} />;
-    const { rerender } = render(shown([progress(1, [blockedCell])]));
-    await userEvent.click(screen.getByRole('button', { name: /^Under the income line, No app, no counter: 2 citizens/ }));
-    const announced = screen.getByText('Under the income line · No app, no counter · 2 citizens', { selector: 'p' });
-    expect(announced).toHaveAttribute('aria-live', 'polite');
-    rerender(shown([progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]));
-    expect(screen.getByRole('region', { name: 'Under the income line · No app, no counter · 3 citizens' })).toBeInTheDocument();
-    expect(announced).toHaveTextContent('Under the income line · No app, no counter · 3 citizens');
+    const simulatingEvent: JobEvent = {
+      type: 'progress',
+      message: 'Simulating 25 of 100 citizens…',
+      data: { stage: 'simulating', completed: 25, total: 100 },
+    };
+    const { rerender } = render(
+      <TestRunScreen
+        events={[simulatingEvent]}
+        live
+        run={runOf([], { status: 'running', rounds: 0, journeys: [] })}
+        citizens={people}
+        model={MODEL}
+        onStop={() => {}}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
+    expect(screen.getByText('Simulating 25 of 100 citizens…')).toBeInTheDocument();
+    expect(screen.getByText('25 / 100 citizens simulated')).toBeInTheDocument();
+    expect(screen.getByText('23%')).toBeInTheDocument();
+    expect(screen.getByText('Round 1 of 3 · OpenDOSM + Nova 2 Lite')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Situations tested' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+
+    rerender(
+      <TestRunScreen
+        events={[
+          simulatingEvent,
+          { type: 'progress', message: 'Simulating 100 of 100 citizens…', data: { stage: 'simulating', completed: 100, total: 100 } },
+        ]}
+        live
+        run={runOf([], { status: 'running', rounds: 0, journeys: [] })}
+        citizens={people}
+        model={MODEL}
+        onStop={() => {}}
+      />,
+    );
+    expect(screen.getByText('Evaluating 10,000 weighted households and reviewing unclear clauses')).toBeInTheDocument();
+    expect(screen.getByText('62%')).toBeInTheDocument();
+
+    rerender(
+      <TestRunScreen
+        events={[progress(1, [blockedCell])]}
+        live
+        run={runOf(people, { status: 'running' })}
+        citizens={people}
+        model={MODEL}
+        onStop={() => {}}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Round 2 of 3: looking for edge cases' })).toBeInTheDocument();
+    expect(screen.getByText('Probing gaps — Round 2 of 3')).toBeInTheDocument();
+    expect(screen.getByText(/^Siti, 66, Sarawak: /)).toBeInTheDocument();
+    expect(screen.getByText('72%')).toBeInTheDocument();
   });
 
   it('asks before stopping, in the layout words, and holds the question while the stop is on its way', async () => {
+    const user = userEvent.setup();
     const onStop = vi.fn();
     const people = citizens();
     const shown = (stopping: boolean) => (
       <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onStop={onStop} stopping={stopping} />
     );
     const { rerender } = render(shown(false));
-    await userEvent.click(screen.getByRole('button', { name: 'Stop test' }));
+    await user.click(screen.getByRole('button', { name: 'Stop test' }));
     const question = screen.getByRole('group', { name: 'Stop the test?' });
     expect(question).toHaveAccessibleDescription('The 46 situations tested so far are kept, and you can resume later.');
     expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    await userEvent.click(within(question).getByRole('button', { name: 'Stop the test' }));
+    await user.click(within(question).getByRole('button', { name: 'Stop the test' }));
     expect(onStop).toHaveBeenCalledOnce();
     rerender(shown(true));
     expect(screen.getByRole('group', { name: 'Stop the test?' })).toBeInTheDocument();
@@ -270,37 +313,8 @@ describe('TestRunScreen', () => {
     expect(screen.queryByRole('group', { name: 'Situations tested' })).not.toBeInTheDocument();
   });
 
-  it('shows the first cells without motion, then fades a cell that changes later', () => {
-    const people = citizens();
-    const running = runOf([], { status: 'running', rounds: 0, journeys: [] });
-    const { rerender } = render(<TestRunScreen events={[]} live run={running} citizens={people} />);
-    rerender(<TestRunScreen events={[progress(1, [blockedCell])]} live run={running} citizens={people} />);
-    const cell = () => screen.getByRole('button', { name: /^Under the income line, No app, no counter/ });
-    expect(tintOf(cell()).style.opacity).toBe('');
-    rerender(<TestRunScreen events={[progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]} live run={running} citizens={people} />);
-    expect(tintOf(cell()).style.opacity).toBe('0');
-  });
-
-  it('jumps a changed cell straight to its end state under reduced motion', () => {
-    stubMotion('reduced');
-    const running = runOf([], { status: 'running', rounds: 0, journeys: [] });
-    const { rerender } = render(<TestRunScreen events={[progress(1, [blockedCell])]} live run={running} />);
-    rerender(<TestRunScreen events={[progress(1, [blockedCell]), progress(2, [{ ...blockedCell, count: 3 }])]} live run={running} />);
-    expect(tintOf(screen.getByRole('button', { name: /^Under the income line, No app, no counter/ })).style.opacity).toBe('1');
-  });
-
-  it('keeps focus on the same map cell when the first cells draw the map afresh', () => {
-    const running = runOf([], { status: 'running', rounds: 0, journeys: [] });
-    const { rerender } = render(<TestRunScreen events={[]} live run={running} />);
-    const cell = () => screen.getByRole('button', { name: /^Under the income line, No app, no counter/ });
-    const before = cell();
-    act(() => before.focus());
-    rerender(<TestRunScreen events={[progress(1, [blockedCell])]} live run={running} />);
-    expect(cell()).not.toBe(before);
-    expect(cell()).toHaveFocus();
-  });
-
-  it('renders PopulationImpactCard and CitizenBrowser when run has populationImpact and journeys', () => {
+  it('renders PopulationImpactCard on Overview and CitizenBrowser in the All Citizens tab', async () => {
+    const user = userEvent.setup();
     const people = citizens();
     const run = runOf(people, {
       populationImpact: {
@@ -321,7 +335,52 @@ describe('TestRunScreen', () => {
     render(<TestRunScreen events={[]} run={run} citizens={people} model={MODEL} />);
     expect(screen.getByRole('region', { name: 'Weighted population impact' })).toBeInTheDocument();
     expect(screen.getByText('300,000 households')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'All tested citizens' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: `Inspect all ${people.length} citizens` }));
     expect(screen.getByRole('region', { name: 'All tested citizens' })).toBeInTheDocument();
+    expect(screen.getByText('OpenDOSM demographic profiles evaluated with Amazon Nova 2 Lite')).toBeInTheDocument();
     expect(screen.getByText(`Showing 1–${people.length} of ${people.length} citizens`)).toBeInTheDocument();
+  });
+
+  it('shows a completion preview banner when a live test finishes without auto-redirecting, and opens Issues on click', async () => {
+    const user = userEvent.setup();
+    const onSeeIssues = vi.fn();
+    const people = citizens();
+    const { rerender } = render(
+      <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+    );
+    expect(screen.getByText(/^Siti, 66, Sarawak: /)).toBeInTheDocument();
+    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+
+    rerender(
+      <TestRunScreen events={[progress(1, [blockedCell]), { type: 'done', data: { runId: 'run-1' } }]} live run={runOf(people, { status: 'done' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+    );
+    expect(screen.getByText('Test finished — ready to review')).toBeInTheDocument();
+    expect(onSeeIssues).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Open Issues' }));
+    expect(onSeeIssues).toHaveBeenCalledOnce();
+  });
+
+  it('dismisses the completion banner cleanly and never shows it on already-finished saved runs', async () => {
+    const user = userEvent.setup();
+    const onSeeIssues = vi.fn();
+    const people = citizens();
+    const { rerender } = render(
+      <TestRunScreen events={[]} run={runOf(people, { status: 'done' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+    );
+    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+
+    rerender(
+      <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+    );
+    rerender(
+      <TestRunScreen events={[progress(1, [blockedCell]), { type: 'done', data: { runId: 'run-1' } }]} live run={runOf(people, { status: 'done' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+    );
+    expect(screen.getByText('Test finished — ready to review')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+    expect(onSeeIssues).not.toHaveBeenCalled();
   });
 });

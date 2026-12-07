@@ -2,17 +2,12 @@ import type { Ref } from 'react';
 import type { Clause, ClauseReading, PolicyRule, Question } from '@civic/core';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { questionWords, words } from '@constants/copy';
-import { cn } from '@utils/cn';
 import { RuleSourceTag } from './RuleSourceTag';
 import { ruleLine } from './ruleLines';
 
-// One clause as the reader understood it: the clause quoted on its paper (376 px at 1280, 400 px at the design width),
-// then the plain summary and one plain line per rule, each tagged with where it came from. The same columns line up
-// the QuestionCards, so a clause that needs an answer sits in the same grid. The row can take focus (a chip moves the
-// officer here), and the focused clause is tinted so it is easy to find again.
-
-/** The quote and understanding columns, shared with the QuestionCards in the same list. Complete literal classes. */
-export const CLAUSE_COLUMNS = 'grid-cols-[376px_minmax(0,1fr)] design:grid-cols-[400px_minmax(0,1fr)]';
+// One clause as the reader understood it: the clause quoted on warm policy paper at comfortable reading width,
+// followed directly by its plain-English summary, extracted rule lines, and saved officer answers once confirmed.
+// Focusing a row tints it gently so jumping from a top chip lands on an unmistakable target.
 
 interface ClauseRowProps {
   clause: Clause;
@@ -27,7 +22,7 @@ interface ClauseRowProps {
   ref?: Ref<HTMLElement>;
 }
 
-/** Shows one clause quoted beside its plain summary and rule lines. */
+/** Shows one clause quoted above its plain-English summary and extracted rules. */
 export function ClauseRow({ clause, reading, rules, version, answered = [], focused = false, onFocus, ref }: ClauseRowProps) {
   return (
     <article
@@ -36,23 +31,23 @@ export function ClauseRow({ clause, reading, rules, version, answered = [], focu
       aria-label={`${words.clause} ${clause.id}`}
       data-focused={focused}
       onFocus={onFocus}
-      className={cn('-mx-2 grid gap-x-5 gap-y-3 rounded-control px-2 pb-3 data-[focused=true]:bg-selected-soft', CLAUSE_COLUMNS)}
+      className="-mx-3 max-w-policy rounded-control px-3 py-2.5 transition-colors data-[focused=true]:bg-selected-soft"
     >
       <ClauseQuote compact clauseId={clause.id} text={clause.text} page={clause.page} version={version} />
-      <div className="min-w-0 pt-3">
-        {reading && <p className="text-body text-ink">{reading.plainSummary}</p>}
+      <div className="mt-3.5 grid gap-2.5">
+        {reading && <p className="text-body leading-relaxed text-ink">{reading.plainSummary}</p>}
         {rules.length > 0 && (
-          <ul className="mt-2 grid gap-2">
+          <ul className="grid gap-2">
             {rules.map((rule) => (
-              <li key={rule.id} className="text-table text-ink">
-                <span className="mr-2">{ruleLine(rule)}</span>
+              <li key={rule.id} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-table text-ink">
+                <span>{ruleLine(rule)}</span>
                 <RuleSourceTag source={rule.source} />
               </li>
             ))}
           </ul>
         )}
         {answered.map((question) => (
-          <p key={question.id} className="mt-2 text-meta text-ink-muted">
+          <p key={question.id} className="text-meta text-ink-muted">
             {`${questionWords.yourAnswer}: ${answerText(question)}`}
           </p>
         ))}

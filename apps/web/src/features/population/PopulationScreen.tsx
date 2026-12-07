@@ -12,9 +12,9 @@ import { QualityCheck } from './QualityCheck';
 import { StartTesting } from './StartTesting';
 import type { OwnListView, PlacesView, PopulationMode, StartView, SwitchConsequence } from './populationTypes';
 
-// The Population screen, drawn from props alone: the mode choice across the top, then two panels. Public data shows the
-// place picker (744, or 676 at 1280) beside the evidence panel (400, or 360); Our own list shows the CSV mapping beside
-// its quality check. "Start testing" sits in the left panel's action bar. PopulationRoute supplies the data.
+// The Population screen, drawn from props alone: the mode choice cards across the top, then a fluid two-column
+// workspace pairing either PlacePicker + sticky EvidencePanel (Public data) or CsvMapping + sticky QualityCheck
+// (Our own list), with "Start testing" anchored in the primary panel's action bar.
 
 const w = populationWords;
 
@@ -29,7 +29,7 @@ export interface PopulationScreenProps {
   start: StartView;
 }
 
-/** Shows the Population step: its locked line, or the mode choice with the two panels of the chosen mode. */
+/** Shows the Population step: its locked line, or the mode choice with the workspace for the chosen mode. */
 export function PopulationScreen({ locked, onOpenPrepare, mode, onModeChange, places, ownList, start }: PopulationScreenProps) {
   const [focused, setFocused] = useState<StateCode | null>(null);
   if (locked) return <LockedPopulation onOpenPrepare={onOpenPrepare} />;
@@ -42,9 +42,9 @@ export function PopulationScreen({ locked, onOpenPrepare, mode, onModeChange, pl
 
   const startButton = <StartTesting {...start} disabledReason={startWaitsFor(mode, places, ownList)} />;
   return (
-    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-gutter">
+    <div className="flex flex-col gap-gutter">
       <ModeChoice mode={mode} consequence={switchConsequence(mode, places, ownList)} onChange={onModeChange} />
-      <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_360px] gap-gutter design:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.95fr)_minmax(300px,340px)] design:grid-cols-[minmax(0,1fr)_360px]">
         {mode === 'public' ? (
           <>
             <PlacePicker selected={places.selected} onChange={changePlaces} onFocusPlace={setFocused} action={startButton} />

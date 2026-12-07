@@ -3,9 +3,8 @@ import { CitizenRow } from '@components/CitizenRow/CitizenRow';
 import { accessWords, incomeBandWords, testRunWords } from '@constants/copy';
 import type { SituationCell } from '@domain/situation';
 
-// The region under the Situation Map: who is in the chosen situation, one CitizenRow each with their outcome. It has
-// its own scroll, and is a labelled, focusable region so the keyboard can scroll it too. A polite live line, there from
-// the start so screen readers listen to it, says which situation was chosen, and its new count after a round.
+// The region under the Situation Map: who is in the chosen situation, laid out cleanly in a responsive grid so rows
+// breathe without a tiny internal scroll trap. A polite live line announces the chosen situation and live count updates.
 
 interface SelectedSituationProps {
   /** The chosen cell; none chosen yet shows a prompt. */
@@ -23,22 +22,22 @@ export function SelectedSituation({ cell, citizens, run }: SelectedSituationProp
       {cell && heading ? (
         <SituationCitizens heading={heading} cell={cell} citizens={citizens} run={run} />
       ) : (
-        <p className="border-t border-hairline pt-3 text-table text-ink-muted">{testRunWords.pickSituation}</p>
+        <p className="border-t border-hairline pt-4 text-table text-ink-muted">{testRunWords.pickSituation}</p>
       )}
     </>
   );
 }
 
-/** The chosen situation's heading and its citizens, in a region of its own that scrolls. */
+/** The chosen situation's heading and its citizens, expanding naturally in a responsive grid. */
 function SituationCitizens({ heading, cell, citizens, run }: { heading: string; cell: SituationCell; citizens: Citizen[]; run?: Run }) {
   const rows = rowsOf(cell, citizens, run);
   return (
-    <section aria-label={heading} tabIndex={0} className="relative min-h-24 flex-1 overflow-auto border-t border-hairline pt-3">
-      <h3 className="text-table font-semibold text-ink">{heading}</h3>
+    <section aria-label={heading} tabIndex={0} className="relative border-t border-hairline pt-4">
+      <h3 className="text-body font-semibold text-ink">{heading}</h3>
       {rows.length === 0 ? (
         <p className="mt-2 text-table text-ink-muted">{testRunWords.noOneHere}</p>
       ) : (
-        <ul className="mt-2 grid gap-1.5">
+        <ul className="mt-3 grid grid-cols-1 gap-2.5 split:grid-cols-2">
           {rows.map(({ citizen, outcome }) => (
             <li key={citizen.id}>
               <CitizenRow citizen={citizen} outcome={outcome} />

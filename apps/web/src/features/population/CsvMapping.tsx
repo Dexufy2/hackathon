@@ -52,7 +52,7 @@ export function CsvMapping({ list, action }: CsvMappingProps) {
           busyText={list.uploading !== null ? w.uploading(list.uploading) : undefined}
           error={list.uploadError ?? undefined}
           wrongTypeText={w.notCsv}
-          className="h-full"
+          className="min-h-[220px]"
         />
       )}
     </Pane>
@@ -140,9 +140,9 @@ function MappingTable({ list }: { list: OwnListView }) {
   const { preview, columns } = list;
   const held = list.uploading !== null;
   return (
-    <>
-      {!preview && <p className="px-4 pt-3 text-table text-ink-muted">{w.samplesGone}</p>}
-      <table className="w-full table-fixed border-collapse text-table">
+    <div className="overflow-x-auto">
+      {!preview && <p className="px-5 pt-4 text-table text-ink-muted design:px-6">{w.samplesGone}</p>}
+      <table className="w-full min-w-[480px] table-fixed border-collapse text-table">
         <caption className="sr-only">{w.mappingLabel}</caption>
         <thead>
           <tr>
@@ -153,24 +153,24 @@ function MappingTable({ list }: { list: OwnListView }) {
         </thead>
         <tbody>
           {columns.map((column, index) => (
-            <tr key={`${index}-${column}`} className="border-b border-hairline">
-              <th scope="row" className="truncate px-4 py-2 text-left font-semibold text-ink" title={column}>{column}</th>
+            <tr key={`${index}-${column}`} className="border-b border-hairline last:border-b-0">
+              <th scope="row" className="truncate px-5 py-3 text-left font-semibold text-ink design:px-6" title={column}>{column}</th>
               {preview && <SamplesCell samples={samplesOf(preview.preview, index)} />}
-              <td className="px-4 py-2">
+              <td className="px-5 py-3 design:px-6">
                 <FactSelect column={column} fact={factOf(list.mapping, column)} disabled={held} onChange={(fact) => list.onMappingChange(column, fact)} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </>
+    </div>
   );
 }
 
 /** Draws one sticky header cell of the mapping table. */
 function HeaderCell({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <th scope="col" className={['sticky top-0 z-10 border-b border-hairline bg-subtle px-4 py-2 text-left font-semibold text-ink-muted', className].filter(Boolean).join(' ')}>
+    <th scope="col" className={['border-b border-hairline bg-subtle px-5 py-3 text-left font-semibold text-ink-muted design:px-6', className].filter(Boolean).join(' ')}>
       {children}
     </th>
   );
@@ -179,7 +179,7 @@ function HeaderCell({ children, className }: { children: ReactNode; className?: 
 /** Shows a column's sample values on one line; long ones are cut short, and show in full on focus. */
 function SamplesCell({ samples }: { samples: string }) {
   return (
-    <td className="px-4 py-2 text-ink">
+    <td className="px-5 py-3 text-ink design:px-6">
       <span tabIndex={samples ? 0 : undefined} title={samples} className="block truncate rounded-tag focus:whitespace-normal focus:break-words">
         {samples}
       </span>

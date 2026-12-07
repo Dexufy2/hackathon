@@ -4,8 +4,8 @@ import { reportWords, shellWords, stepNames } from '@constants/copy';
 import { formatWhen, type NumberedSection } from './reportFormat';
 import { ReportSectionBlock } from './ReportSectionBlock';
 
-// The report as one A4 sheet: 794 px wide (780 at 1280), white with a hairline, with 18 mm (68 px) of space inside, so a
-// line on screen is as long as a printed one. print.css finds the sheet by data-report-sheet and prints only it.
+// The report as one A4 sheet: fluid up to 794 px wide with 18 mm (68 px) desktop padding that adapts cleanly on
+// narrower viewports without horizontal overflow. print.css targets data-report-sheet so only the sheet prints.
 
 export interface ReportSheetProps {
   /** The sections in order, each with the heading id the contents jump to. */
@@ -24,7 +24,7 @@ export function ReportSheet({ sections, projectName, versionNumber, writtenAt, s
   return (
     <article
       data-report-sheet=""
-      className="mx-auto min-h-[1123px] w-[780px] border border-hairline bg-panel px-[68px] py-[68px] design:w-[794px]"
+      className="mx-auto min-h-[1123px] w-full min-w-0 max-w-[794px] rounded-panel border border-hairline bg-panel px-5 py-7 sm:px-8 sm:py-10 design:px-14 design:py-14"
     >
       <h2 className="text-report text-ink">{projectName ? reportWords.sheetTitle(projectName) : stepNames.report}</h2>
       {meta && <p className="mt-2 text-meta text-ink-muted">{meta}</p>}

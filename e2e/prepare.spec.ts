@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FRESH_ID, QUESTIONS, SAMPLE_PDF } from './freshReading.js';
 import { EXAMPLE_ID, mockApi, seedPastTests } from './mockApi.js';
-import { expectNoPageScroll } from './pageChecks.js';
+import { expectNoHorizontalOverflow } from './pageChecks.js';
 
 // Home and Prepare in a real browser, at 1440 × 900 and 1280 × 800 (see playwright.config.ts). The API is mocked in the
 // browser (mockApi.ts): the example comes from the committed fixture and a fresh upload's reading job is mocked, so
@@ -60,20 +60,20 @@ test('Home offers the policy document drop, the example and the list, and refuse
   await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
   await expect(page).toHaveURL(/\/$/);
 
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('a long Your tests list scrolls inside its panel without scrolling the document', async ({ page }) => {
+test('a long Your tests list renders all 20 past tests cleanly without horizontal overflow', async ({ page }) => {
   const server = await mockApi(page);
   server.pastTests = seedPastTests(20);
   await page.goto('/');
   await expect(page.getByText('20 tests')).toBeVisible();
   const list = page.getByRole('region', { name: 'Your tests' });
   await expect(list.getByRole('link', { name: /Current step: Population/ })).toHaveCount(20);
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
@@ -97,7 +97,7 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await expect(page.getByText(`${clauses} of ${clauses} clauses read`)).toBeVisible();
   await expect(page.getByText('Confirmed the reading of version 1')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm this reading' })).toHaveCount(0);
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-example.png') });
 
   // A fresh upload, whose reading job is mocked, to see the questions.
@@ -118,15 +118,15 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await expect(page.getByText('2 questions left')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await expect(page.getByText('Answer the 2 questions first.')).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-questions.png') });
 
-  // A chip brings its clause to the top of the reading panel and focuses it; the screen itself never moves.
+  // A chip brings its clause into view and focuses it without horizontal overflow.
   await page.getByRole('button', { name: /^Clause 13: / }).click();
   const clause13 = page.getByRole('article', { name: /^Clause 13/ });
   await expect(clause13).toBeFocused();
   await expect(clause13).toBeInViewport();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
   // What was understood of an uncertain clause shows above its question.
   await expect(page.getByRole('article', { name: /^Clause 6/ }).getByText(/who counts as one is unclear/)).toBeVisible();
@@ -151,7 +151,7 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await expect(page.getByText('0 questions left')).toBeVisible();
   await expect(confirm).toBeEnabled();
   await expect(page.getByText('Confirming uses AI, so it adds to Spent so far.')).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(10);
   await page.screenshot({ path: testInfo.outputPath('prepare-answered.png') });
 
@@ -176,7 +176,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   const chooseAnother = page.getByRole('button', { name: 'Choose another file' });
   await expect(chooseAnother).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm this reading' })).toBeDisabled();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-scanned.png') });
 
   // An unsupported file is refused on the spot; a text PDF from the picker starts the reading.

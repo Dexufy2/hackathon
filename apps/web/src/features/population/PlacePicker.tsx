@@ -6,9 +6,8 @@ import { Button } from '@components/ui/button';
 import { populationWords, stateNames } from '@constants/copy';
 import { allPlaces, eastPlaces, eastTiles, togglePlace, westPlaces, westTiles, type PlaceTile } from './placeTiles';
 
-// The Places panel: a tile map of the 16 places drawn in code, each a toggle of its own, with the Whole Malaysia,
-// West, East and Clear shortcuts in the header acting on the same selection, and the count line in the action bar.
-// Tiles change at once, with no motion. Pointing at, focusing or clicking a tile names it for the evidence panel.
+// The Places panel: a responsive geographic tile map of the 16 places in Malaysia, each a toggle button, paired with
+// Whole Malaysia, West, East, and Clear shortcuts in the header and Start testing in the footer action bar.
 
 const w = populationWords;
 
@@ -35,7 +34,7 @@ export function PlacePicker({ selected, onChange, onFocusPlace, action }: PlaceP
     <Pane
       aria-labelledby={headingId}
       header={
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
           <h2 id={headingId} className="text-title text-ink">{w.places}</h2>
           <div className="flex flex-wrap items-center gap-2">
             {shortcuts.map(({ label, places }) => (
@@ -51,14 +50,20 @@ export function PlacePicker({ selected, onChange, onFocusPlace, action }: PlaceP
       }
       actions={
         <>
-          <p className="min-w-[18rem] flex-1 text-body text-ink">{selected.length > 0 ? w.placesSelected(selected.length) : w.noPlaces}</p>
+          <p className="min-w-[16rem] flex-1 text-body text-ink">{selected.length > 0 ? w.placesSelected(selected.length) : w.noPlaces}</p>
           {action}
         </>
       }
     >
-      <div role="group" aria-label={w.mapLabel} className="flex flex-wrap items-start justify-between gap-x-8 gap-y-6 py-2">
-        <TileBlock label={w.westGroup} tiles={westTiles} columns="grid-cols-[repeat(4,5rem)] design:grid-cols-[repeat(4,88px)]" {...blockProps} />
-        <TileBlock label={w.eastGroup} tiles={eastTiles} columns="grid-cols-[repeat(3,5rem)] design:grid-cols-[repeat(3,88px)]" {...blockProps} />
+      <div role="group" aria-label={w.mapLabel} className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,4fr)_minmax(0,3fr)] md:items-start md:gap-5">
+        <TileBlock label={w.westGroup} tiles={westTiles} columns="grid-cols-4" {...blockProps} />
+        <TileBlock
+          label={w.eastGroup}
+          tiles={eastTiles}
+          columns="grid-cols-3"
+          className="md:border-l md:border-dashed md:border-hairline md:pl-5"
+          {...blockProps}
+        />
       </div>
     </Pane>
   );
@@ -67,17 +72,18 @@ export function PlacePicker({ selected, onChange, onFocusPlace, action }: PlaceP
 interface TileBlockProps extends Pick<PlacePickerProps, 'selected' | 'onChange' | 'onFocusPlace'> {
   label: string;
   tiles: readonly PlaceTile[];
-  /** The block's grid columns, as complete Tailwind classes: 80 px tiles at 1280, 88 px at 1440. */
+  /** The block's grid columns, as complete Tailwind classes. */
   columns: string;
+  className?: string;
 }
 
 /** Draws one block of the map, West or East, with its caption and its tiles at their grid places. */
-function TileBlock({ label, tiles, columns, selected, onChange, onFocusPlace }: TileBlockProps) {
+function TileBlock({ label, tiles, columns, className, selected, onChange, onFocusPlace }: TileBlockProps) {
   const captionId = useId();
   return (
-    <div role="group" aria-labelledby={captionId}>
-      <p id={captionId} className="mb-2 text-meta text-ink-muted">{label}</p>
-      <div className={`grid auto-rows-[52px] gap-2 design:auto-rows-[56px] ${columns}`}>
+    <div role="group" aria-labelledby={captionId} className={['min-w-0', className].filter(Boolean).join(' ')}>
+      <p id={captionId} className="mb-3 text-meta font-semibold text-ink-muted">{label}</p>
+      <div className={`grid auto-rows-[minmax(58px,auto)] gap-1.5 design:gap-2 ${columns}`}>
         {tiles.map((tile) => (
           <PlaceToggle
             key={tile.code}
@@ -117,15 +123,15 @@ function PlaceToggle({ tile, pressed, onToggle, onFocusPlace }: PlaceToggleProps
         point();
       }}
       className={[
-        'flex min-w-0 cursor-pointer flex-col justify-center rounded-control border px-1.5 text-left',
+        'flex min-w-0 cursor-pointer flex-col justify-center rounded-control border px-2 py-2 text-left transition-colors',
         pressed ? 'border-signboard bg-selected ring-1 ring-signboard ring-inset' : 'border-control bg-panel hover:bg-panel-hover',
       ].join(' ')}
     >
-      <span className={['flex items-center justify-between font-num text-meta font-semibold', pressed ? 'text-signboard' : 'text-ink'].join(' ')}>
+      <span className={['flex items-center justify-between gap-1 font-num text-meta font-semibold', pressed ? 'text-signboard' : 'text-ink'].join(' ')}>
         {tile.code}
         {pressed && <Check aria-hidden="true" strokeWidth={3} className="size-3.5 shrink-0" />}
       </span>{' '}
-      <span className="line-clamp-2 text-caption text-ink-muted">{name}</span>
+      <span className="mt-0.5 line-clamp-2 text-[11px] leading-3.5 text-ink-muted design:text-caption design:leading-4">{name}</span>
     </button>
   );
 }
