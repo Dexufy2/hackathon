@@ -1,16 +1,15 @@
-import { ClipboardCheck, FileText, FileUp, OctagonAlert, Users, type LucideIcon } from 'lucide-react';
+import { OctagonAlert } from 'lucide-react';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { Pane } from '@components/Pane/Pane';
-import { homeWords } from '@constants/copy';
+import { homeWords, shellWords, stepNames, stepOrder } from '@constants/copy';
 import { TestList } from './TestList';
 import { UploadDropzone } from './UploadDropzone';
 import type { TestListStatus, TestRow } from './useTestList';
 
-// The Home screen, inside the shell whose top bar names it Step 1 of 7, Prepare: a concise four-stage
-// orientation band across the top, then a fluid two-column workspace pairing the primary Start panel (upload drop zone
-// and SKAS 2026 example) with the past tests list. Pure presentation; HomeRoute handles state and navigation.
-
-const WORKFLOW_ICONS: readonly LucideIcon[] = [FileUp, ClipboardCheck, Users, FileText];
+// The Home screen, inside the shell whose top bar names it "Your policy checks": an orientation band across the top
+// that names the rail's seven steps under three plain phases, then a fluid two-column workspace pairing the primary
+// Start panel (upload drop zone and SKAS 2026 example) with the saved policy checks. Pure presentation; HomeRoute
+// handles state and navigation.
 
 export interface HomeScreenProps {
   tests: TestRow[];
@@ -25,7 +24,7 @@ export interface HomeScreenProps {
   onRetryList: () => void;
 }
 
-/** Lays out Home: the workflow orientation strip above the Start panel and the list of past tests. */
+/** Lays out Home: the workflow orientation strip above the Start panel and the list of saved policy checks. */
 export function HomeScreen(props: HomeScreenProps) {
   return (
     <div className="flex flex-col gap-gutter">
@@ -58,28 +57,35 @@ export function HomeScreen(props: HomeScreenProps) {
   );
 }
 
-/** Shows the four stages of a policy check in one quiet, frameless orientation strip. */
+/** Shows the seven steps of a policy check, named as the rail names them, grouped under three plain phases. */
 function WorkflowStrip() {
   return (
     <section aria-label={homeWords.howItWorksLabel} className="border-b border-hairline pb-5">
-      <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 split:grid-cols-4 split:gap-6">
-        {homeWords.workflowSteps.map((step, index) => {
-          const Icon = WORKFLOW_ICONS[index] ?? FileText;
-          return (
-            <li key={step.title} className="flex items-start gap-3">
-              <span
-                aria-hidden="true"
-                className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-control border border-hairline bg-panel text-signboard"
-              >
-                <Icon className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-table font-semibold text-ink">{step.title}</p>
-                <p className="mt-0.5 text-meta leading-5 text-ink-muted">{step.detail}</p>
-              </div>
-            </li>
-          );
-        })}
+      <ol className="grid grid-cols-1 gap-x-8 gap-y-5 split:grid-cols-[2fr_2fr_3fr]">
+        {homeWords.phases.map((phase) => (
+          <li key={phase.title} className="min-w-0">
+            <p className="text-table font-semibold text-ink">{phase.title}</p>
+            <ol className="mt-2 grid gap-2.5">
+              {phase.steps.map((step) => (
+                <li key={step} className="flex items-start gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="mt-px grid size-6 shrink-0 place-items-center rounded-full border border-hairline bg-panel font-num text-caption font-semibold text-signboard tabular-nums"
+                  >
+                    {stepOrder.indexOf(step) + 1}
+                  </span>
+                  <p className="min-w-0 text-meta leading-5 text-ink-muted">
+                    <span className="block text-table font-semibold text-ink">
+                      {stepNames[step]}
+                      <span className="sr-only">{`, ${shellWords.stepOf(stepOrder.indexOf(step) + 1, stepOrder.length)}.`}</span>
+                    </span>
+                    {homeWords.stepDetails[step]}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
       </ol>
     </section>
   );

@@ -61,8 +61,8 @@ export function buildLiveTestStage({ events, standing, progress, figures, run }:
       steps: [
         { id: 'prepare', label: 'Prepare Malaysian household profiles from OpenDOSM', state: 'done' },
         { id: 'simulate', label: 'Simulate citizens with Amazon Nova 2 Lite', state: 'done' },
-        { id: 'microsim', label: 'Run 10,000-profile statistical microsimulation & review unclear clauses', state: 'done' },
-        { id: 'edge_cases', label: 'Probe uncovered edge cases (Rounds 2–3)', detail: 'All rounds complete', state: 'done' },
+        { id: 'microsim', label: 'Estimate 10,000 households (statistical estimate) & review unclear clauses', state: 'done' },
+        { id: 'edge_cases', label: 'Look for edge cases the first round missed (rounds 2–3)', detail: 'All rounds complete', state: 'done' },
       ],
     };
   }
@@ -86,13 +86,13 @@ export function buildLiveTestStage({ events, standing, progress, figures, run }:
         },
         {
           id: 'microsim',
-          label: 'Run 10,000-profile statistical microsimulation & review unclear clauses',
+          label: 'Estimate 10,000 households (statistical estimate) & review unclear clauses',
           detail: coverage ? `${coverage.covered} of ${coverage.total} situations covered` : undefined,
           state: 'done',
         },
         {
           id: 'edge_cases',
-          label: 'Probe uncovered edge cases (Rounds 2–3)',
+          label: 'Look for edge cases the first round missed (rounds 2–3)',
           detail: activeRound >= TEST_ROUNDS ? 'Final pass — Round 3 of 3' : 'Probing gaps — Round 2 of 3',
           state: 'active',
         },
@@ -108,7 +108,7 @@ export function buildLiveTestStage({ events, standing, progress, figures, run }:
       title,
       badge,
       statusText: doneSimulating
-        ? 'Running 10,000-profile statistical microsimulation and reviewing unclear clauses…'
+        ? 'Estimating 10,000 households (statistical estimate) and reviewing unclear clauses…'
         : `Simulating ${completed} of ${total} citizens with Amazon Nova 2 Lite…`,
       progressPct: doneSimulating ? 62 : Math.round(12 + (completed / total) * 43),
       steps: [
@@ -121,11 +121,11 @@ export function buildLiveTestStage({ events, standing, progress, figures, run }:
         },
         {
           id: 'microsim',
-          label: 'Run 10,000-profile statistical microsimulation & review unclear clauses',
+          label: 'Estimate 10,000 households (statistical estimate) & review unclear clauses',
           detail: doneSimulating ? 'Evaluating 10,000 weighted households and reviewing unclear clauses' : undefined,
           state: doneSimulating ? 'active' : 'pending',
         },
-        { id: 'edge_cases', label: 'Probe uncovered edge cases (Rounds 2–3)', state: 'pending' },
+        { id: 'edge_cases', label: 'Look for edge cases the first round missed (rounds 2–3)', state: 'pending' },
       ],
     };
   }
@@ -142,8 +142,8 @@ export function buildLiveTestStage({ events, standing, progress, figures, run }:
         state: 'active',
       },
       { id: 'simulate', label: 'Simulate citizens with Amazon Nova 2 Lite', state: 'pending' },
-      { id: 'microsim', label: 'Run 10,000-profile statistical microsimulation & review unclear clauses', state: 'pending' },
-      { id: 'edge_cases', label: 'Probe uncovered edge cases (Rounds 2–3)', state: 'pending' },
+      { id: 'microsim', label: 'Estimate 10,000 households (statistical estimate) & review unclear clauses', state: 'pending' },
+      { id: 'edge_cases', label: 'Look for edge cases the first round missed (rounds 2–3)', state: 'pending' },
     ],
   };
 }

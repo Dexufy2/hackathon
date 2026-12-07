@@ -50,9 +50,9 @@ describe('PlacePicker', () => {
 
   it('counts the chosen places in plain words, and says what to do when none are chosen', () => {
     const { rerender } = render(<PlacePicker selected={['SGR', 'KUL', 'SWK']} onChange={spy} />);
-    expect(screen.getByText('3 places selected. Citizens: decided automatically.')).toBeInTheDocument();
+    expect(screen.getByText('3 places selected.')).toBeInTheDocument();
     rerender(<PlacePicker selected={['SWK']} onChange={spy} />);
-    expect(screen.getByText('1 place selected. Citizens: decided automatically.')).toBeInTheDocument();
+    expect(screen.getByText('1 place selected.')).toBeInTheDocument();
     rerender(<PlacePicker selected={[]} onChange={spy} />);
     expect(screen.getByText('No places selected. Choose places on the map, or press Whole Malaysia.')).toBeInTheDocument();
   });

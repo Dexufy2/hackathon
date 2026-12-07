@@ -52,7 +52,7 @@ describe('AppShell', () => {
   it('puts the rail on the blue rail surface with the app name linking home', () => {
     renderShell({ projectName: null });
     expect(screen.getByRole('link', { name: 'Civic Zero' })).toHaveAttribute('href', '/');
-    expect(screen.getByText('No project open')).toBeInTheDocument();
+    expect(screen.getByText('No policy check open')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Steps' }).closest('[data-surface="rail"]')).not.toBeNull();
   });
 

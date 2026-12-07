@@ -44,7 +44,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   // Version 2 retest: switching to counter-only removed app-only households, so the side-effect banner appears.
   server.exampleUpTo = 2;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText(/This change removes \d+ households? that could claim before\./);
   await expectNoHorizontalOverflow(page);
@@ -52,7 +52,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   // Version 3 retest: allowing app or counter restores app-only households, so no side-effect banner is shown.
   server.exampleUpTo = undefined;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 3' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/This change removes/)).toHaveCount(0);

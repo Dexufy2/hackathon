@@ -92,7 +92,7 @@ function DoneActions({ doneReason = '', onSeeIssues }: RunActionsProps) {
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-3">
       <JobProgressLine status="done" runningText={testRunWords.running} doneText={testRunWords.finished(doneReason)} className="min-w-0 flex-1" />
-      <Button onClick={onSeeIssues}>{testRunWords.seeIssues}</Button>
+      <Button variant="outline" onClick={onSeeIssues}>{testRunWords.seeIssues}</Button>
     </div>
   );
 }

@@ -64,14 +64,14 @@ beforeEach(() => {
 });
 afterEach(realBrowser);
 
-/** Types the new wording, ticks the first intent and presses Create version 2 and retest. */
+/** Types the new wording, ticks the first intent and presses Save as version 2 and retest. */
 async function createVersion2() {
   const editor = await screen.findByRole('textbox', { name: 'Your new wording' });
   await userEvent.clear(editor);
   await userEvent.click(editor);
   await userEvent.paste(NEW_TEXT);
   await userEvent.click(screen.getByRole('checkbox', { name: 'Add another way to complete a step' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save as version 2 and retest' }));
 }
 
 describe('RefineRoute', { timeout: 20000 }, () => {
@@ -209,7 +209,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
       return ok(RETEST);
     });
     openStep('refine?issue=CZ-001', <RefineRoute />);
-    expect(await screen.findByText('Applying your answers uses AI credit.')).toBeInTheDocument();
+    expect(await screen.findByText('Applying your answers uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(await screen.findByText('The retest screen')).toBeInTheDocument();
     expect(confirmReading).toHaveBeenCalledWith('p1', { usesAi: true });
@@ -231,12 +231,17 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(retestVersion).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps a change waiting for its retest on screen, and says why when the address asked for another issue', async () => {
+  it('keeps a change waiting for its retest on screen, and lets the officer review it or go back when the address asked for another issue', async () => {
     const other: Issue = { ...ISSUE, id: 'CZ-002', clauseId: '4', title: 'Income line unclear' };
     shell.saved = projectWith({ versions: [V1, version2([QUESTION])], issues: [ISSUE, other] });
-    openStep('refine?issue=CZ-002', <RefineRoute />);
-    expect(await screen.findByText('Version 2 needs its retest before CZ-002 can be changed, so its change is shown here.')).toBeInTheDocument();
+    const router = openStep('refine?issue=CZ-002', <RefineRoute />);
+    expect(await screen.findByText("Version 2 (for CZ-001) hasn't been retested yet.")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go back to CZ-002' })).toHaveAttribute('href', '/projects/p1/issues/CZ-002');
     expect(getIssue).toHaveBeenCalledWith('p1', 'CZ-001');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Review and retest version 2' }));
+    expect(router.state.location.search).toBe('?issue=CZ-001');
+    expect(screen.queryByText("Version 2 (for CZ-001) hasn't been retested yet.")).not.toBeInTheDocument();
   });
 
   it('words a refusal to start Suggest a wording for the officer', async () => {
@@ -277,7 +282,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     await userEvent.paste('Households under RM5,000 qualify.');
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Add another way to complete a step' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save as version 2 and retest' }));
     expect(startVersion).toHaveBeenCalledWith('p1', {
       edits: [
         { clauseId: '10', newText: NEW_TEXT },

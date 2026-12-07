@@ -61,7 +61,7 @@ describe('PopulationScreen', () => {
     expect(screen.getByRole('radio', { name: /Public data/ })).toBeChecked();
     expect(screen.getByText('Test against official DOSM statistics for the places you choose.')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Our own list/ })).not.toBeChecked();
-    expect(screen.getByText("Upload your organisation's list as a CSV. Rows stay on this computer.")).toBeInTheDocument();
+    expect(screen.getByText("Upload your organisation's list as a CSV. It is saved with this policy check, and its rows are never sent to the AI.")).toBeInTheDocument();
   });
 
   it('starts the evidence on the first chosen place, then follows the place pointed at', async () => {
@@ -87,7 +87,7 @@ describe('PopulationScreen', () => {
     const view = props();
     render(<PopulationScreen {...view} />);
     const start = screen.getByRole('button', { name: 'Start testing' });
-    expect(start).toHaveAccessibleDescription('Uses AI credit.');
+    expect(start).toHaveAccessibleDescription(/Uses AI · adds to Spent so far \(USD\)\./);
     await userEvent.click(start);
     expect(view.start.onStart).toHaveBeenCalledOnce();
   });
@@ -96,7 +96,7 @@ describe('PopulationScreen', () => {
     const view = props({}, { replacesSuite: true });
     render(<PopulationScreen {...view} />);
     await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
-    const question = screen.getByRole('group', { name: 'This replaces the test citizens from the last run. Citizens you added stay.' });
+    const question = screen.getByRole('group', { name: 'This replaces the test citizens from the last run.' });
     expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     expect(view.start.onStart).not.toHaveBeenCalled();
 
@@ -146,7 +146,7 @@ describe('PopulationScreen', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Public data/ }));
     const question = screen.getByRole('group', { name: 'Switch to Public data?' });
     expect(question).toHaveAccessibleDescription(
-      'The places you choose replace households.csv for the next test. The file stays on this computer until you upload another.',
+      'The places you choose replace households.csv for the next test. The file stays saved with this policy check until you upload another.',
     );
     expect(question).toHaveAttribute('data-tone', 'default');
     await userEvent.click(within(question).getByRole('button', { name: 'Switch to Public data' }));
@@ -178,5 +178,27 @@ describe('PopulationScreen', () => {
 
     rerender(<PopulationScreen {...props({ mode: 'private', ownList: ownList({ ...loaded, inUse: true, check: checked(1228) }) })} />);
     expect(start()).toBeEnabled();
+  });
+
+  it('shows the pre-launch summary for public data, skips microsim truthfully for own lists, and hides it while disabled', () => {
+    const { rerender } = render(<PopulationScreen {...props()} />);
+    expect(screen.getByText('When you start testing, Civic Zero will:')).toBeInTheDocument();
+    expect(screen.getByText('Simulate 100 citizens from Selangor, Kuala Lumpur and Sarawak, each walking through every step of the policy (detailed journeys).')).toBeInTheDocument();
+    expect(screen.getByText('Estimate the effect on 10,000 households in Selangor, Kuala Lumpur and Sarawak, built from DOSM data (statistical estimate).')).toBeInTheDocument();
+    expect(screen.getByText('Run up to 3 rounds. The last 2 look for edge cases the first round missed.')).toBeInTheDocument();
+
+    rerender(<PopulationScreen {...props({ places: { ...props().places, selected: [] } })} />);
+    expect(screen.queryByText('When you start testing, Civic Zero will:')).not.toBeInTheDocument();
+
+    rerender(
+      <PopulationScreen
+        {...props({
+          mode: 'private',
+          ownList: ownList({ fileName: 'households.csv', columns: ['pendapatan'], inUse: true, check: checked(1228) }),
+        })}
+      />,
+    );
+    expect(screen.getByText('Simulate 1,228 rows of your list as citizens, each walking through every step of the policy (detailed journeys).')).toBeInTheDocument();
+    expect(screen.getByText('Skip the 10,000-household statistical estimate, which needs public DOSM data rather than your own list.')).toBeInTheDocument();
   });
 });

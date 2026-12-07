@@ -45,6 +45,11 @@ export function isFiltering(filters: IssueFilters): boolean {
   return filters.severity !== 'all' || filters.type !== 'all' || filters.status !== 'all';
 }
 
+/** Counts how many of the three filters are on, for the More filters badge. */
+export function activeFilterCount(filters: IssueFilters): number {
+  return [filters.severity, filters.type, filters.status].filter((value) => value !== 'all').length;
+}
+
 /** Computes executive triage counts across all issues for the top summary bar. */
 export function summarizeIssues(issues: readonly Issue[]): IssueSummary {
   let critical = 0;

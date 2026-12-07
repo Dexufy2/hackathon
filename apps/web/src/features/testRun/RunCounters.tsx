@@ -1,14 +1,13 @@
 import { useRef } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
-import { FactTag } from '@components/FactTag/FactTag';
 import { testRunWords } from '@constants/copy';
-import { rateText, ringgitText, type RunFigures } from './runView';
+import type { RunFigures } from './runView';
 
 gsap.registerPlugin(useGSAP);
 
 // The run's summary counters displayed as a clean, scannable horizontal metric strip: situations tested (with no-data
-// note), citizens tested, issues by type, and run spend in ringgit (tagged as assumed for the fixed exchange rate).
+// note), simulated citizens, issues by type, and what the run spent in US dollars, the top bar's currency.
 // Gently settles updated counter values while a live run streams new rounds.
 
 interface RunCountersProps {
@@ -56,7 +55,7 @@ export function RunCounters({ figures, liveRunning = false }: RunCountersProps) 
       )}
       <li className="rounded-control border border-hairline bg-subtle px-4 py-3">
         <p data-counter-value className="text-body font-semibold tabular-nums text-ink">
-          {testRunWords.citizensTested(citizensTested)}
+          {testRunWords.citizensLens(citizensTested)}
         </p>
       </li>
       <li className="rounded-control border border-hairline bg-subtle px-4 py-3">
@@ -66,12 +65,9 @@ export function RunCounters({ figures, liveRunning = false }: RunCountersProps) 
       </li>
       <li className="rounded-control border border-hairline bg-subtle px-4 py-3">
         <p data-counter-value className="text-body font-semibold text-ink">
-          <span className="font-num tabular-nums">{testRunWords.ringgit(ringgitText(costUsd))}</span> {testRunWords.spent}
+          {testRunWords.runCostLabel} <span className="font-num tabular-nums">{testRunWords.runCost(costUsd)}</span>
         </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-muted">
-          <span>{testRunWords.rate(rateText())}</span>
-          <FactTag source="assumed" />
-        </p>
+        <p className="mt-1 text-meta text-ink-muted">{testRunWords.runCostNote}</p>
       </li>
     </ul>
   );

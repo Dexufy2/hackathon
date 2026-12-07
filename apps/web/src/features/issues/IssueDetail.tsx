@@ -11,7 +11,7 @@ import { Pane } from '@components/Pane/Pane';
 import { RecordChange } from '@components/RecordChange/RecordChange';
 import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
 import { Button } from '@components/ui/button';
-import { issuesWords, words } from '@constants/copy';
+import { issueTypeHelp, issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
 import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
 
@@ -80,7 +80,7 @@ interface IssueHeroHeaderProps {
   refineHref: string;
 }
 
-/** Hero header: issue badges, clause pill, bold title, reach, and up-front Suggest a fix + Copy link actions. */
+/** Hero header: issue badges, clause pill, the plain line saying what the issue's type means, bold title, reach, and up-front Suggest a fix + Copy link actions. */
 function IssueHeroHeader({ issue, reach, headingId, link, refineHref }: IssueHeroHeaderProps) {
   return (
     <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -94,6 +94,7 @@ function IssueHeroHeader({ issue, reach, headingId, link, refineHref }: IssueHer
           <IssueTypeTag type={issue.type} />
           <ClauseChip clauseId={issue.clauseId} />
         </div>
+        <p className="mt-1.5 text-meta text-ink-muted">{issueTypeHelp[issue.type](issue.clauseId)}</p>
         <h2 id={headingId} className="mt-2.5 text-section tracking-[-0.02em] text-ink">
           {issue.title}
         </h2>

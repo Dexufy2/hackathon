@@ -3,18 +3,18 @@ import type { StateCode } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
-import { populationWords } from '@constants/copy';
+import { populationWords, stateNames } from '@constants/copy';
 import { CsvMapping } from './CsvMapping';
 import { EvidencePanel } from './EvidencePanel';
 import { ModeChoice } from './ModeChoice';
 import { PlacePicker } from './PlacePicker';
 import { QualityCheck } from './QualityCheck';
 import { StartTesting } from './StartTesting';
-import type { OwnListView, PlacesView, PopulationMode, StartView, SwitchConsequence } from './populationTypes';
+import type { LaunchFacts, OwnListView, PlacesView, PopulationMode, StartView, SwitchConsequence } from './populationTypes';
 
 // The Population screen, drawn from props alone: the mode choice cards across the top, then a fluid two-column
 // workspace pairing either PlacePicker + sticky EvidencePanel (Public data) or CsvMapping + sticky QualityCheck
-// (Our own list), with "Start testing" anchored in the primary panel's action bar.
+// (Our own list), with "Start testing" and its pre-launch summary anchored in the primary panel's action bar.
 
 const w = populationWords;
 
@@ -40,7 +40,9 @@ export function PopulationScreen({ locked, onOpenPrepare, mode, onModeChange, pl
     places.onChange(next);
   };
 
-  const startButton = <StartTesting {...start} disabledReason={startWaitsFor(mode, places, ownList)} />;
+  const startButton = (
+    <StartTesting {...start} disabledReason={startWaitsFor(mode, places, ownList)} launch={launchFacts(mode, places, ownList)} />
+  );
   return (
     <div className="flex flex-col gap-gutter">
       <ModeChoice mode={mode} consequence={switchConsequence(mode, places, ownList)} onChange={onModeChange} />
@@ -84,6 +86,13 @@ function startWaitsFor(mode: PopulationMode, places: PlacesView, ownList: OwnLis
   if (check.status === 'checking') return w.waitForCheck;
   if (check.status === 'done' && check.summary.accepted === 0) return w.noneUsable;
   return ownList.inUse && check.status === 'done' ? undefined : w.useListFirst;
+}
+
+/** Gathers what the pre-launch summary names: the chosen places, or how many of the list's rows can be used. */
+function launchFacts(mode: PopulationMode, places: PlacesView, ownList: OwnListView): LaunchFacts {
+  if (mode === 'public') return { mode, places: places.selected.map((code) => stateNames[code]) };
+  const { check } = ownList;
+  return { mode, rows: check.status === 'done' ? check.summary.accepted : ownList.savedRows };
 }
 
 /** Says what switching away from the current mode does, or null when the mode holds no choice yet. Leaving public data

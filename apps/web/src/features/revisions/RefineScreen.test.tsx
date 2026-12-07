@@ -50,10 +50,10 @@ describe('RefineScreen', () => {
     expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
     const editor = screen.getByRole('textbox', { name: 'Your new wording' });
     expect(editor).toHaveValue(CLAUSE.text);
-    const create = screen.getByRole('button', { name: 'Create version 2 and retest' });
+    const create = screen.getByRole('button', { name: 'Save as version 2 and retest' });
     expect(create).toBeDisabled();
     expect(screen.getByText('Change the wording and pick what it should do.')).toBeInTheDocument();
-    expect(screen.getByText('Reading the new wording uses AI credit.')).toBeInTheDocument();
+    expect(screen.getByText('Reading the new wording uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
 
     await userEvent.clear(editor);
     await userEvent.type(editor, NEW_TEXT);
@@ -94,7 +94,7 @@ describe('RefineScreen', () => {
     expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
     expect(screen.getByText('Edited from a suggestion by AI. Not approved yet.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Add another way to complete a step' })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Create version 2 and retest' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save as version 2 and retest' })).toBeEnabled();
     expect(screen.getByText('Bob can claim at a counter.')).toBeInTheDocument();
   });
 
@@ -168,7 +168,7 @@ describe('RefineScreen', () => {
 
   it('runs the retest once every question is answered', async () => {
     const { props } = renderRefine({ phase: { kind: 'read', version: readVersion(true) } });
-    expect(screen.queryByText('Applying your answers uses AI credit.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Applying your answers uses AI · adds to Spent so far (USD).')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(props.onRetest).toHaveBeenCalledOnce();
   });
@@ -177,7 +177,7 @@ describe('RefineScreen', () => {
     const version = readVersion();
     const question = { ...version.model.questions[0]!, answer: { kind: 'not_sure' as const } };
     renderRefine({ phase: { kind: 'read', version: { ...version, model: { ...version.model, questions: [question] } } } });
-    expect(screen.getByText('Applying your answers uses AI credit.')).toBeInTheDocument();
+    expect(screen.getByText('Applying your answers uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
   });
 
   it('offers Try again only when the retest itself stopped', () => {
@@ -235,7 +235,7 @@ describe('RefineScreen', () => {
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Change who qualifies' }));
     expect(screen.getByText('1 intent chosen')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Create version 2 and retest' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save as version 2 and retest' }));
 
     expect(props.onCreate).toHaveBeenCalledWith(expect.objectContaining({
       primaryChanged: false,

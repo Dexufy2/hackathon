@@ -154,7 +154,7 @@ describe('PrepareScreen', () => {
     const { container } = render(<PrepareScreen {...props({ version: null, uploadError: SCANNED, onFile })} />);
     expect(screen.getByText(SCANNED)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeInTheDocument();
-    expect(screen.getByText('Reading the PDF uses AI, so it adds to Spent so far.')).toBeInTheDocument();
+    expect(screen.getByText('Reading the PDF uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
     const pdf = new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' });
     await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, pdf);
     expect(onFile).toHaveBeenCalledWith(pdf);
@@ -193,7 +193,7 @@ describe('PrepareScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Replace the policy file' }));
     const ask = screen.getByRole('group', { name: 'Replace the policy document?' });
     expect(within(ask).getByText(
-      'The reading, your answers and every later step of this project are cleared. Reading the PDF uses AI, so it adds to Spent so far.',
+      'The reading, your answers and every later step of this policy check are cleared. Reading the PDF uses AI · adds to Spent so far (USD).',
     )).toBeInTheDocument();
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Replace the policy file' })).toHaveFocus();
@@ -218,7 +218,7 @@ describe('PrepareScreen', () => {
   it('says Confirm uses AI when an answer is Clarify or Not sure, and not otherwise', () => {
     const withNotSure = OPEN.map((question): Question => ({ ...question, answer: { kind: 'not_sure' } }));
     const { unmount } = render(<PrepareScreen {...props({ version: version({ model: model(withNotSure) }) })} />);
-    const note = 'Confirming uses AI, so it adds to Spent so far.';
+    const note = 'Confirming uses AI · adds to Spent so far (USD).';
     expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription(note);
     unmount();
     const confirmOnly = OPEN.map((question): Question => ({ ...question, answer: { kind: 'confirm' } }));
@@ -280,7 +280,7 @@ describe('PrepareScreen', () => {
   });
 
   it('says beside every Try again that reading again uses AI, also when a reading is already on screen', () => {
-    const usesAi = 'Reading the PDF uses AI, so it adds to Spent so far.';
+    const usesAi = 'Reading the PDF uses AI · adds to Spent so far (USD).';
     const failed = { type: 'failed' as const, kind: 'connection_lost', message: 'The live link to the reading broke.' };
     const { unmount } = render(<PrepareScreen {...props({ job: { state: 'failed', failed } })} />);
     expect(screen.getByRole('region', { name: 'Clauses as understood' })).toBeInTheDocument();

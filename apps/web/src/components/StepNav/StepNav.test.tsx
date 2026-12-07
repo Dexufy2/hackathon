@@ -48,7 +48,7 @@ describe('StepNav', () => {
     renderNav('p1', MIDWAY);
     const nav = screen.getByRole('navigation', { name: 'Steps' });
     const names = within(nav).getAllByRole('listitem').map((item) => item.textContent?.split(/Done|You are here|Ready|Locked/)[0]?.trim());
-    expect(names).toEqual(['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Retest', 'Report']);
+    expect(names).toEqual(['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Results', 'Report']);
   });
 
   it('links done, current and ready steps to their screens, with the state word in the link', () => {
@@ -68,7 +68,7 @@ describe('StepNav', () => {
     const nav = screen.getByRole('navigation', { name: 'Steps' });
     expect(nav).toHaveAttribute('aria-busy', 'true');
     expect(within(nav).getAllByRole('listitem').map((item) => item.textContent)).toEqual(
-      ['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Retest', 'Report'],
+      ['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Results', 'Report'],
     );
     expect(within(nav).queryAllByRole('link')).toHaveLength(0);
     expect(within(nav).queryByText(/Locked/)).not.toBeInTheDocument();
@@ -131,5 +131,21 @@ describe('StepNav', () => {
     update({ ...MIDWAY, retest: 'ready' });
     expect(Number(markerPart('marker', 'retest')?.style.opacity)).toBeLessThan(1);
     expect(Number(markerPart('lock', 'retest')?.style.opacity)).toBeGreaterThan(0);
+  });
+
+  it('shows a numbered preview with no links and no "You are here" on Home', () => {
+    render(
+      <MemoryRouter>
+        <StepNav projectId={null} current="prepare" states={NO_PROJECT} preview />
+      </MemoryRouter>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Steps' });
+    expect(within(nav).getByText('Every policy check follows these steps.')).toBeInTheDocument();
+    expect(within(nav).queryAllByRole('link')).toHaveLength(0);
+    expect(within(nav).queryByText('You are here')).not.toBeInTheDocument();
+    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(0);
+    expect(within(nav).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Prepare Step 1', 'Population Step 2', 'Test Step 3', 'Issues Step 4', 'Refine Step 5', 'Results Step 6', 'Report Step 7',
+    ]);
   });
 });

@@ -50,6 +50,7 @@ function ProjectTestRun({ project, reload, steps, setStatusLine, setRunCostUsd }
       resuming={job.resuming}
       resumeError={job.resumeError}
       onSeeIssues={() => void navigate(`/projects/${encodeURIComponent(project.id)}/issues`)}
+      onOpenReport={() => void navigate(`/projects/${encodeURIComponent(project.id)}/report`)}
     />
   );
 }

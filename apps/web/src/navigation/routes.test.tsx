@@ -90,15 +90,16 @@ afterEach(() => {
 });
 
 describe('routes', () => {
-  it('opens Home with no project: Prepare ready, the rest locked, and the spend pill', async () => {
+  it('opens Home with no project: preview rail with all seven steps, and the spend pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Prepare' })).toBeInTheDocument();
-    expect(screen.getByText('No project open')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your policy checks' })).toBeInTheDocument();
+    expect(screen.queryByText('Step 1 of 7')).not.toBeInTheDocument();
+    expect(screen.getByText('No policy check open')).toBeInTheDocument();
     expect(screen.getByText('No policy yet')).toBeInTheDocument();
     // Home's own screen renders inside the shell's main region.
     await screenInMain();
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
+    expect(screen.getByText('Every policy check follows these steps.')).toBeInTheDocument();
     expect((await within(screen.getByRole('banner')).findByText(/Spent so far/)).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
   });
 
@@ -137,7 +138,7 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/', 'Prepare'],
+    ['/', 'Your policy checks'],
     ['/projects/p1/prepare', 'Prepare'],
     ['/projects/p1/population', 'Population'],
     ['/projects/p1/issues', 'Issues'],
@@ -161,7 +162,7 @@ describe('routes', () => {
 
   it.each([
     ['/projects/p1/refine', 'Refine', 'Locked. Find an issue to unlock'],
-    ['/projects/p1/retest', 'Retest', 'Locked. Change a clause to unlock'],
+    ['/projects/p1/retest', 'Results', 'Locked. Change a clause to unlock'],
   ])('renders the locked step %s inside the shell, with the rail saying what unlocks it', async (url, title, unlockLine) => {
     openAt(url);
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
@@ -174,7 +175,7 @@ describe('routes', () => {
     projectAnswer = { status: 404, body: { error: 'This project no longer exists.' } };
     openAt('/projects/p1/test');
     expect(await screen.findByText('This project no longer exists.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go back to your tests' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Go back to your policy checks' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     projectAnswer = { status: 200, body: testedProject() };
     await act(async () => screen.getByRole('button', { name: 'Try again' }).click());

@@ -12,16 +12,16 @@ import type { JobEvent } from '@domain/jobs';
 import type { SituationCell, SituationKey } from '@domain/situation';
 import { ActivityFeed } from './ActivityFeed';
 import { CitizenBrowser } from './CitizenBrowser';
-import { CompletionRouteBar } from './CompletionRouteBar';
 import { feedLines, type FeedLine } from './feedSentences';
 import { buildLiveTestStage } from './liveStageState';
 import { RunActions } from './RunActions';
 import { RunCounters } from './RunCounters';
 import {
-  cellsOf, figuresOf, headerOf, latestProgress, latestProgressEvent, standingOf, type RunFigures,
+  cellsOf, figuresOf, headerOf, latestProgress, latestProgressEvent, standingOf, verdictFactsOf, type RunFigures,
 } from './runView';
 import { SituationPanel } from './SituationPanel';
 import { testRunUiWords } from './testRunCopy';
+import { TestVerdict } from './TestVerdict';
 import { TestViewTabs, type TestViewTab } from './TestViewTabs';
 import { useAutoRouteToIssues } from './useAutoRouteToIssues';
 import { useFocusKeeper } from './useFocusKeeper';
@@ -29,7 +29,8 @@ import { usePanelTransition } from './usePanelTransition';
 
 // The Test screen: while a live test runs, displays a focused viewport-centered StageLoader with real backend stage
 // steps, live citizen progress, compact KPI pills, latest activity ticker, and Stop control; once finished or stopped,
-// displays the completion auto-route bar (after a watched live run), Progress command card, and tabbed workspace.
+// leads with a one-line verdict (what the test found, with Review issues as the primary action), then the Progress
+// command card and tabbed workspace.
 
 const RECENT_PREVIEW_COUNT = 4;
 const ACTION_CONTROLS = '[data-run-actions] button:not([disabled]), [data-run-actions] a[href], [data-run-actions] [tabindex]:not([tabindex="-1"])';
@@ -56,6 +57,8 @@ export interface TestRunScreenProps {
   resuming?: boolean;
   resumeError?: string;
   onSeeIssues?: () => void;
+  /** Opens the Report, offered from the verdict when the test found no issues. */
+  onOpenReport?: () => void;
 }
 
 /** Hands focus to the new RunActions control when switching between the live StageLoader and the completed workspace. */
@@ -123,10 +126,17 @@ export function TestRunScreen(props: TestRunScreenProps) {
     );
   }
 
+  const verdict = standing.phase === 'done' && run ? verdictFactsOf(run, issues) : null;
   return (
     <div ref={screenRef} className="flex min-w-0 flex-col gap-gutter">
-      {autoRoute.active && (
-        <CompletionRouteBar onOpenNow={autoRoute.openNow} onStay={autoRoute.cancel} />
+      {verdict && (
+        <TestVerdict
+          verdict={testRunUiWords.verdict(verdict)}
+          hasIssues={verdict.issues > 0}
+          fresh={autoRoute.active}
+          onReviewIssues={props.onSeeIssues}
+          onOpenReport={props.onOpenReport}
+        />
       )}
       {stopped && <Banner tone="warning" title={standing.stopReason || jobWords.stoppedEarly} />}
       {showProgressBar && (
@@ -163,7 +173,7 @@ function LiveMetricPills({ figures }: { figures: RunFigures }) {
   return (
     <ul aria-label={testRunWords.progress} className="flex flex-wrap gap-2">
       <li className="rounded-control border border-hairline bg-subtle px-3 py-1.5 text-meta font-semibold tabular-nums text-ink">
-        {testRunWords.citizensTested(citizensTested)}
+        {testRunWords.citizensLens(citizensTested)}
       </li>
       {coverage && (
         <li className="inline-flex flex-wrap items-center gap-1.5 rounded-control border border-hairline bg-subtle px-3 py-1.5 text-meta tabular-nums text-ink">
@@ -256,12 +266,7 @@ function CompletedWorkspace(props: CompletedWorkspaceProps) {
             header={
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-title text-ink">{testRunUiWords.citizensTab}</h2>
-                    <span className="rounded-tag bg-subtle px-2 py-0.5 font-num text-caption tabular-nums text-ink-muted">
-                      {citizenCount}
-                    </span>
-                  </div>
+                  <h2 className="text-title text-ink">{testRunWords.citizensLens(citizenCount)}</h2>
                   <p className="mt-1 text-meta text-ink-muted">{testRunUiWords.citizensSubtitle}</p>
                 </div>
               </div>

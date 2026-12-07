@@ -8,7 +8,7 @@ import { forgetJob, recallJob, rememberJob, type RememberedJob } from './jobMemo
 import { newCallsCost } from './refineFacts';
 import type { SuggestionView } from './SuggestionSlot';
 
-// "Suggest a wording": the fix job for one issue. It starts the job (AI credit, reasoning tier), follows it, and gives
+// "Suggest a wording": the fix job for one issue. It starts the job (it uses AI), follows it, and gives
 // the suggestion it returns, or the one the API kept from an earlier press. A used-up AI budget is shown in the API's
 // own words, since they say how to raise the limit; any other failure, including a refusal to start, is worded for the
 // officer. Once the job ends, the project is reloaded so the top bar can show what the suggestion cost.

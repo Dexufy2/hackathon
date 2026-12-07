@@ -438,13 +438,14 @@ describe('TestRunRoute', () => {
     expect(FakeEventSource.instances.map((source) => source.url)).toEqual([eventsUrl('j-5'), eventsUrl('j-5')]);
   });
 
-  it('shows the completion preview banner after a live run finishes without auto-redirecting, and opens Issues on click', async () => {
+  it('shows the verdict banner after a live run finishes without auto-redirecting, and opens Issues on click', async () => {
     vi.useFakeTimers();
     saved = projectWith([runOf({ status: 'done' })]);
     const savedRouter = openTestStep();
     await act(() => vi.advanceTimersByTimeAsync(3500));
     expect(savedRouter.state.location.pathname).toBe('/projects/p1/test');
-    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+    expect(screen.getByText('Version 1: No issues found in what we tested.')).toBeInTheDocument();
+    expect(screen.getByText('Version 1: No issues found in what we tested.').closest('[role="status"]')).toBeNull();
 
     const liveRouter = openTestStep(false, { jobId: 'j-live' });
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -452,14 +453,16 @@ describe('TestRunRoute', () => {
     saved = projectWith([runOf({ id: 'run-live', status: 'done' })]);
     latestStream().send({ type: 'done', data: { runId: 'run-live' } });
     await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(screen.getByText('Test finished — ready to review')).toBeInTheDocument();
+    expect(
+      screen.getAllByText('Version 1: No issues found in what we tested.').some((el) => el.closest('[role="status"]') !== null),
+    ).toBe(true);
 
     // Never redirects automatically so the officer can preview the Test results first.
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(liveRouter.state.location.pathname).toBe('/projects/p1/test');
 
     vi.useRealTimers();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Issues' }));
-    expect(liveRouter.state.location.pathname).toBe('/projects/p1/issues');
+    await userEvent.setup().click(screen.getAllByRole('button', { name: 'Go to Report' }).at(-1)!);
+    expect(liveRouter.state.location.pathname).toBe('/projects/p1/report');
   });
 });

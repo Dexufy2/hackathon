@@ -13,7 +13,7 @@ export type DecideHandler = (citizenId: string, decision: ChangeDecision['decisi
 interface SideEffectBannerProps {
   result: RetestResult;
   citizens: Citizen[];
-  /** Records "This is intended" (approve) or "Undo this change" (reject); left out, the banner only lists them. */
+  /** Records "This is intended" (approve) or "Fix this in the next version" (reject); left out, the banner only lists them. */
   onDecide?: DecideHandler;
   className?: string;
 }

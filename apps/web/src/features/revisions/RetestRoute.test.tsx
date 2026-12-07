@@ -59,7 +59,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
   it('says what unlocks the step while it is locked', () => {
     shell.saved = projectWith([], { versions: [version(1, V1)] });
     openStep('retest', <RetestRoute />, { retest: 'locked' });
-    expect(screen.getByRole('heading', { level: 2, name: 'Retest' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Results' })).toBeInTheDocument();
     expect(screen.getByText('Change a clause to unlock.')).toBeInTheDocument();
   });
 

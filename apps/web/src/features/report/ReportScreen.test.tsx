@@ -99,7 +99,7 @@ describe('ReportScreen', () => {
     const user = userEvent.setup();
     render(<ReportScreen report={NOT_WRITTEN} onWrite={onWrite} />);
     const write = screen.getByRole('button', { name: 'Write the summary' });
-    expect(write).toHaveAccessibleDescription('This uses AI (the reasoning model), so it adds to Spent so far.');
+    expect(write).toHaveAccessibleDescription('Uses AI · adds to Spent so far (USD).');
     await user.click(write);
     expect(onWrite).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +112,7 @@ describe('ReportScreen', () => {
     expect(onWrite).not.toHaveBeenCalled();
     const ask = screen.getByRole('group', { name: 'Write the summary again?' });
     expect(ask).toHaveAccessibleDescription(
-      'The current summary and recommendations are replaced, and the AI call adds to Spent so far.',
+      'The current summary and recommendations are replaced. Uses AI · adds to Spent so far (USD).',
     );
     expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(ask).getByRole('button', { name: 'Write it again' }));

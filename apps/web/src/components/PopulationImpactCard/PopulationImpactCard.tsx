@@ -6,8 +6,8 @@ import { statusClassNames } from '@constants/theme';
 import { cn } from '@utils/cn';
 
 // OpenDOSM-weighted population impact summary: overall household projections, optional Before/After delta,
-// vulnerable-group breakdown, and per-state summary. Uses <h4> and <p> (never <h3>) so ReportSheet's
-// nine numbered <h3> section headings stay intact.
+// vulnerable-group breakdown, and per-state summary. Uses h4 and p elements (never an h3) so ReportSheet's
+// nine numbered h3 section headings stay intact.
 
 export interface PopulationImpactCardProps {
   impact: PopulationImpact;
@@ -54,7 +54,7 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 id={headingId} className="text-title text-ink">
-            {populationImpactWords.heading}
+            {isMicrosim ? populationImpactWords.microsimHeading(impact.sampleSize) : populationImpactWords.heading}
           </h4>
           <p className="text-meta text-ink-muted">{subtitle}</p>
         </div>

@@ -9,12 +9,13 @@ import { claimFinish, releaseFinish } from './jobMemory';
 import { MessagePane } from './MessagePane';
 import { RetestPending } from './RetestPending';
 import { RetestScreen } from './RetestScreen';
-import { arrivedFresh, issuesToSettle, latestConfirmed, needsRetest, retestChangeOf } from './retestFacts';
+import { arrivedFresh, issuesToSettle, latestConfirmed, needsRetest, retestChangeOf, retestVerdictOf } from './retestFacts';
 import type { MarkFixedHandler } from './SettleIssueRow';
 import type { DecideHandler } from './SideEffectBanner';
 import { useDiscovery } from './useDiscovery';
 
-// The Retest step's route element. It reads the open project from the shell and shows the latest retest: the change,
+// The Results step's route element (step 6, still at /retest so links keep working). It reads the open project from
+// the shell and shows the latest retest: a verdict with Go to Report and Start the next version, the change,
 // how every test citizen moved, the officer's calls on side effects, Mark fixed and Look for new issues. When the
 // latest confirmed version has no retest yet, it offers the one press that runs it; a retest is never run by itself,
 // since each run adds a record, and never twice at once, even when Refine's retest of it is still on its way. The top
@@ -97,6 +98,8 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
 
   /** Opens Refine to start the next version. */
   const startNextVersion = () => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`);
+  /** Leaves the fix loop for the Report. */
+  const openReport = () => void navigate(`/projects/${encodeURIComponent(project.id)}/report`);
 
   if (!result) {
     return (
@@ -123,6 +126,8 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
       onMarkFixed={onMarkFixed}
       discovery={discovery}
       onStartNextVersion={startNextVersion}
+      verdict={retestVerdictOf(project, result)}
+      onOpenReport={openReport}
     />
   );
 }

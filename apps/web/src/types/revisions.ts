@@ -8,5 +8,5 @@ export interface ClauseEdit { clauseId: ClauseId; newText: string }
 /** POST /versions: the edits, what they should do, an optional note (500 characters at most) and the issue whose AI fix was used. */
 export interface VersionInput { edits: ClauseEdit[]; intents: ChangeIntent[]; note?: string; suggestionIssueId?: string }
 
-/** POST /retests/:index/decide: approve ("This is intended") or reject ("Undo this change") one citizen's change. */
+/** POST /retests/:index/decide: approve ("This is intended") or reject ("Fix this in the next version") one citizen's change. */
 export type DecisionInput = Omit<ChangeDecision, 'at'>;

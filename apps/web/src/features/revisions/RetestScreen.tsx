@@ -9,13 +9,15 @@ import { ProblemLine } from './ProblemLine';
 import { RetestChangePanel } from './RetestChangePanel';
 import { RetestCounts } from './RetestCounts';
 import { RetestImpactDeltaCard } from './RetestImpactDeltaCard';
+import { RetestVerdict } from './RetestVerdict';
 import { SettleIssueRow, type MarkFixedHandler } from './SettleIssueRow';
 import { SideEffectBanner, type DecideHandler } from './SideEffectBanner';
 import { TransitionTable } from './TransitionTable';
-import type { IssueToSettle, RetestChange } from './retestFacts';
+import type { IssueToSettle, RetestChange, RetestVerdictFacts } from './retestFacts';
 
-// The Retest screen, laid out vertically-first for clarity at every resolution: any side-effect warning banner spans
-// the full width at the top, followed by the full-width read-only clause change card (with Start next version), and
+// The Results screen (step 6, at /retest), laid out vertically-first for clarity at every resolution: a one-line
+// verdict with the two ways out of the fix loop (Start the next version, Go to Report) at the top, then any side-effect
+// warning banner across the full width, followed by the full-width read-only clause change card, and
 // then the spacious full-width results panel holding the four-card count strip, horizontally-safe transition table,
 // touched issues with Mark fixed, and the Look for new issues action bar. Pure presentation; RetestRoute feeds it.
 
@@ -47,15 +49,20 @@ export interface RetestScreenProps {
   onMarkFixed?: MarkFixedHandler;
   discovery?: DiscoveryState;
   onStartNextVersion?: () => void;
+  /** What the version fixed and what is left, for the verdict at the top. */
+  verdict?: RetestVerdictFacts;
+  onOpenReport?: () => void;
 }
 
-/** Shows a retest vertically: any side-effect banner, the clause change summary, and the full-width results panel. */
+/** Shows a retest vertically: the verdict, any side-effect banner, the clause change summary, and the results panel. */
 export function RetestScreen(props: RetestScreenProps) {
-  const { result, citizens, change, onDecide, onStartNextVersion } = props;
+  const { result, citizens, change, onDecide, onStartNextVersion, verdict, onOpenReport } = props;
   return (
     <div className="flex flex-col gap-gutter">
+      {verdict && <RetestVerdict verdict={verdict} onStartNextVersion={onStartNextVersion} onOpenReport={onOpenReport} />}
       <SideEffectBanner result={result} citizens={citizens} onDecide={onDecide} />
-      {change && <RetestChangePanel change={change} onStartNextVersion={onStartNextVersion} />}
+      {/* With the verdict on screen, Start the next version lives there beside Go to Report. */}
+      {change && <RetestChangePanel change={change} onStartNextVersion={verdict ? undefined : onStartNextVersion} />}
       <RetestResults {...props} />
     </div>
   );
@@ -104,7 +111,7 @@ function RetestResults({ result, citizens, earlier, issues = [], fresh, onMarkFi
   );
 }
 
-/** The action bar: Look for new issues (it uses AI credit), then the search's progress line with Stop. */
+/** The action bar: Look for new issues (it uses AI), then the search's progress line with Stop. */
 function DiscoveryBar({ discovery }: { discovery: DiscoveryState }) {
   const { status, last, stopping, doneText, startError, onStart, onStop } = discovery;
   const running = status === 'running';
