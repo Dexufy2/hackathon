@@ -117,7 +117,7 @@ export function useOwnList(projectId: string, saved: Population | undefined, rel
     if (hasIncomeColumn(state.mapping)) runCheck(state.mapping);
   };
 
-  /** Keeps the list loaded but no longer the one to test: the places chosen next replace it at Start testing. */
+  /** Keeps the list loaded but no longer the one to test: the places chosen next replace it at Start simulation. */
   const onSetAside = useCallback(() => {
     mappingSaved.current = false;
     setState((current) => ({ ...current, inUse: false }));

@@ -4,7 +4,7 @@ import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { populationWords } from '@constants/copy';
 import type { PopulationMode, SwitchConsequence } from './populationTypes';
 
-// The choice at the top of Population: two radio cards, Public data or Our own list, each with its one line. Switching
+// The choice at the top of Population: two radio cards, Official DOSM data or Upload custom population, each with its one line. Switching
 // away from a mode that already holds a choice (chosen places, a loaded list) asks first, saying what the switch does;
 // the radio stays where it was until the officer confirms, and then takes focus.
 
