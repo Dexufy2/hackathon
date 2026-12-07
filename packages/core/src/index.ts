@@ -63,7 +63,7 @@ export { runJourney } from './utils/journeyRunner.js';
 export { fixtureModel, fixtureCitizens } from './utils/testFixtures.js';
 export type { PairwiseFactor } from './utils/pairwise.js';
 export { generatePairwise } from './utils/pairwise.js';
-export { buildFactorCatalogue, levelOf, listSituations, measureCoverage } from './utils/coverage.js';
+export { MIN_TEST_AGE, buildFactorCatalogue, levelOf, listSituations, measureCoverage, reachableAgeBands } from './utils/coverage.js';
 export type { CaseOptions } from './utils/citizenFactory.js';
 export { casesToCitizens, describeCitizen } from './utils/citizenFactory.js';
 export type { PickedName } from './utils/malaysianNames.js';

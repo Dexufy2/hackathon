@@ -2,7 +2,7 @@ import type { Citizen, Fact, FactKey, FactValue, HouseholdType, StateCode } from
 import { HouseholdTypeSchema } from '../types/citizen.js';
 import type { FactorKey } from '../types/coverage.js';
 import type { Condition, PolicyModel } from '../types/policy.js';
-import { conditionsOn, numConditions } from './coverage.js';
+import { MIN_TEST_AGE, conditionsOn, numConditions } from './coverage.js';
 import { readChoice, readFlag, readNumber } from './factReader.js';
 import { pickName } from './malaysianNames.js';
 import type { NumCondition } from './rulesEngine.js';
@@ -21,10 +21,12 @@ type Levels = Partial<Record<FactorKey, string>>;
 type TypeCondition = Extract<Condition, { field: 'householdType' }>;
 interface CaseContext { levels: Levels; model: PolicyModel; target: Condition[]; seed: number; states?: StateCode[] }
 
-// A band level becomes an amount: under the limit by `gap` (rounded to `unit`), on it, or just over it.
+// A band level becomes an amount: under the limit by `gap` (rounded to `unit`), on it, or just over it, never under
+// `floor`. A level the floor makes impossible (below or at an age limit under MIN_TEST_AGE) gives no amount, so the
+// citizen takes a plausible passing value instead and reads back in the band it really stands in.
 const BANDS = {
-  householdIncome: { factor: 'incomeBand', gap: 770, unit: 10 },
-  age: { factor: 'ageBand', gap: 5, unit: 1 },
+  householdIncome: { factor: 'incomeBand', gap: 770, unit: 10, floor: 0 },
+  age: { factor: 'ageBand', gap: 5, unit: 1, floor: MIN_TEST_AGE },
 } as const;
 
 // Moves a value just far enough to pass one condition.
@@ -53,11 +55,15 @@ export function describeCitizen(citizen: Citizen): string[] {
   return LABELS.filter(entry => entry.applies(citizen)).map(entry => entry.label);
 }
 
-/** Turns a band level into an amount, or undefined for a level that isn't a band. */
-function bandAmount(level: string | undefined, limit: number, band: { gap: number; unit: number }): number | undefined {
-  if (level === 'below') return Math.max(0, Math.round((limit - band.gap) / band.unit) * band.unit);
-  if (level === 'at') return limit;
-  return level === 'above' ? limit + 1 : undefined;
+/** Turns a band level into an amount at or above the band's floor, or undefined for a level that isn't a band or
+ * that the floor makes impossible. */
+function bandAmount(level: string | undefined, limit: number, band: { gap: number; unit: number; floor: number }): number | undefined {
+  if (level === 'below') {
+    const amount = Math.max(band.floor, Math.round((limit - band.gap) / band.unit) * band.unit);
+    return amount < limit ? amount : undefined;
+  }
+  if (level === 'at') return limit >= band.floor ? limit : undefined;
+  return level === 'above' ? Math.max(band.floor, limit + 1) : undefined;
 }
 
 /** Moves a plausible value until it passes each condition on its field, in rule order. */
