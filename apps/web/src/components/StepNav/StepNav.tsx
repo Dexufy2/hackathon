@@ -1,15 +1,16 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ArrowRight, Check, Lock } from 'lucide-react';
 import { Link } from 'react-router';
-import { shellWords, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
+import { shellWords, stepLockedHint, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { useStepUnlockMotion } from './useStepUnlockMotion';
 
 // The step rail: the seven steps as stops on a vertical line on desktop, and a clean wrapping horizontal strip on
 // narrower viewports. Each stop shows its state twice, as a marker shape and as a word, so it never rests on colour.
-// Done, current and ready steps link to their screens; a locked step is plain text with the line that unlocks it.
-// On Home, where no policy check is open, the rail is a quiet preview of the journey: numbered names, no state words,
-// no links and no step marked "You are here".
+// Done, current and ready steps link to their screens. A locked step is plain text with one compact word, "Locked";
+// what unlocks it is a tooltip on hover and keyboard focus (and its description for screen readers), so the rail
+// carries no stacked explanatory lines. On Home, where no policy check is open, the rail is a quiet preview of the
+// journey: numbered names, no state words, no links and no step marked "Active".
 
 export interface StepNavProps {
   projectId: string | null;
@@ -94,12 +95,12 @@ function PreviewItem({ step, number, isLast }: { step: StepKey; number: number; 
 /** Shows one stop: its marker, then its name and state word as a link, or as plain text when there is nowhere to go. */
 function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
   const isCurrent = state === 'current';
-  const isLocked = state === 'locked';
+  const hint = lockHint(step, state);
   const label = (
     <>
       {stepNames[step]}{' '}
       <span className={cn('block text-caption leading-4 font-normal', isCurrent ? 'text-white/85' : 'text-rail-soft')}>
-        {stateLine(step, state)}
+        {stepStateWords[state]}
       </span>
     </>
   );
@@ -107,9 +108,9 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
     <li className={stopClasses(isLast)}>
       <StepMarker step={step} state={state} />
       {href === null ? (
-        <span className={cn('block rounded-control py-1.5 leading-[22px] font-semibold', isLocked ? 'text-white/80' : 'text-white')}>
-          {label}
-        </span>
+        hint ? <LockedLabel step={step} hint={hint}>{label}</LockedLabel> : (
+          <span className="block rounded-control py-1.5 leading-[22px] font-semibold text-white">{label}</span>
+        )
       ) : (
         <Link
           to={href}
@@ -125,6 +126,35 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
         </Link>
       )}
     </li>
+  );
+}
+
+/**
+ * A locked step's name and "Locked", reachable by keyboard, with what unlocks it as a tooltip shown on hover and focus.
+ * The tooltip is the label's description, so a screen reader hears "Population Locked" then "Locked. Confirm the
+ * reading to unlock"; title gives the same words to pointer users whose browser shows native tooltips. The drawn
+ * tooltip shows on the desktop rail only, so it never pushes the narrow top band sideways.
+ */
+function LockedLabel({ step, hint, children }: { step: StepKey; hint: string; children: ReactNode }) {
+  const tipId = `step-lock-hint-${step}`;
+  return (
+    <span className="group/lock relative block">
+      <span
+        tabIndex={0}
+        title={hint}
+        aria-describedby={tipId}
+        className="block cursor-default rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white/80 hover:bg-white/[0.06]"
+      >
+        {children}
+      </span>
+      <span
+        id={tipId}
+        role="tooltip"
+        className="pointer-events-none absolute top-full left-0 z-30 mt-1 hidden w-max max-w-[calc(var(--rail-width)-3rem)] rounded-control bg-ink px-2.5 py-1.5 text-caption leading-4 font-normal text-white shadow-overlay rail:group-focus-within/lock:block rail:group-hover/lock:block"
+      >
+        {hint}
+      </span>
+    </span>
   );
 }
 
@@ -154,8 +184,8 @@ function StepMarker({ step, state }: { step: StepKey; state: StepState }) {
   );
 }
 
-/** Writes the word under a step's name; a locked step adds the line that unlocks it, as in "Locked. Run a test to unlock". */
-function stateLine(step: StepKey, state: StepState): string {
-  if (state !== 'locked' || step === 'prepare') return stepStateWords[state];
-  return `${stepStateWords.locked}. ${stepUnlockLines[step]}`;
+/** What unlocks a locked step, as in "Locked. Run a test to unlock"; nothing for any other step. */
+function lockHint(step: StepKey, state: StepState): string | undefined {
+  if (state !== 'locked' || step === 'prepare') return undefined;
+  return stepLockedHint(stepUnlockLines[step]);
 }

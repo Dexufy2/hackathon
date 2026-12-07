@@ -90,7 +90,7 @@ test('a long Saved policy checks list renders all 20 past tests cleanly without 
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('confirm stays locked until every question is answered', async ({ page }, testInfo) => {
+test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm', async ({ page }, testInfo) => {
   const server = await mockApi(page);
 
   // Seed the example via the API, then open it from the Dashboard table.
@@ -103,12 +103,18 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
   expect(server.examplesMade, 'examples made').toBe(1);
 
-  // In the example, version 1 is already confirmed, so every clause is read and nothing is left to answer.
-  await page.getByRole('link', { name: /Prepare/ }).click();
-  const clauses = server.example?.versions[0]?.model.clauses.length ?? 0;
-  await expect(page.getByText(`${clauses} of ${clauses} clauses read`)).toBeVisible();
+  // In the example, version 1 is already confirmed: the review opens on All clauses with nothing left to answer.
+  await page.locator('aside[data-surface="rail"]').getByRole('link', { name: /^Prepare\b/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Review policy interpretation' })).toBeVisible();
+  await expect(page.getByText('Verify how Civic Zero understands your policy.')).toBeVisible();
+  const model = server.example?.versions[0]?.model;
+  const summary = page.getByRole('region', { name: 'Interpretation summary' });
+  await expect(summary.getByText(`${model?.clauses.length ?? 0} identified`)).toBeVisible();
+  await expect(summary.getByText(`${model?.rules.length ?? 0} extracted`)).toBeVisible();
+  await expect(summary.getByText('0 questions')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'All clauses' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Confirmed the reading of version 1')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirm this reading' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm & continue' })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-example.png') });
 
@@ -116,56 +122,93 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles(SAMPLE);
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
-  const confirm = page.getByRole('button', { name: 'Confirm this reading' });
+  const confirm = page.getByRole('button', { name: 'Confirm & continue' });
 
   // While reading: the count from the job's events (its chunks finish in any order), and Confirm waits.
   await expect(page.getByText('Read 1 of 13 clauses')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await expect(page.getByText('Wait for the reading to finish.')).toBeVisible();
 
-  // Read: every clause is checked, two questions are open, and Confirm stays locked with its reason. The job has left
-  // the address, so a reload would not replay it.
-  await expect(page.getByText('13 of 13 clauses read')).toBeVisible();
+  // Read: the strip counts clauses, rules and open questions; the review opens on Needs attention.
+  await expect(summary.getByText('13 identified')).toBeVisible();
+  await expect(summary.getByText('7 extracted')).toBeVisible();
+  await expect(summary.getByText('2 questions')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));
-  await expect(page.getByText('2 questions left')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Needs attention (2)' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Clarification 1 of 2')).toBeVisible();
+  await expect(page.getByText('0 of 2 questions resolved')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await expect(page.getByText('Answer the 2 questions first.')).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await page.screenshot({ path: testInfo.outputPath('prepare-questions.png') });
+  await page.screenshot({ path: testInfo.outputPath('prepare-questions.png'), fullPage: true });
 
-  // A chip brings its clause into view and focuses it without horizontal overflow.
-  await page.getByRole('button', { name: /^Clause 13: / }).click();
-  const clause13 = page.getByRole('article', { name: /^Clause 13/ });
-  await expect(clause13).toBeFocused();
-  await expect(clause13).toBeInViewport();
-  await expectNoHorizontalOverflow(page);
+  // The first clarification: no proposed reading, so no "Accept"; its source words highlight in the document.
+  const first = page.getByRole('article', { name: ASKED_OPEN.text });
+  await expect(first.getByRole('radio', { name: /Accept the proposed reading/ })).toHaveCount(0);
+  await first.getByRole('button', { name: 'View original passage' }).click();
+  const viewer = page.getByRole('region', { name: 'Original document' });
+  await expect(viewer.locator('mark', { hasText: 'without eligible children' })).toBeVisible();
 
-  // What was understood of an uncertain clause shows above its question.
-  await expect(page.getByRole('article', { name: /^Clause 6/ }).getByText(/who counts as one is unclear/)).toBeVisible();
-
-  // The question with no proposed reading offers no "Yes, that's right". Typed words hold Confirm and a careless leave.
-  const open = page.getByRole('article', { name: ASKED_OPEN.text });
-  await expect(open.getByRole('button', { name: "Yes, that's right" })).toHaveCount(0);
-  await open.getByRole('button', { name: 'Clarify' }).click();
-  await open.getByRole('textbox', { name: 'What does this clause mean?' }).fill('Children under 18 only.');
+  // Typed own words hold Confirm and a careless leave.
+  await first.getByRole('radio', { name: /Write my own reading/ }).check();
+  await first.getByRole('textbox', { name: 'What does this clause mean?' }).fill('Children under 18 only.');
   await expect(page.getByText('Save or clear your answer for clause 6 first.')).toBeVisible();
   await page.getByRole('link', { name: 'Civic Zero' }).click();
   await expect(page.getByRole('group', { name: 'Leave without saving?' })).toBeVisible();
   await page.getByRole('group', { name: 'Leave without saving?' }).getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
-  await open.getByRole('button', { name: 'Save answer' }).click();
-  await expect(page.getByText('1 question left')).toBeVisible();
-  await expect(confirm).toBeDisabled();
+
+  // "Not sure" is saved as not_sure, never as a firm reading, and stays marked as uncertain.
+  await first.getByRole('radio', { name: /Not sure/ }).check();
+  await expect(first.getByText(/stays marked as uncertain/)).toBeVisible();
+  await first.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(page.getByText('Clarification 2 of 2')).toBeVisible();
+  expect(server.project.versions[0]?.model.questions.find((q) => q.id === ASKED_OPEN.id)?.answer).toEqual({ kind: 'not_sure' });
+  await expect(page.getByText(/1 of 2 questions resolved/)).toBeVisible();
+  await expect(page.getByText('· 1 marked as uncertain')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'All clarifications' }).getByText('Marked as uncertain')).toBeVisible();
   await expect(page.getByText('Answer the last question first.')).toBeVisible();
 
-  // The last answer unlocks Confirm, which says it uses AI, since one answer is Clarify.
-  await page.getByRole('article', { name: PROPOSED.text }).getByRole('button', { name: "Yes, that's right" }).click();
-  await expect(page.getByText('0 questions left')).toBeVisible();
+  // The last clarification accepts the proposed reading, which unlocks Confirm; it says Confirm uses AI.
+  const second = page.getByRole('article', { name: PROPOSED.text });
+  await expect(second).toBeFocused();
+  await second.getByRole('radio', { name: /Accept the proposed reading/ }).check();
+  await second.getByRole('button', { name: 'Save answer' }).click();
+  await expect(page.getByRole('heading', { name: 'All questions resolved' })).toBeVisible();
+  await expect(page.getByText(/2 of 2 questions resolved/)).toBeVisible();
   await expect(confirm).toBeEnabled();
   await expect(page.getByText('Confirming uses AI · adds to Spent so far (USD).')).toBeVisible();
+
+  // All clauses: four-layer cards with the uncertainty kept visible; Extracted rules lists the real rules.
+  await page.getByRole('tab', { name: 'All clauses' }).click();
+  const clause6 = page.getByRole('article', { name: 'Clause 6' });
+  await expect(clause6.getByText('Marked as uncertain', { exact: true })).toBeVisible();
+  await expect(clause6.getByText('Not sure (marked as uncertain)')).toBeVisible();
+  await page.getByRole('article', { name: 'Clause 13' }).getByRole('button', { name: 'View original passage' }).click();
+  await expect(viewer.getByRole('combobox', { name: 'Go to page' })).toHaveValue('2');
+  await page.getByRole('tab', { name: 'Extracted rules' }).click();
+  await expect(page.getByRole('list', { name: 'Extracted rules' }).getByRole('listitem')).toHaveCount(7);
+
+  // The document zooms and hides, giving the review the full width.
+  await viewer.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(viewer.getByRole('button', { name: 'Reset zoom, now 115%' })).toBeVisible();
+  await viewer.getByRole('button', { name: 'Hide document' }).click();
+  await expect(viewer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show document' }).click();
+  await expect(page.getByRole('region', { name: 'Original document' })).toBeVisible();
+  await page.getByRole('tab', { name: /Needs attention/ }).click();
   await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(10);
-  await page.screenshot({ path: testInfo.outputPath('prepare-answered.png') });
+  await page.screenshot({ path: testInfo.outputPath('prepare-answered.png'), fullPage: true });
+
+  // At a 390 px phone width the review stacks above the document with no sideways scroll.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('prepare-mobile-390.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'All clauses' }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('prepare-mobile-390-clauses.png'), fullPage: true });
+  await page.setViewportSize(testInfo.project.use.viewport ?? { width: 1440, height: 900 });
 
   // Confirm (mocked) opens Population.
   await confirm.click();
@@ -187,7 +230,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   await expect(page.getByText(READING_USES_AI)).toBeVisible();
   const chooseAnother = page.getByRole('button', { name: 'Choose another file' });
   await expect(chooseAnother).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirm this reading' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Confirm & continue' })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-scanned.png') });
 
@@ -199,7 +242,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   chooser = page.waitForEvent('filechooser');
   await chooseAnother.click();
   await (await chooser).setFiles(SAMPLE);
-  await expect(page.getByText('13 of 13 clauses read')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Interpretation summary' }).getByText('13 identified')).toBeVisible();
   await expect(page.getByText(scanned)).toHaveCount(0);
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });

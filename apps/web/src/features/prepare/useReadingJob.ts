@@ -4,7 +4,7 @@ import type { Project, Result } from '@civic/core';
 import { homeWords } from '@constants/copy';
 import { useJobEvents, type JobEventsState } from '@hooks/useJobEvents';
 import { uploadPolicy } from '@services/policyApi';
-import type { BarJob } from './ReadingCheckBar';
+import type { BarJob } from './ReadingStatus';
 import { recallReadingJob, rememberReadingJob } from './readingJobMemory';
 import { readingCounts, readingProgress } from './readingProgress';
 

@@ -47,14 +47,14 @@ describe('StepNav', () => {
   it('lists the seven steps in order inside a Steps navigation', () => {
     renderNav('p1', MIDWAY);
     const nav = screen.getByRole('navigation', { name: 'Steps' });
-    const names = within(nav).getAllByRole('listitem').map((item) => item.textContent?.split(/Done|You are here|Ready|Locked/)[0]?.trim());
+    const names = within(nav).getAllByRole('listitem').map((item) => item.textContent?.split(/Done|Active|Ready|Locked/)[0]?.trim());
     expect(names).toEqual(['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Results', 'Report']);
   });
 
   it('links done, current and ready steps to their screens, with the state word in the link', () => {
     renderNav('p1', MIDWAY);
     expect(screen.getByRole('link', { name: 'Prepare Done' })).toHaveAttribute('href', '/projects/p1/prepare');
-    expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('href', '/projects/p1/issues');
+    expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(screen.getByRole('link', { name: 'Refine Ready' })).toHaveAttribute('href', '/projects/p1/refine');
   });
 
@@ -76,34 +76,42 @@ describe('StepNav', () => {
 
   it('marks only the current step with aria-current="step"', () => {
     renderNav('p1', MIDWAY);
-    expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('aria-current', 'step');
     const marked = screen.getByRole('navigation').querySelectorAll('[aria-current]');
     expect(marked).toHaveLength(1);
   });
 
   it('gives no aria-current to a locked step, even when its screen is open', () => {
     renderNav('p1', { ...MIDWAY, issues: 'ready' }, 'retest');
-    expect(screen.getByText('Locked. Change a clause to unlock')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip', { name: 'Locked. Change a clause to unlock' })).toBeInTheDocument();
     expect(screen.getByRole('navigation').querySelectorAll('[aria-current]')).toHaveLength(0);
   });
 
-  it('shows a locked step as plain text with the line that unlocks it, not as a link', () => {
+  it('shows a locked step as compact "Locked" text, not as a link, with what unlocks it as its tooltip', () => {
     renderNav('p1', MIDWAY);
-    expect(screen.queryByRole('link', { name: /Retest/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Locked. Change a clause to unlock')).toBeInTheDocument();
-    expect(screen.getByText('Locked. Run a test to unlock')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Results/ })).not.toBeInTheDocument();
+    const results = screen.getByText('Results').closest('[tabindex="0"]') as HTMLElement;
+    // The stop itself reads only its name and "Locked"; no explanatory line sits under it.
+    expect(results).toHaveTextContent(/^Results Locked$/);
+    expect(results).toHaveAttribute('title', 'Locked. Change a clause to unlock');
+    expect(results).toHaveAccessibleDescription('Locked. Change a clause to unlock');
+    // Keyboard users reach the hint too: the locked stop is in the Tab order, and its tooltip is its description.
+    results.focus();
+    expect(results).toHaveFocus();
   });
 
-  it('links nothing when no project is open, and gives every locked step its unlock line', () => {
+  it('links nothing when no project is open, and gives every locked step its unlock tooltip', () => {
     renderNav(null, NO_PROJECT, 'prepare');
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('Ready')).toBeInTheDocument();
+    expect(screen.getAllByText('Locked')).toHaveLength(6);
     for (const line of [
       'Confirm the reading to unlock', 'Choose who to test to unlock', 'Run a test to unlock', 'Find an issue to unlock',
       'Change a clause to unlock',
     ]) {
-      expect(screen.getAllByText(`Locked. ${line}`).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('tooltip', { name: `Locked. ${line}` }).length).toBeGreaterThan(0);
     }
+    expect(screen.queryByText(/^Locked\. /, { selector: ':not([role="tooltip"])' })).not.toBeInTheDocument();
   });
 
   it('sits on the rail surface, so its focus ring is the rail yellow', () => {
