@@ -39,6 +39,12 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
   const headingId = useId();
   const visibleGroups = impact.vulnerableGroups.filter((group) => group.sampleSize > 0);
   const showStates = impact.byState.length > 1;
+  const isMicrosim = impact.method === 'statistical_microsimulation';
+  const subtitle = isMicrosim ? populationImpactWords.microsimSubtitle : populationImpactWords.subtitle;
+  const sampleBadge = isMicrosim
+    ? populationImpactWords.microsimSampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear)
+    : populationImpactWords.sampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear);
+  const caveat = impact.caveat ?? (isMicrosim ? populationImpactWords.microsimCaveat(impact.sampleSize) : undefined);
 
   return (
     <section
@@ -50,12 +56,12 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
           <h4 id={headingId} className="text-title text-ink">
             {populationImpactWords.heading}
           </h4>
-          <p className="text-meta text-ink-muted">{populationImpactWords.subtitle}</p>
+          <p className="text-meta text-ink-muted">{subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <FactTag source="data" />
           <span className="font-num text-caption text-ink-muted tabular-nums">
-            {populationImpactWords.sampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear)}
+            {sampleBadge}
           </span>
         </div>
       </div>
@@ -162,6 +168,11 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
             </table>
           </div>
         </div>
+      )}
+      {caveat && (
+        <p className="mt-3 border-t border-hairline pt-2.5 text-meta text-ink-muted">
+          {caveat}
+        </p>
       )}
     </section>
   );

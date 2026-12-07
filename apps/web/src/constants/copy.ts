@@ -871,12 +871,17 @@ function signedPp(delta: number): string {
   return '0.0 pp';
 }
 
-// Weighted population impact card (Item 21).
+// Weighted population impact card (Item 21 & Item 22).
 export const populationImpactWords = {
   heading: 'Weighted population impact',
   subtitle: 'Estimated Malaysian households, OpenDOSM weighted',
+  microsimSubtitle: 'Estimated Malaysian households · statistical microsimulation (separate from the 100 AI-simulated citizen journeys)',
   sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
     `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
+    `${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  microsimCaveat: (sampleSize: number) =>
+    `Population estimates are modelled from ${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles and are conditional on the synthetic population model.`,
   eligible: 'Eligible (Can claim)',
   blocked: 'Blocked',
   notCovered: 'Not covered',

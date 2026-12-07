@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  fail, fixtureCitizens, fixtureModel, generateStratifiedCitizens, groupIssues, ok, runJourney,
+  computeImpactDelta, fail, fixtureCitizens, fixtureModel, generateStratifiedCitizens, groupIssues, ok, runJourney,
+  runStatisticalMicrosimulation,
   type AiCall, type Channel, type ChangeIntent, type Citizen, type Clause, type FixSuggestion, type Issue, type PolicyModel,
   type PolicyVersion, type Project, type ReadingChunk,
 } from '@civic/core';
@@ -205,7 +206,7 @@ describe('createVersion and retest', () => {
     expect((await reload(project.id)).retests).toHaveLength(2);
   });
 
-  it('computes impactDelta for stratified public suites without calling AI, and omits impactDelta in private mode', async () => {
+  it('computes 10,000-profile microsimulation impactDelta for public suites without calling AI, keeps 100-citizen replay intact, and omits impactDelta in private mode', async () => {
     const pack = await loadDataPack();
     if (!pack.ok) throw new Error(pack.error);
     const stratifiedSuite = generateStratifiedCitizens({
@@ -219,16 +220,32 @@ describe('createVersion and retest', () => {
     const sent = vi.fn();
     bedrock.setSendForTests(sent);
 
+    const v1 = version(1, ['app']);
+    const v2 = version(2, ['app', 'counter']);
     const publicProject = await makeProject(
-      { versions: [version(1, ['app']), version(2, ['app', 'counter'])] },
+      { versions: [v1, v2] },
       stratifiedSuite,
     );
     const pubResult = await retest(publicProject.id, 2);
     if (!pubResult.ok) throw new Error(pubResult.error);
     expect(sent).not.toHaveBeenCalled();
     expect(mockReread).not.toHaveBeenCalled();
-    expect(pubResult.data.impactDelta).toBeDefined();
-    expect(pubResult.data.impactDelta).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    expect(pubResult.data.transitions).toHaveLength(100);
+    const expectedBefore = runStatisticalMicrosimulation({
+      model: v1.model,
+      dataPack: pack.data,
+      states: ['SWK'],
+      seed: `${publicProject.id}:microsim`,
+      version: 1,
+    })!;
+    const expectedAfter = runStatisticalMicrosimulation({
+      model: v2.model,
+      dataPack: pack.data,
+      states: ['SWK'],
+      seed: `${publicProject.id}:microsim`,
+      version: 2,
+    })!;
+    expect(pubResult.data.impactDelta).toEqual(computeImpactDelta(expectedBefore, expectedAfter, 1, 2));
     expect(pubResult.data.impactDelta!.eligibleHouseholdsDelta).toBeGreaterThan(0);
     expect(pubResult.data.impactDelta!.blockedHouseholdsDelta).toBeLessThan(0);
     expect(pubResult.data.impactDelta!.byStateDelta).toHaveLength(1);

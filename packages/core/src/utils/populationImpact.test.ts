@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Citizen, CitizenProfile, StateCode } from '../types/citizen.js';
-import type { DataPack, StateData } from '../types/dataPack.js';
+import type { DataPack, PercentileBin, StateData } from '../types/dataPack.js';
 import { ImpactDeltaSchema, PopulationImpactSchema } from '../types/impact.js';
 import type { Journey, Outcome } from '../types/journey.js';
-import { computeImpactDelta, computePopulationImpact } from './populationImpact.js';
+import { runJourney } from './journeyRunner.js';
+import {
+  DEFAULT_MICROSIM_COUNT,
+  MICROSIM_CAVEAT,
+  computeImpactDelta,
+  computePopulationImpact,
+  runStatisticalMicrosimulation,
+} from './populationImpact.js';
+import { generateStratifiedCitizens } from './stratifiedCitizens.js';
+import { fixtureModel } from './testFixtures.js';
 
 function stateEntry(code: StateCode, name: string, households: number, year = 2024): StateData {
   return {
@@ -313,5 +322,217 @@ describe('computeImpactDelta', () => {
       { state: 'SGR', stateName: 'Selangor', eligibleHouseholdsDelta: 500000, blockedHouseholdsDelta: -500000 },
       { state: 'SBH', stateName: 'Sabah', eligibleHouseholdsDelta: 0, blockedHouseholdsDelta: 0 },
     ]);
+  });
+});
+
+function makeBins100(baseMin: number, step: number): PercentileBin[] {
+  const bins: PercentileBin[] = [];
+  for (let p = 1; p <= 100; p += 1) {
+    bins.push({
+      p,
+      min: Math.round(baseMin + (p - 1) * step),
+      max: p === 100 ? null : Math.round(baseMin + p * step - 1),
+    });
+  }
+  return bins;
+}
+
+function makeRichState(code: StateCode, name: string, households: number, internetPct: number): StateData {
+  return {
+    code,
+    name,
+    region: code === 'SBH' || code === 'SWK' || code === 'LBN' ? 'east' : 'west',
+    incomeYear: 2024,
+    incomePercentiles: makeBins100(900, 180),
+    households: { year: 2024, count: households },
+    internetAccessPct: { year: 2025, value: internetPct },
+    sources: ['https://open.dosm.gov.my/data-catalogue/hh_profile_state (2024)'],
+    domains: {
+      income: {
+        year: 2024,
+        source: 'https://open.dosm.gov.my/data-catalogue/hies_state',
+        meanMonthlyRm: 7000,
+        medianMonthlyRm: 5800,
+        expenditureMeanMonthlyRm: 4500,
+        gini: 0.36,
+      },
+      poverty: {
+        year: 2024,
+        source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+        absolutePct: 6,
+        hardcorePct: 1,
+        relativePct: 14,
+      },
+      demographics: {
+        year: 2023,
+        source: 'https://open.dosm.gov.my/data-catalogue/population_state',
+        totalPopulation: households * 3.5,
+        youthSharePct: 25,
+        workingAgeSharePct: 63,
+        seniorSharePct: 12,
+        femaleSharePct: 48.5,
+        citizenSharePct: 91,
+      },
+      labour: {
+        year: 2025,
+        source: 'https://open.dosm.gov.my/data-catalogue/lfs_state_sex',
+        participationRatePct: 70,
+        unemploymentRatePct: 3.5,
+        employed: 1000000,
+        unemployed: 35000,
+        outsideLabourForce: 450000,
+        femaleParticipationRatePct: 56,
+      },
+    },
+  };
+}
+
+const ALL_16_PACK: DataPack = {
+  builtAt: '2026-12-07T00:00:00.000Z',
+  national: {
+    code: 'MY',
+    name: 'Malaysia',
+    incomeYear: 2024,
+    incomePercentiles: makeBins100(900, 200),
+    households: { year: 2024, count: 9_104_599 },
+    sources: [],
+  },
+  states: [
+    makeRichState('JHR', 'Johor', 1_130_600, 99.0),
+    makeRichState('KDH', 'Kedah', 565_900, 96.7),
+    makeRichState('KTN', 'Kelantan', 390_500, 95.4),
+    makeRichState('MLK', 'Melaka', 303_600, 97.3),
+    makeRichState('NSN', 'Negeri Sembilan', 353_200, 97.0),
+    makeRichState('PHG', 'Pahang', 442_400, 96.1),
+    makeRichState('PRK', 'Perak', 718_500, 96.1),
+    makeRichState('PLS', 'Perlis', 94_900, 96.9),
+    makeRichState('PNG', 'Pulau Pinang', 545_100, 99.7),
+    makeRichState('SBH', 'Sabah', 806_300, 82.0),
+    makeRichState('SWK', 'Sarawak', 656_300, 88.0),
+    makeRichState('SGR', 'Selangor', 2_073_199, 99.6),
+    makeRichState('TRG', 'Terengganu', 315_500, 95.4),
+    makeRichState('KUL', 'W.P. Kuala Lumpur', 647_100, 100.0),
+    makeRichState('LBN', 'W.P. Labuan', 26_700, 99.8),
+    makeRichState('PJY', 'W.P. Putrajaya', 34_800, 100.0),
+  ],
+};
+
+describe('runStatisticalMicrosimulation', () => {
+  it('is deterministic for identical seeds, varies across seeds, stays compact, and finishes 10,000 profiles quickly', () => {
+    const allCodes = ALL_16_PACK.states.map(s => s.code);
+    const model = fixtureModel(['app']);
+
+    const t0 = Date.now();
+    const runA1 = runStatisticalMicrosimulation({
+      model,
+      dataPack: ALL_16_PACK,
+      states: allCodes,
+      seed: 'proj-1:microsim',
+      version: 1,
+    });
+    const elapsedMs = Date.now() - t0;
+
+    const runA2 = runStatisticalMicrosimulation({
+      model,
+      dataPack: ALL_16_PACK,
+      states: allCodes,
+      seed: 'proj-1:microsim',
+      version: 1,
+    });
+    const runB = runStatisticalMicrosimulation({
+      model,
+      dataPack: ALL_16_PACK,
+      states: allCodes,
+      seed: 'proj-2:microsim',
+      version: 1,
+    });
+
+    expect(runA1).not.toBeNull();
+    expect(PopulationImpactSchema.safeParse(runA1).success).toBe(true);
+    expect(runA1).toEqual(runA2);
+    expect(runA1).not.toEqual(runB);
+    expect(elapsedMs).toBeLessThan(2000);
+
+    expect(runA1!.sampleSize).toBe(DEFAULT_MICROSIM_COUNT);
+    expect(runA1!.totalHouseholds).toBe(9_104_599);
+    expect(runA1!.statesIncluded).toHaveLength(16);
+    expect(runA1!.byState).toHaveLength(16);
+    expect(runA1!.method).toBe('statistical_microsimulation');
+    expect(runA1!.caveat).toBe(MICROSIM_CAVEAT);
+
+    // Compact JSON payload: zero raw profiles or journeys retained.
+    const serialized = JSON.stringify(runA1);
+    expect(serialized.length).toBeLessThan(10_000);
+    expect(serialized).not.toContain('CZ-0001');
+  });
+
+  it('matches computePopulationImpact math exactly and supports Before/After computeImpactDelta on the same seed', () => {
+    const states: StateCode[] = ['SGR', 'SBH'];
+    const seed = 'parity-seed:microsim';
+    const v1Model = fixtureModel(['app']);
+    const v2Model = fixtureModel(['app', 'counter']);
+
+    const microV1 = runStatisticalMicrosimulation({
+      model: v1Model,
+      dataPack: ALL_16_PACK,
+      states,
+      seed,
+      version: 1,
+      count: 1000,
+    })!;
+    expect(microV1.sampleSize).toBe(1000);
+    expect(microV1.caveat).toContain('1,000 OpenDOSM synthetic profiles');
+
+    // Verify exact mathematical equivalence with computePopulationImpact over the same generated profiles.
+    const profiles = generateStratifiedCitizens({
+      dataPack: ALL_16_PACK,
+      states,
+      seed,
+      version: 1,
+      count: 1000,
+      lightweight: true,
+    });
+    const journeys = profiles.map(citizen => runJourney(v1Model, 1, citizen));
+    const expected = computePopulationImpact({
+      dataPack: ALL_16_PACK,
+      citizens: profiles,
+      journeys,
+      states,
+    })!;
+    expect({
+      sampleSize: microV1.sampleSize,
+      totalHouseholds: microV1.totalHouseholds,
+      statesIncluded: microV1.statesIncluded,
+      overall: microV1.overall,
+      byState: microV1.byState,
+      vulnerableGroups: microV1.vulnerableGroups,
+      dataYear: microV1.dataYear,
+    }).toEqual(expected);
+
+    // Adding counter route in V2 on the exact same seed increases eligible households and decreases blocked households.
+    const microV2 = runStatisticalMicrosimulation({
+      model: v2Model,
+      dataPack: ALL_16_PACK,
+      states,
+      seed,
+      version: 2,
+      count: 1000,
+    })!;
+    const delta = computeImpactDelta(microV1, microV2, 1, 2);
+    expect(ImpactDeltaSchema.safeParse(delta).success).toBe(true);
+    expect(delta.eligibleHouseholdsDelta).toBeGreaterThan(0);
+    expect(delta.blockedHouseholdsDelta).toBeLessThan(0);
+    expect(delta.byStateDelta).toHaveLength(2);
+  });
+
+  it('returns null when no matched states have valid household counts or count <= 0', () => {
+    const model = fixtureModel(['app']);
+    expect(runStatisticalMicrosimulation({ model, dataPack: ALL_16_PACK, states: [], seed: 'x' })).toBeNull();
+    expect(runStatisticalMicrosimulation({ model, dataPack: ALL_16_PACK, states: ['SGR'], seed: 'x', count: 0 })).toBeNull();
+    const zeroHouseholdsPack: DataPack = {
+      ...DATA_PACK,
+      states: [{ ...DATA_PACK.states[0]!, households: { year: 2024, count: 0 } }],
+    };
+    expect(runStatisticalMicrosimulation({ model, dataPack: zeroHouseholdsPack, states: ['SGR'], seed: 'x' })).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  fail, fixtureModel, ok,
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, fail, fixtureModel, ok,
   type AiCall, type Citizen, type Journey, type PolicyModel, type Population, type Project, type Run,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -130,7 +130,7 @@ async function reload(id: string): Promise<Project> {
 }
 
 describe('runTest', () => {
-  it('round 1 builds 100 seeded OpenDOSM stratified citizens, runs simulation, and computes populationImpact', async () => {
+  it('round 1 builds 100 seeded OpenDOSM stratified citizens, runs simulation, and computes 10,000-profile statistical microsimulation', async () => {
     mockArchitect.mockResolvedValue(proposals([]));
     const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
     let architectCallsAtRound1 = -1;
@@ -148,8 +148,14 @@ describe('runTest', () => {
     expect(mockArchitect).toHaveBeenCalledTimes(2);
     expect(mockJudge).not.toHaveBeenCalled();
     expect(run).toMatchObject({ id: 'run-1', version: 1, status: 'done', rounds: 3, stopReason: '3 rounds done', costUsd: 0.02 });
-    expect(run.populationImpact).toMatchObject({ sampleSize: 100, statesIncluded: ['SWK'] });
+    expect(run.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      statesIncluded: ['SWK'],
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
     expect(run.populationImpact?.totalHouseholds).toBeGreaterThan(0);
+    expect(JSON.stringify(run.populationImpact).length).toBeLessThan(10_000);
     const saved = await reload(project.id);
     expect(saved.runs).toEqual([run]);
     expect(saved.suite).toHaveLength(100);
@@ -159,7 +165,7 @@ describe('runTest', () => {
     expect(saved.aiLog).toHaveLength(2);
   });
 
-  it('emits live simulation progress events, keeps populationImpact unaffected by architect rounds, and computes impactDelta across versions', async () => {
+  it('emits live simulation progress events, keeps 10,000-profile microsimulation unaffected by architect rounds, and computes impactDelta across versions', async () => {
     const simCall = fakeCall(0.0434, 'citizen simulation');
     mockSim.mockImplementation(async ({ cases, onProgress }) => {
       onProgress?.(50, cases.length);
@@ -180,10 +186,15 @@ describe('runTest', () => {
     ]);
     expect(firstRun.run).toMatchObject({ id: 'run-1', version: 1, status: 'done', rounds: 2, stopReason: 'All situations tested' });
     expect(firstRun.run.costUsd).toBeCloseTo(0.0534, 6);
-    // Round 2 added 2 architect citizens (suite = 102), yet populationImpact strictly weights only the 100 stratified citizens!
+    // Round 2 added 2 architect citizens (suite = 102, journeys = 102), while populationImpact runs 10,000 profiles in memory and never stores them!
     const savedV1 = await reload(project.id);
     expect(savedV1.suite).toHaveLength(102);
-    expect(firstRun.run.populationImpact?.sampleSize).toBe(100);
+    expect(firstRun.run.journeys).toHaveLength(102);
+    expect(firstRun.run.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
     expect(firstRun.run.impactDelta).toBeUndefined();
 
     // Add confirmed Version 2 allowing counter in addition to app, and run again.
@@ -197,7 +208,12 @@ describe('runTest', () => {
     await store.saveProject(v2Project);
     const secondRun = await play(v2Project);
     expect(secondRun.run.version).toBe(2);
-    expect(secondRun.run.populationImpact?.sampleSize).toBe(100);
+    expect(secondRun.run.journeys).toHaveLength(102);
+    expect(secondRun.run.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
     expect(secondRun.run.impactDelta).toBeDefined();
     expect(secondRun.run.impactDelta).toMatchObject({ fromVersion: 1, toVersion: 2 });
     expect(secondRun.run.impactDelta!.eligibleHouseholdsDelta).toBeGreaterThan(0);

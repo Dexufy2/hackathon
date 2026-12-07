@@ -385,4 +385,34 @@ describe('generateStratifiedCitizens', () => {
       expect(citizen.profile?.stateContext).toBeUndefined();
     }
   });
+
+  it('lightweight mode preserves identical facts and core profile fields while omitting names, stories, stateContext, and provenance', () => {
+    const pack = build16StateDataPack();
+    const allCodes = pack.states.map(s => s.code);
+    const full = generateStratifiedCitizens({ dataPack: pack, states: allCodes, seed: 'lw-parity', version: 1, count: 100 });
+    const light = generateStratifiedCitizens({ dataPack: pack, states: allCodes, seed: 'lw-parity', version: 1, count: 100, lightweight: true });
+
+    expect(light).toHaveLength(100);
+    for (let i = 0; i < full.length; i += 1) {
+      const f = full[i]!;
+      const l = light[i]!;
+      expect(CitizenSchema.safeParse(l).success).toBe(true);
+      expect(l.id).toBe(f.id);
+      expect(l.name).toBe('');
+      expect(l.story).toBe('');
+      expect(l.facts).toEqual(f.facts);
+      expect(l.profile?.stateContext).toBeUndefined();
+      expect(l.profile?.provenance).toBeUndefined();
+      expect(l.profile).toEqual({
+        sex: f.profile!.sex,
+        citizenship: f.profile!.citizenship,
+        ageBand: f.profile!.ageBand,
+        employmentStatus: f.profile!.employmentStatus,
+        povertyStatus: f.profile!.povertyStatus,
+        belowMeanExpenditure: f.profile!.belowMeanExpenditure,
+        hasInternet: f.profile!.hasInternet,
+        incomePercentile: f.profile!.incomePercentile,
+      });
+    }
+  });
 });

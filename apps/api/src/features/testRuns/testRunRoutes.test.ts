@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fixtureModel, ok, type AiCall, type PolicyVersion, type Population, type Project, type Run } from '@civic/core';
+import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, fixtureModel, ok, type AiCall, type PolicyVersion, type Population, type Project, type Run } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { simulateCitizens } from '../../services/ai/citizenSimulator.js';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
@@ -157,7 +157,12 @@ describe('GET /api/projects/:id/runs/:runId', () => {
     expect(res.status).toBe(200);
     const savedRun = (await res.json()) as Run;
     expect(savedRun).toMatchObject({ id: 'run-1', status: 'done', stopReason: '3 rounds done' } satisfies Partial<Run>);
-    expect(savedRun.populationImpact).toMatchObject({ sampleSize: 100, statesIncluded: ['SWK'] });
+    expect(savedRun.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      statesIncluded: ['SWK'],
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
   });
 
   it('says when the run does not exist', async () => {

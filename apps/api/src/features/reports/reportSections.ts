@@ -1,5 +1,5 @@
 import {
-  describeCitizen, runJourney,
+  MICROSIM_CAVEAT, describeCitizen, runJourney,
   type Citizen, type FactorKey, type ImpactDelta, type Issue, type Journey, type PolicyVersion, type PopulationImpact,
   type Project, type RetestResult, type Run, type Severity, type Situation,
 } from '@civic/core';
@@ -121,8 +121,11 @@ function formatSigned(value: number, suffix = ''): string {
 /** Summarizes OpenDOSM-weighted projected Malaysian household outcomes and top vulnerable-group impacts. */
 function populationImpactLines(impact: PopulationImpact): string[] {
   const { overall, totalHouseholds, dataYear, vulnerableGroups } = impact;
+  const sampleNote = impact.method === 'statistical_microsimulation'
+    ? `, modelled from ${impact.sampleSize.toLocaleString('en-US')} synthetic profiles`
+    : '';
   const overallLine =
-    `Projected Malaysian households (${totalHouseholds.toLocaleString('en-US')} total, DOSM ${dataYear}): ` +
+    `Projected Malaysian households (${totalHouseholds.toLocaleString('en-US')} total, DOSM ${dataYear}${sampleNote}): ` +
     `${overall.eligible.households.toLocaleString('en-US')} (${overall.eligible.pct}%) ${OUTCOME_WORDS.route_open}, ` +
     `${overall.blocked.households.toLocaleString('en-US')} (${overall.blocked.pct}%) ${OUTCOME_WORDS.blocked}, ` +
     `${overall.notCovered.households.toLocaleString('en-US')} (${overall.notCovered.pct}%) ${OUTCOME_WORDS.excluded}, ` +
@@ -137,7 +140,12 @@ function populationImpactLines(impact: PopulationImpact): string[] {
         `${group.outcomes.blocked.households.toLocaleString('en-US')} (${group.outcomes.blocked.pct}%) ${OUTCOME_WORDS.blocked} ` +
         `out of ${group.projectedHouseholds.toLocaleString('en-US')} households.`,
     );
-  return [overallLine, ...groupLines];
+  const caveatLine = impact.caveat
+    ? [impact.caveat]
+    : impact.method === 'statistical_microsimulation'
+      ? [MICROSIM_CAVEAT]
+      : [];
+  return [overallLine, ...groupLines, ...caveatLine];
 }
 
 /** Summarizes Before vs. After projected Malaysian household changes between two policy versions. */
@@ -279,7 +287,7 @@ export function buildSections(project: Project, context: ReportContext): ReportS
   return [
     summarySection(project), versionsSection(project), testedSection(project, context), issuesSection(project),
     examplesSection(project), retestsSection(project, context), untestedSection(project, context),
-    { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: buildLimits(project) },
+    { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: buildLimits(project, context) },
     signOffSection(project),
   ];
 }

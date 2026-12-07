@@ -1,7 +1,7 @@
 import { cancellationRequested, workerJobId } from '../../services/durableJobs.js';
 import { queueWork } from '../../services/workQueue.js';
 import {
-  computeImpactDelta, computePopulationImpact, fail, groupIssues, measureCoverage, ok, runJourney, situationCells,
+  computeImpactDelta, fail, groupIssues, measureCoverage, ok, runJourney, runStatisticalMicrosimulation, situationCells,
   type AiCall, type Citizen, type Issue, type PopulationImpact, type Project, type Result, type Run,
 } from '@civic/core';
 import { simulateCitizens } from '../../services/ai/citizenSimulator.js';
@@ -19,7 +19,7 @@ import { RUN_JOB, STILL_RUNNING, isTesting } from './testJobs.js';
 
 interface PreviousImpact { version: number; impact: PopulationImpact }
 interface RunState {
-  plan: RunPlan; signal: AbortSignal; run: Run; previousImpact?: PreviousImpact;
+  plan: RunPlan; signal: AbortSignal; run: Run; previousImpact?: PreviousImpact; microsimDone: boolean;
   tested: Case[]; judged: JudgedCase[]; issues: Issue[]; calls: AiCall[]; savedCalls: number;
 }
 interface Stop { reason: string; complete: boolean; stoppedRound?: number }
@@ -89,13 +89,15 @@ function refreshFindings(state: RunState, round: number): void {
   const unclear = unclearCases(model, state.tested);
   state.issues = mergeJudgements({ register: confirmed, judged: state.judged, unclear, version });
   state.run.coverage = measureCoverage(factors, model, state.tested.map((item) => item.citizen));
-  if (mode === 'public' && dataPack) {
-    const impact = computePopulationImpact({
+  if (mode === 'public' && dataPack && !state.microsimDone) {
+    const impact = runStatisticalMicrosimulation({
+      model,
       dataPack,
-      citizens: state.tested.map((item) => item.citizen),
-      journeys: state.run.journeys,
       states,
+      seed: `${state.plan.projectId}:microsim`,
+      version,
     });
+    state.microsimDone = true;
     state.run.populationImpact = impact ?? undefined;
     state.run.impactDelta = impact && state.previousImpact
       ? computeImpactDelta(state.previousImpact.impact, impact, state.previousImpact.version, state.run.version)
@@ -196,7 +198,7 @@ async function openRun(plan: RunPlan, signal: AbortSignal): Promise<Result<RunSt
     .reverse()
     .find((candidate) => candidate.id !== run.id && candidate.status === 'done' && candidate.version !== plan.version && candidate.populationImpact);
   const previousImpact = prior?.populationImpact ? { version: prior.version, impact: prior.populationImpact } : undefined;
-  return ok({ plan, signal, run, previousImpact, tested: [], judged: [], issues: opened.data.issues, calls: [], savedCalls: 0 });
+  return ok({ plan, signal, run, previousImpact, microsimDone: false, tested: [], judged: [], issues: opened.data.issues, calls: [], savedCalls: 0 });
 }
 
 /** Ends the run: done when it finished, incomplete when it stopped early; saves it and returns it. */
