@@ -3,7 +3,7 @@ import type { AiCall } from '@civic/core';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { config } from '../config/env.js';
-import { callForJson, setSendForTests } from './bedrockService.js';
+import { callForJson, estimateCost, sanitizeDocumentName, setSendForTests } from './bedrockService.js';
 import { recordSpend, spentSoFar } from './spendLedger.js';
 
 // The running total lives in memory here: no file is touched, and the limiter tests keep their microtask timing.
@@ -32,16 +32,21 @@ const request = { purpose: 'greeting', tier: 'fast' as const, system: 'Be kind.'
 const ONE_ATTEMPT_USD = (1000 / 1e6) * config.pricesPerMTok.fast.in + (200 / 1e6) * config.pricesPerMTok.fast.out;
 
 /** Builds a Converse reply whose only content is a call to the greeting tool. */
-function reply(input: unknown, stopReason: ConverseCommandOutput['stopReason'] = 'tool_use'): ConverseCommandOutput {
+function reply(
+  input: unknown,
+  stopReason: ConverseCommandOutput['stopReason'] = 'tool_use',
+  usage: ConverseCommandOutput['usage'] = { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 },
+): ConverseCommandOutput {
   return {
     output: { message: { role: 'assistant', content: [{ toolUse: { toolUseId: 't-1', name: 'give_greeting', input: input as never } }] } },
-    stopReason, usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 }, metrics: { latencyMs: 5 }, $metadata: {},
+    stopReason, usage, metrics: { latencyMs: 5 }, $metadata: {},
   };
 }
 
 /** Reads the user prompt text out of a Converse input. */
 function promptOf(input: ConverseCommandInput): string {
-  return input.messages?.[0]?.content?.[0]?.text ?? '';
+  const blocks = input.messages?.[0]?.content ?? [];
+  return blocks.filter((b) => 'text' in b && typeof b.text === 'string').map((b) => b.text).join('\n');
 }
 
 describe('callForJson', () => {
@@ -97,20 +102,20 @@ describe('callForJson', () => {
     expect(onSpend).toHaveBeenCalledTimes(2);
   });
 
-  it('returns invalid_output when stopReason is max_tokens', async () => {
+  it('returns max_tokens (distinct from invalid_output) without retrying when stopReason is max_tokens', async () => {
     const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hel' }, 'max_tokens'));
     setSendForTests(send);
-    expect(await callForJson(request)).toEqual({ ok: false, error: 'The AI answer was cut off', kind: 'invalid_output' });
+    expect(await callForJson(request)).toEqual({ ok: false, error: 'The AI answer was cut off', kind: 'max_tokens' });
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a cut-off answer through onSpend once, with its cost', async () => {
+  it('reports a cut-off answer through onSpend once, with kind max_tokens and its cost', async () => {
     setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hel' }, 'max_tokens')));
     const onSpend = vi.fn<(call: AiCall) => void>();
     await callForJson({ ...request, onSpend });
     expect(onSpend).toHaveBeenCalledTimes(1);
     const spent = onSpend.mock.calls[0]?.[0];
-    expect(spent).toMatchObject({ purpose: 'greeting', modelId: config.models.fast, inputTokens: 1000, outputTokens: 200, output: { failed: 'invalid_output', raw: { greeting: 'Hel' } } });
+    expect(spent).toMatchObject({ purpose: 'greeting', modelId: config.models.fast, inputTokens: 1000, outputTokens: 200, output: { failed: 'max_tokens', raw: { greeting: 'Hel' } } });
     expect(spent?.costUsd).toBeCloseTo(ONE_ATTEMPT_USD, 10);
   });
 
@@ -118,10 +123,10 @@ describe('callForJson', () => {
     const send = vi.fn().mockResolvedValueOnce(reply({ greeting: 42 })).mockResolvedValueOnce(reply({ greeting: 'Hel' }, 'max_tokens'));
     const onSpend = vi.fn<(call: AiCall) => void>();
     setSendForTests(send);
-    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'max_tokens' });
     expect(onSpend).toHaveBeenCalledTimes(2);
     expect(onSpend.mock.calls.map(([call]) => call.output)).toEqual([
-      { failed: 'invalid_output', raw: { greeting: 42 } }, { failed: 'invalid_output', raw: { greeting: 'Hel' } },
+      { failed: 'invalid_output', raw: { greeting: 42 } }, { failed: 'max_tokens', raw: { greeting: 'Hel' } },
     ]);
   });
 
@@ -152,6 +157,153 @@ describe('callForJson', () => {
   it('returns throttled when Bedrock still throttles after the SDK retries', async () => {
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
     expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
+  });
+});
+
+describe('prompt caching, document blocks, and cache pricing', () => {
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { setSendForTests(); logged.mockRestore(); });
+
+  it('appends cachePoint to system, tools, and cachedContext when cacheSystem is true', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    const r = await callForJson({ ...request, cacheSystem: true, cachedContext: 'Policy: SKAS 2026\nDefinitions: ...' });
+    expect(r.ok).toBe(true);
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.system).toEqual([{ text: 'Be kind.' }, { cachePoint: { type: 'default' } }]);
+    expect(input.toolConfig?.tools).toHaveLength(2);
+    expect(input.toolConfig?.tools?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content).toEqual([
+      { text: 'Policy: SKAS 2026\nDefinitions: ...' },
+      { cachePoint: { type: 'default' } },
+      { text: 'Say hello.' },
+    ]);
+  });
+
+  it('falls back once without cachePoints when Bedrock throws ValidationException mentioning cachePoint', async () => {
+    const cacheErr = Object.assign(new Error('Invalid cachePoint configuration for this model'), { name: 'ValidationException' });
+    const send = vi.fn()
+      .mockRejectedValueOnce(cacheErr)
+      .mockResolvedValueOnce(reply({ greeting: 'Fallback OK' }));
+    setSendForTests(send);
+
+    const r = await callForJson({ ...request, cacheSystem: true, cachedContext: 'Static context' });
+    expect(r).toMatchObject({ ok: true, data: { data: { greeting: 'Fallback OK' } } });
+    expect(send).toHaveBeenCalledTimes(2);
+
+    const first = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    const second = send.mock.calls[1]?.[0] as ConverseCommandInput;
+    expect(first.system).toHaveLength(2);
+    expect(second.system).toEqual([{ text: 'Be kind.' }]);
+    expect(second.toolConfig?.tools).toHaveLength(1);
+    expect(second.messages?.[0]?.content).toEqual([{ text: 'Static context' }, { text: 'Say hello.' }]);
+  });
+
+  it('does not retry cache fallback on unrelated ValidationException', async () => {
+    const otherErr = Object.assign(new Error('maxTokens exceeds model limit'), { name: 'ValidationException' });
+    const send = vi.fn().mockRejectedValue(otherErr);
+    setSendForTests(send);
+    const r = await callForJson({ ...request, cacheSystem: true });
+    expect(r.ok).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('prepends a sanitized PDF document block to user message content', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 'Read PDF' }));
+    setSendForTests(send);
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    const r = await callForJson({
+      ...request,
+      document: { name: 'my_policy.v2/final (2026) [BM]!.pdf', format: 'pdf', bytes: pdfBytes, pageCount: 2 },
+    });
+    expect(r.ok).toBe(true);
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.messages?.[0]?.content?.[0]).toEqual({
+      document: {
+        format: 'pdf',
+        name: 'my policy v2 final (2026) [BM] pdf',
+        source: { bytes: pdfBytes },
+      },
+    });
+    expect(input.messages?.[0]?.content?.[1]).toEqual({ text: 'Say hello.' });
+  });
+
+  it('sanitizes tricky document names strictly per Bedrock rules', () => {
+    expect(sanitizeDocumentName('___...///')).toBe('document');
+    expect(sanitizeDocumentName('a   b\t\nc.pdf')).toBe('a b c pdf');
+    expect(sanitizeDocumentName('SKAS-2026 (Draft) [v1]')).toBe('SKAS-2026 (Draft) [v1]');
+  });
+
+  it('prices cacheReadInputTokens at 0.1x and cacheWriteInputTokens at 1.25x input rate', async () => {
+    const usage = {
+      inputTokens: 500,
+      cacheReadInputTokens: 2000,
+      cacheWriteInputTokens: 1000,
+      outputTokens: 300,
+      totalTokens: 3800,
+    };
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Cached' }, 'tool_use', usage)));
+    const r = await callForJson({ ...request, tier: 'reasoning', cacheSystem: true });
+    if (!r.ok) throw new Error(r.error);
+    const expectedUsd = estimateCost('reasoning', 500, 300, 2000, 1000);
+    // 500*3 + 2000*0.3 + 1000*3.75 + 300*15 = 1500 + 600 + 3750 + 4500 = 10350 / 1e6 = 0.01035
+    expect(expectedUsd).toBeCloseTo(0.01035, 10);
+    expect(r.data.call.costUsd).toBeCloseTo(expectedUsd, 10);
+    expect(r.data.call.inputTokens).toBe(3500);
+    expect(ledger.totalUsd).toBeCloseTo(expectedUsd, 10);
+  });
+
+  it('reserves bounded spend in AWS mode without JSON.stringify-ing binary PDF bytes', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AUTH_MODE', 'cognito');
+    vi.stubEnv('CIVIC_STORAGE', 'aws');
+    vi.stubEnv('CIVIC_TABLE', 'state');
+    vi.stubEnv('CIVIC_DATA_BUCKET', 'bucket');
+    vi.stubEnv('COGNITO_USER_POOL_ID', 'ap-southeast-5_test');
+    vi.stubEnv('COGNITO_CLIENT_ID', 'client');
+    vi.stubEnv('COGNITO_DOMAIN', 'https://test.invalid');
+
+    const settle = vi.fn(async () => {});
+    const reserveSpend = vi.fn(async () => ({ ok: true as const, data: settle }));
+    vi.doMock('./cloudSpend.js', () => ({ reserveSpend }));
+
+    try {
+      const awsBedrock = await import('./bedrockService.js');
+      const { identity } = await import('./identity.js');
+      awsBedrock.setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Scanned' }, 'tool_use', {
+        inputTokens: 4000,
+        cacheReadInputTokens: 1000,
+        cacheWriteInputTokens: 0,
+        outputTokens: 500,
+        totalTokens: 5500,
+      })));
+
+      // 4 MB binary PDF with 4 pages: JSON.stringify would explode to ~16M chars (~$16 reservation > $1 cap!).
+      const bigPdfBytes = new Uint8Array(4 * 1024 * 1024).fill(42);
+      const res = await identity.run({ owner: 'alice', operation: 'job-1' }, () =>
+        awsBedrock.callForJson({
+          ...request,
+          tier: 'fast',
+          maxTokens: 6000,
+          document: { name: 'big.pdf', format: 'pdf', bytes: bigPdfBytes, pageCount: 4 },
+        }),
+      );
+
+      expect(res.ok).toBe(true);
+      expect(reserveSpend).toHaveBeenCalledTimes(1);
+      const reservedMicros = (reserveSpend.mock.calls[0] as unknown as [number])[0];
+      // 4 pages * 2000 tokens + ~4500 text/overhead = ~12500 input ($0.0125) + 6000 out ($0.03) = ~$0.043 (43,000 micros), far below $1!
+      expect(reservedMicros).toBeLessThan(100_000);
+      expect(settle).toHaveBeenCalledTimes(1);
+      // Actual Haiku cost: 4000*$1 + 1000*$0.1 + 500*$5 = $0.0066 -> 6600 micros
+      expect((settle.mock.calls[0] as unknown as [number])[0]).toBe(6600);
+    } finally {
+      vi.doUnmock('./cloudSpend.js');
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
   });
 });
 
@@ -201,7 +353,7 @@ describe('the app-wide AI budget', () => {
   it('records a failed but billed attempt once, at the cost onSpend reports', async () => {
     setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hel' }, 'max_tokens')));
     const onSpend = vi.fn<(call: AiCall) => void>();
-    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(await callForJson({ ...request, onSpend })).toMatchObject({ ok: false, kind: 'max_tokens' });
     expect(recorded()).toHaveLength(1);
     expect(recorded()[0]).toBeCloseTo(onSpend.mock.calls[0]?.[0].costUsd ?? Number.NaN, 10);
   });

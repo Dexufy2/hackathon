@@ -569,11 +569,15 @@ export const retestWords = {
 /** Said wherever a press sends a policy PDF to be read, since the reading is an AI call. */
 const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
 
-// Home (Task 17): start a test from a policy PDF or the example, and reopen a past test.
+/** Accepted policy document extensions and MIME types for Home and Prepare file pickers. */
+export const POLICY_ACCEPT =
+  '.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown';
+
+// Home (Task 17): start a test from a policy document or the example, and reopen a past test.
 export const homeWords = {
   start: 'Start a test',
-  dropPrompt: 'Drop a policy PDF here, or choose a file',
-  wrongType: 'Only PDF files can be tested for now.',
+  dropPrompt: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file',
+  wrongType: 'Choose a PDF, DOCX, TXT, or Markdown policy file.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
   uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
   readingUsesAi: READING_USES_AI,
@@ -619,7 +623,7 @@ export const prepareWords = {
   stillConfirming: 'Still confirming the reading…',
   confirmUnknown: "We couldn't tell whether the reading was confirmed. Check the app is running, then try again.",
   waitForReading: 'Wait for the reading to finish.',
-  noPdfYet: 'Upload a policy PDF first.',
+  noPdfYet: 'Upload a policy document first.',
   reading: 'Reading the policy',
   /** The reading's progress. The API reads chunks of clauses at the same time, so only counts are certain. */
   readingCount: (total: number) => `Reading ${total} ${total === 1 ? 'clause' : 'clauses'}`,
@@ -630,7 +634,7 @@ export const prepareWords = {
   readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
   tryAgain: 'Try again',
   chooseAnother: 'Choose another file',
-  empty: 'Start from Home by dropping a policy PDF.',
+  empty: 'Start from Home by dropping a policy document.',
   nothingRead: 'Nothing has been read yet.',
   understood: 'What I understood',
   clauseCount: (count: number) => `${count} ${count === 1 ? 'clause' : 'clauses'}`,
@@ -642,13 +646,13 @@ export const prepareWords = {
   readingBody: 'Clauses as understood',
   fromDocument: 'From the document',
   fromAnswer: 'From your answer',
-  policyPdf: 'Policy PDF',
+  policyPdf: 'Policy document',
   pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
   pageText: (page: number) => `Text read from page ${page}`,
   previousPage: 'Previous page',
   nextPage: 'Next page',
-  replacePdf: 'Replace the PDF',
-  replaceTitle: 'Replace the policy PDF?',
+  replacePdf: 'Replace the policy file',
+  replaceTitle: 'Replace the policy document?',
   replaceBody: `The reading, your answers and every later step of this project are cleared. ${READING_USES_AI}`,
   confirmed: 'Reading confirmed',
   goToPopulation: 'Go to Population',

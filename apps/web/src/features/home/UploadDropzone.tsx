@@ -1,8 +1,8 @@
 import { FileDropzone } from '@components/FileDropzone/FileDropzone';
-import { homeWords } from '@constants/copy';
+import { homeWords, POLICY_ACCEPT } from '@constants/copy';
 
-// Home's main action: the shared drop zone set up for a policy PDF, with Home's own words for a refused file and for
-// the upload under way. 360 px tall at the design width and 300 px at 1280.
+// Home's main action: the shared drop zone set up for a policy document, with Home's own words for a refused file and
+// for the upload under way. 360 px tall at the design width and 300 px at 1280.
 
 interface UploadDropzoneProps {
   onFile: (file: File) => void;
@@ -11,11 +11,11 @@ interface UploadDropzoneProps {
   error?: string;
 }
 
-/** Shows the policy PDF drop zone, which says when a file isn't a PDF and while one is uploading. */
+/** Shows the policy document drop zone, which says when a file type isn't supported and while one is uploading. */
 export function UploadDropzone({ onFile, uploading, error }: UploadDropzoneProps) {
   return (
     <FileDropzone
-      accept=".pdf,application/pdf"
+      accept={POLICY_ACCEPT}
       prompt={homeWords.dropPrompt}
       wrongTypeText={homeWords.wrongType}
       onFile={onFile}

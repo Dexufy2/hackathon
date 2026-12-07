@@ -22,7 +22,9 @@
     "@hono/node-server": "^2.1.11",
     "aws-jwt-verify": "^5.2.1",
     "hono": "^4.13.23",
+    "mammoth": "^1.13.1",
     "papaparse": "^5.7.1",
+    "pdf-lib": "^1.17.1",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },

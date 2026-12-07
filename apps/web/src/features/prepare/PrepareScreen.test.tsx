@@ -144,10 +144,10 @@ describe('PrepareScreen', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it('says where to start when no PDF has been uploaded', () => {
+  it('says where to start when no policy document has been uploaded', () => {
     render(<PrepareScreen {...props({ version: null })} />);
-    expect(screen.getByText('Start from Home by dropping a policy PDF.')).toBeInTheDocument();
-    expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription('Upload a policy PDF first.');
+    expect(screen.getByText('Start from Home by dropping a policy document.')).toBeInTheDocument();
+    expect(bar().getByRole('button', { name: 'Confirm this reading' })).toHaveAccessibleDescription('Upload a policy document first.');
   });
 
   it('shows the confirmation record and the way on once the reading is confirmed', async () => {
@@ -156,21 +156,21 @@ describe('PrepareScreen', () => {
     render(<PrepareScreen {...props({ version: confirmed, confirmedWhat: 'Confirmed the reading of version 1', onNext })} />);
     expect(bar().getByText(/Confirmed the reading of version 1/)).toBeInTheDocument();
     expect(bar().queryByRole('button', { name: 'Confirm this reading' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Replace the PDF' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace the policy file' })).not.toBeInTheDocument();
     await userEvent.click(bar().getByRole('button', { name: 'Go to Population' }));
     expect(onNext).toHaveBeenCalledOnce();
   });
 
-  it('asks before replacing the PDF, because the reading and answers are cleared', async () => {
+  it('asks before replacing the policy file, because the reading and answers are cleared', async () => {
     const user = userEvent.setup();
     render(<PrepareScreen {...props()} />);
-    await user.click(screen.getByRole('button', { name: 'Replace the PDF' }));
-    const ask = screen.getByRole('group', { name: 'Replace the policy PDF?' });
+    await user.click(screen.getByRole('button', { name: 'Replace the policy file' }));
+    const ask = screen.getByRole('group', { name: 'Replace the policy document?' });
     expect(within(ask).getByText(
       'The reading, your answers and every later step of this project are cleared. Reading the PDF uses AI, so it adds to Spent so far.',
     )).toBeInTheDocument();
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Replace the PDF' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Replace the policy file' })).toHaveFocus();
   });
 
   it('asks before leaving with an unsaved answer', async () => {
@@ -215,13 +215,25 @@ describe('PrepareScreen', () => {
     expect(screen.queryAllByText(/^Your answer:/)).toHaveLength(0);
   });
 
-  it("refuses a file that is not a PDF from its own picker, with Home's line", async () => {
+  it("refuses an unsupported file from its own picker with Home's line, and accepts .docx, .txt, and .md", async () => {
     const onFile = vi.fn();
     const { container } = render(<PrepareScreen {...props({ version: null, uploadError: SCANNED, onFile })} />);
-    const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
-    await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, notes, { applyAccept: false });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const image = new File(['png'], 'scan.png', { type: 'image/png' });
+    await userEvent.upload(input, image, { applyAccept: false });
     expect(onFile).not.toHaveBeenCalled();
-    expect(screen.getByText('Only PDF files can be tested for now.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a PDF, DOCX, TXT, or Markdown policy file.')).toBeInTheDocument();
+
+    const supported = [
+      new File(['docx'], 'policy.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+      new File(['notes'], 'policy.txt', { type: 'text/plain' }),
+      new File(['# Policy'], 'policy.md', { type: 'text/markdown' }),
+    ];
+    for (const file of supported) {
+      await userEvent.upload(input, file);
+      expect(onFile).toHaveBeenCalledWith(file);
+    }
+    expect(onFile).toHaveBeenCalledTimes(supported.length);
   });
 
   it('says calmly when there are no questions to show, and lets the keyboard scroll the clauses', async () => {
@@ -235,7 +247,7 @@ describe('PrepareScreen', () => {
     const failed = { type: 'failed' as const, kind: 'connection_lost', message: 'The live link to the reading broke.' };
     const { unmount } = render(<PrepareScreen {...props({ job: { state: 'failed', failed }, canRetry: false })} />);
     expect(bar().queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Replace the PDF' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replace the policy file' })).toBeInTheDocument();
     unmount();
     render(<PrepareScreen {...props({ version: null, job: { state: 'failed', failed }, canRetry: false })} />);
     expect(bar().getByRole('button', { name: 'Try again' })).toBeInTheDocument();

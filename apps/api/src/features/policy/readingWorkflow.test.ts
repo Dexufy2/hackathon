@@ -3,6 +3,7 @@ import {
 } from '@civic/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readClauses } from '../../services/ai/policyReader.js';
+import type { JobEvent } from '../../services/jobService.js';
 import { runReading } from './readingWorkflow.js';
 
 vi.mock('../../services/ai/policyReader.js', () => ({ readClauses: vi.fn(), applyAnswers: vi.fn() }));
@@ -11,10 +12,20 @@ const mockReadClauses = vi.mocked(readClauses);
 const UNREAD = "Couldn't read this clause. Check it yourself.";
 const noop = (): void => {};
 
-/** Builds one page holding a title line and clauses numbered 1 to count. */
+/** Builds one page holding a title line and short clauses numbered 1 to count. */
 function policyPages(count: number): string[] {
   const lines = Array.from({ length: count }, (_, i) => `${i + 1}. Clause ${i + 1} pays households earning below RM${i + 1}000 a month.`);
   return [['Sample Aid Policy 2026', ...lines].join('\n')];
+}
+
+/** Builds a large multi-chunk policy where each clause consumes ~400 tokens (~1600 chars). */
+function largePolicyPages(count: number): string[] {
+  const filler = 'Detailed eligibility conditions and administrative verification procedures apply to every household member registered in Sarawak. '.repeat(12);
+  const lines = Array.from(
+    { length: count },
+    (_, i) => `${i + 1}. Clause ${i + 1} pays households earning below RM${i + 1}000 a month. ${filler}`,
+  );
+  return [['Large Aid Policy 2026', ...lines].join('\n')];
 }
 
 /** Builds a priced AI call for the fake reader. */
@@ -170,7 +181,7 @@ describe('runReading', () => {
     expect(r.data.questions).toEqual([]);
   });
 
-  it('numbers questions across chunks, strips answers, forces document source and keeps rule ids unique', async () => {
+  it('reads a short policy in a single token-budgeted pass and normalizes questions/rules', async () => {
     mockReadClauses.mockImplementation(async (chunk) => {
       const first = chunk[0] as Clause;
       const reading = honestReading(chunk);
@@ -182,17 +193,33 @@ describe('runReading', () => {
     });
     const r = await runReading(policyPages(14), noop, noop);
     if (!r.ok) throw new Error(r.error);
-    const ids = r.data.rules.map((rule) => rule.id);
-    expect(new Set(ids).size).toBe(14);
+    expect(mockReadClauses).toHaveBeenCalledTimes(1);
+    expect(r.data.rules).toHaveLength(14);
     expect(r.data.rules.every((rule) => rule.source === 'document')).toBe(true);
     for (const reading of r.data.readings) {
       const own = r.data.rules.filter((rule) => rule.clauseId === reading.clauseId).map((rule) => rule.id);
       expect(reading.ruleIds).toEqual(own);
     }
-    expect(r.data.questions).toEqual([
-      { id: 'Q1', clauseId: '1', text: 'Is clause 1 monthly?' },
-      { id: 'Q2', clauseId: '13', text: 'Is clause 13 monthly?' },
-    ]);
+    expect(r.data.questions).toEqual([{ id: 'Q1', clauseId: '1', text: 'Is clause 1 monthly?' }]);
+  });
+
+  it('numbers questions across token-budgeted chunks and keeps rule ids unique on large policies', async () => {
+    mockReadClauses.mockImplementation(async (chunk) => {
+      const first = chunk[0] as Clause;
+      const reading = honestReading(chunk);
+      return answer({
+        readings: reading.readings,
+        rules: reading.rules.map((rule) => ({ ...rule, id: rule.clauseId === first.id ? 'R1' : rule.id, source: 'officer' as const })),
+        questions: [{ id: 'q', clauseId: first.id, text: `Is clause ${first.id} monthly?`, answer: { kind: 'confirm' } }],
+      });
+    });
+    const r = await runReading(largePolicyPages(16), noop, noop);
+    if (!r.ok) throw new Error(r.error);
+    expect(mockReadClauses.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(r.data.rules.map((rule) => rule.id)).size).toBe(16);
+    expect(r.data.questions.map((q) => q.id)).toEqual(
+      Array.from({ length: mockReadClauses.mock.calls.length }, (_, i) => `Q${i + 1}`),
+    );
   });
 
   it('sends every AI call to the spend log, including failed attempts reported through onSpend', async () => {
@@ -201,8 +228,42 @@ describe('runReading', () => {
       return answer(honestReading(chunk));
     });
     const calls: AiCall[] = [];
-    await runReading(policyPages(14), noop, (call) => { calls.push(call); });
-    expect(calls.map((call) => call.purpose).sort()).toEqual(['failed attempt', 'failed attempt', 'policy reading', 'policy reading']);
+    await runReading(largePolicyPages(16), noop, (call) => { calls.push(call); });
+    const chunkCount = mockReadClauses.mock.calls.length;
+    expect(chunkCount).toBeGreaterThanOrEqual(2);
+    expect(calls.filter((c) => c.purpose === 'failed attempt')).toHaveLength(chunkCount);
+    expect(calls.filter((c) => c.purpose === 'policy reading')).toHaveLength(chunkCount);
+  });
+
+  it('auto-splits a dense chunk in half on max_tokens and succeeds cleanly', async () => {
+    const events: JobEvent[] = [];
+    const calls: AiCall[] = [];
+    mockReadClauses.mockImplementation(async (chunk, _context, onSpend) => {
+      if (chunk.length > 4) {
+        onSpend?.(fakeCall('policy reading (cut off)'));
+        return fail('The AI answer was cut off', 'max_tokens');
+      }
+      return answer(honestReading(chunk));
+    });
+
+    const r = await runReading(policyPages(8), (e) => { events.push(e); }, (c) => { calls.push(c); });
+    if (!r.ok) throw new Error(r.error);
+
+    // 8 -> max_tokens -> split into [4, 4] -> both succeed!
+    expect(mockReadClauses).toHaveBeenCalledTimes(3);
+    expect(mockReadClauses.mock.calls.map(([chunk]) => chunk.length)).toEqual([8, 4, 4]);
+    expect(r.data.clauses).toHaveLength(8);
+    expect(r.data.readings).toHaveLength(8);
+    expect(r.data.rules).toHaveLength(8);
+    expect(events.some((e) => e.type === 'progress' && /splitting into 4 and 4/i.test(e.message))).toBe(true);
+    expect(calls.map((c) => c.purpose)).toEqual(['policy reading (cut off)', 'policy reading', 'policy reading']);
+  });
+
+  it('returns max_tokens when a single-clause chunk cannot be split further', async () => {
+    mockReadClauses.mockResolvedValue(fail('The AI answer was cut off', 'max_tokens'));
+    const r = await runReading(policyPages(1), noop, noop);
+    expect(r).toMatchObject({ ok: false, kind: 'max_tokens' });
+    expect(mockReadClauses).toHaveBeenCalledTimes(1);
   });
 
   it('stops with the AI error when a chunk cannot be read', async () => {
@@ -211,7 +272,7 @@ describe('runReading', () => {
     expect(r).toMatchObject({ ok: false, kind: 'auth_expired' });
   });
 
-  it('reads chunks of at most 12 clauses with at most 3 in flight', async () => {
+  it('reads large multi-chunk policies with at most 3 chunks in flight', async () => {
     let inFlight = 0;
     let most = 0;
     mockReadClauses.mockImplementation(async (chunk) => {
@@ -221,15 +282,15 @@ describe('runReading', () => {
       inFlight -= 1;
       return answer(honestReading(chunk));
     });
-    const r = await runReading(policyPages(40), noop, noop);
+    const r = await runReading(largePolicyPages(32), noop, noop);
     expect(r.ok).toBe(true);
-    expect(mockReadClauses.mock.calls.map(([chunk]) => chunk.length)).toEqual([12, 12, 12, 4]);
+    expect(mockReadClauses.mock.calls.length).toBeGreaterThanOrEqual(4);
     expect(most).toBe(3);
   });
 
   it('reads every chunk with the title and the definitions clauses', async () => {
     mockReadClauses.mockImplementation(async (chunk) => answer(honestReading(chunk)));
-    const pages = ['Bantuan Keluarga 2026\n1. Tafsiran: isi rumah means people who live together.\n2. Households earning below RM4,000 qualify.'];
+    const pages = ['# Bantuan Keluarga 2026\n1. Tafsiran: isi rumah means people who live together.\n2. Households earning below RM4,000 qualify.'];
     await runReading(pages, noop, noop);
     const context = mockReadClauses.mock.calls[0]?.[1];
     expect(context?.title).toBe('Bantuan Keluarga 2026');

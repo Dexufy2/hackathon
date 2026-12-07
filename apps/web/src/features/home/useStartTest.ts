@@ -24,9 +24,9 @@ interface StartTestState {
   openExample: () => Promise<void>;
 }
 
-/** Names a project after its PDF: the file name without ".pdf", or the whole name if that leaves nothing. */
+/** Names a project after its policy file: the file name without ".pdf", ".docx", ".txt", or ".md", or the whole name if that leaves nothing. */
 function projectNameOf(file: File): string {
-  const name = file.name.replace(/\.pdf$/i, '').trim();
+  const name = file.name.replace(/\.(pdf|docx|txt|md)$/i, '').trim();
   return name || file.name;
 }
 

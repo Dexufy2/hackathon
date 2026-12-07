@@ -24,18 +24,26 @@ type SpendLog = (call: AiCall) => void;
 const NO_SUMMARY = "The AI didn't write a summary. Please try again.";
 const DIGITS = /\d+/g;
 
-const SYSTEM = `You write the summary of an impact report on a government household cash-aid policy, for the programme officer who tested it.
+const SYSTEM = `You write the summary and recommendations of an impact report on a government household cash-aid policy, for the programme officer who tested it.
+Write BOTH summary and recommendations in clear, formal Bahasa Melayu using active voice and official Malaysian public-policy terminology.
 
 Hard rules:
-1. Use only the facts given. Every number you write must appear in them. Never invent a number, a person or a clause number.
-2. summary is one paragraph of at most five short sentences: what was tested, the most severe issues still open, what the changes fixed or broke, and what was not tested.
-3. recommendations lists one to five next steps, one sentence each, most important first. Name the clause or issue each one is about.
-4. Write plain English in active voice. Use the words in the facts: Issue, Side effect of your change, Fixed, Can claim, Blocked, Unknown, and "Not covered by this policy" (never "ineligible"). Mention a limit of the evidence where it matters.
+1. Use only the facts given. Every number and digit sequence you write must appear in the facts. Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001").
+2. summary must be one paragraph in Bahasa Melayu of at most five concise sentences: what was tested, the most severe open issues, what the changes fixed or broke, and what was not tested together with any key evidence limit.
+3. recommendations must list one to five concrete next steps in Bahasa Melayu, one sentence each, most important first. Name the exact clause (e.g. Fasal 10) or issue ID (e.g. CZ-001) each recommendation relates to.
+4. Translate English status/outcome terms in the facts using these exact official Bahasa Melayu terms:
+   - "Can claim" -> "Boleh menuntut"
+   - "Blocked" -> "Disekat"
+   - "Not covered by this policy" -> "Tidak diliputi dasar ini" (never use "tidak layak")
+   - "Unknown" -> "Tidak diketahui"
+   - "Issue" -> "Isu"
+   - "Side effect of your change" -> "Kesan sampingan perubahan"
+   - "Fixed" -> "Diperbaiki"
 5. You never decide whether anyone gets the aid: a rules engine decided every outcome. Answer only by calling the tool.`;
 
 /** Builds the prompt: the facts as JSON, then the request. */
 function buildPrompt(facts: ReportFacts): string {
-  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\nWrite the summary and the recommendations.`;
+  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\nWrite the summary and recommendations in formal Bahasa Melayu, using only numbers present in the facts.`;
 }
 
 /** Builds the answer schema: a summary and recommendations whose every digit sequence is one of the facts' numbers.

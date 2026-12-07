@@ -2,8 +2,71 @@ import type { Clause } from '../types/policy.js';
 
 type Line = { text: string; page: number };
 
-const NUMBERED_START = /^\s*(\d+(?:\.\d+)*)[.)]?\s+\S/;
-const WORD_START = /^\s*(?:Fasal|Perkara|Clause|Section)\s+(\d+(?:\.\d+)*)\b/i;
+type StructuralMatch = {
+  id: string;
+  isSectionHeader: boolean;
+};
+
+const MARKDOWN_HEADING_PREFIX = /^#{1,6}\s+/;
+const NUMBERED_START = /^(\d+(?:\.\d+)*)[.)]?\s+\S/;
+const WORD_START = /^(?:Fasal|Perkara|Clause|Section)\s+(\d+(?:\.\d+)*)\b/i;
+
+const SECTION_KEYWORDS = new Set(['bahagian', 'bab', 'part', 'chapter']);
+const STRUCTURAL_START =
+  /^(Bahagian|Bab|Jadual|Lampiran|Part|Chapter|Schedule|Appendix)\s+([0-9]+(?:\.[0-9]+)*|[IVXLCDM]+|[A-Z])(?=$|[\s:.\-–—)])/i;
+
+const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/;
+
+/** Strips optional leading Markdown heading hashes for marker matching. */
+function stripHeadingHashes(text: string): string {
+  return text.replace(MARKDOWN_HEADING_PREFIX, '').trim();
+}
+
+/** Normalizes a structural keyword to Title Case (e.g. "BAHGIAN" -> "Bahagian"). */
+function toTitleCase(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+/** Checks whether a token is a valid Roman numeral (I..MMMCMXCIX), Arabic number, or single uppercase letter. */
+function isValidStructuralId(token: string, rawLine: string): boolean {
+  if (/^\d+(?:\.\d+)*$/.test(token)) return true;
+  if (/^(?=[IVXLCDM]+$)M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/i.test(token)) {
+    return true;
+  }
+  // Single-letter identifiers (A, B, C...) must be uppercase in the source line to avoid matching lowercase prose words.
+  const match = STRUCTURAL_START.exec(rawLine);
+  const rawToken = match?.[2] ?? '';
+  return /^[A-Z]$/.test(rawToken);
+}
+
+/** Recognizes structural section, appendix, or schedule headers (BM and English). */
+function readStructuralStart(text: string): StructuralMatch | undefined {
+  const normalized = stripHeadingHashes(text);
+  const match = STRUCTURAL_START.exec(normalized);
+  if (!match) return undefined;
+  const keyword = match[1];
+  const numeral = match[2];
+  if (!keyword || !numeral || !isValidStructuralId(numeral, normalized)) return undefined;
+  const canonicalKeyword = toTitleCase(keyword);
+  const canonicalNumeral = /^\d/.test(numeral) ? numeral : numeral.toUpperCase();
+  return {
+    id: `${canonicalKeyword} ${canonicalNumeral}`,
+    isSectionHeader: SECTION_KEYWORDS.has(keyword.toLowerCase()),
+  };
+}
+
+/** Checks whether a trimmed line is a Markdown pipe-table line or separator. */
+function isPipeTableLine(text: string): boolean {
+  return text.startsWith('|') || TABLE_SEPARATOR.test(text);
+}
+
+/** Checks whether a line starts a Markdown table (pipe line, separator, or header above a separator). */
+function startsOrContinuesTable(line: Line, nextLine: Line | undefined, inTable: boolean): boolean {
+  if (isPipeTableLine(line.text)) return true;
+  if (inTable && line.text.includes('|')) return true;
+  if (nextLine && line.text.includes('|') && TABLE_SEPARATOR.test(nextLine.text)) return true;
+  return false;
+}
 
 /** Flattens pages into trimmed, non-empty lines that remember their 1-based page. */
 function toLines(pages: string[]): Line[] {
@@ -36,38 +99,130 @@ function continuesSequence(previous: string | undefined, candidate: string): boo
 
 /** Returns the clause number a line starts, or undefined when it is body text. */
 function readClauseStart(line: string, previous: string | undefined): string | undefined {
-  const word = WORD_START.exec(line)?.[1];
+  const normalized = stripHeadingHashes(line);
+  const word = WORD_START.exec(normalized)?.[1];
   if (word) return word;
-  const numbered = NUMBERED_START.exec(line)?.[1];
+  const numbered = NUMBERED_START.exec(normalized)?.[1];
   return numbered && continuesSequence(previous, numbered) ? numbered : undefined;
 }
 
-/** Splits lines into clauses at each recognised clause number. */
+/** Returns a unique clause ID, disambiguating collisions with the active section context. */
+function allocateUniqueId(rawId: string, sectionContext: string | undefined, usedIds: Set<string>): string {
+  if (!usedIds.has(rawId)) {
+    usedIds.add(rawId);
+    return rawId;
+  }
+  const base = sectionContext ? `${sectionContext} - ${rawId}` : rawId;
+  if (!usedIds.has(base)) {
+    usedIds.add(base);
+    return base;
+  }
+  let suffix = 2;
+  while (usedIds.has(`${base} (${suffix})`)) suffix += 1;
+  const unique = `${base} (${suffix})`;
+  usedIds.add(unique);
+  return unique;
+}
+
+/** Splits lines into clauses at each recognised structural or clause marker while keeping tables intact. */
 function splitNumbered(lines: Line[]): Clause[] {
   const clauses: Clause[] = [];
   const heading: string[] = [];
-  let current: { id: string; page: number; lines: string[] } | undefined;
-  const close = (): void => {
-    if (current) clauses.push({ id: current.id, page: current.page, text: current.lines.join('\n') });
+  const usedIds = new Set<string>();
+
+  let current: { id: string; page: number; lines: string[]; heading?: string } | undefined;
+  let pendingSection: { id: string; page: number; line: string } | undefined;
+  let currentSection: string | undefined;
+  let previousNumber: string | undefined;
+  let inTable = false;
+
+  const closeCurrent = (): void => {
+    if (!current) return;
+    const clause: Clause = { id: current.id, page: current.page, text: current.lines.join('\n') };
+    if (current.heading) clause.heading = current.heading;
+    clauses.push(clause);
+    current = undefined;
   };
-  for (const line of lines) {
-    const id = readClauseStart(line.text, current?.id);
-    if (id) {
-      close();
-      current = { id, page: line.page, lines: [line.text] };
-    } else if (current) current.lines.push(line.text);
+
+  const promotePendingSection = (): void => {
+    if (!pendingSection) return;
+    const id = allocateUniqueId(pendingSection.id, undefined, usedIds);
+    current = { id, page: pendingSection.page, lines: [pendingSection.line] };
+    pendingSection = undefined;
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    const nextLine = lines[i + 1];
+
+    if (startsOrContinuesTable(line, nextLine, inTable)) {
+      inTable = true;
+      promotePendingSection();
+      if (current) current.lines.push(line.text);
+      else heading.push(line.text);
+      continue;
+    }
+    inTable = false;
+
+    const structural = readStructuralStart(line.text);
+    if (structural) {
+      promotePendingSection();
+      closeCurrent();
+      currentSection = structural.id;
+      previousNumber = undefined;
+
+      if (structural.isSectionHeader) {
+        pendingSection = { id: structural.id, page: line.page, line: line.text };
+      } else {
+        const id = allocateUniqueId(structural.id, undefined, usedIds);
+        current = { id, page: line.page, lines: [line.text] };
+      }
+      continue;
+    }
+
+    const rawClauseNum = readClauseStart(line.text, previousNumber);
+    if (rawClauseNum) {
+      closeCurrent();
+      const id = allocateUniqueId(rawClauseNum, currentSection, usedIds);
+      const sectionHeading = pendingSection?.line;
+      pendingSection = undefined;
+      current = { id, page: line.page, lines: [line.text], heading: sectionHeading };
+      previousNumber = rawClauseNum;
+      continue;
+    }
+
+    promotePendingSection();
+    if (current) current.lines.push(line.text);
     else heading.push(line.text);
   }
-  close();
+
+  promotePendingSection();
+  closeCurrent();
+
   const first = clauses[0];
-  if (first && heading.length > 0) first.heading = heading.join(' ');
+  if (first && heading.length > 0) {
+    first.heading = first.heading ? `${heading.join(' ')} — ${first.heading}` : heading.join(' ');
+  }
   return clauses;
 }
 
-/** Splits pages into blank-line separated paragraphs numbered P1, P2 and so on. */
+/** Splits pages into blank-line separated paragraphs numbered P1, P2 and so on, keeping Markdown tables intact. */
 function splitParagraphs(pages: string[]): Clause[] {
-  const paragraphs = pages.flatMap((page, index) =>
-    page.split(/\r?\n\s*\r?\n/).map(text => ({ text: text.trim(), page: index + 1 })).filter(p => p.text !== ''));
+  const paragraphs: { text: string; page: number }[] = [];
+  for (let index = 0; index < pages.length; index += 1) {
+    const page = pages[index] ?? '';
+    const blocks = page.split(/\r?\n\s*\r?\n/).map(text => text.trim()).filter(text => text !== '');
+    for (const block of blocks) {
+      const prev = paragraphs[paragraphs.length - 1];
+      const prevLastLine = prev?.text.split(/\r?\n/).pop()?.trim() ?? '';
+      const nextFirstLine = block.split(/\r?\n/)[0]?.trim() ?? '';
+      if (prev && prev.page === index + 1 && isPipeTableLine(prevLastLine) && isPipeTableLine(nextFirstLine)) {
+        prev.text = `${prev.text}\n${block}`;
+      } else {
+        paragraphs.push({ text: block, page: index + 1 });
+      }
+    }
+  }
   return paragraphs.map((p, index) => ({ id: `P${index + 1}`, text: p.text, page: p.page }));
 }
 

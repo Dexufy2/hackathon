@@ -3,14 +3,14 @@ import type { JobStarted } from '@domain/jobs';
 import { apiSend } from './apiClient';
 import { projectPath } from './apiPaths';
 
-// Policy routes: upload a PDF to read, answer the reader's questions, and confirm the reading.
+// Policy routes: upload a policy document (.pdf, .docx, .txt, .md) to read, answer the reader's questions, and confirm the reading.
 
 const AI_TIMEOUT_MS = 90_000;
 
 /** A question's answer: confirm the proposed reading, clarify it in the officer's words, or say not sure. */
 export type QuestionAnswer = NonNullable<Question['answer']>;
 
-/** Uploads a policy PDF and starts reading it as a job; follow the jobId's events for progress. */
+/** Uploads a policy document (.pdf, .docx, .txt, .md) and starts reading it as a job; follow the jobId's events for progress. */
 export function uploadPolicy(projectId: string, file: File): Promise<Result<JobStarted>> {
   const form = new FormData();
   form.append('file', file);
