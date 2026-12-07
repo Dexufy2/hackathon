@@ -13,7 +13,7 @@ import type { VersionPhase, VersionStep } from './RefineScreen';
 import { latestConfirmed } from './retestFacts';
 import type { RefineDraft } from './useRefineDraft';
 
-// "Create version N and retest", end to end. The draft goes to the API, whose job has the AI reread the edited clause
+// "Save as version N and retest", end to end. The draft goes to the API, whose job has the AI reread the edited clause
 // into a new, unconfirmed version. Its questions are answered inline; then the reading is confirmed (always, even with
 // no questions, since the API retests only a confirmed version, and confirming may itself ask the AI to apply a
 // Clarify answer) and the version is retested, with no AI call. A retest adds a record each time it runs, so it runs
@@ -95,7 +95,7 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
   );
 
   // Once the reading ends, reload the project to show the new version. With no questions, go straight on to confirm
-  // and retest: that is what "Create version N and retest" asked for.
+  // and retest: that is what "Save as version N and retest" asked for.
   useEffect(() => {
     if (!job || (status !== 'done' && status !== 'failed') || endedJobId.current === job.jobId) return;
     endedJobId.current = job.jobId;

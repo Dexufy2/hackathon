@@ -213,6 +213,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const router = openAt('/projects/p1/issues/CZ-001');
     await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
     const list = screen.getByRole('list', { name: '2 issues' });
+    await user.click(screen.getByRole('button', { name: /More filters/ }));
     const typeFilter = screen.getByRole('combobox', { name: 'Filter by type' });
     await user.selectOptions(typeFilter, 'Needs your judgement');
     await user.click(screen.getByRole('link', { name: /CZ-002/ }));
@@ -230,6 +231,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const frame = note.closest('[role="group"]');
     expect(frame).toHaveAccessibleName('Suggested by AI');
     expect(within(frame as HTMLElement).getByText("This is the AI's view. Rules couldn't decide this case.")).toBeInTheDocument();
+    expect(screen.getByText('The policy wording is unclear, so the AI made a call for you to review.')).toBeInTheDocument();
     expect(screen.getByText('1 test citizen')).toBeInTheDocument();
   });
 
@@ -237,6 +239,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
     expect(await screen.findByRole('link', { name: 'Suggest a fix' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
+    expect(screen.getByText('Your confirmed reading of clause 10 in Prepare blocks these citizens.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mark/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();

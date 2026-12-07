@@ -6,7 +6,7 @@ import { startTestRun } from '@services/runApi';
 import type { PopulationMode, StartView } from './populationTypes';
 
 // Starts a test run from Population. For public data it first saves the chosen places (PUT /population/public); an own
-// list was already saved by "Use this list". Then it starts the run, which spends AI credit, reloads the project so the
+// list was already saved by "Use this list". Then it starts the run, which uses AI, reloads the project so the
 // shell knows Test is open, and hands the job id on. Any failure, such as the AI budget being used up, keeps the
 // server's words as they are; once the places are saved the project is reloaded even when the run can't start, so the
 // rail matches what the project now holds. A second press while starting does nothing.

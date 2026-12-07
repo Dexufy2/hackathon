@@ -24,7 +24,7 @@ export interface CitizenRowProps {
   onOpen?: () => void;
   /** Marks the open citizen: aria-current on a button, the selected look on either. */
   selected?: boolean;
-  /** Buttons at the end of the row, outside the open button, such as "This is intended" and "Undo this change". */
+  /** Buttons at the end of the row, outside the open button, such as "This is intended" and "Fix this in the next version". */
   actions?: ReactNode;
   /** Classes for the row, or for the line holding the row and its actions when actions are given. */
   className?: string;

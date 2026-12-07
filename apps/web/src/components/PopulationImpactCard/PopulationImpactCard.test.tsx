@@ -137,13 +137,13 @@ describe('PopulationImpactCard', () => {
         })}
       />,
     );
-    const region = screen.getByRole('region', { name: 'Weighted population impact' });
+    const region = screen.getByRole('region', { name: '10,000 households (statistical estimate)' });
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
     expect(
-      within(region).getByText('Estimated Malaysian households · statistical microsimulation (separate from the 100 AI-simulated citizen journeys)'),
+      within(region).getByText('How many Malaysian households would be affected, estimated from DOSM data'),
     ).toBeInTheDocument();
     expect(
-      within(region).getByText('10,000 OpenDOSM synthetic profiles · weighted to 1,250,000 Malaysian households · DOSM 2024'),
+      within(region).getByText('10,000 DOSM-based households · weighted to 1,250,000 Malaysian households · DOSM 2024'),
     ).toBeInTheDocument();
     expect(within(region).getByText(MICROSIM_CAVEAT)).toBeInTheDocument();
   });

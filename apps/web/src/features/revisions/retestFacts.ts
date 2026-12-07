@@ -1,4 +1,5 @@
-import type { ChangeIntent, Issue, PolicyVersion, Project } from '@civic/core';
+import type { ChangeIntent, Issue, IssueStatus, PolicyVersion, Project, RetestResult } from '@civic/core';
+import { changedAway } from './transitionRows';
 
 // What the Retest screen reads from the project: the latest confirmed version, whether it still needs its retest, the
 // change between it and the version before, and the issues on the changed clauses with when each was marked fixed.
@@ -77,6 +78,35 @@ function issuesOnClauses(project: Project, clauseIds: string[]): Issue[] {
 function fixedAtOf(project: Project, issue: Issue): string | undefined {
   if (issue.status !== 'fixed') return undefined;
   return project.approvals.filter((approval) => approval.what === `Marked ${issue.id} as fixed`).at(-1)?.at;
+}
+
+const OPEN_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
+
+/** What the one-line verdict at the top of Results says: what the version fixed and what still needs the officer. */
+export interface RetestVerdictFacts {
+  version: number;
+  /** Test citizens the version moved from blocked to Can claim. */
+  fixed: number;
+  /** Citizens the change took the claim away from, still waiting for This is intended or Fix this in the next version. */
+  sideEffects: number;
+  /** Issues still new, open or reopened anywhere in the policy check. */
+  openIssues: number;
+}
+
+/** Works out the Results verdict for the latest retest. */
+export function retestVerdictOf(project: Project, result: RetestResult): RetestVerdictFacts {
+  const decided = new Set((result.decisions ?? []).map((decision) => decision.citizenId));
+  return {
+    version: result.toVersion,
+    fixed: result.counts.fixed,
+    sideEffects: changedAway(result).filter((transition) => !decided.has(transition.citizenId)).length,
+    openIssues: project.issues.filter((issue) => OPEN_STATUSES.includes(issue.status)).length,
+  };
+}
+
+/** Says whether nothing is left for the officer after this retest, so Report becomes the next step. */
+export function nothingLeftOpen(verdict: RetestVerdictFacts): boolean {
+  return verdict.sideEffects === 0 && verdict.openIssues === 0;
 }
 
 /** The location state Refine sends when it has just run the retest, so the table plays its motion once. */

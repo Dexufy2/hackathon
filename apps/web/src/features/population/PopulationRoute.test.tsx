@@ -123,7 +123,7 @@ describe('PopulationRoute', () => {
     openPopulation(project({ population: { mode: 'public', states: ['SWK'] }, suite: [citizen] }));
     await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
     expect(startTestRun).not.toHaveBeenCalled();
-    const question = screen.getByRole('group', { name: 'This replaces the test citizens from the last run. Citizens you added stay.' });
+    const question = screen.getByRole('group', { name: 'This replaces the test citizens from the last run.' });
     await userEvent.click(within(question).getByRole('button', { name: 'Start testing' }));
     expect(await screen.findByText('Test screen for job-1')).toBeInTheDocument();
   });

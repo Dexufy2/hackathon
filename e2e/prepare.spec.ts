@@ -10,7 +10,7 @@ import { expectNoHorizontalOverflow } from './pageChecks.js';
 // to test-results, which git ignores.
 
 const SAMPLE = { name: 'skas-2026.pdf', mimeType: 'application/pdf', buffer: readFileSync(SAMPLE_PDF) };
-const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
+const READING_USES_AI = 'Reading the PDF uses AI · adds to Spent so far (USD).';
 
 const [ASKED_OPEN, PROPOSED] = QUESTIONS as [(typeof QUESTIONS)[number], (typeof QUESTIONS)[number]];
 
@@ -49,12 +49,12 @@ async function expectVisibleFocusOnEveryControl(page: Page): Promise<number> {
 test('Home offers the policy document drop, the example and the list, and refuses an unsupported file', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Prepare' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Your policy checks' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
   await expect(page.getByText(READING_USES_AI)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open the SKAS 2026 example' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Your tests' })).toBeVisible();
-  await expect(page.getByText('Your tests will appear here.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Saved policy checks' })).toBeVisible();
+  await expect(page.getByText('Your policy checks will appear here.')).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('not a policy') });
   await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
@@ -70,8 +70,8 @@ test('a long Your tests list renders all 20 past tests cleanly without horizonta
   const server = await mockApi(page);
   server.pastTests = seedPastTests(20);
   await page.goto('/');
-  await expect(page.getByText('20 tests')).toBeVisible();
-  const list = page.getByRole('region', { name: 'Your tests' });
+  await expect(page.getByText('20 policy checks')).toBeVisible();
+  const list = page.getByRole('region', { name: 'Saved policy checks' });
   await expect(list.getByRole('link', { name: /Current step: Population/ })).toHaveCount(20);
   await expectNoHorizontalOverflow(page);
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
@@ -150,7 +150,7 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await page.getByRole('article', { name: PROPOSED.text }).getByRole('button', { name: "Yes, that's right" }).click();
   await expect(page.getByText('0 questions left')).toBeVisible();
   await expect(confirm).toBeEnabled();
-  await expect(page.getByText('Confirming uses AI, so it adds to Spent so far.')).toBeVisible();
+  await expect(page.getByText('Confirming uses AI · adds to Spent so far (USD).')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(10);
   await page.screenshot({ path: testInfo.outputPath('prepare-answered.png') });

@@ -7,7 +7,7 @@ import { Button } from '@components/ui/button';
 import { homeWords, shellWords, stepNames } from '@constants/copy';
 import type { TestListStatus, TestRow } from './useTestList';
 
-// Home's "Your tests" panel: the count in its header, then comfortable full-bleed rows showing each past test's name,
+// Home's "Your policy checks" panel: the count in its header, then comfortable full-bleed rows showing each check's name,
 // creation day, and current step badge. A row opens the project at that step. Grows naturally with the page.
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -18,7 +18,7 @@ interface TestListProps {
   onRetry: () => void;
 }
 
-/** Shows the past tests, or their loading, empty or failed state. */
+/** Shows the saved policy checks, or their loading, empty or failed state. */
 export function TestList({ status, tests, onRetry }: TestListProps) {
   return (
     <Pane

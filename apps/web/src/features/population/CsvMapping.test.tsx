@@ -78,7 +78,7 @@ describe('CsvMapping', () => {
     await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, second);
 
     const question = screen.getByRole('group', { name: 'Replace households.csv?' });
-    expect(question).toHaveAccessibleDescription('Its 1,240 rows and your column mapping are removed from this computer.');
+    expect(question).toHaveAccessibleDescription('Its 1,240 rows and your column mapping are removed from this policy check.');
     expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     expect(list.onUpload).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole('button', { name: 'Replace the list' }));
@@ -114,7 +114,7 @@ describe('CsvMapping', () => {
 
   it('shows a list saved on an earlier visit by its columns, without samples, keeping a column set to Not used', () => {
     render(<CsvMapping list={ownList({ fileName: 'households.csv', columns: ['pendapatan', 'umur'], savedRows: 1240, mapping: { pendapatan: 'householdIncome' } })} />);
-    expect(screen.getByText('1,240 rows saved for this project.')).toBeInTheDocument();
+    expect(screen.getByText('1,240 rows saved for this policy check.')).toBeInTheDocument();
     expect(screen.getByText('Sample values show only right after an upload.')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'What it holds: pendapatan' })).toHaveDisplayValue('Household income');
     expect(screen.getByRole('combobox', { name: 'What it holds: umur' })).toHaveDisplayValue('Not used');

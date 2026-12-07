@@ -10,7 +10,7 @@ export type StepKey = (typeof stepOrder)[number];
 export type StepState = 'done' | 'current' | 'ready' | 'locked';
 
 export const stepNames: Record<StepKey, string> = {
-  prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Retest', report: 'Report',
+  prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Results', report: 'Report',
 };
 
 // The one line under a locked step that says what unlocks it. Prepare comes first, so nothing ever locks it.
@@ -27,13 +27,27 @@ export const stepStateWords: Record<StepState, string> = {
   done: 'Done', current: 'You are here', ready: 'Ready', locked: 'Locked',
 };
 
+/** The rail on Home, where no policy check is open: the seven steps as a quiet preview, none of them "You are here". */
+export const stepPreviewWords = {
+  lead: 'Every policy check follows these steps.',
+  /** The line under a step's name in the preview, as in "Step 3". */
+  stepNumber: (step: number) => `Step ${step}`,
+} as const;
+
+/** What every AI-backed press says beside it: one wording for cost everywhere, in the top bar's currency. */
+const AI_SPEND = 'adds to Spent so far (USD)';
+/** Writes "Uses AI · adds to Spent so far (USD).", or with what uses it, "Reading the PDF uses AI · adds to …". */
+function usesAiLine(what?: string): string {
+  return what ? `${what} uses AI · ${AI_SPEND}.` : `Uses AI · ${AI_SPEND}.`;
+}
+
 // The shell every screen shares: the step rail, the top bar and its pills, and the project's loading states.
 // The pills read "Policy version 2", "Policy version 2, not confirmed" or "No policy yet", "This run USD 0.12" while a
 // screen sets one, and "Spent so far USD 0.35 of USD 10.00".
 export const shellWords = {
   appName: 'Civic Zero',
   steps: 'Steps',
-  noProjectOpen: 'No project open',
+  noProjectOpen: 'No policy check open',
   signedIn: 'Signed in',
   yourAccount: 'Your account',
   signOut: 'Sign out',
@@ -48,10 +62,12 @@ export const shellWords = {
   of: 'of',
   spendNotKnown: 'Spent so far: not known',
   comingNext: 'This screen is coming next.',
-  openingProject: 'Opening the project',
-  projectFailed: "We couldn't open this project.",
+  openingProject: 'Opening the policy check',
+  projectFailed: "We couldn't open this policy check.",
   tryAgain: 'Try again',
-  backToTests: 'Go back to your tests',
+  backToTests: 'Go back to your policy checks',
+  /** Home's own title in the top bar: Home is not a step, so it has no "Step 1 of 7" line. */
+  homeTitle: 'Your policy checks',
 } as const;
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
@@ -223,14 +239,14 @@ export const reportWords = {
   /** The empty summary on paper, where there is nothing to press. */
   notWrittenOnPaper: "The summary isn't written yet.",
   writeSummary: 'Write the summary',
-  aiCost: 'This uses AI (the reasoning model), so it adds to Spent so far.',
+  aiCost: usesAiLine(),
   writing: 'Writing the summary from the verified results',
   written: 'The summary is written.',
   waitForSummary: 'Wait for the summary to finish.',
   writeFailed: (message: string) => `We couldn't write the summary: ${message}. The rest of the report is ready to save.`,
   stale: 'The summary is out of date: the results changed after it was written. Press Write the summary to write it again.',
   writeAgainTitle: 'Write the summary again?',
-  writeAgainBody: 'The current summary and recommendations are replaced, and the AI call adds to Spent so far.',
+  writeAgainBody: `The current summary and recommendations are replaced. ${usesAiLine()}`,
   writeAgain: 'Write it again',
   savePdf: 'Save as PDF',
   loadFailed: "We couldn't load the report.",
@@ -256,6 +272,12 @@ export const issueTypeWords: Record<'confirmed' | 'judgement', string> = {
   judgement: 'Needs your judgement',
 };
 
+/** One plain line under an issue's type, tying it back to the reading the officer confirmed in Prepare. */
+export const issueTypeHelp: Record<'confirmed' | 'judgement', (clauseId: string) => string> = {
+  confirmed: (clauseId) => `Your confirmed reading of clause ${clauseId} in Prepare blocks these citizens.`,
+  judgement: () => 'The policy wording is unclear, so the AI made a call for you to review.',
+};
+
 export const issuesWords = {
   /** The empty state, kept as one sentence: it is matched whole. */
   empty: 'No issues found in what we tested. Check What we did not test before you rely on this.',
@@ -263,6 +285,9 @@ export const issuesWords = {
   loadFailed: "We couldn't load the issues. Reload the page to try again.",
   /** The step's Locked state, before any test has run. */
   locked: 'Run a test to unlock.',
+  /** The one-line overview above the list, as in "7 issues · 2 critical · 3 need your judgement". */
+  overview: (total: number, critical: number, judgement: number) =>
+    `${total} ${total === 1 ? 'issue' : 'issues'} · ${critical} critical · ${judgement} ${judgement === 1 ? 'needs' : 'need'} your judgement`,
   /** The list header, counting every issue whatever its status: "5 issues", or "2 of 5 issues" while filters hide some. */
   listCount: (shown: number, total: number) =>
     `${shown === total ? '' : `${shown} of `}${total} ${total === 1 ? 'issue' : 'issues'}`,
@@ -299,7 +324,7 @@ export const issuesWords = {
   ask: 'Ask about this issue',
   question: 'Your question',
   askButton: 'Ask',
-  askHint: 'The AI answers from this clause and these test citizens. Each question adds a little to Spent so far.',
+  askHint: `The AI answers from this clause and these test citizens. ${usesAiLine('Each question')}`,
   writeQuestion: 'Write a question first.',
   thinking: 'Thinking about your question',
   /** Labels the question an answer is for, shown above that answer. */
@@ -327,13 +352,18 @@ export const testRunWords = {
   situationsTested: (covered: number, total: number) => `${covered} of ${total} situations tested`,
   noData: (count: number) => `${count} with no data`,
   citizensTested: (count: number) => `${count} ${count === 1 ? words.citizen : words.citizens} tested`,
+  /** The detailed lens, named the same everywhere: "100 simulated citizens (detailed journeys)". */
+  citizensLens: (count: number) => `${count.toLocaleString('en-GB')} simulated ${count === 1 ? words.citizen : words.citizens} (detailed journeys)`,
+  /** The statistical lens, named the same everywhere: "10,000 households (statistical estimate)". */
+  householdsLens: (count: number) => `${count.toLocaleString('en-GB')} ${count === 1 ? 'household' : 'households'} (statistical estimate)`,
+  /** Defines a situation once, under the Situation Map's title. */
+  situationsDefined: 'Each box is an income level × how people can access the service.',
   issues: (confirmed: number, judgement: number) =>
     `Issues: ${confirmed} confirmed, ${judgement} ${judgement === 1 ? 'needs' : 'need'} your judgement`,
-  /** What the run spent in ringgit, as in "RM 0.56"; the amount is already worked out at the fixed rate. */
-  ringgit: (amount: string) => `${factValueWords.ringgit} ${amount}`,
-  spent: 'spent',
-  /** The fixed rate behind the ringgit figure, shown with its "Assumed for this test" tag. */
-  rate: (rate: string) => `At ${factValueWords.ringgit} ${rate} to USD 1`,
+  /** What the run spent, in the top bar's currency, as in "This run USD 0.12". */
+  runCostLabel: shellWords.thisRun,
+  runCost: (usd: number) => `${shellWords.usd} ${usd.toFixed(2)}`,
+  runCostNote: `Part of ${shellWords.spentSoFar} in the top bar.`,
   activity: 'Activity',
   feedEmpty: 'Nothing tested yet. Go to Population and press Start testing.',
   feedWaiting: 'Nothing tested yet.',
@@ -359,7 +389,7 @@ export const testRunWords = {
   stopFailed: (message: string) => `We couldn't stop the test: ${message}`,
   seeIssues: 'See issues',
   resume: 'Resume',
-  resumeNote: 'Resume starts a new test run. It uses AI, so it adds to Spent so far.',
+  resumeNote: `Resume runs the rest of the test as a new run. ${usesAiLine()}`,
 } as const;
 
 // Refine and Retest (Task 21). Counts read "1 test citizen" or "2 test citizens"; names are joined as "Siti",
@@ -405,8 +435,12 @@ export const refineWords = {
   loadFailed: (message: string) => `We couldn't open this issue: ${revisionClip(message)}. Reload the page to try again.`,
   noClause: 'This clause is no longer in the policy, so there is nothing to change.',
   statusLine: (clauseId: string, issueId: string) => `Changing clause ${clauseId} for ${issueId}`,
-  /** Said when the address asked for another issue while a version made for this one still waits for its retest. */
-  redirected: (asked: string, version: number) => `Version ${version} needs its retest before ${asked} can be changed, so its change is shown here.`,
+  /** The choice shown when the address asked for another issue while a version still waits for its retest. */
+  heldTitle: (version: number, heldIssue: string) => `Version ${version} (for ${heldIssue}) hasn't been retested yet.`,
+  heldBody: (version: number, asked: string) =>
+    `${asked} can be changed once version ${version} is retested. Review and retest version ${version} now, or go back to ${asked} and look at it first.`,
+  heldReview: (version: number) => `Review and retest version ${version}`,
+  heldBack: (asked: string) => `Go back to ${asked}`,
   changeTitle: (clauseId: string | string[]) => {
     const list = Array.isArray(clauseId) ? clauseId : [clauseId];
     return `Change to ${list.length === 1 ? 'clause' : 'clauses'} ${revisionNames(list)}`;
@@ -423,7 +457,7 @@ export const refineWords = {
   newTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number}`,
   editedFromAi: 'Edited from a suggestion by AI. Not approved yet.',
   suggest: 'Suggest a wording',
-  suggestUsesAi: 'Uses AI credit.',
+  suggestUsesAi: usesAiLine(),
   suggestRunning: 'A suggestion is being written.',
   suggesting: (clauseId: string) => `Writing a suggestion for clause ${clauseId}`,
   suggestFailed: (message: string) => `We couldn't get a suggestion: ${revisionClip(message)}. Write your own wording, or try again.`,
@@ -441,9 +475,9 @@ export const refineWords = {
   replaceConfirm: 'Use the suggestion',
   intentQuestion: 'What should this change do?',
   noteLabel: 'Note, if you want one',
-  create: (number: number) => `Create version ${number} and retest`,
+  create: (number: number) => `Save as version ${number} and retest`,
   createHeld: 'Change the wording and pick what it should do.',
-  createUsesAi: 'Reading the new wording uses AI credit.',
+  createUsesAi: usesAiLine('Reading the new wording'),
   discard: 'Discard draft',
   discardTitle: (clauseId: string) => `Discard your new wording for clause ${clauseId}?`,
   discardBody: (number: number) => `Version ${number} stays as it is.`,
@@ -455,7 +489,7 @@ export const refineWords = {
   retest: (number: number) => `Retest version ${number}`,
   answerFirst: 'Answer the questions first.',
   /** Shown beside Retest when a Clarify or Not sure answer means confirming the reading asks the AI. */
-  confirmUsesAi: 'Applying your answers uses AI credit.',
+  confirmUsesAi: usesAiLine('Applying your answers'),
   confirming: (number: number) => `Confirming version ${number}`,
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
@@ -491,21 +525,23 @@ export const retestWords = {
   fromAi: 'Edited from a suggestion by AI.',
   note: 'Note',
   startNext: (number: number) => `Start version ${number}`,
+  goToReport: 'Go to Report',
+  verdictLabel: 'What this version did',
   resultsTitle: (number: number) => `Retest of version ${number}`,
   replayed: (count: number) => `Replayed the same ${revisionCitizens(count)}. Retests make no AI calls.`,
   removes: (count: number) => `This change removes ${count} ${count === 1 ? 'household' : 'households'} that could claim before.`,
   noLongerClaim: (names: string[]) => `${revisionNames(names)} can no longer claim.`,
   intended: 'This is intended',
-  undo: 'Undo this change',
+  undo: 'Fix this in the next version',
   intendedTitle: 'Record this as intended?',
   intendedBody: (name: string) => `The report will say you chose this: ${name} can no longer claim. We'll record the decision and the time.`,
   intendedConfirm: 'Record as intended',
-  undoTitle: (name: string) => `Undo this change for ${name}?`,
+  undoTitle: (name: string) => `Fix this for ${name} in the next version?`,
   undoBody: (name: string, next: number) =>
     `We'll record that ${name} should still be able to claim, and version ${next} will need to put it right.`,
-  undoConfirm: 'Undo this change',
+  undoConfirm: 'Fix this in the next version',
   markedIntended: 'Marked as intended',
-  askedToUndo: 'Asked to undo this change',
+  askedToUndo: 'To be fixed in the next version',
   countsLabel: 'What this retest found',
   fixed: transitionWords.fixed,
   stillBlocked: transitionWords.still_broken,
@@ -558,26 +594,42 @@ export const retestWords = {
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
   tryAgain: shellWords.tryAgain,
   lookForNew: 'Look for new issues',
-  lookUsesAi: 'Uses AI credit.',
+  lookUsesAi: usesAiLine(),
   looking: 'Looking for new issues',
   lookFailed: (message: string) => `We couldn't look for new issues: ${revisionClip(message)}.`,
   lookNone: 'No new issues found.',
   lookFound: (count: number) => `Found ${count} new ${count === 1 ? 'issue' : 'issues'}. Open Issues to see ${count === 1 ? 'it' : 'them'}.`,
   lookStopped: 'Stopped looking. Nothing was added.',
   lookStopFailed: (message: string) => `We couldn't stop the search: ${revisionClip(message)}.`,
+  /** The one-line verdict at the top of Results: what the version fixed, then what still needs the officer. */
+  verdict: (version: number, fixed: number, sideEffects: number, openIssues: number) => {
+    const did = fixed === 0
+      ? `Version ${version} didn't change the outcome for any blocked test citizen.`
+      : `Version ${version} fixed the outcome for ${revisionCitizens(fixed)}.`;
+    if (sideEffects === 0 && openIssues === 0) return `${did} No side effects need a decision and no issues are still open.`;
+    const left = [
+      sideEffects > 0 ? `${sideEffects} ${sideEffects === 1 ? 'side effect needs' : 'side effects need'} your decision` : '',
+      openIssues > 0 ? `${openIssues} ${openIssues === 1 ? 'issue is' : 'issues are'} still open` : '',
+    ].filter(Boolean);
+    const rest = left.join(', and ');
+    return `${did} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`;
+  },
+  /** Under the verdict: what the two next steps do. */
+  verdictNextOpen: (next: number) => `Start version ${next} to keep fixing, or go to Report to write up where things stand.`,
+  verdictNextDone: (next: number) => `You can write up the results now, or start version ${next} to change more.`,
   stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
 } as const;
 
 /** Said wherever a press sends a policy PDF to be read, since the reading is an AI call. */
-const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
+const READING_USES_AI = usesAiLine('Reading the PDF');
 
 /** Accepted policy document extensions and MIME types for Home and Prepare file pickers. */
 export const POLICY_ACCEPT =
   '.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown';
 
-// Home (Task 17): start a test from a policy document or the example, and reopen a past test.
+// Home (Task 17): start a policy check from a policy document or the example, and reopen a past one.
 export const homeWords = {
-  start: 'Start a test',
+  start: 'Start a policy check',
   dropPrompt: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file',
   wrongType: 'Choose a PDF, DOCX, TXT, or Markdown policy file.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
@@ -586,21 +638,30 @@ export const homeWords = {
   openExample: 'Open the SKAS 2026 example',
   exampleNote: 'A finished example to look around in.',
   exampleFailed: "We couldn't open the example. Check the app is running, then try again.",
-  yourTests: 'Your tests',
-  /** The list header's count, as in "3 tests". */
-  testCount: (count: number) => `${count} ${count === 1 ? 'test' : 'tests'}`,
-  empty: 'Your tests will appear here.',
-  listFailed: "We couldn't load your tests. Check the app is running, then try again.",
-  /** A row's current step, read by screen readers as "Current step: Retest". */
+  yourTests: 'Saved policy checks',
+  /** The list header's count, as in "3 policy checks". */
+  testCount: (count: number) => `${count} ${count === 1 ? 'policy check' : 'policy checks'}`,
+  empty: 'Your policy checks will appear here.',
+  listFailed: "We couldn't load your policy checks. Check the app is running, then try again.",
+  /** A row's current step, read by screen readers as "Current step: Results". */
   currentStep: 'Current step',
-  /** Concise four-stage orientation strip across the top of Home. */
-  howItWorksLabel: 'How Civic Zero works',
-  workflowSteps: [
-    { title: 'Upload policy', detail: 'Drop a PDF, DOCX, TXT, or Markdown policy draft.' },
-    { title: 'Check reading', detail: 'Confirm the extracted rules and clarify ambiguous clauses.' },
-    { title: 'Test citizens', detail: 'Run Malaysian household profiles from DOSM or your own CSV.' },
-    { title: 'Fix & report', detail: 'Inspect blocked groups, test wording edits, and export an A4 report.' },
-  ],
+  /** The orientation strip across the top of Home: the rail's seven steps, grouped under three plain phases. */
+  howItWorksLabel: 'How a policy check works',
+  phases: [
+    { title: 'Set up', steps: ['prepare', 'population'] },
+    { title: 'Find problems', steps: ['test', 'issues'] },
+    { title: 'Fix and report', steps: ['refine', 'retest', 'report'] },
+  ] as const satisfies readonly { title: string; steps: readonly StepKey[] }[],
+  /** One short line per step under its name in the strip. */
+  stepDetails: {
+    prepare: 'Upload the policy and confirm how it reads.',
+    population: 'Choose who to test.',
+    test: 'Simulated citizens try to claim.',
+    issues: 'See who is blocked, and why.',
+    refine: 'Change the wording.',
+    retest: 'See what the change fixed.',
+    report: 'Write up an A4 report.',
+  } satisfies Record<StepKey, string>,
 } as const;
 
 /** Joins clause numbers in plain words for Prepare: "6", "6 and 10", "2, 6 and 10". */
@@ -628,7 +689,7 @@ export const prepareWords = {
       ? `Save or clear your answer for clause ${prepareClauseList(clauseIds)} first.`
       : `Save or clear your answers for clauses ${prepareClauseList(clauseIds)} first.`,
   /** Beside Confirm when an answer is Clarify or Not sure: Confirm then rewrites those clauses with AI. */
-  confirmUsesAi: 'Confirming uses AI, so it adds to Spent so far.',
+  confirmUsesAi: usesAiLine('Confirming'),
   /** Confirm's answer didn't arrive in time; the screen checks the project again for a while. */
   stillConfirming: 'Still confirming the reading…',
   confirmUnknown: "We couldn't tell whether the reading was confirmed. Check the app is running, then try again.",
@@ -663,7 +724,7 @@ export const prepareWords = {
   nextPage: 'Next page',
   replacePdf: 'Replace the policy file',
   replaceTitle: 'Replace the policy document?',
-  replaceBody: `The reading, your answers and every later step of this project are cleared. ${READING_USES_AI}`,
+  replaceBody: `The reading, your answers and every later step of this policy check are cleared. ${READING_USES_AI}`,
   confirmed: 'Reading confirmed',
   goToPopulation: 'Go to Population',
   leaveTitle: 'Leave without saving?',
@@ -736,7 +797,7 @@ export const populationWords = {
   publicData: 'Public data',
   publicDataLine: 'Test against official DOSM statistics for the places you choose.',
   ownList: 'Our own list',
-  ownListLine: "Upload your organisation's list as a CSV. Rows stay on this computer.",
+  ownListLine: "Upload your organisation's list as a CSV. It is saved with this policy check, and its rows are never sent to the AI.",
   switchToOwnList: 'Switch to Our own list',
   switchToPublic: 'Switch to Public data',
   /** Asked before leaving Public data with places chosen, as in "Your 3 chosen places are cleared." */
@@ -744,7 +805,7 @@ export const populationWords = {
   /** Asked before leaving Our own list with a file loaded. The list stays saved until places are saved at Start testing,
    * and the stored rows stay until another file is uploaded. */
   listSetAside: (fileName: string) =>
-    `The places you choose replace ${fileName} for the next test. The file stays on this computer until you upload another.`,
+    `The places you choose replace ${fileName} for the next test. The file stays saved with this policy check until you upload another.`,
 
   // Places and their official figures
   places: 'Places',
@@ -755,7 +816,7 @@ export const populationWords = {
   west: 'West',
   east: 'East',
   clear: 'Clear',
-  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected. Citizens: decided automatically.`,
+  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected.`,
   noPlaces: 'No places selected. Choose places on the map, or press Whole Malaysia.',
   officialFigures: 'Official figures',
   pointAtPlace: 'Point at a place to see its official figures.',
@@ -805,7 +866,7 @@ export const populationWords = {
   replaceTitle: (fileName: string) => `Replace ${fileName}?`,
   /** What replacing removes; the row count is known only once the list has been checked. */
   replaceBody: (rows: number | null) =>
-    rows === null ? 'Its rows and your column mapping are removed from this computer.' : `Its ${populationRows(rows)} and your column mapping are removed from this computer.`,
+    rows === null ? 'Its rows and your column mapping are removed from this policy check.' : `Its ${populationRows(rows)} and your column mapping are removed from this policy check.`,
   mappingLabel: 'What each column holds',
   columnHeader: 'Column',
   samplesHeader: 'Sample values',
@@ -813,7 +874,7 @@ export const populationWords = {
   notUsed: 'Not used',
   /** Shown over a list saved earlier, whose sample rows were not kept. */
   samplesGone: 'Sample values show only right after an upload.',
-  savedRows: (rows: number) => `${populationRows(rows)} saved for this project.`,
+  savedRows: (rows: number) => `${populationRows(rows)} saved for this policy check.`,
 
   // Quality check
   qualityCheck: 'Quality check',
@@ -837,11 +898,31 @@ export const populationWords = {
 
   // Start testing
   startTesting: 'Start testing',
-  /** Beside Start testing: a run spends AI credit, and its cost shows in the top bar's spend pill. */
-  usesAi: 'Uses AI credit.',
+  /** Beside Start testing: a run uses AI, and its cost shows in the top bar's spend pill. */
+  usesAi: usesAiLine(),
   starting: 'Starting the test',
-  /** Asked before a run that replaces the last run's test citizens; the officer's own additions are kept. */
-  replaceSuite: 'This replaces the test citizens from the last run. Citizens you added stay.',
+  /** Asked before a run that replaces the last run's test citizens. */
+  replaceSuite: 'This replaces the test citizens from the last run.',
+
+  // What Start testing will do, said above it before the officer commits.
+  summaryTitle: 'When you start testing, Civic Zero will:',
+  summaryCitizensPublic: (places: string) =>
+    `Simulate 100 citizens from ${places}, each walking through every step of the policy (detailed journeys).`,
+  summaryCitizensOwn: (rows: number | null) =>
+    rows === null
+      ? 'Simulate the usable rows of your list as citizens, each walking through every step of the policy (detailed journeys).'
+      : `Simulate ${populationRows(rows)} of your list as citizens, each walking through every step of the policy (detailed journeys).`,
+  summaryHouseholds: (places: string) => `Estimate the effect on 10,000 households in ${places}, built from DOSM data (statistical estimate).`,
+  summaryNoHouseholds: 'Skip the 10,000-household statistical estimate, which needs public DOSM data rather than your own list.',
+  summaryRounds: 'Run up to 3 rounds. The last 2 look for edge cases the first round missed.',
+  summaryTime: 'Usually takes a few minutes. The cost shows in Spent so far (USD) as it goes, and a run stops on its own if it reaches its AI cost limit.',
+  /** Joins chosen place names: "Sabah", "Sabah and Sarawak", "Sabah, Sarawak and 3 more places", "all of Malaysia". */
+  placeList: (names: string[]) => {
+    if (names.length >= Object.keys(stateNames).length) return 'all of Malaysia';
+    if (names.length <= 1) return names.join('');
+    if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more places`;
+  },
 } as const;
 
 // Tested citizens browser & citizen detail additions (Item 21).
@@ -884,12 +965,14 @@ function signedPp(delta: number): string {
 // Weighted population impact card (Item 21 & Item 22).
 export const populationImpactWords = {
   heading: 'Weighted population impact',
+  /** The microsimulation's heading: the same statistical-lens name used everywhere, as in "10,000 households (statistical estimate)". */
+  microsimHeading: (sampleSize: number) => `${sampleSize.toLocaleString('en-GB')} households (statistical estimate)`,
   subtitle: 'Estimated Malaysian households, OpenDOSM weighted',
-  microsimSubtitle: 'Estimated Malaysian households · statistical microsimulation (separate from the 100 AI-simulated citizen journeys)',
+  microsimSubtitle: 'How many Malaysian households would be affected, estimated from DOSM data',
   sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
     `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
   microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
-    `${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+    `${sampleSize.toLocaleString('en-GB')} DOSM-based households · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
   microsimCaveat: (sampleSize: number) =>
     `Population estimates are modelled from ${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles and are conditional on the synthetic population model.`,
   eligible: 'Eligible (Can claim)',

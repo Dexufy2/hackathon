@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Run } from '@civic/core';
+import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Issue, type Run } from '@civic/core';
 import { motionQueries } from '@constants/theme';
 import type { JobEvent } from '@domain/jobs';
 import type { SituationCell } from '@domain/situation';
@@ -51,6 +51,15 @@ function household(id: string): Citizen {
   return found;
 }
 
+/** One test issue with the given witness ids. */
+function issueOf(id: string, witnessIds: string[]): Issue {
+  return {
+    id, key: `10:${id}`, kind: 'no_route', severity: 'critical', type: 'confirmed',
+    title: `Issue ${id}`, clauseId: '10', witnessIds, firstSeenVersion: 1, status: 'new',
+    history: [{ version: 1, status: 'new' }],
+  };
+}
+
 /** A saved run of version 1 over the given citizens, with the counts the API keeps. */
 function runOf(people: Citizen[], change: Partial<Run> = {}): Run {
   return {
@@ -91,7 +100,7 @@ describe('TestRunScreen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(AUTH_EXPIRED);
     expect(screen.getAllByText(/aws sso login/)).toHaveLength(1);
     const resume = screen.getByRole('button', { name: 'Resume' });
-    expect(resume).toHaveAccessibleDescription('Resume starts a new test run. It uses AI, so it adds to Spent so far.');
+    expect(resume).toHaveAccessibleDescription('Resume runs the rest of the test as a new run. Uses AI · adds to Spent so far (USD).');
     await userEvent.click(resume);
     expect(onResume).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
@@ -117,7 +126,7 @@ describe('TestRunScreen', () => {
     const people = citizens();
     render(<TestRunScreen events={[progress(1, [blockedCell], 10)]} live run={runOf(people, { status: 'running', rounds: 2 })} citizens={people} model={MODEL} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Round 3 of 3: looking for edge cases' })).toBeInTheDocument();
-    expect(screen.getByText('7 citizens tested')).toBeInTheDocument();
+    expect(screen.getByText('7 simulated citizens (detailed journeys)')).toBeInTheDocument();
     expect(screen.queryByText('Round 1 done: 10 citizens tested.')).not.toBeInTheDocument();
   });
 
@@ -142,7 +151,7 @@ describe('TestRunScreen', () => {
       />,
     );
     expect(screen.getByRole('heading', { level: 2, name: 'Round 2 of 3: looking for edge cases' })).toBeInTheDocument();
-    for (const line of ['46 of 52 situations tested', '5 with no data', '38 citizens tested', 'Issues: 3 confirmed, 1 needs your judgement']) {
+    for (const line of ['46 of 52 situations tested', '5 with no data', '38 simulated citizens (detailed journeys)', 'Issues: 3 confirmed, 1 needs your judgement']) {
       expect(screen.getByText(line)).toBeInTheDocument();
     }
     expect(screen.getByText('Round 1 done: 38 citizens tested.')).toBeInTheDocument();
@@ -153,13 +162,13 @@ describe('TestRunScreen', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
   });
 
-  it('shows what the run spent in ringgit at the fixed rate, tagged as assumed', () => {
+  it('shows what the run spent in USD, matching the top bar currency', () => {
     const people = citizens();
     render(<TestRunScreen events={[]} run={runOf(people, { costUsd: 0.12 })} citizens={people} model={MODEL} />);
-    const spent = screen.getByText('RM 0.56').closest('li');
-    expect(spent).toHaveTextContent('RM 0.56 spent');
-    expect(spent).toHaveTextContent('At RM 4.70 to USD 1');
-    expect(spent).toHaveTextContent('Assumed for this test');
+    const spent = screen.getByText('USD 0.12').closest('li');
+    expect(spent).toHaveTextContent('This run USD 0.12');
+    expect(spent).toHaveTextContent('Part of Spent so far in the top bar.');
+    expect(screen.queryByText(/RM\s*0\.56/)).not.toBeInTheDocument();
   });
 
   it('writes one plain sentence per tested citizen, newest first, in the Activity Log tab', async () => {
@@ -338,49 +347,73 @@ describe('TestRunScreen', () => {
     expect(screen.queryByRole('region', { name: 'All tested citizens' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: `Inspect all ${people.length} citizens` }));
-    expect(screen.getByRole('region', { name: 'All tested citizens' })).toBeInTheDocument();
-    expect(screen.getByText('OpenDOSM demographic profiles evaluated with Amazon Nova 2 Lite')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: `${people.length} simulated citizens (detailed journeys)` })).toBeInTheDocument();
+    expect(screen.getByText('Each simulated citizen walks through every step of the policy, from DOSM-based profiles')).toBeInTheDocument();
     expect(screen.getByText(`Showing 1–${people.length} of ${people.length} citizens`)).toBeInTheDocument();
   });
 
-  it('shows a completion preview banner when a live test finishes without auto-redirecting, and opens Issues on click', async () => {
+  it('announces the verdict banner when a live test finishes without auto-redirecting, and opens Issues on click', async () => {
     const user = userEvent.setup();
     const onSeeIssues = vi.fn();
     const people = citizens();
+    const issues = [issueOf('i-1', ['H1']), { ...issueOf('i-2', ['H2']), severity: 'medium' as const }];
     const { rerender } = render(
-      <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+      <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} issues={issues} model={MODEL} onSeeIssues={onSeeIssues} />,
     );
     expect(screen.getByText(/^Siti, 66, Sarawak: /)).toBeInTheDocument();
-    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Version 1:/)).not.toBeInTheDocument();
 
     rerender(
-      <TestRunScreen events={[progress(1, [blockedCell]), { type: 'done', data: { runId: 'run-1' } }]} live run={runOf(people, { status: 'done' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+      <TestRunScreen events={[progress(1, [blockedCell]), { type: 'done', data: { runId: 'run-1' } }]} live run={runOf(people, { status: 'done' })} citizens={people} issues={issues} model={MODEL} onSeeIssues={onSeeIssues} />,
     );
-    expect(screen.getByText('Test finished — ready to review')).toBeInTheDocument();
+    expect(screen.getByText('Version 1: 2 issues found (1 critical).').closest('[role="status"]')).not.toBeNull();
     expect(onSeeIssues).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Open Issues' }));
+    await user.click(screen.getByRole('button', { name: 'Review issues' }));
     expect(onSeeIssues).toHaveBeenCalledOnce();
   });
 
-  it('dismisses the completion banner cleanly and never shows it on already-finished saved runs', async () => {
+  it('shows the verdict on saved runs without announcing it, with microsim blocked share, none-critical, or Go to Report when clear', async () => {
     const user = userEvent.setup();
-    const onSeeIssues = vi.fn();
+    const onOpenReport = vi.fn();
     const people = citizens();
     const { rerender } = render(
-      <TestRunScreen events={[]} run={runOf(people, { status: 'done' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+      <TestRunScreen
+        events={[]}
+        run={runOf(people, {
+          status: 'done',
+          populationImpact: {
+            sampleSize: 10_000,
+            method: 'statistical_microsimulation',
+            totalHouseholds: 500_000,
+            statesIncluded: ['SWK'],
+            dataYear: 2024,
+            overall: {
+              eligible: { pct: 82, households: 410_000, sampleCount: 8200 },
+              blocked: { pct: 18.2, households: 90_000, sampleCount: 1800 },
+              notCovered: { pct: 0, households: 0, sampleCount: 0 },
+              unclear: { pct: 0, households: 0, sampleCount: 0 },
+            },
+            byState: [],
+            vulnerableGroups: [],
+          },
+        })}
+        citizens={people}
+        issues={[{ ...issueOf('i-1', ['H1']), severity: 'medium' }]}
+        model={MODEL}
+        onSeeIssues={vi.fn()}
+        onOpenReport={onOpenReport}
+      />,
     );
-    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
+    expect(screen.getByText('Version 1: about 18% of households would be blocked. 1 issue found, none critical.').closest('[role="status"]')).toBeNull();
+    expect(screen.getByText('Version 1: about 18% of households would be blocked. 1 issue found, none critical.')).toBeInTheDocument();
+    expect(screen.getByText('Each box is an income level × how people can access the service.')).toBeInTheDocument();
 
     rerender(
-      <TestRunScreen events={[progress(1, [blockedCell])]} live run={runOf(people, { status: 'running' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
+      <TestRunScreen events={[]} run={runOf(people, { status: 'done' })} citizens={people} issues={[]} model={MODEL} onOpenReport={onOpenReport} />,
     );
-    rerender(
-      <TestRunScreen events={[progress(1, [blockedCell]), { type: 'done', data: { runId: 'run-1' } }]} live run={runOf(people, { status: 'done' })} citizens={people} model={MODEL} onSeeIssues={onSeeIssues} />,
-    );
-    expect(screen.getByText('Test finished — ready to review')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByText('Test finished — ready to review')).not.toBeInTheDocument();
-    expect(onSeeIssues).not.toHaveBeenCalled();
+    expect(screen.getByText('Version 1: No issues found in what we tested.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Go to Report' }));
+    expect(onOpenReport).toHaveBeenCalledOnce();
   });
 });

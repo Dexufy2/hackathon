@@ -10,9 +10,10 @@ import { ProblemLine } from './ProblemLine';
 import type { DecideHandler } from './SideEffectBanner';
 import { useRecordFocus } from './useRecordFocus';
 
-// One citizen the change took the claim away from: their row with before → after, then "This is intended" and "Undo
-// this change". Each asks first, inline, in the layout's words. Once decided, the buttons give way to the quiet record
-// of the decision and when it was made; focus moves to that record so it isn't lost with the buttons.
+// One citizen the change took the claim away from: their row with before → after, then "This is intended" and "Fix
+// this in the next version" (which records the call; nothing is reverted). Each asks first, inline, in the layout's
+// words. Once decided, the buttons give way to the quiet record of the decision and when it was made; focus moves to
+// that record so it isn't lost with the buttons.
 
 type Choice = ChangeDecision['decision'];
 
@@ -99,7 +100,7 @@ function intendedWords(name: string) {
   return { title: retestWords.intendedTitle, body: retestWords.intendedBody(name), confirmLabel: retestWords.intendedConfirm };
 }
 
-/** The "Undo this change" question in the layout's words, naming the version that must put it right. */
+/** The "Fix this in the next version" question in the layout's words, naming the version that must put it right. */
 function undoWords(name: string, nextVersion: number) {
   return { title: retestWords.undoTitle(name), body: retestWords.undoBody(name, nextVersion), confirmLabel: retestWords.undoConfirm };
 }

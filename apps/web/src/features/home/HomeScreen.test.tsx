@@ -25,7 +25,7 @@ describe('HomeScreen', () => {
     const buttons = screen.getAllByRole('button');
     expect(buttons[0]).toHaveAccessibleName('Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file');
     expect(buttons[1]).toHaveAccessibleName('Open the SKAS 2026 example');
-    expect(screen.getByText('Reading the PDF uses AI, so it adds to Spent so far.')).toBeInTheDocument();
+    expect(screen.getByText('Reading the PDF uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
     await userEvent.click(buttons[1]!);
     expect(onOpenExample).toHaveBeenCalledOnce();
   });
@@ -63,19 +63,19 @@ describe('HomeScreen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("We couldn't upload this file. Check the app is running, then try again.");
   });
 
-  it('says where past tests will appear before there are any', () => {
+  it('says where past policy checks will appear before there are any', () => {
     renderHome();
-    expect(screen.getByText('Your tests will appear here.')).toBeInTheDocument();
+    expect(screen.getByText('Your policy checks will appear here.')).toBeInTheDocument();
   });
 
-  it('lists each past test with its name, day and current step, opening the project', () => {
+  it('lists each past policy check with its name, day and current step, opening the project', () => {
     renderHome({
       tests: [
         { id: 'p-2', name: 'SKAS 2026 example', createdAt: '2026-12-06T03:00:00.000Z', step: 'issues' },
         { id: 'p-1', name: 'Bantuan Tunai', createdAt: '2026-12-05T03:00:00.000Z', step: 'prepare' },
       ],
     });
-    expect(screen.getByText('2 tests')).toBeInTheDocument();
+    expect(screen.getByText('2 policy checks')).toBeInTheDocument();
     const rows = screen.getAllByRole('link');
     expect(rows[0]).toHaveAttribute('href', '/projects/p-2');
     expect(rows[0]).toHaveTextContent('SKAS 2026 example');
@@ -87,8 +87,19 @@ describe('HomeScreen', () => {
   it('offers Try again when the list could not load', async () => {
     const onRetryList = vi.fn();
     renderHome({ listStatus: 'failed', onRetryList });
-    expect(screen.getByText("We couldn't load your tests. Check the app is running, then try again.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't load your policy checks. Check the app is running, then try again.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetryList).toHaveBeenCalledOnce();
+  });
+
+  it('shows the 3-phase, 7-step journey map matching the rail step names including Results', () => {
+    renderHome();
+    const map = screen.getByRole('region', { name: 'How a policy check works' });
+    expect(map).toHaveTextContent('Set up');
+    expect(map).toHaveTextContent('Find problems');
+    expect(map).toHaveTextContent('Fix and report');
+    for (const label of ['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Results', 'Report']) {
+      expect(map).toHaveTextContent(label);
+    }
   });
 });

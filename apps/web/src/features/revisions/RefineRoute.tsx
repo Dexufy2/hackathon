@@ -9,6 +9,7 @@ import type { IssueDetail } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { getIssue } from '@services/issueApi';
+import { HeldVersionChoice, type HeldVersion } from './HeldVersionChoice';
 import { recallJob } from './jobMemory';
 import { MessagePane } from './MessagePane';
 import { clauseLookup, issueToRefine, versionAwaitingRetest } from './refineFacts';
@@ -20,7 +21,9 @@ import { useRevealMotion } from './useRefineMotion';
 import { useVersionFlow } from './useVersionFlow';
 
 // The Refine step's route element. It picks the issue (?issue=CZ-001, else the first open one; a version still being
-// read or waiting for its retest keeps its own issue, and says so when the address asked for another), opens it with
+// read or waiting for its retest keeps its own issue). When the address asked for another issue, it never swaps
+// silently: a choice says which version is waiting and lets the officer review and retest it here, or go back to the
+// issue they asked for on Issues (there is no way to discard a made version, so nothing is thrown away). It opens it with
 // its clause and test citizens, runs "Suggest a wording" and the new version's reading, confirmation and retest, then
 // opens Retest. Leaving with unsaved words asks first. The top bar says which clause is changing and what each AI job
 // cost.
@@ -57,14 +60,28 @@ export function RefineRoute() {
       />
     );
   }
-  return <RefineLoader key={issue.id} outlet={outlet} issue={issue} notice={redirectNotice(outlet, asked, issue.id, readingFor)} />;
+  const held = heldVersion(outlet, asked, issue.id, readingFor);
+  const projectPath = `/projects/${encodeURIComponent(outlet.project.id)}`;
+  return (
+    <div className="flex flex-col gap-gutter">
+      {held && (
+        <HeldVersionChoice
+          held={held}
+          onReview={() => setParams({ issue: held.heldIssue }, { replace: true })}
+          backHref={`${projectPath}/issues/${encodeURIComponent(held.asked)}`}
+        />
+      )}
+      <RefineLoader key={issue.id} outlet={outlet} issue={issue} />
+    </div>
+  );
 }
 
-/** Says why the issue on screen isn't the one the address asked for: a version made for it still needs its retest. */
-function redirectNotice(outlet: ProjectOutletContext, asked: string | null, shown: string, readingFor?: string): string | undefined {
+/** Finds the version that keeps the issue on screen when the address asked for another: one still being read, or
+ * read but not yet retested. Nothing when the address asked for the issue shown. */
+function heldVersion(outlet: ProjectOutletContext, asked: string | null, shown: string, readingFor?: string): HeldVersion | undefined {
   if (!asked || asked === shown) return undefined;
-  const held = versionAwaitingRetest(outlet.project)?.version.number ?? (readingFor ? (latestConfirmed(outlet.project)?.number ?? 0) + 1 : undefined);
-  return held === undefined ? undefined : refineWords.redirected(asked, held);
+  const version = versionAwaitingRetest(outlet.project)?.version.number ?? (readingFor ? (latestConfirmed(outlet.project)?.number ?? 0) + 1 : undefined);
+  return version === undefined ? undefined : { version, heldIssue: shown, asked };
 }
 
 type Loaded = { status: 'loading' } | { status: 'failed'; error: string } | { status: 'ready'; detail: IssueDetail };
@@ -72,12 +89,10 @@ type Loaded = { status: 'loading' } | { status: 'failed'; error: string } | { st
 interface RefineLoaderProps {
   outlet: ProjectOutletContext;
   issue: Issue;
-  /** Why this issue is shown instead of the one asked for, if it is. */
-  notice?: string;
 }
 
 /** Opens the issue with its clause, test citizens and kept suggestion, showing still rows meanwhile. */
-function RefineLoader({ outlet, issue, notice }: RefineLoaderProps) {
+function RefineLoader({ outlet, issue }: RefineLoaderProps) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
   const projectId = outlet.project.id;
 
@@ -96,7 +111,7 @@ function RefineLoader({ outlet, issue, notice }: RefineLoaderProps) {
     return <MessagePane heading={refineWords.changeTitle(issue.clauseId)} title={refineWords.loadFailed(loaded.error)} />;
   }
   if (!loaded.detail.clause) return <MessagePane heading={refineWords.changeTitle(issue.clauseId)} title={refineWords.noClause} />;
-  return <RefineFlow outlet={outlet} detail={loaded.detail} clause={loaded.detail.clause} notice={notice} />;
+  return <RefineFlow outlet={outlet} detail={loaded.detail} clause={loaded.detail.clause} />;
 }
 
 /** The two panels while the issue loads: their titles and gently pulsing placeholder rows. */
@@ -124,11 +139,10 @@ interface RefineFlowProps {
   outlet: ProjectOutletContext;
   detail: IssueDetail;
   clause: NonNullable<IssueDetail['clause']>;
-  notice?: string;
 }
 
 /** Runs the Refine step for one opened issue. */
-function RefineFlow({ outlet, detail, clause, notice }: RefineFlowProps) {
+function RefineFlow({ outlet, detail, clause }: RefineFlowProps) {
   const { project, reload, setStatusLine, setRunCostUsd } = outlet;
   const navigate = useNavigate();
   const [unsaved, setUnsaved] = useState(false);
@@ -138,7 +152,7 @@ function RefineFlow({ outlet, detail, clause, notice }: RefineFlowProps) {
 
   // Shows what the suggestion cost in the top bar, labelled as this suggestion.
   const suggestionCost = useCallback((usd: number) => setRunCostUsd(usd, refineWords.thisSuggestion), [setRunCostUsd]);
-  // Opens Retest once the new version is retested, telling it to play its motion once.
+  // Opens Results once the new version is retested, telling it to play its motion once.
   const openRetest = useCallback(
     () => void navigate(`/projects/${encodeURIComponent(project.id)}/retest`, { state: freshRetestState }),
     [navigate, project.id],
@@ -162,7 +176,6 @@ function RefineFlow({ outlet, detail, clause, notice }: RefineFlowProps) {
       suggestion={fix.view}
       onSuggest={fix.start}
       onDismissSuggestion={fix.dismiss}
-      notice={notice}
       phase={flow.phase}
       sentDraft={flow.sent}
       onCreate={(draft) => flow.create(clause.id, draft)}

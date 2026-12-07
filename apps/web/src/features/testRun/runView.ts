@@ -1,8 +1,8 @@
 import { situationCells, type Citizen, type CoverageReport, type Issue, type PolicyModel, type Run } from '@civic/core';
 import { testRunWords } from '@constants/copy';
-import { MYR_PER_USD } from '@constants/currency';
 import type { JobEvent } from '@domain/jobs';
 import type { SituationCell } from '@domain/situation';
+import type { VerdictFacts } from './testRunCopy';
 
 // How the Test screen reads a test run: where it stands, which round it is on, its counts and its Situation Map.
 // A followed job's events are the newest word, so they come first; the saved run fills in the rest, and stands alone
@@ -127,16 +127,6 @@ export function figuresOf(sources: RunSources, progress: RoundProgress | undefin
   return { coverage: run?.coverage, citizensTested: tested, issues, costUsd };
 }
 
-/** Converts US dollars to ringgit at the fixed rate, as money text with two decimals: 0.12 → "0.56". */
-export function ringgitText(usd: number): string {
-  return (usd * MYR_PER_USD).toFixed(2);
-}
-
-/** The fixed rate as money text: "4.70". */
-export function rateText(): string {
-  return MYR_PER_USD.toFixed(2);
-}
-
 /** Counts the issues a run still sees, by type: those with test citizens, and wording issues, which never have any. */
 function countIssues(issues: Issue[]): IssueCounts {
   const live = issues.filter((issue) => issue.witnessIds.length > 0 || issue.kind === 'wording');
@@ -152,4 +142,16 @@ function isRoundProgress(data: unknown): data is RoundProgress {
   const value = data as Partial<RoundProgress>;
   return typeof value.round === 'number' && typeof value.citizensTested === 'number' && Array.isArray(value.situationCells)
     && typeof value.coverage === 'object' && value.coverage !== null && typeof value.issues === 'object' && value.issues !== null;
+}
+
+/** Gathers the verdict line's facts for a finished run: its version, the blocked share when the household estimate
+ * ran, and the issues it still sees with how many are critical. */
+export function verdictFactsOf(run: Run, issues: Issue[]): VerdictFacts {
+  const live = issues.filter((issue) => issue.witnessIds.length > 0 || issue.kind === 'wording');
+  return {
+    version: run.version,
+    blockedPct: run.populationImpact?.method === 'statistical_microsimulation' ? run.populationImpact.overall.blocked.pct : undefined,
+    issues: live.length,
+    critical: live.filter((issue) => issue.severity === 'critical').length,
+  };
 }

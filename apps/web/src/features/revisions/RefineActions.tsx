@@ -12,10 +12,10 @@ import type { VersionPhase } from './RefineScreen';
 import { useRevealMotion } from './useRefineMotion';
 
 // Refine's action bar, which follows the new version through its life. As a draft: readiness chips above
-// "Create version 2 and retest", held back with its reason until the wording changed and an intent is ticked,
+// "Save as version 2 and retest", held back with its reason until the wording changed and an intent is ticked,
 // and "Discard draft", which asks first. While the AI reads it: "Reading version 2". Once read: "Retest version 2",
 // held back until every question is answered, then "Confirming version 2" and "Replaying 7 test citizens on
-// version 2"; a stopped retest offers Try again. Each press that spends AI credit says so beside it: Create (the
+// version 2"; a stopped retest offers Try again. Each press that uses AI says so beside it: Create (the
 // AI reads the new wording), and Retest when a Clarify or Not sure answer has to be applied first. Leaving with
 // unsaved words asks here.
 
@@ -98,7 +98,7 @@ function PhaseActions(props: RefineActionsProps) {
   );
 }
 
-/** The draft's actions: readiness summary, Create version N and retest, and Discard draft, which asks first. */
+/** The draft's actions: readiness summary, Save as version N and retest, and Discard draft, which asks first. */
 function DraftActions({
   clauseId,
   phase,

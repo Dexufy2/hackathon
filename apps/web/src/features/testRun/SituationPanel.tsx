@@ -2,14 +2,15 @@ import { useRef, type ReactNode } from 'react';
 import type { Citizen, Run } from '@civic/core';
 import { Pane } from '@components/Pane/Pane';
 import { SituationMap } from '@components/SituationMap/SituationMap';
+import { testRunWords } from '@constants/copy';
 import type { SituationCell, SituationKey } from '@domain/situation';
 import { hasTestedCell } from './runView';
 import { SelectedSituation } from './SelectedSituation';
 import { useFocusKeeper } from './useFocusKeeper';
 
-// The Test screen's Situation Map panel: the round or finished header, the full-width Situation Map, and below it the
-// chosen situation's citizens expanding naturally. Redraws afresh on the first tested cells so initial fills appear
-// without motion, keeping focus on the same map cell across the redraw.
+// The Test screen's Situation Map panel: the round or finished header with the one line that defines a situation, the
+// full-width Situation Map, and below it the chosen situation's citizens expanding naturally. Redraws afresh on the
+// first tested cells so initial fills appear without motion, keeping focus on the same map cell across the redraw.
 
 interface SituationPanelProps {
   title: string;
@@ -34,7 +35,10 @@ export function SituationPanel({ title, cells, runKey, selected, onSelect, citiz
     <Pane
       header={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-title text-ink">{title}</h2>
+          <div className="min-w-0">
+            <h2 className="text-title text-ink">{title}</h2>
+            <p className="mt-0.5 text-meta text-ink-muted">{testRunWords.situationsDefined}</p>
+          </div>
           {headerAction}
         </div>
       }

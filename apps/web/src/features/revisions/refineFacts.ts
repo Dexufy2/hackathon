@@ -106,7 +106,7 @@ export function buildRefineStage(phase: RefineStageInput, suiteSize: number): Re
         { id: 'read', label: 'Reading revised clauses with AI', state: 'active' },
         { id: 'ambiguities', label: 'Checking for ambiguities', state: 'pending' },
         { id: 'replay', label: replayLabel, state: 'pending' },
-        { id: 'retest', label: 'Opening Retest results', state: 'pending' },
+        { id: 'retest', label: 'Opening Results', state: 'pending' },
       ],
     };
   }
@@ -129,7 +129,7 @@ export function buildRefineStage(phase: RefineStageInput, suiteSize: number): Re
             : 'Confirming reading and preparing citizen replay',
           state: 'active',
         },
-        { id: 'retest', label: 'Opening Retest results', state: 'pending' },
+        { id: 'retest', label: 'Opening Results', state: 'pending' },
       ],
     };
   }

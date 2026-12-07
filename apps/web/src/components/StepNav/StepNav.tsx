@@ -1,13 +1,15 @@
 import { useRef } from 'react';
 import { ArrowRight, Check, Lock } from 'lucide-react';
 import { Link } from 'react-router';
-import { shellWords, stepNames, stepOrder, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
+import { shellWords, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { useStepUnlockMotion } from './useStepUnlockMotion';
 
 // The step rail: the seven steps as stops on a vertical line on desktop, and a clean wrapping horizontal strip on
 // narrower viewports. Each stop shows its state twice, as a marker shape and as a word, so it never rests on colour.
 // Done, current and ready steps link to their screens; a locked step is plain text with the line that unlocks it.
+// On Home, where no policy check is open, the rail is a quiet preview of the journey: numbered names, no state words,
+// no links and no step marked "You are here".
 
 export interface StepNavProps {
   projectId: string | null;
@@ -15,19 +17,23 @@ export interface StepNavProps {
   states: Record<StepKey, StepState>;
   /** True while the project loads: names only, no state words, no links. */
   loading?: boolean;
+  /** True on Home: every step shows as a numbered preview, none current and none linked. */
+  preview?: boolean;
 }
 
 interface StepItemProps { step: StepKey; state: StepState; href: string | null; isOnScreen: boolean; isLast: boolean }
 
 /** Shows the seven steps in order, each with its state; with no project open nothing links. */
-export function StepNav({ projectId, current, states, loading = false }: StepNavProps) {
+export function StepNav({ projectId, current, states, loading = false, preview = false }: StepNavProps) {
   const scope = useRef<HTMLElement>(null);
   useStepUnlockMotion(scope, states);
   return (
     <nav ref={scope} aria-label={shellWords.steps} aria-busy={loading || undefined} data-surface="rail">
+      {preview && <p className="mb-3 text-meta text-rail-soft rail:mb-4">{stepPreviewWords.lead}</p>}
       <ol className="flex flex-wrap gap-x-4 gap-y-2.5 rail:block rail:space-y-1">
         {stepOrder.map((step, index) => {
           const isLast = index === stepOrder.length - 1;
+          if (preview) return <PreviewItem key={step} step={step} number={index + 1} isLast={isLast} />;
           if (loading) return <PendingItem key={step} step={step} isLast={isLast} />;
           return (
             <StepItem
@@ -66,6 +72,21 @@ function PendingItem({ step, isLast }: { step: StepKey; isLast: boolean }) {
         <span className="size-2 rounded-full bg-rail-soft" />
       </span>
       <span className="block py-1.5 leading-[22px] font-semibold text-rail-soft">{stepNames[step]}</span>
+    </li>
+  );
+}
+
+/** Shows one stop of the Home preview: an open ring, the step's name and its number, with nowhere to go yet. */
+function PreviewItem({ step, number, isLast }: { step: StepKey; number: number; isLast: boolean }) {
+  return (
+    <li className={stopClasses(isLast)}>
+      <span aria-hidden="true" className="absolute top-1.5 left-0 grid size-6 place-items-center">
+        <span className="size-3 rounded-full border-2 border-rail-soft bg-signboard" />
+      </span>
+      <span className="block py-1.5 leading-[22px] font-semibold text-white/85">
+        {stepNames[step]}{' '}
+        <span className="block text-caption leading-4 font-normal text-rail-soft">{stepPreviewWords.stepNumber(number)}</span>
+      </span>
     </li>
   );
 }

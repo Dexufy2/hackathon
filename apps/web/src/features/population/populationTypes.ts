@@ -79,3 +79,9 @@ export interface StartView {
   replacesSuite: boolean;
   onStart: () => void;
 }
+
+/** What the pre-launch summary above Start testing describes: the chosen places' names, or the own list's usable rows
+ * (null until its check has counted them). */
+export type LaunchFacts =
+  | { mode: 'public'; places: string[] }
+  | { mode: 'private'; rows: number | null };

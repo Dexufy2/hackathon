@@ -1,8 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney, type Channel, type Issue, type RetestResult } from '@civic/core';
+import { compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney, type Channel, type Issue, type Project, type RetestResult } from '@civic/core';
 import { RetestScreen } from './RetestScreen';
+import { RetestVerdict } from './RetestVerdict';
+import { nothingLeftOpen, retestVerdictOf } from './retestFacts';
 
 const KEY = '10:step:channel';
 
@@ -82,13 +84,13 @@ describe('RetestScreen', () => {
     expect(onDecide).toHaveBeenCalledWith('H7', 'approve');
   });
 
-  it('asks before "Undo this change", naming the version that must put it right', async () => {
+  it('asks before "Fix this in the next version", naming the version that must put it right', async () => {
     const onDecide = vi.fn().mockResolvedValue(ok({}));
     render(<RetestScreen result={sideEffectRetest()} citizens={fixtureCitizens()} onDecide={onDecide} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Undo this change' }));
-    const question = screen.getByRole('group', { name: 'Undo this change for Siti?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Fix this in the next version' }));
+    const question = screen.getByRole('group', { name: 'Fix this for Siti in the next version?' });
     expect(question).toHaveTextContent('version 4 will need to put it right');
-    await userEvent.click(within(question).getByRole('button', { name: 'Undo this change' }));
+    await userEvent.click(within(question).getByRole('button', { name: 'Fix this in the next version' }));
     expect(onDecide).toHaveBeenCalledWith('H7', 'reject');
   });
 
@@ -179,5 +181,39 @@ describe('RetestScreen', () => {
     expect(within(impact).getByText('Sarawak')).toBeInTheDocument();
     expect(within(impact).getByText('+8,200')).toBeInTheDocument();
     expect(within(impact).getByText('-8,200')).toBeInTheDocument();
+  });
+
+  it('computes retestVerdictOf and swaps RetestVerdict primary button when nothing is left open', async () => {
+    const user = userEvent.setup();
+    const result = sideEffectRetest();
+    const project: Project = {
+      id: 'p1', name: 'SKAS', createdAt: '2026-12-06T00:00:00.000Z', isExample: false,
+      versions: [], population: { mode: 'public', states: ['SWK'] }, suite: [], runs: [],
+      issues: [issue(['H2']), { ...issue(['H3']), id: 'CZ-002', status: 'fixed' }],
+      retests: [result], aiLog: [], approvals: [],
+    };
+    const openVerdict = retestVerdictOf(project, result);
+    expect(openVerdict).toEqual({ version: 3, fixed: 0, sideEffects: 1, openIssues: 1 });
+    expect(nothingLeftOpen(openVerdict)).toBe(false);
+
+    const onStartNextVersion = vi.fn();
+    const onOpenReport = vi.fn();
+    const { rerender } = render(
+      <RetestVerdict verdict={openVerdict} onStartNextVersion={onStartNextVersion} onOpenReport={onOpenReport} />,
+    );
+    expect(screen.getByText("Version 3 didn't change the outcome for any blocked test citizen. 1 side effect needs your decision, and 1 issue is still open.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start version 4' })).toHaveClass('bg-primary');
+    expect(screen.getByRole('button', { name: 'Go to Report' })).not.toHaveClass('bg-primary');
+    await user.click(screen.getByRole('button', { name: 'Start version 4' }));
+    expect(onStartNextVersion).toHaveBeenCalledOnce();
+
+    const clearVerdict = { version: 3, fixed: 2, sideEffects: 0, openIssues: 0 };
+    expect(nothingLeftOpen(clearVerdict)).toBe(true);
+    rerender(<RetestVerdict verdict={clearVerdict} onStartNextVersion={onStartNextVersion} onOpenReport={onOpenReport} />);
+    expect(screen.getByText('Version 3 fixed the outcome for 2 test citizens. No side effects need a decision and no issues are still open.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to Report' })).toHaveClass('bg-primary');
+    expect(screen.getByRole('button', { name: 'Start version 4' })).not.toHaveClass('bg-primary');
+    await user.click(screen.getByRole('button', { name: 'Go to Report' }));
+    expect(onOpenReport).toHaveBeenCalledOnce();
   });
 });
