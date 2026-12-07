@@ -77,6 +77,7 @@ describe('extractPdfText', () => {
     if (!r.ok) throw new Error(r.error);
     expect(send).not.toHaveBeenCalled();
     expect(r.data.visionPages).toEqual([]);
+    expect(r.data.skippedVisionPages).toEqual([]);
     expect(r.data.calls).toEqual([]);
     expect(r.data.pages).toHaveLength(2);
     const clauses = splitClauses(r.data.pages);
@@ -97,6 +98,7 @@ describe('extractPdfText', () => {
     expect(send).toHaveBeenCalledTimes(1);
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(input.modelId).toBe(config.models.fast);
+    expect(input.inferenceConfig?.maxTokens).toBe(4500);
     expect(input.messages?.[0]?.content?.[0]).toMatchObject({
       document: { format: 'pdf', source: { bytes: expect.any(Uint8Array) } },
     });
@@ -161,14 +163,78 @@ describe('extractPdfText', () => {
     expect(r.data.pages[9]).toBe('10. Transcribed clause for scanned page 10.');
   });
 
-  it('refuses a PDF exceeding MAX_VISION_PAGES with too_many_pages before calling AI', async () => {
-    const tooMany = await buildScannedPagesPdf(MAX_VISION_PAGES + 1);
-    const send = vi.fn();
+  it('caps vision to MAX_VISION_PAGES (24) prioritized pages on a 36-flagged-page hybrid PDF and keeps local text for skipped pages', async () => {
+    expect(MAX_VISION_PAGES).toBe(24);
+
+    // Build a 36-page hybrid PDF:
+    // - Pages 1..16: digital text + unique-sized large image (varying areaRatio 0.16..0.38 -> large_unique_image)
+    // - Pages 17..36: scanned image pages with no text (20 pages -> scanned_or_low_text, highest priority)
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const png = await doc.embedPng(ONE_PX_PNG);
+
+    for (let i = 1; i <= 16; i += 1) {
+      const page = doc.addPage([595, 842]);
+      page.drawText(
+        `${i}. Local digital clause for page ${i}: Sarawakian households earning RM5,000 or below qualify for annual cash assistance under SKAS 2026.`,
+        { x: 50, y: 760, size: 11, font },
+      );
+      // Embed per page so each image gets a distinct XObject key and unique geometric signature.
+      const uniquePng = await doc.embedPng(ONE_PX_PNG);
+      const w = 260 + i * 10;
+      const h = 240 + i * 12;
+      page.drawImage(uniquePng, { x: 40 + i, y: 150, width: w, height: h });
+    }
+    for (let i = 17; i <= 36; i += 1) {
+      const page = doc.addPage([595, 842]);
+      page.drawImage(png, { x: 20, y: 20, width: 550, height: 800 });
+    }
+    const hybridBytes = await doc.save();
+
+    const slicedBatchCounts: number[] = [];
+    const send = vi.fn(async (input: ConverseCommandInput) => {
+      const sentBytes = input.messages?.[0]?.content?.[0]?.document?.source?.bytes as Uint8Array;
+      const sliced = await PDFDocument.load(sentBytes);
+      slicedBatchCounts.push(sliced.getPageCount());
+      const prompt = input.messages?.[0]?.content?.[1]?.text ?? '';
+      const matches = [...prompt.matchAll(/pageNumber (\d+)/g)].map((m) => Number(m[1]));
+      return visionReply(matches.map((n) => ({ pageNumber: n, content: `${n}. Vision transcribed page ${n}.` })));
+    });
     setSendForTests(send);
 
-    const r = await extractPdfText(tooMany, { name: 'huge-scan.pdf' });
-    expect(r).toMatchObject({ ok: false, kind: 'too_many_pages' });
-    expect(send).not.toHaveBeenCalled();
+    const events: string[] = [];
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const r = await extractPdfText(hybridBytes, {
+        name: 'large-hybrid.pdf',
+        emit: (e) => {
+          if (e.type === 'progress') events.push(e.message);
+        },
+      });
+      if (!r.ok) throw new Error(r.error);
+
+      // Strictly 24 pages sent to vision (20 scanned pages 17..36 + top 4 largest unique images 13..16)
+      expect(r.data.visionPages).toEqual([
+        13, 14, 15, 16,
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+      ]);
+      expect(r.data.skippedVisionPages).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(slicedBatchCounts).toEqual([8, 8, 8]);
+
+      // Overflow pages 1..12 keep their local extracted text in exact page order
+      expect(r.data.pages).toHaveLength(36);
+      expect(r.data.pages[0]).toContain('1. Local digital clause for page 1');
+      expect(r.data.pages[11]).toContain('12. Local digital clause for page 12');
+      // Selected pages 13..36 use Haiku transcriptions
+      expect(r.data.pages[12]).toBe('13. Vision transcribed page 13.');
+      expect(r.data.pages[35]).toBe('36. Vision transcribed page 36.');
+
+      expect(events.some((m) => m.includes('Capped AI vision to 24 of 36 flagged pages'))).toBe(true);
+      expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining('Capped AI vision to 24 of 36 flagged pages'));
+    } finally {
+      infoSpy.mockRestore();
+    }
   });
 
   it('fails cleanly with empty_document when Haiku returns empty text for a blank PDF', async () => {

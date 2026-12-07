@@ -22,6 +22,7 @@ export interface IngestResult {
   pages: string[];
   format: PolicyFileFormat;
   visionPages: number[];
+  skippedVisionPages: number[];
   calls: AiCall[];
 }
 
@@ -112,6 +113,7 @@ export async function ingestPolicyDocument(
       pages: pdf.data.pages,
       format,
       visionPages: pdf.data.visionPages,
+      skippedVisionPages: pdf.data.skippedVisionPages,
       calls: pdf.data.calls,
     });
   }
@@ -123,6 +125,7 @@ export async function ingestPolicyDocument(
       pages: docx.data.pages,
       format,
       visionPages: [],
+      skippedVisionPages: [],
       calls: [],
     });
   }
@@ -137,6 +140,7 @@ export async function ingestPolicyDocument(
     pages,
     format,
     visionPages: [],
+    skippedVisionPages: [],
     calls: [],
   });
 }
