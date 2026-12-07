@@ -66,8 +66,13 @@ export const shellWords = {
   projectFailed: "We couldn't open this policy check.",
   tryAgain: 'Try again',
   backToTests: 'Go back to your policy checks',
-  /** Home's own title in the top bar: Home is not a step, so it has no "Step 1 of 7" line. */
-  homeTitle: 'Your policy checks',
+  /** The global workspace rail on the Dashboard and Policy Selection, and the way back to it from a policy check. */
+  workspaceNav: 'Workspace',
+  dashboard: 'Dashboard',
+  newCheck: 'New Policy Check',
+  backToWorkspace: 'Back to Workspace',
+  /** Names the policy check open in the assessment rail, for screen readers. */
+  openCheck: 'Open policy check',
 } as const;
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
@@ -629,39 +634,68 @@ export const POLICY_ACCEPT =
 
 // Home (Task 17): start a policy check from a policy document or the example, and reopen a past one.
 export const homeWords = {
-  start: 'Start a policy check',
+  /** The Dashboard's top bar title, its orienting line, and its one primary action. */
+  title: 'Dashboard',
+  lead: 'Test a policy with simulated citizens before it reaches the public. Continue a saved policy check, or start a new one.',
+  newCheck: 'New Policy Check',
+  /** The workspace figures above the table, read only from saved policy checks. */
+  summaryLabel: 'Workspace summary',
+  summary: { total: 'Policy checks', openIssues: 'Open issues', reports: 'Reports written' },
+  summaryPending: 'Still counting',
+  yourTests: 'Saved policy checks',
+  /** The table header's count, as in "3 policy checks". */
+  testCount: (count: number) => `${count} ${count === 1 ? 'policy check' : 'policy checks'}`,
+  searchLabel: 'Search policy checks',
+  searchPlaceholder: 'Search by name, step or status',
+  clearSearch: 'Clear search',
+  /** The live count while a search is typed, as in "Showing 2 of 5 policy checks". */
+  showing: (shown: number, total: number) => `Showing ${shown} of ${total} ${total === 1 ? 'policy check' : 'policy checks'}`,
+  noMatchTitle: (query: string) => `No policy checks match “${query}”`,
+  noMatchBody: 'Try a different name, a step such as Issues, or a status such as Ready to test.',
+  emptyTitle: 'No policy checks yet',
+  emptyBody: 'Upload a policy document or choose a ready-to-use Malaysian policy to start your first policy check.',
+  listFailed: "We couldn't load your policy checks. Check the app is running, then try again.",
+  columns: { name: 'Policy check', step: 'Current step', status: 'Status', created: 'Created', action: 'Action' },
+  /** A row's current step badge, as in "Step 4 · Issues". */
+  stepBadge: (number: number, name: string) => `Step ${number} · ${name}`,
+  stepPending: 'Checking',
+  createdOn: 'Created',
+  continue: 'Continue',
+  /** The Continue link's full name for screen readers, as in "Continue SKAS 2026". */
+  continueNamed: (name: string) => `Continue ${name}`,
+  /** A row's status, read from its saved work only. */
+  status: {
+    notRead: 'Policy not read yet',
+    toConfirm: 'Reading to confirm',
+    choosePopulation: 'Choose who to test',
+    readyToTest: 'Ready to test',
+    openIssues: (version: number, count: number) => `v${version} · ${count} open ${count === 1 ? 'issue' : 'issues'}`,
+    noIssues: (version: number) => `v${version} · No issues found`,
+    allSettled: (version: number) => `v${version} · All issues fixed`,
+    reportWritten: (version: number) => `v${version} · Report written`,
+    unknown: 'Status not available',
+  },
+  /** The shared drop zone's words, also used by Prepare's Replace. */
   dropPrompt: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file',
   wrongType: 'Choose a PDF, DOCX, TXT, or Markdown policy file.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
   uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
   readingUsesAi: READING_USES_AI,
-  openExample: 'Open the SKAS 2026 example',
-  exampleNote: 'A finished example to look around in.',
-  exampleFailed: "We couldn't open the example. Check the app is running, then try again.",
-  yourTests: 'Saved policy checks',
-  /** The list header's count, as in "3 policy checks". */
-  testCount: (count: number) => `${count} ${count === 1 ? 'policy check' : 'policy checks'}`,
-  empty: 'Your policy checks will appear here.',
-  listFailed: "We couldn't load your policy checks. Check the app is running, then try again.",
-  /** A row's current step, read by screen readers as "Current step: Results". */
-  currentStep: 'Current step',
-  /** The orientation strip across the top of Home: the rail's seven steps, grouped under three plain phases. */
-  howItWorksLabel: 'How a policy check works',
-  phases: [
-    { title: 'Set up', steps: ['prepare', 'population'] },
-    { title: 'Find problems', steps: ['test', 'issues'] },
-    { title: 'Fix and report', steps: ['refine', 'retest', 'report'] },
-  ] as const satisfies readonly { title: string; steps: readonly StepKey[] }[],
-  /** One short line per step under its name in the strip. */
-  stepDetails: {
-    prepare: 'Upload the policy and confirm how it reads.',
-    population: 'Choose who to test.',
-    test: 'Simulated citizens try to claim.',
-    issues: 'See who is blocked, and why.',
-    refine: 'Change the wording.',
-    retest: 'See what the change fixed.',
-    report: 'Write up an A4 report.',
-  } satisfies Record<StepKey, string>,
+} as const;
+
+// The Policy Selection screen at /new: two ways to start a new, separate policy check.
+export const newCheckWords = {
+  title: 'New Policy Check',
+  back: 'Back to Dashboard',
+  lead: 'Upload your own policy document, or start from a ready-to-use Malaysian policy. Each choice creates a new, separate policy check.',
+  uploadTitle: 'Upload a policy document',
+  uploadBody: 'Use a policy your team is drafting or reviewing. PDF, DOCX, TXT and Markdown files are accepted.',
+  readyTitle: 'Use a ready-to-use Malaysian policy',
+  readyBody: 'Sample policies written for three different reaches: one state, Peninsular Malaysia only, and the whole country.',
+  use: 'Use this policy',
+  opening: 'Opening',
+  pages: (count: number) => `PDF · ${count} ${count === 1 ? 'page' : 'pages'}`,
+  sampleFailed: (title: string) => `We couldn't open ${title}. Check the app is running, then try again.`,
 } as const;
 
 /** Joins clause numbers in plain words for Prepare: "6", "6 and 10", "2, 6 and 10". */

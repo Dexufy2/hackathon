@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { StepKey } from '@constants/copy';
 import { getProject, listProjects } from '@services/projectApi';
-import { firstOpenStep } from '@utils/stepStates';
+import { policyCheckFactsOf, type PolicyCheckFacts } from './policyCheckFacts';
 
-// Home's list of past tests: every saved project, newest first, each with the step it opens at. The listing has no
-// step, so each project is opened once and its step worked out the way the shell does (firstOpenStep); a row shows
-// without a step until its project arrives, and keeps showing without one if it can't be opened.
+// The Dashboard's saved policy checks: every saved project, newest first. The listing holds only id, name and creation
+// time, so each project is opened once and its facts (current step, status, open issues) are read from it. A row shows
+// without facts until its project arrives, and says its status isn't available if it can't be opened.
 
-/** One past test on Home. */
+/** One saved policy check on the Dashboard. */
 export interface TestRow {
   id: string;
   name: string;
   createdAt: string;
-  /** The step the project opens at; left out until known. */
-  step?: StepKey;
+  /** 'loading' until the project is opened, then 'ready' with its facts, or 'failed'. */
+  detail: 'loading' | 'ready' | 'failed';
+  facts?: PolicyCheckFacts;
 }
 
 export type TestListStatus = 'loading' | 'ready' | 'failed';
@@ -24,7 +24,7 @@ interface TestListState {
   reload: () => void;
 }
 
-/** Loads every saved project as a row, then fills in each row's current step. */
+/** Loads every saved project as a row, then fills in each row's facts. */
 export function useTestList(): TestListState {
   const [status, setStatus] = useState<TestListStatus>('loading');
   const [tests, setTests] = useState<TestRow[]>([]);
@@ -37,11 +37,13 @@ export function useTestList(): TestListState {
       if (!live) return;
       if (!listed.ok) return setStatus('failed');
       const rows = [...listed.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      setTests(rows.map(({ id, name, createdAt }) => ({ id, name, createdAt })));
+      setTests(rows.map(({ id, name, createdAt }) => ({ id, name, createdAt, detail: 'loading' })));
       setStatus('ready');
       for (const row of rows) {
         void getProject(row.id).then((opened) => {
-          if (live && opened.ok) setTests((all) => all.map((test) => (test.id === row.id ? { ...test, step: firstOpenStep(opened.data) } : test)));
+          if (!live) return;
+          const filled: Partial<TestRow> = opened.ok ? { detail: 'ready', facts: policyCheckFactsOf(opened.data) } : { detail: 'failed' };
+          setTests((all) => all.map((test) => (test.id === row.id ? { ...test, ...filled } : test)));
         });
       }
     };

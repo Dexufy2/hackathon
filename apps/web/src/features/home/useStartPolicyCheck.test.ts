@@ -2,30 +2,33 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok, type Project } from '@civic/core';
 import { uploadPolicy } from '@services/policyApi';
-import { createExampleProject, createProject, listProjects } from '@services/projectApi';
-import { useStartTest } from './useStartTest';
+import { createProject } from '@services/projectApi';
+import { fetchBundledFile } from '@services/sampleFileApi';
+import { SAMPLE_POLICIES } from './samplePolicies';
+import { useStartPolicyCheck } from './useStartPolicyCheck';
 
 const navigate = vi.fn();
 vi.mock('react-router', () => ({ useNavigate: () => navigate }));
-vi.mock('@services/projectApi', () => ({ createProject: vi.fn(), createExampleProject: vi.fn(), listProjects: vi.fn() }));
+vi.mock('@services/projectApi', () => ({ createProject: vi.fn() }));
+vi.mock('@services/sampleFileApi', () => ({ fetchBundledFile: vi.fn() }));
 vi.mock('@services/policyApi', () => ({ uploadPolicy: vi.fn() }));
 
 const PDF = new File(['%PDF-1.7'], 'Bantuan Tunai.pdf', { type: 'application/pdf' });
 
-/** A project as the API answers, with the given id and example flag. */
-function project(id: string, isExample = false, createdAt = '2026-12-06T00:00:00.000Z'): Project {
-  return { id, name: id, createdAt, isExample, versions: [], suite: [], runs: [], issues: [], retests: [], aiLog: [], approvals: [] };
+/** A project as the API answers, with the given id. */
+function project(id: string): Project {
+  return { id, name: id, createdAt: '2026-12-06T00:00:00.000Z', isExample: false, versions: [], suite: [], runs: [], issues: [], retests: [], aiLog: [], approvals: [] };
 }
 
 afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('useStartTest upload', () => {
+describe('useStartPolicyCheck upload', () => {
   it('opens Prepare following the new reading', async () => {
     vi.mocked(createProject).mockResolvedValue(ok(project('p1')));
     vi.mocked(uploadPolicy).mockResolvedValue(ok({ jobId: 'j1' }));
-    const { result } = renderHook(() => useStartTest());
+    const { result } = renderHook(() => useStartPolicyCheck());
     await act(() => result.current.upload(PDF));
     expect(createProject).toHaveBeenCalledWith('Bantuan Tunai');
     expect(navigate).toHaveBeenCalledWith('/projects/p1/prepare?job=j1');
@@ -39,7 +42,7 @@ describe('useStartTest upload', () => {
   ])('names the project from %s by stripping supported extensions', async (fileName, type, expectedName) => {
     vi.mocked(createProject).mockResolvedValue(ok(project('p2')));
     vi.mocked(uploadPolicy).mockResolvedValue(ok({ jobId: 'j2' }));
-    const { result } = renderHook(() => useStartTest());
+    const { result } = renderHook(() => useStartPolicyCheck());
     const file = new File(['policy text'], fileName, { type });
     await act(() => result.current.upload(file));
     expect(createProject).toHaveBeenCalledWith(expectedName);
@@ -49,53 +52,47 @@ describe('useStartTest upload', () => {
   it('hands a file the API refused, such as a scan, to Prepare with the reason', async () => {
     vi.mocked(createProject).mockResolvedValue(ok(project('p1')));
     vi.mocked(uploadPolicy).mockResolvedValue(fail('This PDF looks like a scan. Please upload a PDF with selectable text.'));
-    const { result } = renderHook(() => useStartTest());
+    const { result } = renderHook(() => useStartPolicyCheck());
     await act(() => result.current.upload(PDF));
     expect(navigate).toHaveBeenCalledWith('/projects/p1/prepare', {
       state: { uploadError: 'This PDF looks like a scan. Please upload a PDF with selectable text.' },
     });
   });
 
-  it.each(['network', 'timeout', 'server_error'])('stays on Home when the upload fails with %s', async (kind) => {
+  it.each(['network', 'timeout', 'server_error'])('stays on Policy Selection when the upload fails with %s', async (kind) => {
     vi.mocked(createProject).mockResolvedValue(ok(project('p1')));
     vi.mocked(uploadPolicy).mockResolvedValue(fail('The app is not answering.', kind));
-    const { result } = renderHook(() => useStartTest());
+    const { result } = renderHook(() => useStartPolicyCheck());
     await act(() => result.current.upload(PDF));
     expect(navigate).not.toHaveBeenCalled();
-    expect(result.current.uploading).toBeUndefined();
+    expect(result.current.starting).toBeNull();
     expect(result.current.uploadError).toBe("We couldn't upload this file. Check the app is running, then try again.");
   });
 });
 
-describe('useStartTest openExample', () => {
-  it('opens the example that already exists, the newest when there are several, without making another', async () => {
-    vi.mocked(listProjects).mockResolvedValue(ok([
-      project('p-old-example', true, '2026-12-01T00:00:00.000Z'),
-      project('p-mine'),
-      project('p-new-example', true, '2026-12-05T00:00:00.000Z'),
-    ]));
-    const { result } = renderHook(() => useStartTest());
-    await act(() => result.current.openExample());
-    expect(createExampleProject).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/projects/p-new-example');
+describe('useStartPolicyCheck startSample', () => {
+  const skas = SAMPLE_POLICIES[0]!;
+
+  it('fetches the bundled PDF and starts a new policy check named after the policy', async () => {
+    const file = new File(['%PDF-1.7'], skas.fileName, { type: 'application/pdf' });
+    vi.mocked(fetchBundledFile).mockResolvedValue(ok(file));
+    vi.mocked(createProject).mockResolvedValue(ok(project('p3')));
+    vi.mocked(uploadPolicy).mockResolvedValue(ok({ jobId: 'j3' }));
+    const { result } = renderHook(() => useStartPolicyCheck());
+    await act(() => result.current.startSample(skas));
+    expect(fetchBundledFile).toHaveBeenCalledWith(`/samples/${skas.fileName}`, skas.fileName, 'application/pdf');
+    expect(createProject).toHaveBeenCalledWith(skas.title);
+    expect(uploadPolicy).toHaveBeenCalledWith('p3', file);
+    expect(navigate).toHaveBeenCalledWith('/projects/p3/prepare?job=j3');
   });
 
-  it('makes the example when there is none yet', async () => {
-    vi.mocked(listProjects).mockResolvedValue(ok([project('p-mine')]));
-    vi.mocked(createExampleProject).mockResolvedValue(ok(project('p-example', true)));
-    const { result } = renderHook(() => useStartTest());
-    await act(() => result.current.openExample());
-    expect(createExampleProject).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('/projects/p-example');
-  });
-
-  it('says so when the example cannot open', async () => {
-    vi.mocked(listProjects).mockResolvedValue(fail('The app is not answering.', 'network'));
-    vi.mocked(createExampleProject).mockResolvedValue(fail('The app is not answering.', 'network'));
-    const { result } = renderHook(() => useStartTest());
-    await act(() => result.current.openExample());
+  it('says so, and creates nothing, when the bundled PDF cannot be fetched', async () => {
+    vi.mocked(fetchBundledFile).mockResolvedValue(fail('The file answered 404.'));
+    const { result } = renderHook(() => useStartPolicyCheck());
+    await act(() => result.current.startSample(skas));
+    expect(createProject).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
-    expect(result.current.openingExample).toBe(false);
-    expect(result.current.exampleError).toBe("We couldn't open the example. Check the app is running, then try again.");
+    expect(result.current.starting).toBeNull();
+    expect(result.current.sampleError?.sampleId).toBe(skas.id);
   });
 });

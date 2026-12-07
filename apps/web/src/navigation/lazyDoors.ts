@@ -13,6 +13,9 @@ export const FirstStepRedirect = lazy(() =>
 export const RouteError = lazy(() => import('@features/shell').then((door) => ({ default: door.RouteError })));
 
 export const HomeRoute = lazy(() => import('@features/home').then((door) => ({ default: door.HomeRoute })));
+export const NewPolicyCheckRoute = lazy(() =>
+  import('@features/home').then((door) => ({ default: door.NewPolicyCheckRoute })),
+);
 export const PrepareRoute = lazy(() => import('@features/prepare').then((door) => ({ default: door.PrepareRoute })));
 export const PopulationRoute = lazy(() =>
   import('@features/population').then((door) => ({ default: door.PopulationRoute })),
