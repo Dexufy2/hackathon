@@ -1,31 +1,32 @@
-import type { FactKey, StateCode } from '@civic/core';
-import type { CsvPreview, IncomeLimit, MappingSummary, StateEvidence } from '@domain/population';
+import type { DataPack, FactKey, PolicyDomain, StateCode } from '@civic/core';
+import type { CsvPreview, IncomeLimit, MappingSummary } from '@domain/population';
+import type { PolicyScope } from './policyScope';
 
 // The shapes the Population screen is drawn from. PopulationRoute fills them from the API; PopulationScreen and its
 // panels only read them and call their handlers.
 
-/** Public data (DOSM figures for chosen places) or the organisation's own CSV list. */
+/** Official DOSM data (figures for chosen places) or the organisation's own CSV list (Upload custom population). */
 export type PopulationMode = 'public' | 'private';
 
-/** One place's official figures, plus the year of its income figures, which the evidence answer leaves out. */
-export interface PlaceEvidence extends StateEvidence {
-  incomeYear: number;
-}
-
-/** The DOSM figures for every place, as the evidence panel needs them. */
+/** The DOSM data pack and what the confirmed reading asks of it, as the population profile needs them. */
 export interface PlaceFigures {
   status: 'loading' | 'ready' | 'failed';
+  /** The data pack, once loaded. */
+  pack: DataPack | null;
   /** The confirmed reading's income line, or null when the policy sets none. */
   incomeLimit: IncomeLimit | null;
-  byPlace: Partial<Record<StateCode, PlaceEvidence>>;
+  /** The OpenDOSM domains relevant to the policy, which decide the profile's first figures. */
+  domains: PolicyDomain[];
 }
 
-/** The public choice: the places chosen, and their figures. */
+/** The public choice: the places chosen, their figures, and where the policy says it applies. */
 export interface PlacesView {
   selected: StateCode[];
   onChange: (next: StateCode[]) => void;
   figures: PlaceFigures;
   onRetryFigures: () => void;
+  /** Where the confirmed policy applies, read from its words; null when they name no place. */
+  scope: PolicyScope | null;
 }
 
 /** Where the quality check of the current column mapping stands. */
@@ -71,7 +72,7 @@ export interface SwitchConsequence {
   removes: boolean;
 }
 
-/** Starting a test run from this screen. */
+/** Starting a test run (Start simulation) from this screen. */
 export interface StartView {
   busy: boolean;
   error: string | null;
@@ -79,9 +80,3 @@ export interface StartView {
   replacesSuite: boolean;
   onStart: () => void;
 }
-
-/** What the pre-launch summary above Start testing describes: the chosen places' names, or the own list's usable rows
- * (null until its check has counted them). */
-export type LaunchFacts =
-  | { mode: 'public'; places: string[] }
-  | { mode: 'private'; rows: number | null };

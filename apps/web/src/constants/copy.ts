@@ -1,4 +1,4 @@
-import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, Severity, StateCode, TransitionKind } from '@civic/core';
+import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
 
 // The UI word table: the only names the screens use for core's keys (build plan, Section 1).
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
@@ -374,7 +374,7 @@ export const testRunWords = {
   runCost: (usd: number) => `${shellWords.usd} ${usd.toFixed(2)}`,
   runCostNote: `Part of ${shellWords.spentSoFar} in the top bar.`,
   activity: 'Activity',
-  feedEmpty: 'Nothing tested yet. Go to Population and press Start testing.',
+  feedEmpty: 'Nothing tested yet. Go to Population and press Start simulation.',
   feedWaiting: 'Nothing tested yet.',
   /** One feed sentence, as in "Aminah, 67, Sarawak: Blocked at clause 10." */
   feedLine: (who: string, what: string) => `${who}: ${what}.`,
@@ -900,9 +900,13 @@ function populationRows(count: number): string {
   return `${populationCount(count)} ${count === 1 ? 'row' : 'rows'}`;
 }
 
-/** Friendly English names for OpenDOSM state data catalogues used by dynamic policy indicators. */
+/** Friendly English names for the OpenDOSM data catalogues behind the population profile. */
 const INDICATOR_SOURCE_NAMES: Record<string, string> = {
   hies_state: 'DOSM household income & expenditure',
+  hies_state_percentile: 'DOSM household income percentiles',
+  hies_malaysia_percentile: 'DOSM household income percentiles',
+  hh_profile_state: 'DOSM household profile',
+  hh_access_internet: 'DOSM household internet access',
   hh_poverty_state: 'DOSM household poverty',
   population_state: 'DOSM population',
   cpi_state_inflation: 'DOSM consumer price index',
@@ -913,77 +917,114 @@ const INDICATOR_SOURCE_NAMES: Record<string, string> = {
   gdp_state_real_supply: 'DOSM state GDP',
 };
 
+/** Writes "is" or "are" for a list of places. */
+function placeVerb(count: number): string {
+  return count === 1 ? 'is' : 'are';
+}
+
+/** Joins place names: "Sabah", "Sabah and Sarawak", "Sabah, Sarawak and Labuan". */
+function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 export const populationWords = {
+  /** Step 2's page title; the rail keeps the step name "Population". */
+  pageTitle: 'Define your test population',
+  pageLead: 'Choose who will be affected by your policy.',
   /** The top bar's status line and the locked panel's heading. */
   heading: 'Choose who to test',
   locked: 'Confirm the reading to unlock.',
   goToPrepare: 'Go to Prepare',
-  modeGroup: 'Who to test',
-  publicData: 'Public data',
-  publicDataLine: 'Test against official DOSM statistics for the places you choose.',
-  ownList: 'Our own list',
-  ownListLine: "Upload your organisation's list as a CSV. It is saved with this policy check, and its rows are never sent to the AI.",
-  switchToOwnList: 'Switch to Our own list',
-  switchToPublic: 'Switch to Public data',
-  /** Asked before leaving Public data with places chosen, as in "Your 3 chosen places are cleared." */
+  modeGroup: 'Where the population comes from',
+  publicData: 'Official DOSM data',
+  publicDataLine: 'Model households from Department of Statistics Malaysia figures for the places you choose.',
+  ownList: 'Upload custom population',
+  ownListLine: "Test your organisation's own list of households from a CSV file. Its rows are never sent to the AI.",
+  switchToOwnList: 'Switch to a custom population',
+  switchToPublic: 'Switch to official DOSM data',
+  /** Asked before leaving official data with places chosen, as in "Your 3 chosen places are cleared." */
   placesCleared: (count: number) => (count === 1 ? 'Your 1 chosen place is cleared.' : `Your ${populationCount(count)} chosen places are cleared.`),
-  /** Asked before leaving Our own list with a file loaded. The list stays saved until places are saved at Start testing,
-   * and the stored rows stay until another file is uploaded. */
+  /** Asked before leaving the custom list with a file loaded. The list stays saved until places are saved at Start
+   * simulation, and the stored rows stay until another file is uploaded. */
   listSetAside: (fileName: string) =>
     `The places you choose replace ${fileName} for the next test. The file stays saved with this policy check until you upload another.`,
 
-  // Places and their official figures
-  places: 'Places',
-  mapLabel: 'Places in Malaysia',
-  westGroup: 'West: Peninsular Malaysia',
-  eastGroup: 'East: Sabah, Sarawak and Labuan',
-  wholeMalaysia: 'Whole Malaysia',
-  west: 'West',
-  east: 'East',
-  clear: 'Clear',
-  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected.`,
-  noPlaces: 'No places selected. Choose places on the map, or press Whole Malaysia.',
-  officialFigures: 'Official figures',
-  pointAtPlace: 'Point at a place to see its official figures.',
-  loadingFigures: (place: string) => `Loading figures for ${place}`,
-  figuresFailed: (place: string) => `We couldn't load figures for ${place}. Press Try again.`,
-  households: 'Households',
-  householdCount: (count: number) => `${populationCount(count)} households`,
-  incomeLabel: 'Household income',
-  /** The policy's income line, "under RM4,670" for < and "RM4,670 or less" for <=. */
-  incomeLimit: (amount: string, op: '<' | '<=') => (op === '<' ? `under ${amount}` : `${amount} or less`),
-  /** The share under the line in tenths, as in "About 4 in 10 households here earn under RM4,670 a month". */
-  incomeShare: (tenths: number, limit: string) => {
-    if (tenths <= 0) return `Fewer than 1 in 10 households here earn ${limit} a month`;
-    if (tenths >= 10) return `Almost all households here earn ${limit} a month`;
-    return `About ${tenths} in 10 households here earn ${limit} a month`;
+  // The policy's geographical scope
+  scopeTitle: 'Policy-based recommendation',
+  scopeRegional: (places: string) => `The confirmed policy names ${places} as where it applies. Test the population there first.`,
+  scopeNational: 'The confirmed policy applies nationwide, so every state and federal territory is in scope.',
+  scopeNone: "The confirmed policy doesn't name a geographical limit, so every state and federal territory is in scope.",
+  scopeEvidenceLabel: 'Where the policy says this',
+  scopeClause: (clauseId: string) => `Clause ${clauseId}`,
+  selectRecommended: 'Select recommended regions',
+  recommendedSelected: 'Recommended regions selected',
+  outsideTitle: "Outside the policy's stated geographical scope",
+  outsideBody: (names: string[]) => {
+    const list = joinNames(names);
+    return `${list} ${placeVerb(names.length)} outside the policy's stated scope. You can still include ${list} to investigate geographical exclusion and potential unintended consequences.`;
   },
-  /** The estimate's range, as in "41% to 42% of households, or 269,083 to 275,646 households". */
-  shareRange: (lowerPct: number, upperPct: number, households: { lower: number; upper: number } | null) => {
-    const share = lowerPct === upperPct ? `${lowerPct}%` : `${lowerPct}% to ${upperPct}%`;
-    if (!households) return `${share} of households`;
-    const count = households.lower === households.upper ? populationCount(households.lower) : `${populationCount(households.lower)} to ${populationCount(households.upper)}`;
-    return `${share} of households, or ${count} households`;
-  },
-  internetAccess: 'Internet access',
-  internetShare: (percent: number) => `${percent}% of households`,
-  noFigure: 'No figure in the data',
-  /** Heads the evidence's unknown lines, which come with the figures from @civic/core (EVIDENCE_UNKNOWNS). */
-  whatWeDontKnow: "What we don't know",
-  /** DOSM's data catalogues, named in plain words; the link keeps the full address. */
-  sourceNames: {
-    income: 'DOSM household income survey',
-    households: 'DOSM household profile',
-    internet: 'DOSM household internet access',
-  },
-  policyIndicators: 'Related state context',
-  indicatorSourceName: (sourceUrl: string) => {
-    const id = sourceUrl.split('/').filter(Boolean).at(-1) ?? '';
-    return INDICATOR_SOURCE_NAMES[id] ?? (id ? `DOSM ${id}` : 'OpenDOSM');
-  },
+  /** Names the scope's places: "Peninsular Malaysia", "East Malaysia", or the places themselves. */
+  scopePlaces: (kind: 'west' | 'east' | 'other', names: string[]) =>
+    kind === 'west' ? 'Peninsular Malaysia' : kind === 'east' ? 'East Malaysia (Sabah, Sarawak and Labuan)' : joinNames(names),
 
-  // Our own list
+  // Places
+  places: 'Places to test',
+  placesLine: 'Click a state on the map, or pick it from the list. The profile adds up every place you choose.',
+  presetsLabel: 'Quick selection',
+  peninsular: 'Peninsular',
+  eastMalaysia: 'East Malaysia',
+  wholeMalaysia: 'Whole Malaysia',
+  clear: 'Clear',
+  mapLabel: 'Map of Malaysia',
+  legendLabel: 'Map key',
+  legendSelected: 'Selected',
+  legendUnselected: 'Not selected',
+  legendOutside: 'Outside policy scope',
+  federalTerritories: 'Federal territories',
+  /** A place's accessible name on the map and in the list's tags. */
+  placeName: (name: string, outside: boolean) => (outside ? `${name}, outside policy scope` : name),
+  tooltipSelected: 'Selected',
+  tooltipUnselected: 'Not selected · click to add',
+  listHeading: 'All states and federal territories',
+  searchLabel: 'Search states and territories',
+  searchPlaceholder: 'Search by name, such as Sabah',
+  noMatches: (query: string) => `No state or federal territory matches "${query}".`,
+  peninsularGroup: 'Peninsular Malaysia',
+  eastGroup: 'East Malaysia',
+  outsideTag: 'Outside scope',
+  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected`,
+  noPlaces: 'No places selected yet. Choose them on the map or in the list, or use a quick selection.',
+
+  // The population profile
+  profileHeading: 'Population profile',
+  profileOf: (places: string) => `Official DOSM statistics for ${places}`,
+  profileEmpty: 'Select places to see their population profile.',
+  loadingFigures: 'Loading DOSM figures',
+  figuresFailed: "We couldn't load the DOSM figures. Press Try again.",
+  prioritised: (domains: string[]) =>
+    domains.length === 0 ? 'Key figures for every policy check.' : `Key figures, with those for ${joinNames(domains.map((d) => d.toLowerCase()))} brought forward for this policy.`,
+  viewAll: 'View all demographic data',
+  sourceLine: 'Source: Department of Statistics Malaysia (DOSM), OpenDOSM data catalogue',
+  referenceYears: (from: number, to: number) => (from === to ? `Reference year ${from}` : `Reference years ${from} to ${to}`),
+  methodHeading: 'How these figures are worked out',
+  methodSingle: 'Each figure is published by DOSM for this place. The year beside it is its reference year.',
+  methodNational: "Each figure is DOSM's own national figure for Malaysia. The year beside it is its reference year.",
+  methodCombined:
+    'Figures for several places are combined from DOSM state figures: counts are added, shares are weighted by the households or people they describe, and medians and price changes show their range across the places.',
+  sourcesHeading: 'Data sources',
+  /** Heads the profile's unknown lines, which come from @civic/core (EVIDENCE_UNKNOWNS). */
+  whatWeDontKnow: "What these figures can't tell",
+
+  // Upload custom population
   yourList: 'Your list',
+  listLead: 'Upload a CSV of the households you want to test, then say what each column holds.',
+  privacyTitle: 'How your list is handled',
+  privacyLines: [
+    'Stored with this policy check on the Civic Zero server (Amazon S3 when deployed).',
+    'Rows are never sent to the AI. The rules engine checks each row against the policy.',
+    'Uploading another file replaces the rows and your column mapping.',
+  ],
   dropPrompt: 'Drop your list here as a CSV, or choose a file',
   notCsv: "We couldn't read this file as a CSV. Save it as CSV and upload it again.",
   uploading: (fileName: string) => `Uploading ${fileName}`,
@@ -1021,32 +1062,139 @@ export const populationWords = {
   choosePlaceFirst: 'Choose a place first.',
   useListFirst: 'Press Use this list first.',
 
-  // Start testing
-  startTesting: 'Start testing',
-  /** Beside Start testing: a run uses AI, and its cost shows in the top bar's spend pill. */
+  // The simulation plan
+  planHeading: 'Simulation plan',
+  planLead: 'Two engines test your policy together. Each answers a different question.',
+  statsTitle: 'Statistical modelling',
+  statsCount: '10,000',
+  statsUnit: 'synthetic households',
+  statsPower: 'Powered by DOSM statistics',
+  statsQuestion: 'How many people are affected?',
+  statsLines: ['Eligibility estimation', 'Population-level impact', 'Income and demographic distributions'],
+  statsWhere: (places: string) => `Drawn in proportion to the households of ${places}.`,
+  statsSkipped: 'Skipped for a custom list',
+  statsSkippedLine: 'The 10,000-household model is built from official DOSM data, so it does not run on an uploaded list. Only your uploaded rows are evaluated.',
+  aiTitle: 'AI citizen simulation',
+  aiCount: '100',
+  aiUnit: 'detailed citizen journeys',
+  aiPower: 'Powered by Amazon Bedrock',
+  aiQuestion: 'What gets in their way?',
+  aiLines: ['Application barriers', 'Human circumstances', 'Unintended consequences'],
+  aiRounds: 'Up to 3 rounds. Rounds 2 and 3 look for edge cases the first round missed.',
+  ownTitle: 'Citizen journeys from your list',
+  ownCount: (rows: number | null) => (rows === null ? 'Your usable rows' : populationCount(rows)),
+  ownUnit: (rows: number | null) => (rows === null ? 'once the quality check has counted them' : rows === 1 ? 'citizen journey' : 'citizen journeys'),
+  ownPower: 'Checked by the rules engine',
+  ownLines: ['Each usable row walks through every step', 'Rows are never sent to the AI', 'Rounds 2 and 3 use Amazon Bedrock to add edge cases'],
+  caveat:
+    'The statistical model estimates scale under modelling assumptions. The AI simulation explores possible barriers. Neither is an observed real-world outcome.',
+  caveatOwn:
+    'Results describe the rows you uploaded under the policy as read. AI-proposed edge cases explore possible barriers. Neither is an observed real-world outcome.',
+  methodologyToggle: 'How the simulation works',
+  methodology: [
+    {
+      title: 'Statistical modelling',
+      body: 'Civic Zero draws 10,000 synthetic household profiles from DOSM income percentiles, household counts, poverty, demographic, labour and internet access figures for the places you chose, in proportion to their households. Each profile goes through the policy rules from your confirmed reading, and the results are weighted to the number of Malaysian households. It runs once, after the first round.',
+    },
+    {
+      title: 'AI citizen simulation',
+      body: 'In round 1, 100 citizens are drawn from the same DOSM figures, spread across the places in proportion to their households. Code works out each journey through the policy first; Amazon Bedrock then writes their circumstances and notes practical barriers, without changing any DOSM fact or any outcome the rules decide. Rounds 2 and 3 ask the AI for edge cases the first round missed.',
+    },
+    {
+      title: 'What the results are, and are not',
+      body: 'Both engines describe the policy as Civic Zero read it. Household counts are estimates conditional on the synthetic population model, and the journeys are simulations. Check findings against real case data before acting on them.',
+    },
+  ],
   usesAi: usesAiLine(),
-  starting: 'Starting the test',
+  planTime: 'Usually takes a few minutes. A run stops on its own if it reaches its AI cost limit.',
+
+  // The action bar
+  back: 'Back',
+  startTesting: 'Start simulation',
+  starting: 'Starting the simulation',
   /** Asked before a run that replaces the last run's test citizens. */
   replaceSuite: 'This replaces the test citizens from the last run.',
-
-  // What Start testing will do, said above it before the officer commits.
-  summaryTitle: 'When you start testing, Civic Zero will:',
-  summaryCitizensPublic: (places: string) =>
-    `Simulate 100 citizens from ${places}, each walking through every step of the policy (detailed journeys).`,
-  summaryCitizensOwn: (rows: number | null) =>
-    rows === null
-      ? 'Simulate the usable rows of your list as citizens, each walking through every step of the policy (detailed journeys).'
-      : `Simulate ${populationRows(rows)} of your list as citizens, each walking through every step of the policy (detailed journeys).`,
-  summaryHouseholds: (places: string) => `Estimate the effect on 10,000 households in ${places}, built from DOSM data (statistical estimate).`,
-  summaryNoHouseholds: 'Skip the 10,000-household statistical estimate, which needs public DOSM data rather than your own list.',
-  summaryRounds: 'Run up to 3 rounds. The last 2 look for edge cases the first round missed.',
-  summaryTime: 'Usually takes a few minutes. The cost shows in Spent so far (USD) as it goes, and a run stops on its own if it reaches its AI cost limit.',
   /** Joins chosen place names: "Sabah", "Sabah and Sarawak", "Sabah, Sarawak and 3 more places", "all of Malaysia". */
   placeList: (names: string[]) => {
     if (names.length >= Object.keys(stateNames).length) return 'all of Malaysia';
-    if (names.length <= 1) return names.join('');
-    if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    if (names.length <= 3) return joinNames(names);
     return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more places`;
+  },
+} as const;
+
+/** The profile's figure labels, method notes and source names. */
+export const profileWords = {
+  labels: {
+    total_population: 'Population',
+    households: 'Households',
+    youth_share: 'Youth, ages 15 to 29',
+    working_age_share: 'Working age, 15 to 59',
+    senior_share: 'Seniors, 60 and over',
+    female_share: 'Female population',
+    citizen_share: 'Malaysian citizens',
+    income_median: 'Median monthly household income',
+    income_mean: 'Mean monthly household income',
+    expenditure_mean: 'Mean monthly household spending',
+    gini: 'Income inequality (Gini)',
+    poverty_absolute: 'Absolute poverty rate',
+    poverty_hardcore: 'Hardcore poverty rate',
+    poverty_relative: 'Relative poverty rate',
+    internet_access: 'Households with internet access',
+    unemployment_rate: 'Unemployment rate',
+    labour_participation: 'Labour force participation',
+    female_participation: 'Female labour force participation',
+    employed_persons: 'Employed people',
+    unemployed_persons: 'Unemployed people',
+    cpi_overall_yoy: 'Headline inflation, year on year',
+    cpi_food_yoy: 'Food and drink inflation',
+    cpi_transport_yoy: 'Transport inflation',
+    cpi_housing_yoy: 'Housing and utilities inflation',
+    cpi_health_yoy: 'Health inflation',
+    primary_completion: 'Primary school completion',
+    lower_secondary_completion: 'Lower secondary completion',
+    upper_secondary_completion: 'Upper secondary completion',
+    hospital_beds_per_10k: 'Hospital beds per 10,000 people',
+    healthcare_staff_per_10k: 'Healthcare staff per 10,000 people',
+    hospital_beds: 'Hospital beds',
+    doctors: 'Doctors',
+    nurses: 'Nurses',
+    real_gdp: 'Real GDP',
+    gdp_services: 'Services share of GDP',
+    gdp_manufacturing: 'Manufacturing share of GDP',
+    gdp_agriculture: 'Agriculture share of GDP',
+    gdp_construction: 'Construction share of GDP',
+    gdp_mining: 'Mining and quarrying share of GDP',
+  } as Record<string, string>,
+  domainLabels: {
+    income_poverty: 'Income and poverty',
+    demographics: 'Demographics',
+    inflation: 'Cost of living',
+    labour: 'Labour and employment',
+    digital: 'Digital access',
+    education: 'Education',
+    healthcare: 'Healthcare capacity',
+    economy: 'State economy',
+  } as Record<PolicyDomain, string>,
+  methods: {
+    sum: (count: number) => `Added across ${populationCount(count)} places`,
+    households: 'Weighted by households',
+    people: 'Weighted by population',
+    gdp: 'Weighted by GDP',
+    range: (count: number) => `Range across ${populationCount(count)} places`,
+    labourTotals: 'Worked out from labour force totals',
+    percentiles: 'Estimated from income percentiles, place by place',
+  },
+  range: (low: string, high: string) => `${low} to ${high}`,
+  incomeShareLabel: (limit: { op: '<' | '<='; value: number }) => {
+    const amount = `${factValueWords.ringgit}${limit.value.toLocaleString('en-GB')}`;
+    return limit.op === '<' ? `Households earning under ${amount} a month` : `Households earning ${amount} or less a month`;
+  },
+  shareRange: (lowerPct: number, upperPct: number) => (lowerPct === upperPct ? `About ${lowerPct}%` : `About ${lowerPct}% to ${upperPct}%`),
+  householdRange: (lower: number, upper: number) =>
+    lower === upper ? `${populationCount(lower)} households` : `${populationCount(lower)} to ${populationCount(upper)} households`,
+  sourceName: (url: string) => {
+    const id = url.split('/').filter(Boolean).at(-1) ?? '';
+    return INDICATOR_SOURCE_NAMES[id] ?? (id ? `DOSM ${id}` : 'OpenDOSM');
   },
 } as const;
 

@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 
@@ -13,6 +13,8 @@ type NativeButtonProps = Omit<ComponentProps<'button'>, 'onClick' | 'disabled' |
 
 export interface ActionWithReasonProps extends NativeButtonProps {
   label: string;
+  /** A decorative icon after the label, such as an arrow on a step's forward action. */
+  trailingIcon?: ReactNode;
   onClick: () => void;
   /** Why the action is held back, such as "Wait for the reading to finish."; set, the button is disabled. */
   disabledReason?: string;
@@ -28,7 +30,7 @@ export interface ActionWithReasonProps extends NativeButtonProps {
 
 /** Shows an action button and, when it's held back, the reason beside it as the button's description. */
 export function ActionWithReason(props: ActionWithReasonProps) {
-  const { label, onClick, disabledReason, variant = 'primary', size = 'default', busy = false, className, ...native } = props;
+  const { label, trailingIcon, onClick, disabledReason, variant = 'primary', size = 'default', busy = false, className, ...native } = props;
   const reasonId = useId();
   const held = Boolean(disabledReason);
   return (
@@ -48,6 +50,7 @@ export function ActionWithReason(props: ActionWithReasonProps) {
         }}
       >
         {label}
+        {trailingIcon}
       </Button>
       {held && (
         <span id={reasonId} className="text-table text-ink-muted">

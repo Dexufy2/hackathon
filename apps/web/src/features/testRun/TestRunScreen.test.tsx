@@ -313,7 +313,7 @@ describe('TestRunScreen', () => {
   it('shows every situation as not tested yet before any run', () => {
     render(<TestRunScreen events={[]} />);
     expect(screen.getAllByText('Not tested yet')).toHaveLength(12);
-    expect(screen.getByText('Nothing tested yet. Go to Population and press Start testing.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing tested yet. Go to Population and press Start simulation.')).toBeInTheDocument();
   });
 
   it('says what unlocks the step when it is locked', () => {
