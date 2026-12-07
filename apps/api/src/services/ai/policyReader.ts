@@ -6,7 +6,7 @@ import {
 import { callForJson } from '../bedrockService.js';
 
 // The AI policy reader: reads clauses into rules in the fixed format, rereads clauses the officer rewrote, and
-// rewrites clauses the officer clarified.
+// rewrites clauses the officer clarified. Uses Bedrock prompt caching on system prompts, tool schemas, and static context.
 
 export interface ReadingContext { title: string; definitions: Clause[] }
 export type AnswerUpdate = z.infer<typeof AnswerUpdateSchema>;
@@ -16,74 +16,109 @@ type SpendLog = (call: AiCall) => void;
 const AnswerUpdateSchema = z.object({ rules: z.array(PolicyRuleSchema), readings: z.array(ClauseReadingSchema) });
 
 const RULE_FORMAT = `Rule format. Every rule has an id (R plus the clause ID, such as R4, or R4b for a second rule in clause 4), its clauseId, a quote and a source. Kinds:
-- eligibility: one category of people the aid covers. category names it, such as "Household". Every condition must hold: householdIncome (RM per month), age (years) or eligibleChildren (a count), compared with <, <=, >, >= or ==; or householdType "in" a list of married, single_parent, widowed, divorced, single. A person is covered when any one category holds, so a category needs at least one condition: when a requirement cannot be written with these fields, leave the rule out, mark the clause "unclear" and ask a question.
+- eligibility: one category of people the aid covers. category names it in plain English, such as "Household". Every condition must hold: householdIncome (RM per month), age (years) or eligibleChildren (a count), compared with <, <=, >, >= or ==; or householdType "in" a list of married, single_parent, widowed, divorced, single. A person is covered when any one category holds, so a category needs at least one condition: when a requirement cannot be written with these fields, leave the rule out, mark the clause "unclear" and ask a question.
 - list_required: the person must already be on a recipient list. appealAvailable is true or false only when the clause says so, otherwise "unknown".
-- step: something the person must do to get the aid. stepName is a short verb such as "acknowledge"; order counts from 1; channels lists the ways the clause allows: app, counter, phone, agent; proxyAllowed says whether someone else may do it for them: true or false only when the clause says so, otherwise "unknown".
+- step: something the person must do to get the aid. stepName is a short plain-English verb such as "acknowledge"; order counts from 1; channels lists the ways the clause allows: app, counter, phone, agent; proxyAllowed says whether someone else may do it for them: true or false only when the clause says so, otherwise "unknown".
 - deadline: a step must be done in time. stepName matches the step's stepName; lateOutcome is "excluded" when acting late loses the aid, otherwise "unknown".
-A reading gives one clause's status: "rule" when it sets one or more rules above, "no_rule" when it sets none (purpose, background, amounts, payment dates, contacts), "unclear" when you cannot tell what it requires. plainSummary is one short plain-English sentence. quotes are the exact words you relied on.`;
+A reading gives one clause's status: "rule" when it sets one or more rules above, "no_rule" when it sets none (purpose, background, amounts, payment dates, contacts), "unclear" when you cannot tell what it requires. plainSummary is one short plain-English sentence. quotes are the exact verbatim words you relied on.`;
+
+const LANGUAGE_CONTRACT = `Language and formatting contract:
+- Source clauses may be written in English or Bahasa Melayu, and may include Markdown pipe tables (| ... |) and visual notes ([Diagram: ...]).
+- Write ALL extracted outputs — plainSummary, rule category, stepName, officer questions, and proposedReading — in plain English.
+- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.`;
 
 const READ_SYSTEM = `You read a government household cash-aid policy for a programme officer and turn each clause into rules a computer can check.
 
 ${RULE_FORMAT}
 
+${LANGUAGE_CONTRACT}
+
 Hard rules:
 1. Give exactly one reading for every clause ID you are given, and nothing about any other clause. Never invent a clause number.
-2. Copy every quote word for word from the clause text. Never paraphrase inside a quote.
+2. Copy every quote word for word from the clause text in its original language. Never translate or paraphrase inside a quote.
 3. Never guess. When a clause leaves a field open, write "unknown" in that field, or leave the rule out and mark the clause "unclear", and ask a question instead.
-4. A question names its clauseId, asks one plain question the officer can answer, and gives proposedReading: one sentence saying how your rules read the clause now. Confirming the question keeps your rules exactly as written. Leave answer out.
+4. A question names its clauseId, asks one plain-English question the officer can answer, and gives proposedReading: one plain-English sentence saying how your rules read the clause now. Confirming the question keeps your rules exactly as written. Leave answer out.
 5. Every rule's source is "document". Answer only by calling the tool.`;
 
 const APPLY_SYSTEM = `You update the reading of a government household cash-aid policy after a programme officer answered questions about it.
 
 ${RULE_FORMAT}
 
+${LANGUAGE_CONTRACT}
+
 How to use the answers:
 - "clarify": the officer's own words settle the question. Change that clause's rules and reading to match them.
 - "confirm": the proposed reading stands. Keep those rules as they are.
 - "not_sure": nobody knows yet. Keep that clause's rules, but write "unknown" in every field the question is about that accepts it: lateOutcome, appealAvailable and proxyAllowed. When the question is about something that cannot be "unknown", such as an income limit or a channel, keep that rule exactly as it is and mark the clause "unclear". Never guess a new value.
-Return the complete rules and reading for each clause the answers are about, and nothing about any other clause. Keep a rule's id when you change it. Quotes still copy the clause text word for word. Answer only by calling the tool.`;
+Return the complete rules and reading for each clause the answers are about, and nothing about any other clause. Keep a rule's id when you change it. Write plainSummary, category and stepName in plain English; quotes still copy the clause text word for word in its original language. Answer only by calling the tool.`;
 
 /** Formats clauses as labelled blocks of text for a prompt. */
 function formatClauses(clauses: Clause[]): string {
   return clauses.map((clause) => `Clause ${clause.id} (page ${clause.page}):\n${clause.text}`).join('\n\n');
 }
 
-/** Builds the reading prompt: the title, any definitions as context, then the clauses to answer. */
-function buildReadPrompt(chunk: Clause[], context: ReadingContext): string {
+/** Builds the static cached prefix shared across all chunks of a policy: title and definitions clauses. */
+function buildReadCachedContext(context: ReadingContext): string {
   const definitions = context.definitions.length > 0
-    ? `Definitions that apply to every clause (context only, do not answer for them unless listed below):\n${formatClauses(context.definitions)}\n\n`
+    ? `\n\nDefinitions that apply to every clause (context only, do not answer for them unless listed below):\n${formatClauses(context.definitions)}`
     : '';
-  const ids = chunk.map((clause) => clause.id).join(', ');
-  return `Policy: ${context.title}\n\n${definitions}Read these clauses. Answer for exactly these clause IDs: ${ids}.\n\n${formatClauses(chunk)}`;
+  return `Policy: ${context.title}${definitions}`;
 }
 
-/** Asks the AI to read one chunk of clauses into readings, rules and questions. */
+/** Builds the dynamic per-chunk prompt containing only the target clauses to read. */
+function buildReadPrompt(chunk: Clause[]): string {
+  const ids = chunk.map((clause) => clause.id).join(', ');
+  return `Read these clauses. Answer for exactly these clause IDs: ${ids}.\n\n${formatClauses(chunk)}`;
+}
+
+/** Asks the AI to read one chunk of clauses into readings, rules and questions, with prompt caching enabled. */
 export async function readClauses(chunk: Clause[], context: ReadingContext, onSpend?: SpendLog):
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
-    purpose: 'policy reading', tier: 'reasoning', system: READ_SYSTEM, prompt: buildReadPrompt(chunk, context),
-    schema: ReadingChunkSchema, toolName: 'record_reading', maxTokens: 6000, onSpend,
+    purpose: 'policy reading',
+    tier: 'reasoning',
+    system: READ_SYSTEM,
+    cacheSystem: true,
+    cachedContext: buildReadCachedContext(context),
+    prompt: buildReadPrompt(chunk),
+    schema: ReadingChunkSchema,
+    toolName: 'record_reading',
+    maxTokens: 6000,
+    onSpend,
   });
 }
 
-/** Builds the rereading prompt: the rest of the policy and its rules as context, then the rewritten clauses to answer. */
-function buildRereadPrompt(model: PolicyModel, edited: Clause[]): string {
+/** Builds the static cached context for rereading: the unchanged policy clauses and their existing rules. */
+function buildRereadCachedContext(model: PolicyModel, edited: Clause[]): string {
   const ids = new Set(edited.map((clause) => clause.id));
   const others = model.clauses.filter((clause) => !ids.has(clause.id));
   const otherRules = model.rules.filter((rule) => !ids.has(rule.clauseId));
   return [
     `The rest of the policy, as context only (do not answer for these clauses):\n${formatClauses(others)}`,
     `Rules already read from those clauses (give new rules ids these don't use):\n${JSON.stringify(otherRules)}`,
-    `The officer rewrote these clauses. Read them. Answer for exactly these clause IDs: ${[...ids].join(', ')}.\n\n${formatClauses(edited)}`,
   ].join('\n\n');
 }
 
-/** Asks the AI to read the rewritten clauses afresh, with the rest of the model as context. */
+/** Builds the dynamic prompt for rereading rewritten clauses. */
+function buildRereadPrompt(edited: Clause[]): string {
+  const ids = [...new Set(edited.map((clause) => clause.id))];
+  return `The officer rewrote these clauses. Read them. Answer for exactly these clause IDs: ${ids.join(', ')}.\n\n${formatClauses(edited)}`;
+}
+
+/** Asks the AI to read the rewritten clauses afresh, with the rest of the model as cached context. */
 export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpend?: SpendLog):
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
-    purpose: 'policy rereading', tier: 'reasoning', system: READ_SYSTEM, prompt: buildRereadPrompt(model, edited),
-    schema: ReadingChunkSchema, toolName: 'record_reading', maxTokens: 6000, onSpend,
+    purpose: 'policy rereading',
+    tier: 'reasoning',
+    system: READ_SYSTEM,
+    cacheSystem: true,
+    cachedContext: buildRereadCachedContext(model, edited),
+    prompt: buildRereadPrompt(edited),
+    schema: ReadingChunkSchema,
+    toolName: 'record_reading',
+    maxTokens: 6000,
+    onSpend,
   });
 }
 
@@ -135,8 +170,15 @@ function settleUpdate(model: PolicyModel, answered: Question[], update: AnswerUp
 export async function applyAnswers(model: PolicyModel, answered: Question[], onSpend?: SpendLog):
   Promise<Result<{ data: AnswerUpdate; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'policy answers', tier: 'reasoning', system: APPLY_SYSTEM, prompt: buildApplyPrompt(model, answered),
-    schema: AnswerUpdateSchema, toolName: 'record_updated_reading', maxTokens: 4000, onSpend,
+    purpose: 'policy answers',
+    tier: 'reasoning',
+    system: APPLY_SYSTEM,
+    cacheSystem: true,
+    prompt: buildApplyPrompt(model, answered),
+    schema: AnswerUpdateSchema,
+    toolName: 'record_updated_reading',
+    maxTokens: 4000,
+    onSpend,
   });
   if (!asked.ok) return asked;
   return ok({ data: settleUpdate(model, answered, asked.data.data), call: asked.data.call });

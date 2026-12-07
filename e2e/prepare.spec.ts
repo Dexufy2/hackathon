@@ -46,18 +46,18 @@ async function expectVisibleFocusOnEveryControl(page: Page): Promise<number> {
   return reached;
 }
 
-test('Home offers the PDF drop, the example and the list, and refuses a file that is not a PDF', async ({ page }, testInfo) => {
+test('Home offers the policy document drop, the example and the list, and refuses an unsupported file', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Drop a policy PDF here, or choose a file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
   await expect(page.getByText(READING_USES_AI)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open the SKAS 2026 example' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Your tests' })).toBeVisible();
   await expect(page.getByText('Your tests will appear here.')).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a policy') });
-  await expect(page.getByRole('alert')).toHaveText('Only PDF files can be tested for now.');
+  await page.locator('input[type="file"]').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('not a policy') });
+  await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
   await expect(page).toHaveURL(/\/$/);
 
   await expectNoPageScroll(page);
@@ -179,11 +179,11 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   await expectNoPageScroll(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-scanned.png') });
 
-  // A file that is not a PDF is refused on the spot; a text PDF from the picker starts the reading.
+  // An unsupported file is refused on the spot; a text PDF from the picker starts the reading.
   let chooser = page.waitForEvent('filechooser');
   await chooseAnother.click();
-  await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a policy') });
-  await expect(page.getByText('Only PDF files can be tested for now.')).toBeVisible();
+  await (await chooser).setFiles({ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('not a policy') });
+  await expect(page.getByText('Choose a PDF, DOCX, TXT, or Markdown policy file.')).toBeVisible();
   chooser = page.waitForEvent('filechooser');
   await chooseAnother.click();
   await (await chooser).setFiles(SAMPLE);

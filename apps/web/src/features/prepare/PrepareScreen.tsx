@@ -9,7 +9,7 @@ import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import type { QuestionAnswer } from '@components/QuestionCard/QuestionCard';
 import { Button } from '@components/ui/button';
-import { homeWords, prepareWords } from '@constants/copy';
+import { homeWords, POLICY_ACCEPT, prepareWords } from '@constants/copy';
 import { PdfPagePane } from './PdfPagePane';
 import { ReadingCheckBar, type BarJob } from './ReadingCheckBar';
 import { ReadingPane, type ReadingFilter } from './ReadingPane';
@@ -19,9 +19,7 @@ import { scrollIntoPanel } from './scrollIntoPanel';
 // reader understood of each clause and its questions. It only draws what it is given and reports what the officer
 // does; PrepareRoute fetches, saves and follows the reading job. Before anything is read, one panel holds the state:
 // the reading under way, a refused file (such as a scan) with "Choose another file", or where to start. A file chosen
-// here that is not a PDF is refused on the spot with Home's line, before anything is sent.
-
-const PDF_ACCEPT = '.pdf,application/pdf';
+// here that is not an accepted policy document is refused on the spot with Home's line, before anything is sent.
 
 /** Asked when the officer leaves with typed words that aren't saved. */
 export interface LeaveQuestion {
@@ -72,9 +70,9 @@ export function PrepareScreen(props: PrepareScreenProps) {
   const refusal = wrongType ? homeWords.wrongType : props.uploadError;
   /** Opens the file picker for a new policy PDF. */
   const chooseFile = () => picker.current?.click();
-  /** Takes a file from the picker: a PDF goes to onFile, anything else is refused with Home's line. */
+  /** Takes a file from the picker: an accepted policy document goes to onFile, anything else is refused with Home's line. */
   const takeFile = (file: File) => {
-    const accepted = isAccepted(file, PDF_ACCEPT);
+    const accepted = isAccepted(file, POLICY_ACCEPT);
     setWrongType(!accepted);
     if (accepted) props.onFile(file);
   };
@@ -127,7 +125,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
       <input
         ref={picker}
         type="file"
-        accept={PDF_ACCEPT}
+        accept={POLICY_ACCEPT}
         hidden
         tabIndex={-1}
         onChange={(event) => {

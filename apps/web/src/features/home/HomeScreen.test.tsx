@@ -23,23 +23,36 @@ describe('HomeScreen', () => {
     const onOpenExample = vi.fn();
     renderHome({ onOpenExample });
     const buttons = screen.getAllByRole('button');
-    expect(buttons[0]).toHaveAccessibleName('Drop a policy PDF here, or choose a file');
+    expect(buttons[0]).toHaveAccessibleName('Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file');
     expect(buttons[1]).toHaveAccessibleName('Open the SKAS 2026 example');
     expect(screen.getByText('Reading the PDF uses AI, so it adds to Spent so far.')).toBeInTheDocument();
     await userEvent.click(buttons[1]!);
     expect(onOpenExample).toHaveBeenCalledOnce();
   });
 
-  it('hands over a PDF, and refuses any other file with the plain line', async () => {
+  it('hands over supported policy files (.pdf, .docx, .txt, .md), and refuses any other file with the plain line', async () => {
     const onFile = vi.fn();
     const { container } = renderHome({ onFile });
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     await userEvent.upload(input, new File(['a,b'], 'people.csv', { type: 'text/csv' }), { applyAccept: false });
-    expect(screen.getByRole('alert')).toHaveTextContent('Only PDF files can be tested for now.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a PDF, DOCX, TXT, or Markdown policy file.');
     expect(onFile).not.toHaveBeenCalled();
-    const pdf = new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' });
-    await userEvent.upload(input, pdf);
-    expect(onFile).toHaveBeenCalledWith(pdf);
+
+    await userEvent.upload(input, new File(['png'], 'scan.png', { type: 'image/png' }), { applyAccept: false });
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a PDF, DOCX, TXT, or Markdown policy file.');
+    expect(onFile).not.toHaveBeenCalled();
+
+    const supported = [
+      new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' }),
+      new File(['docx'], 'policy.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+      new File(['1. Policy'], 'policy.txt', { type: 'text/plain' }),
+      new File(['# Policy'], 'policy.md', { type: 'text/markdown' }),
+    ];
+    for (const file of supported) {
+      await userEvent.upload(input, file);
+      expect(onFile).toHaveBeenCalledWith(file);
+    }
+    expect(onFile).toHaveBeenCalledTimes(supported.length);
   });
 
   it('says what it is uploading, and why an upload failed', () => {

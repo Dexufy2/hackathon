@@ -2,12 +2,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
   fail, fixtureModel, ok, type AiCall, type Clause, type ClauseReading, type PolicyModel, type PolicyRule, type PolicyVersion,
   type Project, type ReadingChunk,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyAnswers, readClauses } from '../../services/ai/policyReader.js';
+import { setSendForTests } from '../../services/bedrockService.js';
 
 vi.mock('../../services/ai/policyReader.js', () => ({ readClauses: vi.fn(), applyAnswers: vi.fn() }));
 const mockReadClauses = vi.mocked(readClauses);
@@ -26,6 +28,100 @@ function readFixture(name: string): Promise<Buffer> {
   return readFile(fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url)));
 }
 
+/** Standard CRC32 for building minimal valid .docx fixtures in memory. */
+function crc32(data: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < data.length; i += 1) {
+    crc ^= data[i]!;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** Builds a minimal valid OOXML .docx buffer with numbered policy clauses. */
+function makePolicyDocx(): Uint8Array {
+  const files: Record<string, string> = {
+    '[Content_Types].xml':
+      '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '_rels/.rels':
+      '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    'word/document.xml':
+      '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      '<w:p><w:r><w:t>1. Households earning RM5,000 or below qualify for cash aid.</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>2. Recipients must acknowledge via the S Pay Global app.</w:t></w:r></w:p>' +
+      '</w:body></w:document>',
+  };
+  const enc = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const nb = enc.encode(name);
+    const db = enc.encode(content);
+    const crc = crc32(db);
+    const local = new Uint8Array(30 + nb.length + db.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, db.length, true);
+    lv.setUint32(22, db.length, true);
+    lv.setUint16(26, nb.length, true);
+    local.set(nb, 30);
+    local.set(db, 30 + nb.length);
+    localParts.push(local);
+
+    const central = new Uint8Array(46 + nb.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, db.length, true);
+    cv.setUint32(24, db.length, true);
+    cv.setUint16(28, nb.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(nb, 46);
+    centralParts.push(central);
+    offset += local.length;
+  }
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, centralParts.length, true);
+  ev.setUint16(10, centralParts.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  const out = new Uint8Array(offset + centralSize + eocd.length);
+  let pos = 0;
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}
+
+/** Builds a Bedrock Converse tool reply for Haiku PDF page transcription. */
+function visionReply(pages: Array<{ pageNumber: number; content: string }>): ConverseCommandOutput {
+  return {
+    output: {
+      message: {
+        role: 'assistant',
+        content: [{ toolUse: { toolUseId: 't-vis', name: 'record_page_transcriptions', input: { pages } as never } }],
+      },
+    },
+    stopReason: 'tool_use',
+    usage: { inputTokens: 1200, outputTokens: 250, totalTokens: 1450 },
+    metrics: { latencyMs: 8 },
+    $metadata: {},
+  };
+}
+
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'civic-policy-'));
   vi.stubEnv('CIVIC_DATA_DIR', dataDir);
@@ -36,6 +132,7 @@ beforeAll(async () => {
   scannedPdf = await readFixture('scanned.pdf');
 });
 afterAll(async () => {
+  setSendForTests();
   vi.unstubAllEnvs();
   await rm(dataDir, { recursive: true, force: true });
 });
@@ -82,9 +179,9 @@ function modelWithQuestions(): PolicyModel {
 }
 
 /** Posts a file as the multipart `file` field. */
-async function upload(projectId: string, bytes: Uint8Array, name = 'policy.pdf'): Promise<Response> {
+async function upload(projectId: string, bytes: Uint8Array, name = 'policy.pdf', type = 'application/pdf'): Promise<Response> {
   const form = new FormData();
-  form.append('file', new File([bytes], name, { type: 'application/pdf' }));
+  form.append('file', new File([bytes], name, { type }));
   return routes.request(`/${projectId}/policy`, { method: 'POST', body: form });
 }
 
@@ -132,27 +229,35 @@ const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile 
 describe('POST /:id/policy', () => {
   let logged: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
+    setSendForTests();
     mockReadClauses.mockReset();
     mockReadClauses.mockImplementation(async (chunk) => ok({ data: honestReading(chunk), call: fakeCall() }));
     logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    return () => { logged.mockRestore(); };
+    return () => { setSendForTests(); logged.mockRestore(); };
   });
 
   it('refuses an upload with no file', async () => {
     const project = await makeProject();
     const res = await routes.request(`/${project.id}/policy`, { method: 'POST', body: new FormData() });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'Please choose a PDF to upload.' });
+    expect(await res.json()).toEqual({ error: 'Please choose a policy file (.pdf, .docx, .txt, or .md) to upload.' });
   });
 
-  it('refuses a file that is not a PDF', async () => {
+  it('refuses an unsupported file extension synchronously with 400', async () => {
     const project = await makeProject();
-    const res = await upload(project.id, new TextEncoder().encode('name,income\n'), 'people.csv');
+    const res = await upload(project.id, new TextEncoder().encode('name,income\n'), 'people.csv', 'text/csv');
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(/Unsupported file type/i);
+  });
+
+  it('refuses a .pdf without PDF magic bytes synchronously with 400', async () => {
+    const project = await makeProject();
+    const res = await upload(project.id, new TextEncoder().encode('not really a pdf'), 'broken.pdf');
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Please upload a PDF.' });
   });
 
-  it('refuses a PDF over 10 MB', async () => {
+  it('refuses a PDF over 10 MB synchronously with 400', async () => {
     const project = await makeProject();
     const big = new Uint8Array(10 * 1024 * 1024 + 1);
     big.set(new TextEncoder().encode('%PDF-1.7\n'));
@@ -161,13 +266,64 @@ describe('POST /:id/policy', () => {
     expect(await res.json()).toEqual({ error: 'This PDF is too large. The limit is 10 MB.' });
   });
 
-  it('refuses a scanned PDF without starting a job or calling the AI', async () => {
+  it('refuses invalid .docx, invalid UTF-8 .txt, and empty .md uploads synchronously with 400', async () => {
     const project = await makeProject();
-    const res = await upload(project.id, scannedPdf, 'scan.pdf');
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'This PDF looks like a scan. Please upload a PDF with selectable text.' });
+    const badDocx = await upload(project.id, new TextEncoder().encode('not a zip'), 'policy.docx', 'application/octet-stream');
+    expect(badDocx.status).toBe(400);
+
+    const badTxt = await upload(project.id, new Uint8Array([0xff, 0xfe, 0x00, 0x01]), 'policy.txt', 'text/plain');
+    expect(badTxt.status).toBe(400);
+
+    const shortMd = await upload(project.id, new TextEncoder().encode('Too short'), 'policy.md', 'text/markdown');
+    expect(shortMd.status).toBe(400);
     expect(mockReadClauses).not.toHaveBeenCalled();
-    expect((await reload(project.id)).versions).toEqual([]);
+  });
+
+  it('handles a scanned PDF asynchronously via Haiku vision fallback and logs both Haiku and Sonnet spend', async () => {
+    const project = await makeProject();
+    setSendForTests(
+      vi.fn().mockResolvedValue(
+        visionReply([
+          {
+            pageNumber: 1,
+            content: '1. Households earning below RM4,500 qualify for SKAS.\n2. Acknowledge via app before December.',
+          },
+        ]),
+      ),
+    );
+
+    const res = await upload(project.id, scannedPdf, 'scan.pdf');
+    expect(res.status).toBe(200);
+    const { jobId } = (await res.json()) as { jobId: string };
+    expect(await finished(jobId)).toEqual({ type: 'done', data: { clauses: 2, read: 2, questions: 1 } });
+
+    const saved = await reload(project.id);
+    expect(saved.pdfName).toBe('scan.pdf');
+    expect(saved.versions).toHaveLength(1);
+    expect(saved.versions[0]?.model.clauses.map((c) => c.id)).toEqual(['1', '2']);
+    expect(saved.aiLog.map((c) => c.purpose)).toEqual(['pdf page transcription', 'policy reading']);
+  });
+
+  it('ingests .docx, .txt, and .md policy uploads cleanly into version 1', async () => {
+    const pDocx = await makeProject();
+    const rDocx = await upload(pDocx.id, makePolicyDocx(), 'policy.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    expect(rDocx.status).toBe(200);
+    expect(await finished(await jobIdOf(rDocx))).toEqual({ type: 'done', data: { clauses: 2, read: 2, questions: 1 } });
+    expect((await reload(pDocx.id)).pdfName).toBe('policy.docx');
+
+    const pTxt = await makeProject();
+    const txtBytes = new TextEncoder().encode('1. Households earning RM5,000 or below qualify.\n2. Acknowledge once in the app.');
+    const rTxt = await upload(pTxt.id, txtBytes, 'policy.txt', 'text/plain');
+    expect(rTxt.status).toBe(200);
+    expect(await finished(await jobIdOf(rTxt))).toEqual({ type: 'done', data: { clauses: 2, read: 2, questions: 1 } });
+    expect((await reload(pTxt.id)).pdfName).toBe('policy.txt');
+
+    const pMd = await makeProject();
+    const mdBytes = new TextEncoder().encode('# Policy\n\n1. Households earning RM5,000 or below qualify.\n2. Acknowledge once in the app.');
+    const rMd = await upload(pMd.id, mdBytes, 'policy.md', 'text/markdown');
+    expect(rMd.status).toBe(200);
+    expect(await finished(await jobIdOf(rMd))).toEqual({ type: 'done', data: { clauses: 2, read: 2, questions: 1 } });
+    expect((await reload(pMd.id)).pdfName).toBe('policy.md');
   });
 
   it('returns 404 for an unknown project', async () => {
@@ -176,19 +332,19 @@ describe('POST /:id/policy', () => {
     expect(await res.json()).toEqual({ error: 'This project no longer exists.' });
   });
 
-  it('reads the PDF into version 1 and reports a summary', async () => {
+  it('reads the digital SKAS PDF in a single token-budgeted pass into version 1 and reports a summary', async () => {
     const project = await makeProject();
     const res = await upload(project.id, policyPdf);
     const { jobId } = (await res.json()) as { jobId: string };
-    expect(await finished(jobId)).toEqual({ type: 'done', data: { clauses: 13, read: 13, questions: 2 } });
+    expect(await finished(jobId)).toEqual({ type: 'done', data: { clauses: 13, read: 13, questions: 1 } });
     const saved = await reload(project.id);
     expect(saved.pdfName).toBe('policy.pdf');
     expect(saved.versions).toHaveLength(1);
     expect(saved.versions[0]).toMatchObject({ number: 1, editedClauseIds: [] });
     expect(saved.versions[0]?.confirmedAt).toBeUndefined();
     expect(saved.versions[0]?.model.clauses).toHaveLength(13);
-    expect(saved.versions[0]?.model.questions.map((q) => q.id)).toEqual(['Q1', 'Q2']);
-    expect(saved.aiLog).toHaveLength(2);
+    expect(saved.versions[0]?.model.questions.map((q) => q.id)).toEqual(['Q1']);
+    expect(saved.aiLog).toHaveLength(1);
   });
 
   it('replaces an unconfirmed version 1 when the officer uploads again', async () => {
@@ -552,7 +708,7 @@ describe('while a reading job runs', () => {
     expect(saved.versions[0]?.model.clauses).toHaveLength(2);
     expect(saved.approvals).toEqual([{ at: saved.versions[0]?.confirmedAt, what: 'Confirmed the reading of version 1' }]);
     expect(saved.pdfName).toBeUndefined();
-    expect(saved.aiLog.map((call) => call.purpose)).toEqual(['policy reading', 'policy reading']);
+    expect(saved.aiLog.map((call) => call.purpose)).toEqual(['policy reading']);
   });
 
   it('keeps answers saved while a reading job that then fails was running', async () => {

@@ -1,51 +1,77 @@
-import { durable } from '../../services/durableJobs.js';
-import { queueWork, runningJob } from '../../services/workQueue.js';
-import { fail, ok, splitClauses, type AiCall, type Clause, type PolicyModel, type Project, type ReadingChunk, type Result } from '@civic/core';
+import {
+  chunkClauses, fail, ok, splitChunkInHalf, splitClauses,
+  type AiCall, type Clause, type PolicyModel, type Project, type ReadingChunk, type Result,
+} from '@civic/core';
 import { readClauses, type ReadingContext } from '../../services/ai/policyReader.js';
 import { runLimits } from '../../services/appSettings.js';
+import { ingestPolicyDocument, validatePolicyUpload } from '../../services/documentService.js';
+import { durable } from '../../services/durableJobs.js';
 import { type JobListener } from '../../services/jobService.js';
-import { extractPdfText } from '../../services/pdfService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
+import { queueWork, runningJob } from '../../services/workQueue.js';
 import { assembleModel, cleanChunk, findMissing, isUnread, withoutClauses } from '../../utils/readingCleaner.js';
 
-// The reading job: read an uploaded PDF into version 1 in the background. Every project write goes through
-// updateProject, so the job applies its result to the project as it is then, never to a copy from its start.
+// The reading job: validate and ingest an uploaded policy (.pdf, .docx, .txt, .md) into version 1 in the background.
+// Every project write goes through updateProject, so the job applies its result to the project as it is then.
 
 export interface Upload { name: string; bytes: Uint8Array }
 type SpendLog = (call: AiCall) => void;
 type ChunkReader = (chunk: Clause[]) => Promise<Result<ReadingChunk>>;
 type Failure = Extract<Result<unknown>, { ok: false }>;
-interface ReadInput { projectId: string; pdfName: string; pages: string[] }
+interface ReadInput { projectId: string; pdfName: string; pages: string[]; priorCalls?: AiCall[] }
+interface LocalUploadInput { projectId: string; pdfName: string; bytes: Uint8Array }
 
 export const ALREADY_CONFIRMED = 'This policy is already confirmed. Make changes on the Fix screen.';
 const STILL_READING = 'This policy is still being read. Wait for it to finish.';
-const CHUNK_SIZE = 12;
 const DEFINITION_WORDS = /definition|interpretation|takrif|tafsiran/i;
 
-/** Cuts clauses into chunks of at most 12, in document order. */
-function chunksOf(clauses: Clause[]): Clause[][] {
-  const chunks: Clause[][] = [];
-  for (let i = 0; i < clauses.length; i += CHUNK_SIZE) chunks.push(clauses.slice(i, i + CHUNK_SIZE));
-  return chunks;
-}
-
-/** Builds what every chunk is read with: the first line of page 1 as the title, and any definitions clauses. */
+/** Builds what every chunk is read with: the first non-empty line as the title, and any definitions clauses. */
 function buildContext(pages: string[], clauses: Clause[]): ReadingContext {
-  const title = pages[0]?.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '') ?? '';
+  const title = pages
+    .flatMap((page) => page.split(/\r?\n/))
+    .map((line) => line.replace(/^#{1,6}\s+/, '').trim())
+    .find((line) => line !== '') ?? '';
   const definitions = clauses.filter((c) => DEFINITION_WORDS.test(`${c.heading ?? ''}\n${c.text.split(/\r?\n/)[0] ?? ''}`));
   return { title, definitions };
 }
 
-/** Makes the chunk reader for one run: every AI call goes to the spend log, and progress is reported. */
+/** Merges two ReadingChunks obtained from auto-split halves into a single ReadingChunk. */
+function combineReadings(left: ReadingChunk, right: ReadingChunk): ReadingChunk {
+  return {
+    readings: [...left.readings, ...right.readings],
+    rules: [...left.rules, ...right.rules],
+    questions: [...left.questions, ...right.questions],
+  };
+}
+
+/** Makes the chunk reader for one run: logs every AI call, reports progress, and auto-splits on max_tokens. */
 function chunkReader(context: ReadingContext, emit: JobListener, log: SpendLog): ChunkReader {
-  return async (chunk) => {
+  const readOne = async (chunk: Clause[]): Promise<Result<ReadingChunk>> => {
     const read = await readClauses(chunk, context, log);
-    if (!read.ok) return read;
+    if (!read.ok) {
+      if (read.kind === 'max_tokens') {
+        const halves = splitChunkInHalf(chunk);
+        if (halves) {
+          const [left, right] = halves;
+          emit({
+            type: 'progress',
+            message: `Chunk of ${chunk.length} clauses hit the output limit; splitting into ${left.length} and ${right.length} clauses.`,
+          });
+          const leftResult = await readOne(left);
+          if (!leftResult.ok) return leftResult;
+          const rightResult = await readOne(right);
+          if (!rightResult.ok) return rightResult;
+          return ok(combineReadings(leftResult.data, rightResult.data));
+        }
+      }
+      return read;
+    }
     log(read.data.call);
     emit({ type: 'progress', message: `Read ${chunk.length} ${chunk.length === 1 ? 'clause' : 'clauses'}.` });
     const cleaned = cleanChunk(chunk, read.data.data);
     return ok({ ...cleaned, rules: cleaned.rules.map((rule) => ({ ...rule, source: 'document' as const })) });
   };
+  return readOne;
 }
 
 /** Reads chunks with at most aiConcurrency in flight, in order; starts no new chunk after a failure. */
@@ -65,17 +91,17 @@ async function readPooled(chunks: Clause[][], read: ChunkReader): Promise<Result
   return failure ?? ok(parts);
 }
 
-/** Reads pages into a policy model: split, read in chunks, re-ask once for skipped clauses; every AI call goes to log. */
+/** Reads pages into a policy model: split, read in token-budgeted chunks, re-ask once for skipped clauses. */
 export async function runReading(pages: string[], emit: JobListener, log: SpendLog): Promise<Result<PolicyModel>> {
   const clauses = splitClauses(pages);
   const read = chunkReader(buildContext(pages, clauses), emit, log);
   emit({ type: 'progress', message: `Found ${clauses.length} clauses. Reading them now.` });
-  const first = await readPooled(chunksOf(clauses), read);
+  const first = await readPooled(chunkClauses(clauses), read);
   if (!first.ok) return first;
   const missing = findMissing(clauses, first.data);
   if (missing.length === 0) return ok(assembleModel(clauses, first.data));
   emit({ type: 'progress', message: `Reading ${missing.length} skipped ${missing.length === 1 ? 'clause' : 'clauses'} again.` });
-  const second = await readPooled(chunksOf(missing), read);
+  const second = await readPooled(chunkClauses(missing), read);
   if (!second.ok) return second;
   // The re-ask replaces everything the first pass said about those clauses, so nothing is doubled.
   const reasked = new Set(missing.map((clause) => clause.id));
@@ -101,7 +127,7 @@ function setFirstVersion(project: Project, model: PolicyModel, pdfName: string):
 
 /** The reading job: saves its AI calls first, then version 1; a failed reading changes nothing but the AI log. */
 export async function readIntoVersion(input: ReadInput, emit: JobListener): Promise<void> {
-  const calls: AiCall[] = [];
+  const calls: AiCall[] = [...(input.priorCalls ?? [])];
   const read = await runReading(input.pages, emit, (call) => { calls.push(call); });
   const logged = await appendAiCalls(input.projectId, calls);
   if (!read.ok) return emitFailure(emit, read);
@@ -111,6 +137,23 @@ export async function readIntoVersion(input: ReadInput, emit: JobListener): Prom
   emit({ type: 'done', data: summarise(read.data) });
 }
 
+/** Ingests an uploaded policy document (including Haiku vision fallback if needed) and reads it into version 1. */
+async function ingestAndRead(input: LocalUploadInput, emit: JobListener): Promise<void> {
+  const ingestionCalls: AiCall[] = [];
+  const ingested = await ingestPolicyDocument(
+    { name: input.pdfName, bytes: input.bytes },
+    { emit, onSpend: (call) => { ingestionCalls.push(call); } },
+  );
+  if (!ingested.ok) {
+    if (ingestionCalls.length > 0) await appendAiCalls(input.projectId, ingestionCalls);
+    return emitFailure(emit, ingested);
+  }
+  await readIntoVersion(
+    { projectId: input.projectId, pdfName: input.pdfName, pages: ingested.data.pages, priorCalls: ingestionCalls },
+    emit,
+  );
+}
+
 /** Loads a project whose policy can still be replaced, because no version of it is confirmed. */
 async function loadReplaceable(projectId: string): Promise<Result<Project>> {
   const loaded = await loadProject(projectId);
@@ -118,24 +161,26 @@ async function loadReplaceable(projectId: string): Promise<Result<Project>> {
   return loaded.data.versions.some((version) => version.confirmedAt) ? fail(ALREADY_CONFIRMED, 'conflict') : loaded;
 }
 
-/** Checks the project and the PDF, then starts a background job that reads it into version 1; returns the job id. */
+/** Validates the project and uploaded policy file synchronously, then starts a background reading job. */
 export async function startReading(projectId: string, upload: Upload): Promise<Result<string>> {
   const loaded = await loadReplaceable(projectId);
   if (!loaded.ok) return loaded;
+  const validated = validatePolicyUpload(upload.name, upload.bytes);
+  if (!validated.ok) return validated;
   if (durable) {
     const input = { projectId, pdfName: upload.name, pdf: Buffer.from(upload.bytes).toString('base64') };
     return queueWork('pdf', projectId, input, readUploadedPdf);
   }
-  const text = await extractPdfText(upload.bytes);
-  if (!text.ok) return text;
   // Checked after the last await, so two uploads at once can never both start a job.
   if (await runningJob(projectId, 'reading')) return fail(STILL_READING, 'conflict');
-  const input = { projectId, pdfName: upload.name, pages: text.data.pages };
-  return queueWork('reading', projectId, input, readIntoVersion);
+  const input: LocalUploadInput = { projectId, pdfName: upload.name, bytes: upload.bytes };
+  return queueWork('reading', projectId, input, ingestAndRead);
 }
 
+/** Worker entry point for durable AWS 'pdf' jobs; handles .pdf, .docx, .txt, and .md uploads seamlessly. */
 export async function readUploadedPdf(input: { projectId: string; pdfName: string; pdf: string }, emit: JobListener) {
-  const text = await extractPdfText(Buffer.from(input.pdf, 'base64'));
-  if (!text.ok) return emitFailure(emit, text);
-  await readIntoVersion({ projectId: input.projectId, pdfName: input.pdfName, pages: text.data.pages }, emit);
+  await ingestAndRead(
+    { projectId: input.projectId, pdfName: input.pdfName, bytes: Buffer.from(input.pdf, 'base64') },
+    emit,
+  );
 }

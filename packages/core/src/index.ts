@@ -32,6 +32,8 @@ export { PercentileBinSchema, StateDataSchema, NationalDataSchema, DataPackSchem
 export type { PolicyVersion, Population, Run, AiCall, FixSuggestion, Project } from './types/project.js';
 
 export { splitClauses } from './utils/clauseSplitter.js';
+export type { ChunkOptions } from './utils/clauseChunker.js';
+export { estimateTokens, estimateClauseTokens, chunkClauses, splitChunkInHalf } from './utils/clauseChunker.js';
 export type { ReadingCheck } from './utils/readingCheck.js';
 export { verifyQuote, checkReading } from './utils/readingCheck.js';
 export { evaluateEligibility, findRoute } from './utils/rulesEngine.js';

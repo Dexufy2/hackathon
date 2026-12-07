@@ -31,6 +31,21 @@ describe('useStartTest upload', () => {
     expect(navigate).toHaveBeenCalledWith('/projects/p1/prepare?job=j1');
   });
 
+  it.each([
+    ['SKAS 2026.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'SKAS 2026'],
+    ['Budget Aid.TXT', 'text/plain', 'Budget Aid'],
+    ['Draft Policy.md', 'text/markdown', 'Draft Policy'],
+    ['.md', 'text/markdown', '.md'],
+  ])('names the project from %s by stripping supported extensions', async (fileName, type, expectedName) => {
+    vi.mocked(createProject).mockResolvedValue(ok(project('p2')));
+    vi.mocked(uploadPolicy).mockResolvedValue(ok({ jobId: 'j2' }));
+    const { result } = renderHook(() => useStartTest());
+    const file = new File(['policy text'], fileName, { type });
+    await act(() => result.current.upload(file));
+    expect(createProject).toHaveBeenCalledWith(expectedName);
+    expect(navigate).toHaveBeenCalledWith('/projects/p2/prepare?job=j2');
+  });
+
   it('hands a file the API refused, such as a scan, to Prepare with the reason', async () => {
     vi.mocked(createProject).mockResolvedValue(ok(project('p1')));
     vi.mocked(uploadPolicy).mockResolvedValue(fail('This PDF looks like a scan. Please upload a PDF with selectable text.'));

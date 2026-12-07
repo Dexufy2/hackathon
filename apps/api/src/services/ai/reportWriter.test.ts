@@ -28,7 +28,10 @@ const facts: ReportFacts = {
   approvals: ['Confirmed the reading of version 1'],
   limits: ['Every test citizen is synthetic and has a made-up name.'],
 };
-const TEXT = { summary: '  Clause 10 blocks 2 people.  ', recommendations: ['  Add a counter route to clause 10.  ', ' '] };
+const TEXT = {
+  summary: '  Fasal 10 menyekat 2 daripada 7 warganegara ujian dalam versi 1 (CZ-001).  ',
+  recommendations: ['  Tambah saluran kaunter bagi Fasal 10 untuk menyelesaikan isu CZ-001.  ', ' '],
+};
 
 describe('writeReport', () => {
   beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
@@ -39,21 +42,40 @@ describe('writeReport', () => {
     setSendForTests(send);
     const r = await writeReport(facts);
     expect(r).toMatchObject({
-      ok: true, data: { data: { summary: 'Clause 10 blocks 2 people.', recommendations: ['Add a counter route to clause 10.'] }, call: { purpose: 'impact report' } },
+      ok: true,
+      data: {
+        data: {
+          summary: 'Fasal 10 menyekat 2 daripada 7 warganegara ujian dalam versi 1 (CZ-001).',
+          recommendations: ['Tambah saluran kaunter bagi Fasal 10 untuk menyelesaikan isu CZ-001.'],
+        },
+        call: { purpose: 'impact report' },
+      },
     });
     const sent = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(sent.modelId).toBe(config.models.reasoning);
     expect(sent.inferenceConfig).toEqual({ maxTokens: 2000 });
   });
 
-  it('sends the facts as JSON and says the AI never decides an outcome', async () => {
+  it('sends the facts as JSON, requires Bahasa Melayu official terminology, and says the AI never decides an outcome', async () => {
     const send = vi.fn().mockResolvedValue(reply(TEXT));
     setSendForTests(send);
     await writeReport(facts);
     const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
     expect(system).toMatch(/never decide/i);
     expect(system).toMatch(/never invent a number/i);
+    expect(system).toContain('Bahasa Melayu');
+    expect(system).toContain('Boleh menuntut');
+    expect(system).toContain('Disekat');
+    expect(system).toContain('Tidak diliputi dasar ini');
+    expect(system).toMatch(/never use "tidak layak"/i);
+    expect(system).toContain('Tidak diketahui');
+    expect(system).toContain('Isu');
+    expect(system).toContain('Kesan sampingan perubahan');
+    expect(system).toContain('Diperbaiki');
+    expect(system).toContain('Fasal 10');
+    expect(system).toContain('CZ-001');
     expect(prompt).toContain(JSON.stringify(facts, null, 2));
+    expect(prompt).toContain('Bahasa Melayu');
   });
 
   it('refuses an empty summary, and still reports the billed call', async () => {
@@ -65,19 +87,25 @@ describe('writeReport', () => {
     expect(onSpend.mock.calls[0]?.[0]).toMatchObject({ purpose: 'impact report', inputTokens: 1000, output: { failed: 'invalid_output' } });
   });
 
-  it('accepts only numbers found in the facts, ids and clause numbers included', async () => {
-    const text = { summary: 'Clause 10 blocks 2 of 7 citizens; CZ-001 is open.', recommendations: ['Reach the 1 situation not tested.'] };
+  it('accepts Bahasa Melayu text with only numbers, issue IDs, and clause numbers found in the facts', async () => {
+    const text = {
+      summary: 'Ujian versi 1 merangkumi 7 warganegara ujian: 2 Boleh menuntut, 2 Disekat, 2 Tidak diliputi dasar ini, dan 1 Tidak diketahui. Isu CZ-001 pada Fasal 10 masih terbuka manakala 1 situasi belum diuji.',
+      recommendations: ['Semak Fasal 10 bagi isu CZ-001 dan capai 1 situasi yang belum diuji.'],
+    };
     setSendForTests(vi.fn().mockResolvedValue(reply(text)));
     expect(await writeReport(facts)).toMatchObject({ ok: true, data: { data: text } });
   });
 
   it('asks again when the AI writes a number that is not in the facts, naming it', async () => {
     const send = vi.fn()
-      .mockResolvedValueOnce(reply({ summary: 'About 40% of 4,670 households are blocked.', recommendations: [] }))
+      .mockResolvedValueOnce(reply({ summary: 'Kira-kira 40% daripada 4,670 isi rumah disekat.', recommendations: [] }))
       .mockResolvedValueOnce(reply(TEXT));
     setSendForTests(send);
     const r = await writeReport(facts);
-    expect(r).toMatchObject({ ok: true, data: { data: { summary: 'Clause 10 blocks 2 people.' }, call: { inputTokens: 2000 } } });
+    expect(r).toMatchObject({
+      ok: true,
+      data: { data: { summary: 'Fasal 10 menyekat 2 daripada 7 warganegara ujian dalam versi 1 (CZ-001).' }, call: { inputTokens: 2000 } },
+    });
     const { prompt } = promptsOf(send.mock.calls[1]?.[0] as ConverseCommandInput);
     expect(prompt).toContain('These numbers are not in the facts: 40, 4, 670.');
   });

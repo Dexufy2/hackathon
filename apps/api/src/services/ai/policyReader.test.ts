@@ -13,9 +13,17 @@ function reply(input: unknown): ConverseCommandOutput {
   };
 }
 
-/** Reads the system and user prompt text out of a Converse input. */
+/** Reads the system text and combined user content text out of a Converse input. */
 function promptsOf(input: ConverseCommandInput): { system: string; prompt: string } {
-  return { system: input.system?.[0]?.text ?? '', prompt: input.messages?.[0]?.content?.[0]?.text ?? '' };
+  const system = (input.system ?? [])
+    .filter((b) => 'text' in b && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n');
+  const prompt = (input.messages?.[0]?.content ?? [])
+    .filter((b) => 'text' in b && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n\n');
+  return { system, prompt };
 }
 
 const CHUNK: Clause[] = [
@@ -27,7 +35,7 @@ const DEFINITIONS: Clause[] = [{ id: '1', page: 1, text: '1. Interpretation: hou
 describe('readClauses', () => {
   afterEach(() => { setSendForTests(); });
 
-  it('asks the reasoning model with 6000 max tokens, the title, the definitions and every clause', async () => {
+  it('asks the reasoning model with 6000 max tokens, prompt caching on system/tools/definitions, and bilingual rules', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);
     const r = await readClauses(CHUNK, { title: 'SKAS 2026', definitions: DEFINITIONS });
@@ -35,14 +43,27 @@ describe('readClauses', () => {
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(input.modelId).toBe(config.models.reasoning);
     expect(input.inferenceConfig).toEqual({ maxTokens: 6000 });
-    const { system, prompt } = promptsOf(input);
+
+    // Verify Bedrock prompt caching cachePoints on system, tool schema, and static context prefix
+    expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.toolConfig?.tools?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content).toHaveLength(3);
+    expect(input.messages?.[0]?.content?.[0]?.text).toContain('SKAS 2026');
+    expect(input.messages?.[0]?.content?.[0]?.text).toContain('household means people living together');
+    expect(input.messages?.[0]?.content?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content?.[2]?.text).toContain('Clause 4');
+    expect(input.messages?.[0]?.content?.[2]?.text).toContain('RM5,000 or below');
+    expect(input.messages?.[0]?.content?.[2]?.text).toContain('Clause 7');
+
+    // Verify English-output / verbatim-original-quote language contract and hard rules
+    const { system } = promptsOf(input);
     expect(system).toMatch(/every clause ID/i);
     expect(system).toMatch(/word for word/i);
     expect(system).toMatch(/never invent a clause number/i);
     expect(system).toMatch(/ask a question/i);
-    for (const text of ['SKAS 2026', 'household means people living together', 'Clause 4', 'RM5,000 or below', 'Clause 7']) {
-      expect(prompt).toContain(text);
-    }
+    expect(system).toMatch(/Bahasa Melayu/i);
+    expect(system).toMatch(/plain English/i);
+    expect(system).toMatch(/original language/i);
   });
 
   it('reports a failed but billed attempt through onSpend', async () => {
@@ -65,7 +86,7 @@ describe('applyAnswers', () => {
     { id: 'Q2', clauseId: '4', text: 'Is the income limit per household?', answer: { kind: 'confirm' } },
   ];
 
-  it('returns only the answered clauses and marks the rules the answers changed as the officer\'s', async () => {
+  it('returns only the answered clauses, enables system caching, and marks changed rules as officer', async () => {
     const changedStep = { ...stepRule, channels: ['app', 'counter'] };
     const strayRule = { ...incomeRule, id: 'R99', clauseId: '99' };
     const send = vi.fn().mockResolvedValue(reply({
@@ -80,7 +101,12 @@ describe('applyAnswers', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.data.data.rules.map((rule) => [rule.id, rule.source])).toEqual([['R10', 'officer'], ['R4', 'document']]);
     expect(r.data.data.readings.map((reading) => reading.clauseId)).toEqual(['10']);
-    const { prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.toolConfig?.tools?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    const { system, prompt } = promptsOf(input);
+    expect(system).toMatch(/Bahasa Melayu/i);
+    expect(system).toMatch(/plain English/i);
     expect(prompt).toContain('Yes, at any authorised counter too.');
     expect(prompt).toContain('Clause 10');
   });
@@ -106,7 +132,7 @@ describe('rereadClauses', () => {
   const model = fixtureModel(['app']);
   const edited: Clause[] = [{ id: '10', page: 2, text: 'The recipient must acknowledge the SKAS claim request once at an authorised counter.' }];
 
-  it('asks the reasoning model with 6000 max tokens to read only the edited clauses, with the rest of the policy as context', async () => {
+  it('asks the reasoning model with 6000 max tokens and prompt caching to read only the edited clauses', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);
     const r = await rereadClauses(model, edited);
@@ -114,6 +140,8 @@ describe('rereadClauses', () => {
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(input.modelId).toBe(config.models.reasoning);
     expect(input.inferenceConfig).toEqual({ maxTokens: 6000 });
+    expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content?.[1]).toEqual({ cachePoint: { type: 'default' } });
     const { system, prompt } = promptsOf(input);
     expect(system).toMatch(/every clause ID/i);
     expect(system).toMatch(/word for word/i);
