@@ -3,7 +3,7 @@ import { Outlet, useParams } from 'react-router';
 import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
-import { stepNames } from '@constants/copy';
+import { shellWords, stepNames, stepOrder } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
 import { useSpend } from '@hooks/useSpend';
@@ -40,6 +40,7 @@ export function ProjectLayout() {
   return (
     <AppShell
       projectName={project?.name ?? null}
+      eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
       title={stepNames[current]}
       status={statusLine ?? project?.name}
       policy={policyPillOf(project)}

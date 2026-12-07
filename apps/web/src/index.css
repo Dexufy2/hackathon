@@ -116,7 +116,7 @@
   --container-side-panel: var(--side-panel-width);
   --container-workspace: var(--workspace-max-width);
   --spacing-gutter: var(--gutter);
-  --spacing-topbar: 4rem;
+  --spacing-topbar: 5.25rem;
 }
 
 /* shadcn's variable names, kept so components/ui still works, mapped onto Signboard. */

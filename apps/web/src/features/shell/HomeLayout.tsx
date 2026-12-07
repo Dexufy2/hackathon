@@ -16,6 +16,7 @@ export function HomeLayout() {
   return (
     <AppShell
       projectName={null}
+      eyebrow={shellWords.home}
       title={shellWords.homeTitle}
       policy={null}
       spend={spendPillOf(spend)}

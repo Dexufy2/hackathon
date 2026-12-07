@@ -1,9 +1,10 @@
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { LogOut } from 'lucide-react';
+import { FileText, LogOut, Receipt, Wallet, type LucideIcon } from 'lucide-react';
 import { BrandMark, RING_CENTRE_X, RING_CENTRE_Y, RING_INNER_RATIO } from '@components/BrandMark/BrandMark';
 import { useScreenReveal } from '@components/Motion/useScreenReveal';
 import { shellWords } from '@constants/copy';
+import { cn } from '@utils/cn';
 
 // The frame every screen sits in: a sticky blue step rail on desktop (or compact top band on narrower viewports),
 // a sticky context bar with the screen title and status/spend pills, and a natural-scrolling workspace container.
@@ -18,6 +19,8 @@ export interface RailAccount { email: string | null; onSignOut: () => void }
 
 export interface AppShellProps {
   projectName: string | null;
+  /** A short line above the title placing the screen, as in "Step 4 of 7". */
+  eyebrow?: string;
   title: string;
   status?: string;
   policy: PolicyPill | null;
@@ -38,7 +41,7 @@ const BANDS = [0.09, 0.07, 0.055, 0.045, 0.035, 0.028, 0.022].map((opacity, inde
 }));
 
 /** Lays out the sticky step rail, sticky context top bar, and naturally scrolling workspace container. */
-export function AppShell({ projectName, title, status, policy, spend, runCost, revealKey, rail, account = null, children }: AppShellProps) {
+export function AppShell({ projectName, eyebrow, title, status, policy, spend, runCost, revealKey, rail, account = null, children }: AppShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   useScreenReveal(contentRef, revealKey ?? title);
 
@@ -46,15 +49,16 @@ export function AppShell({ projectName, title, status, policy, spend, runCost, r
     <div className="flex min-h-dvh flex-col bg-paper rail:flex-row">
       <aside
         data-surface="rail"
-        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:py-6"
+        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:pt-5 rail:pb-6"
       >
         <RailBands />
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rail-line/70 pb-4 rail:block">
+        {/* On the desktop rail the header ends exactly where the top bar does, so their two dividers run as one line. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rail-line/70 pb-4 rail:block rail:h-[calc(var(--spacing-topbar)-1.25rem)] rail:shrink-0 rail:pb-0">
           <Link to="/" className="inline-flex items-center gap-2.5 text-section leading-[30px] tracking-[-0.015em] text-white no-underline underline-offset-4 hover:underline">
             <BrandMark size={MARK_SIZE} className="shrink-0" />
             {shellWords.appName}
           </Link>
-          <p className="min-w-0 truncate text-meta text-rail-soft rail:mt-2 rail:pl-10" title={projectName ?? shellWords.noProjectOpen}>
+          <p className="min-w-0 truncate text-meta text-rail-soft rail:mt-1.5 rail:pl-10" title={projectName ?? shellWords.noProjectOpen}>
             {projectName ?? shellWords.noProjectOpen}
           </p>
         </div>
@@ -69,15 +73,24 @@ export function AppShell({ projectName, title, status, policy, spend, runCost, r
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-topbar flex-none flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-b border-hairline bg-panel/95 px-4 py-3 backdrop-blur-xs sm:px-6 design:px-8">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5">
-            <h1 className="text-screen tracking-[-0.015em] text-ink">{title}</h1>
-            {status && <p className="min-w-0 text-table text-ink-muted">{status}</p>}
+        <header className="sticky top-0 z-20 flex min-h-topbar flex-none flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-hairline bg-panel/95 px-4 py-3 backdrop-blur-xs sm:px-6 rail:h-topbar rail:flex-nowrap rail:py-0 design:px-8">
+          <div className="min-w-0">
+            {eyebrow && <p className="text-caption font-semibold tracking-[0.06em] text-signboard uppercase">{eyebrow}</p>}
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h1 className="text-screen tracking-[-0.015em] text-ink">{title}</h1>
+              {status && <p className="min-w-0 truncate text-table text-ink-muted" title={status}>{status}</p>}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Pill>{policyText(policy)}</Pill>
-            {runCost && <Pill><RunCostText runCost={runCost} /></Pill>}
-            <Pill>{spend ? <SpendText spend={spend} /> : shellWords.spendNotKnown}</Pill>
+          <div className="flex flex-wrap items-center gap-2 rail:shrink-0 rail:flex-nowrap">
+            <Pill icon={FileText}>
+              {policy && <StatusDot ok={policy.confirmed} />}
+              {policyText(policy)}
+            </Pill>
+            {runCost && <Pill icon={Receipt}><RunCostText runCost={runCost} /></Pill>}
+            <Pill icon={Wallet}>
+              {spend ? <SpendText spend={spend} /> : shellWords.spendNotKnown}
+              {spend && <SpendMeter spend={spend} />}
+            </Pill>
           </div>
         </header>
 
@@ -95,7 +108,7 @@ export function AppShell({ projectName, title, status, policy, spend, runCost, r
 function RailBands() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden rail:block">
-      <div className="absolute" style={{ left: `calc(1.25rem + ${MARK_SIZE * RING_CENTRE_X}px)`, top: `calc(1.5rem + ${MARK_SIZE * RING_CENTRE_Y}px)` }}>
+      <div className="absolute" style={{ left: `calc(1.25rem + ${MARK_SIZE * RING_CENTRE_X}px)`, top: `calc(1.25rem + ${MARK_SIZE * RING_CENTRE_Y}px)` }}>
         {BANDS.map((band) => (
           <BrandMark
             key={band.size}
@@ -135,12 +148,29 @@ function AccountCard({ account }: { account: RailAccount }) {
   );
 }
 
-/** Frames one always-on fact of the top bar as a calm, scannable metadata pill. */
-function Pill({ children }: { children: ReactNode }) {
+/** Frames one always-on fact of the top bar as a calm, scannable metadata pill with a leading icon. */
+function Pill({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
-    <p className="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-hairline bg-subtle px-3 py-1 text-meta text-ink whitespace-nowrap">
+    <p className="inline-flex min-h-8 items-center gap-2 rounded-control border border-hairline bg-subtle py-1 pr-3 pl-3 sm:pl-2.5 text-meta whitespace-nowrap text-ink">
+      <Icon aria-hidden="true" className="size-3.5 shrink-0 text-control max-sm:hidden" strokeWidth={2.25} />
       {children}
     </p>
+  );
+}
+
+/** A small dot beside the policy version: green once confirmed, amber while it still needs confirming. */
+function StatusDot({ ok }: { ok: boolean }) {
+  return <span aria-hidden="true" className={cn('-mr-0.5 size-2 shrink-0 rounded-full', ok ? 'bg-can' : 'bg-side-effect')} />;
+}
+
+/** A thin meter of the spend against the limit; it turns amber from 80% and red at the limit. The text says the same. */
+function SpendMeter({ spend }: { spend: SpendPill }) {
+  const share = spend.limitUsd > 0 ? Math.min(spend.spentUsd / spend.limitUsd, 1) : 1;
+  const tone = share >= 1 ? 'bg-blocked' : share >= 0.8 ? 'bg-side-effect' : 'bg-signboard';
+  return (
+    <span aria-hidden="true" className="ml-0.5 h-1.5 w-10 shrink-0 overflow-hidden rounded-full bg-hairline max-sm:hidden">
+      <span className={cn('block h-full rounded-full', tone)} style={{ width: `${Math.max(share * 100, share > 0 ? 6 : 0)}%` }} />
+    </span>
   );
 }
 
@@ -169,7 +199,7 @@ function RunCostText({ runCost }: { runCost: RunCostPill }) {
 function SpendText({ spend }: { spend: SpendPill }) {
   return (
     <span>
-      {shellWords.spentSoFar}{' '}
+      <span className="max-sm:sr-only">{shellWords.spentSoFar} </span>
       <strong className="font-num font-semibold text-ink tabular-nums">{shellWords.usd} {spend.spentUsd.toFixed(2)}</strong>{' '}
       {shellWords.of} <span className="font-num tabular-nums">{shellWords.usd} {spend.limitUsd.toFixed(2)}</span>
     </span>

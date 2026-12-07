@@ -40,6 +40,7 @@ export const shellWords = {
   signOut: 'Sign out',
   homeTitle: 'Test a policy before it reaches people',
   home: 'Home',
+  stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
   policyVersion: 'Policy version',
   notConfirmed: 'not confirmed',
   noPolicyYet: 'No policy yet',

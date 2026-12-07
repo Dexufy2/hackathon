@@ -24,7 +24,7 @@ describe('AppShell', () => {
   it('names the policy version and the spend so far in the top bar', () => {
     renderShell();
     expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 2');
-    expect(screen.getByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect(screen.getByText(/Spent so far/).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
     expect(screen.queryByText(/This run/)).not.toBeInTheDocument();
   });
 
@@ -69,5 +69,11 @@ describe('AppShell', () => {
     renderShell();
     expect(screen.getByText(/Local app/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+  });
+
+  it('places the screen with a short line above the title when given one', () => {
+    renderShell({ eyebrow: 'Step 4 of 7' });
+    expect(screen.getByText('Step 4 of 7')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
   });
 });

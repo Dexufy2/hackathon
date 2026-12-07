@@ -99,7 +99,7 @@ describe('routes', () => {
     await screenInMain();
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
-    expect(await within(screen.getByRole('banner')).findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect((await within(screen.getByRole('banner')).findByText(/Spent so far/)).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
   });
 
   it('sends a bare project URL to the first step left to do, skipping locked ones', async () => {
