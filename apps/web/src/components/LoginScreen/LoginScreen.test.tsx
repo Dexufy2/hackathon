@@ -39,6 +39,21 @@ describe('LoginScreen', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
+  it('greets by the clock of the visitor', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 7, 9, 0));
+      const { unmount } = render(<LoginScreen state="signed-out" onSignIn={vi.fn()} onRetry={vi.fn()} />);
+      expect(screen.getByText(loginWords.greetings.morning)).toBeInTheDocument();
+      unmount();
+      vi.setSystemTime(new Date(2026, 11, 7, 20, 0));
+      render(<LoginScreen state="signed-out" onSignIn={vi.fn()} onRetry={vi.fn()} />);
+      expect(screen.getByText(loginWords.greetings.evening)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('names every AWS service it is built on, as text, not only as icons', () => {
     renderScreen('signed-out');
     for (const service of loginWords.services) expect(screen.getByText(service)).toBeInTheDocument();
