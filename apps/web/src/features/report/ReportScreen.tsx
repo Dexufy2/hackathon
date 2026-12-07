@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
@@ -21,6 +22,8 @@ export interface ReportView {
   sections: ReportSection[];
   writtenAt?: string;
   stale?: boolean;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 
 export interface ReportScreenProps {
@@ -83,7 +86,15 @@ function LoadedReport({
   const stale = report.stale ?? false;
   const writing = starting || job.status === 'running';
   const actions = <ReportActions written={report.writtenAt !== undefined} stale={stale} writing={writing} onWrite={() => onWrite?.()} />;
-  const sheet = { sections, projectName, versionNumber, writtenAt: report.writtenAt, stale };
+  const sheet = {
+    sections,
+    projectName,
+    versionNumber,
+    writtenAt: report.writtenAt,
+    stale,
+    populationImpact: report.populationImpact,
+    impactDelta: report.impactDelta,
+  };
   return (
     <div className={GRID}>
       <ReportContents sections={sections} actions={actions} />

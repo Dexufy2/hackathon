@@ -833,3 +833,64 @@ export const populationWords = {
   /** Asked before a run that replaces the last run's test citizens; the officer's own additions are kept. */
   replaceSuite: 'This replaces the test citizens from the last run. Citizens you added stay.',
 } as const;
+
+// Tested citizens browser & citizen detail additions (Item 21).
+export const citizenBrowserWords = {
+  heading: 'Tested citizens',
+  outcomeFilterLabel: 'Filter by outcome',
+  allOutcomes: 'All outcomes',
+  stateFilterLabel: 'Filter by state',
+  allStates: 'All states',
+  clearFilters: 'Clear filters',
+  showingRange: (start: number, end: number, total: number) =>
+    `Showing ${start}–${end} of ${total} ${total === 1 ? 'citizen' : 'citizens'}`,
+  pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
+  previous: 'Previous',
+  next: 'Next',
+  noMatch: 'No citizens match these filters.',
+  livedContext: 'Lived context',
+  simulationBarriers: 'Practical & procedural barriers noted by AI',
+  unclearClause: 'Unclear clause note',
+} as const;
+
+/** Formats a signed integer household delta, e.g. "+12,400" or "-8,100" or "0". */
+function signedHouseholds(delta: number): string {
+  const rounded = Math.round(delta);
+  const abs = Math.abs(rounded).toLocaleString('en-GB');
+  if (rounded > 0) return `+${abs}`;
+  if (rounded < 0) return `-${abs}`;
+  return '0';
+}
+
+/** Formats a signed percentage-point delta, e.g. "+4.2 pp" or "-1.5 pp". */
+function signedPp(delta: number): string {
+  const rounded = Number(delta.toFixed(1));
+  const abs = Math.abs(rounded).toFixed(1);
+  if (rounded > 0) return `+${abs} pp`;
+  if (rounded < 0) return `-${abs} pp`;
+  return '0.0 pp';
+}
+
+// Weighted population impact card (Item 21).
+export const populationImpactWords = {
+  heading: 'Weighted population impact',
+  subtitle: 'Estimated Malaysian households, OpenDOSM weighted',
+  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
+    `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  eligible: 'Eligible (Can claim)',
+  blocked: 'Blocked',
+  notCovered: 'Not covered',
+  unclear: 'Unclear',
+  households: (count: number) => `${Math.round(count).toLocaleString('en-GB')} households`,
+  vulnerableGroups: 'Vulnerable groups',
+  byState: 'By state',
+  beforeAfterTitle: (fromVersion: number, toVersion: number) =>
+    `Change from version ${fromVersion} to version ${toVersion}`,
+  eligibleDelta: (householdsDelta: number, pctDelta: number) =>
+    `${signedHouseholds(householdsDelta)} eligible households (${signedPp(pctDelta)})`,
+  blockedDelta: (householdsDelta: number, pctDelta: number) =>
+    `${signedHouseholds(householdsDelta)} blocked households (${signedPp(pctDelta)})`,
+  groupColumn: 'Group',
+  stateColumn: 'State',
+  projectedHouseholds: 'Projected households',
+} as const;

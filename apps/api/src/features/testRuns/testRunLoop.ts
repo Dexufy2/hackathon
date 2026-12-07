@@ -1,9 +1,10 @@
 import { cancellationRequested, workerJobId } from '../../services/durableJobs.js';
 import { queueWork } from '../../services/workQueue.js';
 import {
-  fail, groupIssues, measureCoverage, ok, runJourney, situationCells,
-  type AiCall, type Citizen, type Issue, type Project, type Result, type Run,
+  computeImpactDelta, computePopulationImpact, fail, groupIssues, measureCoverage, ok, runJourney, situationCells,
+  type AiCall, type Citizen, type Issue, type PopulationImpact, type Project, type Result, type Run,
 } from '@civic/core';
+import { simulateCitizens } from '../../services/ai/citizenSimulator.js';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
 import { runLimits } from '../../services/appSettings.js';
 import { type JobEvent, type JobListener } from '../../services/jobService.js';
@@ -16,8 +17,9 @@ import { RUN_JOB, STILL_RUNNING, isTesting } from './testJobs.js';
 // policy leaves unclear get the AI's view. Only runJourney decides outcomes. The run keeps its own state and saves
 // it through updateProject after every round, so a crash or a failed AI call keeps every finished journey.
 
+interface PreviousImpact { version: number; impact: PopulationImpact }
 interface RunState {
-  plan: RunPlan; signal: AbortSignal; run: Run;
+  plan: RunPlan; signal: AbortSignal; run: Run; previousImpact?: PreviousImpact;
   tested: Case[]; judged: JudgedCase[]; issues: Issue[]; calls: AiCall[]; savedCalls: number;
 }
 interface Stop { reason: string; complete: boolean; stoppedRound?: number }
@@ -78,15 +80,27 @@ async function judgeNew(state: RunState): Promise<Failure | undefined> {
   return batch.failure;
 }
 
-/** Regroups every journey of the run into issues, adds the judgements, and measures coverage. */
+/** Regroups every journey of the run into issues, adds the judgements, measures coverage, and computes population impact. */
 function refreshFindings(state: RunState, round: number): void {
-  const { model, version, factors } = state.plan;
+  const { model, version, factors, mode, dataPack, states } = state.plan;
   // From the last round's register (the project's issues before round 1), with every journey so far: the ids
   // the run already gave, judgement ones included, are counted and kept, so an id never moves to another issue.
   const confirmed = groupIssues({ journeys: state.run.journeys, model, version, previous: state.issues });
   const unclear = unclearCases(model, state.tested);
   state.issues = mergeJudgements({ register: confirmed, judged: state.judged, unclear, version });
   state.run.coverage = measureCoverage(factors, model, state.tested.map((item) => item.citizen));
+  if (mode === 'public' && dataPack) {
+    const impact = computePopulationImpact({
+      dataPack,
+      citizens: state.tested.map((item) => item.citizen),
+      journeys: state.run.journeys,
+      states,
+    });
+    state.run.populationImpact = impact ?? undefined;
+    state.run.impactDelta = impact && state.previousImpact
+      ? computeImpactDelta(state.previousImpact.impact, impact, state.previousImpact.version, state.run.version)
+      : undefined;
+  }
   state.run.rounds = round;
 }
 
@@ -133,6 +147,22 @@ async function playRound(state: RunState, round: number, emit: JobListener): Pro
   const found = await findCitizens(state, round);
   if (!found.ok) return stopFor(found, round);
   testCitizens(state, found.data);
+  if (round === 1 && state.plan.mode === 'public' && found.data.some((citizen) => citizen.origin === 'stratified')) {
+    const sim = await simulateCitizens({
+      model: state.plan.model,
+      cases: state.tested,
+      beforeCall: () => checkGate(state),
+      onSpend: (call) => { state.calls.push(call); },
+      onProgress: (completed, total) => emit({
+        type: 'progress',
+        message: `Simulating ${completed} of ${total} citizens…`,
+        data: { stage: 'simulating', completed, total },
+      }),
+    });
+    state.tested = sim.cases;
+    state.run.journeys = state.tested.map((item) => item.journey);
+    state.calls.push(...sim.calls);
+  }
   const judging = await judgeNew(state);
   refreshFindings(state, round);
   const saved = await saveRun(state);
@@ -162,7 +192,11 @@ async function openRun(plan: RunPlan, signal: AbortSignal): Promise<Result<RunSt
     return ok({ ...project, runs: [...project.runs, run] });
   });
   if (!opened.ok) return opened;
-  return ok({ plan, signal, run, tested: [], judged: [], issues: opened.data.issues, calls: [], savedCalls: 0 });
+  const prior = [...opened.data.runs]
+    .reverse()
+    .find((candidate) => candidate.id !== run.id && candidate.status === 'done' && candidate.version !== plan.version && candidate.populationImpact);
+  const previousImpact = prior?.populationImpact ? { version: prior.version, impact: prior.populationImpact } : undefined;
+  return ok({ plan, signal, run, previousImpact, tested: [], judged: [], issues: opened.data.issues, calls: [], savedCalls: 0 });
 }
 
 /** Ends the run: done when it finished, incomplete when it stopped early; saves it and returns it. */

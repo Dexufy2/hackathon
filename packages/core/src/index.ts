@@ -12,13 +12,26 @@ export {
 } from './types/policy.js';
 
 export type {
-  StateCode, HouseholdType, FactKey, FactValue, Fact, Citizen, CitizenProposal,
+  StateCode, HouseholdType, FactKey, FactValue, Fact,
+  AgeBand, EmploymentStatus, PovertyStatus, CitizenStateContext, CitizenProfile,
+  Citizen, CitizenProposal,
 } from './types/citizen.js';
 export {
-  StateCodeSchema, HouseholdTypeSchema, FactKeySchema, FactValueSchema, FactSchema, CitizenSchema, CitizenProposalSchema,
+  StateCodeSchema, HouseholdTypeSchema, FactKeySchema, FactValueSchema, FactSchema,
+  AgeBandSchema, EmploymentStatusSchema, PovertyStatusSchema, CitizenStateContextSchema, CitizenProfileSchema,
+  CitizenSchema, CitizenProposalSchema,
 } from './types/citizen.js';
 
-export type { Outcome, JourneyStep, Journey } from './types/journey.js';
+export type { Outcome, JourneyStep, SimulationNote, Journey } from './types/journey.js';
+
+export type {
+  OutcomeCount, OutcomeBreakdown, StateImpact, VulnerableGroupKey, VulnerableGroupImpact,
+  PopulationImpact, StateImpactDelta, ImpactDelta,
+} from './types/impact.js';
+export {
+  OutcomeCountSchema, OutcomeBreakdownSchema, StateImpactSchema, VulnerableGroupKeySchema,
+  VulnerableGroupImpactSchema, PopulationImpactSchema, StateImpactDeltaSchema, ImpactDeltaSchema,
+} from './types/impact.js';
 
 export type { Severity, IssueKind, IssueStatus, Issue } from './types/issue.js';
 
@@ -54,7 +67,11 @@ export { buildFactorCatalogue, levelOf, listSituations, measureCoverage } from '
 export type { CaseOptions } from './utils/citizenFactory.js';
 export { casesToCitizens, describeCitizen } from './utils/citizenFactory.js';
 export type { PickedName } from './utils/malaysianNames.js';
-export { pickName } from './utils/malaysianNames.js';
+export { pickName, pickNameForSex } from './utils/malaysianNames.js';
+export type { StratifiedOptions } from './utils/stratifiedCitizens.js';
+export { allocateStateCounts, generateStratifiedCitizens } from './utils/stratifiedCitizens.js';
+export type { PopulationImpactInput } from './utils/populationImpact.js';
+export { computePopulationImpact, computeImpactDelta } from './utils/populationImpact.js';
 export { severityFor, issueKeyOf, groupIssues } from './utils/issueGrouping.js';
 export { compareVersions } from './utils/retestCompare.js';
 export { FACT_LABELS } from './utils/factLabels.js';

@@ -3,6 +3,7 @@ import type { Citizen, FactKey, StateCode } from './citizen.js';
 import type { Journey } from './journey.js';
 import type { Issue } from './issue.js';
 import type { CoverageReport } from './coverage.js';
+import type { ImpactDelta, PopulationImpact } from './impact.js';
 import type { ChangeIntent, RetestResult } from './retest.js';
 
 // Shapes for a saved project: its policy versions, population, test runs, issues and AI log.
@@ -21,6 +22,8 @@ export interface Run {
   /** The round an incomplete run stopped in; omitted when the run finishes. */
   stoppedRound?: number;
   journeys: Journey[]; coverage: CoverageReport; stopReason: string; startedAt: string; costUsd: number;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 
 export interface AiCall { id: string; purpose: string; modelId: string; inputTokens: number; outputTokens: number; latencyMs: number; costUsd: number; output: unknown; at: string }

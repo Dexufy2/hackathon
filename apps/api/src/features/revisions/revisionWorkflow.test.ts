@@ -2,12 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  fail, fixtureCitizens, fixtureModel, groupIssues, ok, runJourney,
+  fail, fixtureCitizens, fixtureModel, generateStratifiedCitizens, groupIssues, ok, runJourney,
   type AiCall, type Channel, type ChangeIntent, type Citizen, type Clause, type FixSuggestion, type Issue, type PolicyModel,
   type PolicyVersion, type Project, type ReadingChunk,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rereadClauses } from '../../services/ai/policyReader.js';
+import { loadDataPack } from '../../services/dataPackService.js';
 import { followJob, type JobEvent } from '../../services/jobService.js';
 
 // A plain factory: importing the real reader would load config before CIVIC_DATA_DIR is stubbed.
@@ -202,6 +203,50 @@ describe('createVersion and retest', () => {
     await retest(project.id, 2);
     await retest(project.id, 2);
     expect((await reload(project.id)).retests).toHaveLength(2);
+  });
+
+  it('computes impactDelta for stratified public suites without calling AI, and omits impactDelta in private mode', async () => {
+    const pack = await loadDataPack();
+    if (!pack.ok) throw new Error(pack.error);
+    const stratifiedSuite = generateStratifiedCitizens({
+      dataPack: pack.data,
+      states: ['SWK'],
+      seed: 'retest-stratified-seed',
+      version: 1,
+      count: 100,
+      round: 1,
+    });
+    const sent = vi.fn();
+    bedrock.setSendForTests(sent);
+
+    const publicProject = await makeProject(
+      { versions: [version(1, ['app']), version(2, ['app', 'counter'])] },
+      stratifiedSuite,
+    );
+    const pubResult = await retest(publicProject.id, 2);
+    if (!pubResult.ok) throw new Error(pubResult.error);
+    expect(sent).not.toHaveBeenCalled();
+    expect(mockReread).not.toHaveBeenCalled();
+    expect(pubResult.data.impactDelta).toBeDefined();
+    expect(pubResult.data.impactDelta).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    expect(pubResult.data.impactDelta!.eligibleHouseholdsDelta).toBeGreaterThan(0);
+    expect(pubResult.data.impactDelta!.blockedHouseholdsDelta).toBeLessThan(0);
+    expect(pubResult.data.impactDelta!.byStateDelta).toHaveLength(1);
+    expect(pubResult.data.impactDelta!.byStateDelta[0]?.state).toBe('SWK');
+
+    // Private CSV mode must NEVER compute or attach impactDelta
+    const privateSuite = fixtureCitizens().map((citizen) => ({ ...citizen, origin: 'private_row' as const }));
+    const privateProject = await makeProject(
+      {
+        versions: [version(1, ['app']), version(2, ['app', 'counter'])],
+        population: { mode: 'private', fileName: 'list.csv', rowCount: privateSuite.length, mapping: { income: 'householdIncome' } },
+      },
+      privateSuite,
+    );
+    const privResult = await retest(privateProject.id, 2);
+    if (!privResult.ok) throw new Error(privResult.error);
+    expect(privResult.data.impactDelta).toBeUndefined();
+    expect(sent).not.toHaveBeenCalled();
   });
 });
 

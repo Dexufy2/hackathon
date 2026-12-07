@@ -21,7 +21,7 @@ import { recordSpend, spentSoFar } from './spendLedger.js';
 // Bedrock JSON calls: one forced tool call per request, checked with Zod, priced, and returned as an AiCall.
 // Every send first checks the app-wide AI budget, and every billed attempt is added to its running total.
 
-export type ModelTier = 'reasoning' | 'fast';
+export type ModelTier = 'reasoning' | 'fast' | 'sim';
 export type ConverseSend = (input: ConverseCommandInput) => Promise<ConverseCommandOutput>;
 
 export interface BedrockDocument {
@@ -108,8 +108,17 @@ export function setSendForTests(fn?: ConverseSend): void {
   send = fn ?? sendToBedrock;
 }
 
+/** Checks whether prompt cachePoints should be sent for the given model tier (disabled for Nova / sim). */
+function supportsPromptCaching(tier: ModelTier): boolean {
+  return tier !== 'sim' && !config.models[tier].toLowerCase().includes('nova');
+}
+
 /** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, and one forced tool. */
-function buildInput<T>(req: JsonRequest<T>, prompt: string, useCache = Boolean(req.cacheSystem)): ConverseCommandInput {
+function buildInput<T>(
+  req: JsonRequest<T>,
+  prompt: string,
+  useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier),
+): ConverseCommandInput {
   const inputSchema = z.toJSONSchema(req.schema, { target: 'draft-07' }) as ToolJsonSchema;
 
   const system: SystemContentBlock[] = [{ text: req.system }];
@@ -223,7 +232,7 @@ async function recordAttemptCost(tier: ModelTier, response: ConverseCommandOutpu
 /** Sends one request and times it; retries once without cachePoints if Bedrock rejects caching. */
 async function sendOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
   const started = Date.now();
-  const useCache = Boolean(req.cacheSystem);
+  const useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier);
   try {
     const response = await send(buildInput(req, prompt, useCache));
     return ok({ response, latencyMs: Date.now() - started });

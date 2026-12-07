@@ -1,7 +1,7 @@
 import {
   describeCitizen, runJourney,
-  type Citizen, type FactorKey, type Issue, type Journey, type PolicyVersion, type Project, type RetestResult, type Run, type Severity,
-  type Situation,
+  type Citizen, type FactorKey, type ImpactDelta, type Issue, type Journey, type PolicyVersion, type PopulationImpact,
+  type Project, type RetestResult, type Run, type Severity, type Situation,
 } from '@civic/core';
 import {
   INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, STATUS_WORDS,
@@ -19,9 +19,12 @@ const NOT_TESTED = 'Not tested yet.';
 const NONE = '—';
 const EXAMPLE_LIMIT = 3;
 const SEVERITIES: Severity[] = ['critical', 'medium', 'low'];
-const ORIGINS: Citizen['origin'][] = ['pairwise', 'architect', 'private_row'];
+const ORIGINS: Citizen['origin'][] = ['stratified', 'pairwise', 'architect', 'private_row'];
 const ORIGIN_WORDS: Record<Citizen['origin'], string> = {
-  pairwise: 'Built by code for each situation', architect: 'Edge cases proposed by the AI', private_row: 'From your own list',
+  stratified: 'OpenDOSM-grounded simulated citizens',
+  pairwise: 'Built by code for each situation',
+  architect: 'Edge cases proposed by the AI',
+  private_row: 'From your own list',
 };
 
 // Each level of a factor as it would follow "Someone who"; a state reads as "lives in" its name.
@@ -108,15 +111,56 @@ function originTable(project: Project, run: Run): ReportTable {
   return { columns, rows: [...rows, outcomeRow('Everyone', run.journeys)] };
 }
 
+/** Formats a signed household or percentage-point delta with an explicit + or - sign. */
+function formatSigned(value: number, suffix = ''): string {
+  const formatted = Math.abs(value).toLocaleString('en-US');
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}${formatted}${suffix}`;
+}
+
+/** Summarizes OpenDOSM-weighted projected Malaysian household outcomes and top vulnerable-group impacts. */
+function populationImpactLines(impact: PopulationImpact): string[] {
+  const { overall, totalHouseholds, dataYear, vulnerableGroups } = impact;
+  const overallLine =
+    `Projected Malaysian households (${totalHouseholds.toLocaleString('en-US')} total, DOSM ${dataYear}): ` +
+    `${overall.eligible.households.toLocaleString('en-US')} (${overall.eligible.pct}%) ${OUTCOME_WORDS.route_open}, ` +
+    `${overall.blocked.households.toLocaleString('en-US')} (${overall.blocked.pct}%) ${OUTCOME_WORDS.blocked}, ` +
+    `${overall.notCovered.households.toLocaleString('en-US')} (${overall.notCovered.pct}%) ${OUTCOME_WORDS.excluded}, ` +
+    `${overall.unclear.households.toLocaleString('en-US')} (${overall.unclear.pct}%) ${OUTCOME_WORDS.unknown}.`;
+  const groupLines = vulnerableGroups
+    .filter((group) => group.sampleSize > 0)
+    .slice(0, 5)
+    .map(
+      (group) =>
+        `${group.label.includes(group.labelBm) ? group.label : `${group.label} (${group.labelBm})`}: ` +
+        `${group.outcomes.eligible.households.toLocaleString('en-US')} (${group.outcomes.eligible.pct}%) ${OUTCOME_WORDS.route_open}, ` +
+        `${group.outcomes.blocked.households.toLocaleString('en-US')} (${group.outcomes.blocked.pct}%) ${OUTCOME_WORDS.blocked} ` +
+        `out of ${group.projectedHouseholds.toLocaleString('en-US')} households.`,
+    );
+  return [overallLine, ...groupLines];
+}
+
+/** Summarizes Before vs. After projected Malaysian household changes between two policy versions. */
+function impactDeltaLines(delta: ImpactDelta): string[] {
+  return [
+    `Projected household delta (V${delta.fromVersion} to V${delta.toVersion}): ` +
+    `${formatSigned(delta.eligibleHouseholdsDelta)} (${formatSigned(delta.eligiblePctDelta, ' pp')}) ${OUTCOME_WORDS.route_open}, ` +
+    `${formatSigned(delta.blockedHouseholdsDelta)} (${formatSigned(delta.blockedPctDelta, ' pp')}) ${OUTCOME_WORDS.blocked}, ` +
+    `${formatSigned(delta.notCoveredHouseholdsDelta)} (${formatSigned(delta.notCoveredPctDelta, ' pp')}) ${OUTCOME_WORDS.excluded}, ` +
+    `${formatSigned(delta.unclearHouseholdsDelta)} (${formatSigned(delta.unclearPctDelta, ' pp')}) ${OUTCOME_WORDS.unknown}.`,
+  ];
+}
+
 /** Who was tested: the latest run's citizens by where they came from and their outcome, and the data behind them. */
 function testedSection(project: Project, context: ReportContext): ReportSection {
   const title = 'Who was tested';
-  const sources = listOf(context.dataSources.map((source) => `Data source: ${source}`));
+  const sourceLines = context.dataSources.map((source) => `Data source: ${source}`);
   const run = project.runs.at(-1);
-  if (!run) return { title, aiWritten: false, body: NOT_TESTED, ...sources };
+  if (!run) return { title, aiWritten: false, body: NOT_TESTED, ...listOf(sourceLines) };
   const unfinished = run.status === 'done' ? '' : ' This run did not finish.';
   const body = `We tested ${plural(run.journeys.length, 'citizen')} on version ${run.version}.${populationSentence(project, context)}${unfinished}`;
-  return { title, aiWritten: false, body, ...sources, table: originTable(project, run) };
+  const impactLines = context.populationImpact ? populationImpactLines(context.populationImpact) : [];
+  return { title, aiWritten: false, body, ...listOf([...sourceLines, ...impactLines]), table: originTable(project, run) };
 }
 
 /** Describes one issue as a table row; a judgement issue says it needs the officer's judgement. */
@@ -183,13 +227,18 @@ function retestRow(result: RetestResult): string[] {
 }
 
 /** Changes and retest results: each retest's counts in the UI words, and the decisions still to make. */
-function retestsSection(project: Project): ReportSection {
+function retestsSection(project: Project, context: ReportContext): ReportSection {
   const title = 'Changes and retest results';
-  if (project.retests.length === 0) return { title, aiWritten: false, body: 'No changes retested yet.' };
+  const deltaLines = context.impactDelta ? impactDeltaLines(context.impactDelta) : [];
+  if (project.retests.length === 0) {
+    return deltaLines.length > 0
+      ? { title, aiWritten: false, body: 'Projected household comparison across tested versions.', list: deltaLines }
+      : { title, aiWritten: false, body: 'No changes retested yet.' };
+  }
   const body = 'Each change was retested by replaying every test citizen on the old and the new version, with no AI.';
   const columns = ['Change', ...MOVES.map((move) => MOVE_WORDS[move]), 'New issues'];
   const rows = project.retests.map(retestRow);
-  return { title, aiWritten: false, body, ...listOf(project.retests.flatMap(decisionLines)), table: { columns, rows } };
+  return { title, aiWritten: false, body, ...listOf([...project.retests.flatMap(decisionLines), ...deltaLines]), table: { columns, rows } };
 }
 
 /** Describes one level of a factor as it follows "Someone who". */
@@ -229,7 +278,7 @@ function signOffSection(project: Project): ReportSection {
 export function buildSections(project: Project, context: ReportContext): ReportSection[] {
   return [
     summarySection(project), versionsSection(project), testedSection(project, context), issuesSection(project),
-    examplesSection(project), retestsSection(project), untestedSection(project, context),
+    examplesSection(project), retestsSection(project, context), untestedSection(project, context),
     { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: buildLimits(project) },
     signOffSection(project),
   ];

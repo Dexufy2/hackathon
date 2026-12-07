@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { FACT_LABELS, describeCitizen, type Citizen, type ClauseId, type Journey } from '@civic/core';
-import { words } from '@constants/copy';
+import { citizenBrowserWords, words } from '@constants/copy';
 import { FactTag } from '@components/FactTag/FactTag';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { factValueText } from './factValueText';
@@ -25,6 +25,11 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
   const journeyId = useId();
   const labels = describeCitizen(citizen);
   const endIndex = endingStepIndex(journey);
+  const simulation = journey.simulation;
+  const showStory = citizen.story.trim().length > 0 && (simulation !== undefined || citizen.origin === 'stratified');
+  const hasBarriers = Boolean(
+    simulation && (simulation.practicalBarriers.length > 0 || (simulation.unclearClauseNote && simulation.unclearClauseNote.trim().length > 0)),
+  );
   return (
     <article aria-labelledby={nameId} className={['@container', className].filter(Boolean).join(' ')}>
       <div className="grid gap-4 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-6">
@@ -52,6 +57,12 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
               </div>
             ))}
           </dl>
+          {showStory && (
+            <div className="mt-3 border-t border-hairline pt-2.5">
+              <p className="text-meta font-semibold text-ink-muted">{citizenBrowserWords.livedContext}</p>
+              <p className="mt-1 text-table text-ink">{citizen.story}</p>
+            </div>
+          )}
         </section>
         <section>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -68,6 +79,29 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
               />
             ))}
           </ol>
+          {hasBarriers && simulation && (
+            <aside className="mt-3 rounded-control border border-hairline bg-paper/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-meta font-semibold text-ink">{citizenBrowserWords.simulationBarriers}</p>
+                <span className="inline-flex h-5 items-center rounded-tag border border-hairline bg-panel px-2 text-caption text-ink-muted">
+                  {words.suggestedByAi}
+                </span>
+              </div>
+              {simulation.practicalBarriers.length > 0 && (
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-table text-ink">
+                  {simulation.practicalBarriers.map((barrier, idx) => (
+                    <li key={`${idx}-${barrier}`}>{barrier}</li>
+                  ))}
+                </ul>
+              )}
+              {simulation.unclearClauseNote && simulation.unclearClauseNote.trim().length > 0 && (
+                <div className="mt-2 border-t border-hairline pt-2">
+                  <p className="text-meta font-semibold text-ink-muted">{citizenBrowserWords.unclearClause}</p>
+                  <p className="mt-0.5 text-table text-ink">{simulation.unclearClauseNote}</p>
+                </div>
+              )}
+            </aside>
+          )}
         </section>
       </div>
     </article>

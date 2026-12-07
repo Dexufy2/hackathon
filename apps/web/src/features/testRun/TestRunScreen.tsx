@@ -64,6 +64,7 @@ export function TestRunScreen(props: TestRunScreenProps) {
           onSelect={(cell) => setSelected({ income: cell.income, access: cell.access })}
           citizens={citizens}
           run={run}
+          model={model}
         />
         <Pane
           header={<RunCounters figures={figures} />}

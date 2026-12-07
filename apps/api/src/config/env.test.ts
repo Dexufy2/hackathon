@@ -32,3 +32,12 @@ describe('config.spendLimitUsd', () => {
     expect(String(warned.mock.calls[0]?.[0])).toContain('CIVIC_SPEND_LIMIT_USD');
   });
 });
+
+describe('config.models and config.pricesPerMTok', () => {
+  it('configures Amazon Nova 2 Lite as the sim tier at $0.30/1M in and $2.50/1M out', async () => {
+    vi.resetModules();
+    const { config } = await import('./env.js');
+    expect(config.models.sim).toBe('global.amazon.nova-2-lite-v1:0');
+    expect(config.pricesPerMTok.sim).toEqual({ in: 0.30, out: 2.50 });
+  });
+});
