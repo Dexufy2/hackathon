@@ -6,7 +6,7 @@ import { TestList } from './TestList';
 import { UploadDropzone } from './UploadDropzone';
 import type { TestListStatus, TestRow } from './useTestList';
 
-// The Home screen, inside the shell whose top bar says "Test a policy before it reaches people": a concise four-stage
+// The Home screen, inside the shell whose top bar names it Step 1 of 7, Prepare: a concise four-stage
 // orientation band across the top, then a fluid two-column workspace pairing the primary Start panel (upload drop zone
 // and SKAS 2026 example) with the past tests list. Pure presentation; HomeRoute handles state and navigation.
 

@@ -49,7 +49,7 @@ async function expectVisibleFocusOnEveryControl(page: Page): Promise<number> {
 test('Home offers the policy document drop, the example and the list, and refuses an unsupported file', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Prepare' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
   await expect(page.getByText(READING_USES_AI)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open the SKAS 2026 example' })).toBeVisible();

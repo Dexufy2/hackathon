@@ -92,14 +92,14 @@ afterEach(() => {
 describe('routes', () => {
   it('opens Home with no project: Prepare ready, the rest locked, and the spend pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Prepare' })).toBeInTheDocument();
     expect(screen.getByText('No project open')).toBeInTheDocument();
     expect(screen.getByText('No policy yet')).toBeInTheDocument();
     // Home's own screen renders inside the shell's main region.
     await screenInMain();
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
-    expect(await within(screen.getByRole('banner')).findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect((await within(screen.getByRole('banner')).findByText(/Spent so far/)).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
   });
 
   it('sends a bare project URL to the first step left to do, skipping locked ones', async () => {
@@ -137,7 +137,7 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/', 'Test a policy before it reaches people'],
+    ['/', 'Prepare'],
     ['/projects/p1/prepare', 'Prepare'],
     ['/projects/p1/population', 'Population'],
     ['/projects/p1/issues', 'Issues'],
