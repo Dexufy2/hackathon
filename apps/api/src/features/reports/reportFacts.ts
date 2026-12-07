@@ -2,15 +2,21 @@ import { createHash } from 'node:crypto';
 import type {
   ChangeIntent, Issue, IssueStatus, Journey, Outcome, PolicyVersion, Project, RetestResult, Severity, TransitionKind,
 } from '@civic/core';
-import type { ReportFacts } from '../../services/ai/reportWriter.js';
+import type { ReportFacts, ReportStateIndicator } from '../../services/ai/reportWriter.js';
+
+export type { ReportStateIndicator };
 
 // The verified facts of a report, read by code from the project in the UI words. The sections show them, and
 // buildFacts hands the AI the subset it may see: counts, issue titles, clause ids, versions and intents, data source
 // names, sign-off lines and the limits. Never a citizen's name, story or raw facts, a private row, an AI note or the
 // officer's own notes.
 
-// What the data pack adds: the names of the data behind the population, and state names by code.
-export interface ReportContext { dataSources: string[]; stateNames: Record<string, string> }
+// What the data pack adds: the names of the data behind the population, state names by code, and optional state indicators.
+export interface ReportContext {
+  dataSources: string[];
+  stateNames: Record<string, string>;
+  stateIndicators?: ReportStateIndicator[];
+}
 export interface SignOff { at: string; what: string }
 // How one citizen moved in a retest. Core's catch-all unchanged_other splits into no_change (the same outcome) and
 // other_change (another move, such as Unknown to Blocked).
@@ -146,6 +152,7 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     retests: project.retests.map(retestFact), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
     limits: buildLimits(project),
+    ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),
   };
 }
 

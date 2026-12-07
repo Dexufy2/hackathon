@@ -54,4 +54,33 @@ describe('describeState', () => {
       unknowns: ['How many of these households can use the app', 'How far people live from a counter', 'The policy sets no income limit'],
     });
   });
+
+  it('populates domains and indicators when domains are requested and state.domains is present', () => {
+    const enriched = state({
+      households: { year: 2024, count: 1000 },
+      internetAccessPct: { year: 2025, value: 91.7 },
+      sources: ['https://open.dosm.gov.my/data-catalogue/hh_access_internet (2025)'],
+      domains: {
+        income: {
+          year: 2024,
+          source: 'https://open.dosm.gov.my/data-catalogue/hies_state',
+          meanMonthlyRm: 7000,
+          medianMonthlyRm: 5200,
+          expenditureMeanMonthlyRm: 4100,
+          gini: 0.38,
+        },
+      },
+    });
+    const evidence = describeState(enriched, { op: '<', value: 4650 }, ['income_poverty', 'digital']);
+    expect(evidence.domains).toEqual(['income_poverty', 'digital']);
+    expect(evidence.indicators?.map((ind) => ind.key)).toEqual([
+      'income_median', 'income_mean', 'expenditure_mean', 'gini', 'internet_access',
+    ]);
+  });
+
+  it('omits domains and indicators when state.domains is absent even if domains are passed', () => {
+    const evidence = describeState(state(), null, ['income_poverty', 'demographics']);
+    expect(evidence.domains).toBeUndefined();
+    expect(evidence.indicators).toBeUndefined();
+  });
 });

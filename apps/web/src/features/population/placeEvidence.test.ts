@@ -51,4 +51,70 @@ describe('placeEvidence', () => {
     expect(figureSource(SOURCES, 'income')).toMatchObject({ name: 'DOSM household income survey' });
     expect(figureSource(['A survey we ran'], 'income')).toBeNull();
   });
+
+  it('populates dynamic domain indicators for matching policy models and stays clean on legacy states', () => {
+    const swkDomains: StateData['domains'] = {
+      poverty: {
+        absolutePct: 9.8,
+        hardcorePct: 1.1,
+        relativePct: 15.2,
+        year: 2022,
+        source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+      },
+      hospitalBeds: {
+        totalBeds: 4300,
+        bedsPer10kPop: 17.2,
+        year: 2023,
+        source: 'https://open.dosm.gov.my/data-catalogue/healthcare_beds',
+      },
+    };
+    const pack = {
+      builtAt: '',
+      national: {} as DataPack['national'],
+      states: [
+        place('SWK', { domains: swkDomains }),
+        place('LBN'),
+      ],
+    } as DataPack;
+
+    const healthModel = {
+      title: 'Medical Assistance Grant',
+      rules: [
+        {
+          id: 'r1',
+          clauseId: 'c1',
+          quote: 'Covers hospital and clinic treatment costs for eligible households.',
+          source: 'document' as const,
+          kind: 'eligibility' as const,
+          category: 'medical',
+          conditions: [{ field: 'householdIncome' as const, op: '<' as const, value: 4650 }],
+        },
+      ],
+    } as unknown as PolicyVersion['model'];
+
+    const withModel = evidenceByPlace(pack, { op: '<', value: 4650 }, healthModel);
+    expect(withModel.SWK?.domains).toContain('healthcare');
+    expect(withModel.SWK?.indicators).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          domain: 'income_poverty',
+          key: 'poverty_absolute',
+          label: 'Absolute poverty rate',
+          formattedValue: '9.8%',
+          year: 2022,
+          source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+        }),
+        expect.objectContaining({
+          domain: 'healthcare',
+          key: 'hospital_beds_per_10k',
+          label: 'Hospital beds per 10,000 population',
+          formattedValue: '17.2',
+          year: 2023,
+          source: 'https://open.dosm.gov.my/data-catalogue/healthcare_beds',
+        }),
+      ]),
+    );
+    expect(withModel.LBN?.indicators).toBeUndefined();
+    expect(evidenceByPlace(pack, { op: '<', value: 4650 }).SWK?.indicators).toBeUndefined();
+  });
 });

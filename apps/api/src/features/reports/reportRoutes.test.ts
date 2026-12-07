@@ -216,7 +216,8 @@ describe('GET /api/projects/:id/report', () => {
     expect(section.body).toBe('We tested 7 citizens on version 1. They live in Sarawak.');
     expect(section.list).toEqual([
       'Data source: DOSM table hies_state_percentile (2024)', 'Data source: DOSM table hh_profile_state (2024)',
-      'Data source: DOSM table hh_access_internet (2025)',
+      'Data source: DOSM table hh_access_internet (2025)', 'Data source: DOSM table hies_state (2024)',
+      'Data source: DOSM table hh_poverty_state (2024)', 'Data source: DOSM table population_state (2023)',
     ]);
     expect(section.table).toEqual({
       columns: ['Test citizens', 'Can claim', 'Blocked', 'Not covered by this policy', 'Unknown', 'Total'],
@@ -517,5 +518,48 @@ describe('the report prompt', () => {
       'Marked the change for a person from your list (V1 to V2) as intended', 'Can claim']) {
       expect(everything).toContain(value);
     }
+  });
+
+  it('includes dynamic stateIndicators and deduplicated DOSM dataset citations for public-mode policies without leaking PII', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const suite = fixtureCitizens();
+    const model: PolicyModel = {
+      ...V2_MODEL,
+      clauses: [...V2_MODEL.clauses, { id: '13', page: 3, text: 'Covers hospital and clinic visits amid rising cost of living.' }],
+    };
+    const project = await saveProject({
+      versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: T0 }],
+      population: SWK,
+      suite,
+      runs: [makeRun(suite, model)],
+    });
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const sentFacts = factsSent(sent[0]);
+    expect(sentFacts.stateIndicators).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        state: 'Sarawak',
+        domain: 'income_poverty',
+        label: 'Absolute poverty rate',
+        value: '8.4%',
+        year: 2024,
+        source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+      }),
+      expect.objectContaining({
+        state: 'Sarawak',
+        domain: 'healthcare',
+        label: 'Hospital beds per 10,000 population',
+        year: expect.any(Number),
+        source: 'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+      }),
+    ]));
+    expect(sentFacts.dataSources).toEqual(expect.arrayContaining([
+      'DOSM table hies_state_percentile (2024)',
+      'DOSM table hh_poverty_state (2024)',
+      expect.stringContaining('DOSM table hospital_beds ('),
+    ]));
+    expect(new Set(sentFacts.dataSources).size).toBe(sentFacts.dataSources.length);
+    const everything = JSON.stringify(sent);
+    for (const value of FORBIDDEN) expect(everything).not.toContain(value);
   });
 });

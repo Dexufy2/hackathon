@@ -3,6 +3,7 @@ import type { StateData } from '../types/dataPack.js';
 import type { PolicyModel } from '../types/policy.js';
 import type { PolicyVersion } from '../types/project.js';
 import { estimateHouseholds, estimateShareBelow, type HouseholdRange, type ShareRange } from './impactEstimate.js';
+import { extractStateIndicators, type PolicyDomain, type StateIndicator } from './policyDomains.js';
 
 // A state's DOSM evidence for the Population step: its households, the share under the confirmed reading's income
 // limit, internet access, sources, and what the data can't tell. The API answers PUT /population/public with it and
@@ -18,6 +19,8 @@ export interface StateEvidence {
   internetAccessPct: { year: number; value: number } | null;
   sources: string[];
   unknowns: string[];
+  domains?: PolicyDomain[];
+  indicators?: StateIndicator[];
 }
 
 /** What the figures can't tell, in the words the officer reads; noIncomeLimit is added when the policy sets no limit. */
@@ -44,10 +47,14 @@ export function findIncomeLimit(model: PolicyModel): IncomeLimit | null {
 }
 
 /** Describes one state: its households, the share under the limit, internet access, sources and what is unknown. */
-export function describeState(state: StateData, limit: IncomeLimit | null): StateEvidence {
+export function describeState(
+  state: StateData,
+  limit: IncomeLimit | null,
+  domains?: readonly PolicyDomain[],
+): StateEvidence {
   const { appUse, counterDistance, noIncomeLimit } = EVIDENCE_UNKNOWNS;
   const shareBelow = limit ? estimateShareBelow(state.incomePercentiles, limit.value, limit.op) : null;
-  return {
+  const evidence: StateEvidence = {
     code: state.code,
     name: state.name,
     households: state.households ?? null,
@@ -57,4 +64,9 @@ export function describeState(state: StateData, limit: IncomeLimit | null): Stat
     sources: state.sources,
     unknowns: limit ? [appUse, counterDistance] : [appUse, counterDistance, noIncomeLimit],
   };
+  if (domains && state.domains) {
+    evidence.domains = [...domains];
+    evidence.indicators = extractStateIndicators(state, domains);
+  }
+  return evidence;
 }

@@ -7,6 +7,15 @@ import { callForJson } from '../bedrockService.js';
 // and the limits list: never a citizen's name, story, raw facts or row, and never the officer's own notes. Every other
 // part of the report is built by code, and every number the AI writes must be one of the facts' numbers.
 
+export interface ReportStateIndicator {
+  state: string;
+  domain: string;
+  label: string;
+  value: string;
+  year: number;
+  source: string;
+}
+
 export interface ReportFacts {
   versions: { number: number; confirmed: boolean; changes: string[]; clausesChanged: string[] }[];
   evidence: { version: number; citizensTested: number; outcomes: Record<string, number> } | null;
@@ -17,6 +26,7 @@ export interface ReportFacts {
   dataSources: string[];
   approvals: string[];
   limits: string[];
+  stateIndicators?: ReportStateIndicator[];
 }
 export interface ReportText { summary: string; recommendations: string[] }
 type SpendLog = (call: AiCall) => void;
@@ -28,7 +38,7 @@ const SYSTEM = `You write the summary and recommendations of an impact report on
 Write BOTH summary and recommendations in clear, formal Bahasa Melayu using active voice and official Malaysian public-policy terminology.
 
 Hard rules:
-1. Use only the facts given. Every number and digit sequence you write must appear in the facts. Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001").
+1. Use only the facts given. Every number and digit sequence you write must appear in the facts. Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001"). When stateIndicators are present in the facts, you may cite relevant official state context figures and their year, preserving the exact numbers as given.
 2. summary must be one paragraph in Bahasa Melayu of at most five concise sentences: what was tested, the most severe open issues, what the changes fixed or broke, and what was not tested together with any key evidence limit.
 3. recommendations must list one to five concrete next steps in Bahasa Melayu, one sentence each, most important first. Name the exact clause (e.g. Fasal 10) or issue ID (e.g. CZ-001) each recommendation relates to.
 4. Translate English status/outcome terms in the facts using these exact official Bahasa Melayu terms:
