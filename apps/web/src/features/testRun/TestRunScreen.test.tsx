@@ -309,7 +309,7 @@ describe('TestRunScreen once the simulation has finished', () => {
 
   it('says what to do before any run, and what unlocks a locked step', () => {
     const { unmount } = renderScreen({ run: undefined, onOpenPopulation: vi.fn() });
-    expect(screen.getByText('Go to Population and press Start testing.')).toBeInTheDocument();
+    expect(screen.getByText('Go to Population and press Start simulation.')).toBeInTheDocument();
     unmount();
     renderScreen({ locked: true });
     expect(screen.getByText('Choose who to test to unlock.')).toBeInTheDocument();

@@ -40,7 +40,7 @@ async function startRun(projectId: string, mode: PopulationMode, selected: State
   return { started: await startTestRun(projectId), placesSaved: mode === 'public' };
 }
 
-/** Holds Start testing's state: busy while starting, the failure to show, and whether starting asks first. */
+/** Holds Start simulation's state: busy while starting, the failure to show, and whether starting asks first. */
 export function useStartTest({ project, mode, selected, reload, onStarted }: StartTestInput): StartView {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

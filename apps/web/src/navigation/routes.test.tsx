@@ -167,7 +167,7 @@ describe('routes', () => {
     ['/', 'Dashboard'],
     ['/new', 'New Policy Check'],
     ['/projects/p1/prepare', 'Review policy interpretation'],
-    ['/projects/p1/population', 'Population'],
+    ['/projects/p1/population', 'Define your test population'],
     ['/projects/p1/issues', 'Issues'],
     ['/projects/p1/issues/CZ-001', 'Issues'],
     ['/projects/p1/report', 'Report'],

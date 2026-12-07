@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { FileSpreadsheet, OctagonAlert } from 'lucide-react';
+import { FileSpreadsheet, OctagonAlert, ShieldCheck } from 'lucide-react';
 import { FACT_LABELS, FactKeySchema, type FactKey } from '@civic/core';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { FileDropzone } from '@components/FileDropzone/FileDropzone';
@@ -12,8 +12,8 @@ import type { OwnListView } from './populationTypes';
 // The own-list panel: a CSV drop zone, which shrinks to a file line once the list is loaded, then a table saying what
 // each column holds: the column, a few sample values and a dropdown of fact names in plain words, pre-filled with the
 // API's guessMapping. Replacing a loaded list starts from the new file, then asks; confirming uploads it, which
-// overwrites the stored rows and drops the saved mapping. If that upload fails, the old list stays. The rows themselves
-// stay on this computer: the file goes only to the local API.
+// overwrites the stored rows and drops the saved mapping. If that upload fails, the old list stays. The panel's foot
+// says how the list is handled: stored with the policy check on the Civic Zero server, and never sent to the AI.
 
 const w = populationWords;
 const SAMPLE_COUNT = 3;
@@ -21,12 +21,10 @@ const CSV = '.csv';
 
 export interface CsvMappingProps {
   list: OwnListView;
-  /** Start testing, at the end of the action bar. */
-  action?: ReactNode;
 }
 
 /** Shows the drop zone, or the loaded list's file line and its column mapping table. */
-export function CsvMapping({ list, action }: CsvMappingProps) {
+export function CsvMapping({ list }: CsvMappingProps) {
   const headingId = useId();
   const loaded = list.fileName !== null;
   return (
@@ -36,10 +34,11 @@ export function CsvMapping({ list, action }: CsvMappingProps) {
       header={
         <>
           <h2 id={headingId} className="text-title text-ink">{w.yourList}</h2>
+          {list.fileName === null && <p className="mt-0.5 text-table text-ink-muted">{w.listLead}</p>}
           {list.fileName !== null && <FileLine fileName={list.fileName} list={list} />}
         </>
       }
-      actions={action}
+      actions={<PrivacyNote />}
     >
       {loaded ? (
         <MappingTable list={list} />
@@ -56,6 +55,24 @@ export function CsvMapping({ list, action }: CsvMappingProps) {
         />
       )}
     </Pane>
+  );
+}
+
+/** Says how the uploaded list is handled, truthfully: where it is stored, and that its rows never reach the AI. */
+function PrivacyNote() {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex w-full items-start gap-3">
+      <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-signboard" />
+      <div className="min-w-0">
+        <h3 id={headingId} className="text-table font-semibold text-ink">{w.privacyTitle}</h3>
+        <ul className="mt-1 grid gap-0.5">
+          {w.privacyLines.map((line) => (
+            <li key={line} className="text-table text-ink-muted">{line}</li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }
 

@@ -259,7 +259,7 @@ export const overviewWords = {
   emptyHeading: 'No simulation yet',
   empty: 'Nothing tested yet.',
   statusLine: (name: string, version: number) => `${name} · Policy version ${version}`,
-  emptyBody: 'Go to Population and press Start testing.',
+  emptyBody: 'Go to Population and press Start simulation.',
   emptyAction: 'Go to Population',
 } as const;
 

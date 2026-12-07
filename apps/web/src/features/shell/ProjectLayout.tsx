@@ -4,7 +4,7 @@ import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
 import { BackToWorkspaceLink, OpenCheckName } from '@components/WorkspaceNav/WorkspaceNav';
-import { prepareWords, shellWords, stepNames, stepOrder } from '@constants/copy';
+import { populationWords, prepareWords, shellWords, stepNames, stepOrder, type StepKey } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
 import { useSpend } from '@hooks/useSpend';
@@ -19,6 +19,9 @@ import { useTopBarSlots } from './useTopBarSlots';
 // name and its seven steps), and hands the screen the project, the step states and
 // the top bar's two settable parts through the router's Outlet. A reload keeps the screen mounted, so text the officer
 // typed survives it.
+
+/** The steps whose page title says their job instead of the step name. */
+const PAGE_TITLES: Partial<Record<StepKey, string>> = { prepare: prepareWords.pageTitle, population: populationWords.pageTitle };
 
 /** Loads the project in the URL and renders the shell with the current step's screen inside it. */
 export function ProjectLayout() {
@@ -43,8 +46,8 @@ export function ProjectLayout() {
     <AppShell
       projectName={null}
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
-      // Step 1's screen is titled by its job, and Step 3 by what its simulation is doing; the rail keeps the step names.
-      title={screenTitle ?? (current === 'prepare' ? prepareWords.pageTitle : stepNames[current])}
+      // Steps 1 and 2 are titled by their job, and Step 3 by what its simulation is doing; the rail keeps the step names.
+      title={screenTitle ?? PAGE_TITLES[current] ?? stepNames[current]}
       status={statusLine ?? project?.name}
       policy={policyPillOf(project)}
       spend={spendPillOf(spend)}

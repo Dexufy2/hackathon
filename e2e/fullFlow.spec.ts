@@ -31,7 +31,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   const server = await openExample(page);
 
   await visitStep(page, 'Prepare', 'Policy interpretation', 'Review policy interpretation');
-  await visitStep(page, 'Population', 'Places');
+  await visitStep(page, 'Population', 'Places to test', 'Define your test population');
   await visitStep(page, 'Test', /potential issues? identified/, 'Simulation overview');
 
   await visitStep(page, 'Issues', 'Who this affects');

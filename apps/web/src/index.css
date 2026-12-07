@@ -303,3 +303,18 @@
   background-color: var(--color-signboard);
   animation: civic-progress-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+
+/* Population map: the diagonal stripes that mark places outside the policy's stated scope, on the map key and on the
+   federal territory callouts (the map itself draws them with an SVG pattern). */
+@layer components {
+  .legend-stripes {
+    background-color: #DCE1E8;
+    background-image: repeating-linear-gradient(45deg, transparent 0 2px, #5A6474 2px 3.5px);
+  }
+  .callout-outside {
+    background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(90 100 116 / 0.18) 5px 7px);
+  }
+  .callout-outside-on {
+    background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(255 255 255 / 0.22) 5px 7px);
+  }
+}
