@@ -77,7 +77,7 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
   const label = (
     <>
       {stepNames[step]}{' '}
-      <span className={cn('block text-caption leading-4 font-normal', isCurrent ? 'text-ink-muted' : 'text-rail-soft')}>
+      <span className={cn('block text-caption leading-4 font-normal', isCurrent ? 'text-white/85' : 'text-rail-soft')}>
         {stateLine(step, state)}
       </span>
     </>
@@ -96,7 +96,7 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
           className={cn(
             'block rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white no-underline transition-colors',
             isCurrent
-              ? 'bg-white text-signboard hover:bg-white'
+              ? 'bg-white/[0.14] ring-1 ring-white/25 ring-inset hover:bg-white/[0.18]'
               : 'hover:bg-rail-hover hover:underline hover:underline-offset-3',
           )}
         >

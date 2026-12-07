@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { session, signIn, signOut, type Session } from '@services/auth';
+import { session, signIn, type Session } from '@services/auth';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { routes } from '@navigation/routes';
@@ -34,10 +34,7 @@ export default function App() {
     void signIn().catch(() => setState('error'));
   }, [preview, state]);
   if (preview) return <LoginScreen state={preview} onSignIn={() => undefined} onRetry={() => location.reload()} />;
-  if (state === 'local') return <RouterProvider router={router} />;
-  if (state === 'signed-in') return <>
-    <button className="fixed bottom-2 left-2 z-50 rounded bg-paper px-3 py-1 text-ink underline" onClick={() => void signOut()}>Sign out</button>
-    <RouterProvider router={router} />
-  </>;
+  // Signed in, sign-out lives in the rail's account card (see features/shell/railAccount).
+  if (state === 'local' || state === 'signed-in') return <RouterProvider router={router} />;
   return <LoginScreen state={state} onSignIn={() => void signIn().catch(() => setState('error'))} onRetry={() => location.reload()} />;
 }

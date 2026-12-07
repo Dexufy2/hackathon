@@ -1,5 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { LogOut } from 'lucide-react';
+import { BrandMark, RING_CENTRE_X, RING_CENTRE_Y, RING_INNER_RATIO } from '@components/BrandMark/BrandMark';
 import { useScreenReveal } from '@components/Motion/useScreenReveal';
 import { shellWords } from '@constants/copy';
 
@@ -11,6 +13,8 @@ export interface PolicyPill { number: number; confirmed: boolean }
 export interface SpendPill { spentUsd: number; limitUsd: number }
 /** The current job's cost, shown beside the spend; label defaults to "This run", and Retest passes "This retest". */
 export interface RunCostPill { usd: number; label?: string }
+/** Who is signed in on the hosted site; the local app has none and shows its privacy note instead. */
+export interface RailAccount { email: string | null; onSignOut: () => void }
 
 export interface AppShellProps {
   projectName: string | null;
@@ -22,11 +26,19 @@ export interface AppShellProps {
   /** Optional key that plays a subtle workspace reveal when switching steps. */
   revealKey?: string;
   rail: ReactNode;
+  account?: RailAccount | null;
   children?: ReactNode;
 }
 
+// The rail's mark, and the C bands that spread from it as on the sign-in page, fainter here so the steps stay first.
+const MARK_SIZE = 30;
+const BANDS = [0.09, 0.07, 0.055, 0.045, 0.035, 0.028, 0.022].map((opacity, index) => ({
+  size: Math.round(MARK_SIZE / RING_INNER_RATIO ** (index + 2)),
+  opacity,
+}));
+
 /** Lays out the sticky step rail, sticky context top bar, and naturally scrolling workspace container. */
-export function AppShell({ projectName, title, status, policy, spend, runCost, revealKey, rail, children }: AppShellProps) {
+export function AppShell({ projectName, title, status, policy, spend, runCost, revealKey, rail, account = null, children }: AppShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   useScreenReveal(contentRef, revealKey ?? title);
 
@@ -34,20 +46,26 @@ export function AppShell({ projectName, title, status, policy, spend, runCost, r
     <div className="flex min-h-dvh flex-col bg-paper rail:flex-row">
       <aside
         data-surface="rail"
-        className="relative flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:py-6"
+        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:py-6"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-rail-line/70 pb-3.5 rail:block">
-          <Link to="/" className="text-section tracking-[-0.015em] text-white no-underline underline-offset-4 hover:underline">
+        <RailBands />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rail-line/70 pb-4 rail:block">
+          <Link to="/" className="inline-flex items-center gap-2.5 text-section leading-[30px] tracking-[-0.015em] text-white no-underline underline-offset-4 hover:underline">
+            <BrandMark size={MARK_SIZE} className="shrink-0" />
             {shellWords.appName}
           </Link>
-          <p className="mt-0.5 truncate text-meta text-rail-soft" title={projectName ?? shellWords.noProjectOpen}>
+          <p className="min-w-0 truncate text-meta text-rail-soft rail:mt-2 rail:pl-10" title={projectName ?? shellWords.noProjectOpen}>
             {projectName ?? shellWords.noProjectOpen}
           </p>
         </div>
         {rail}
-        <p className="mt-auto hidden border-t border-rail-line/60 pt-4 text-meta leading-5 text-rail-soft rail:block">
-          {shellWords.railNote}
-        </p>
+        <div className="rail:mt-auto">
+          {account ? (
+            <AccountCard account={account} />
+          ) : (
+            <p className="hidden border-t border-rail-line/60 pt-4 text-meta leading-5 text-rail-soft rail:block">{shellWords.railNote}</p>
+          )}
+        </div>
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
@@ -69,6 +87,50 @@ export function AppShell({ projectName, title, status, policy, spend, runCost, r
           </div>
         </main>
       </div>
+    </div>
+  );
+}
+
+/** Draws the faint C bands spreading from the rail's mark; desktop rail only, purely decorative. */
+function RailBands() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden rail:block">
+      <div className="absolute" style={{ left: `calc(1.25rem + ${MARK_SIZE * RING_CENTRE_X}px)`, top: `calc(1.5rem + ${MARK_SIZE * RING_CENTRE_Y}px)` }}>
+        {BANDS.map((band) => (
+          <BrandMark
+            key={band.size}
+            part="ring"
+            size={band.size}
+            className="absolute"
+            style={{ left: -band.size * RING_CENTRE_X, top: -band.size * RING_CENTRE_Y, opacity: band.opacity }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Shows who is signed in, with the way out beside it. */
+function AccountCard({ account }: { account: RailAccount }) {
+  const name = account.email ?? shellWords.yourAccount;
+  return (
+    <div className="flex items-center gap-3 rounded-panel border border-rail-line/70 bg-white/[0.06] py-2 pr-2 pl-2.5">
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-table font-semibold text-signboard uppercase">
+        {name.charAt(0)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-caption text-rail-soft">{shellWords.signedIn}</p>
+        <p className="truncate text-meta text-white" title={name}>{name}</p>
+      </div>
+      <button
+        type="button"
+        onClick={account.onSignOut}
+        aria-label={shellWords.signOut}
+        title={shellWords.signOut}
+        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-control text-rail-soft transition-colors hover:bg-rail-hover hover:text-white"
+      >
+        <LogOut className="size-4" strokeWidth={2.25} />
+      </button>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { fireEvent } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { AppShell, type AppShellProps } from './AppShell';
 
 /** Renders the shell with a project open, version 2 confirmed and USD 0.35 of USD 10.00 spent, changed by the given props. */
@@ -53,5 +54,20 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Civic Zero' })).toHaveAttribute('href', '/');
     expect(screen.getByText('No project open')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Steps' }).closest('[data-surface="rail"]')).not.toBeNull();
+  });
+
+  it('shows the signed-in account with a sign-out button in place of the local note', () => {
+    const onSignOut = vi.fn();
+    renderShell({ account: { email: 'officer@example.gov.my', onSignOut } });
+    expect(screen.getByText('officer@example.gov.my')).toBeInTheDocument();
+    expect(screen.queryByText(/Local app/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(onSignOut).toHaveBeenCalledOnce();
+  });
+
+  it('shows the local privacy note and no sign-out when there is no account', () => {
+    renderShell();
+    expect(screen.getByText(/Local app/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 });

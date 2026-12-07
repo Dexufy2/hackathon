@@ -6,9 +6,12 @@ export type Session = 'local' | 'signed-out' | 'signed-in';
 let manager: UserManager | undefined;
 let logoutUrl: URL | undefined;
 let token: string | undefined;
+let email: string | undefined;
 let initialized: Promise<Session> | undefined;
 
 export const idToken = () => token;
+/** The signed-in officer's email from the ID token, for the rail's account card. */
+export const accountEmail = () => email;
 export const hostedWorkspace = () => Boolean(manager);
 
 async function bootstrap(): Promise<Session> {
@@ -25,7 +28,7 @@ async function bootstrap(): Promise<Session> {
   });
   logoutUrl = new URL('/logout', settings.domain);
   logoutUrl.search = new URLSearchParams({ client_id: settings.clientId, logout_uri: home }).toString();
-  manager.events.addUserLoaded((user) => { token = user.id_token; });
+  manager.events.addUserLoaded((user) => { token = user.id_token; email = user.profile?.email; });
   manager.events.addAccessTokenExpired(() => { token = undefined; window.location.replace(home); });
   const params = new URLSearchParams(window.location.search);
   let user;
@@ -34,6 +37,7 @@ async function bootstrap(): Promise<Session> {
     finally { window.history.replaceState(null, '', home); }
   } else user = await manager.getUser();
   token = user && !user.expired ? user.id_token : undefined;
+  email = token ? user?.profile?.email : undefined;
   return token ? 'signed-in' : 'signed-out';
 }
 
@@ -42,5 +46,6 @@ export async function signIn() { await manager?.signinRedirect(); }
 export async function signOut() {
   await manager?.removeUser();
   token = undefined;
+  email = undefined;
   if (logoutUrl) window.location.assign(logoutUrl.href);
 }
