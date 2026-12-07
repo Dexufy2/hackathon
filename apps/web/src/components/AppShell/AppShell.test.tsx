@@ -56,18 +56,17 @@ describe('AppShell', () => {
     expect(screen.getByRole('navigation', { name: 'Steps' }).closest('[data-surface="rail"]')).not.toBeNull();
   });
 
-  it('shows the signed-in account with a sign-out button in place of the local note', () => {
+  it('shows the signed-in account with a sign-out button', () => {
     const onSignOut = vi.fn();
     renderShell({ account: { email: 'officer@example.gov.my', onSignOut } });
     expect(screen.getByText('officer@example.gov.my')).toBeInTheDocument();
-    expect(screen.queryByText(/Local app/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(onSignOut).toHaveBeenCalledOnce();
   });
 
-  it('shows the local privacy note and no sign-out when there is no account', () => {
+  it('shows no account card or sign-out when there is no account', () => {
     renderShell();
-    expect(screen.getByText(/Local app/)).toBeInTheDocument();
+    expect(screen.queryByText('Signed in')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 

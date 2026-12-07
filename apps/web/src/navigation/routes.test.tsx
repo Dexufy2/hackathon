@@ -92,7 +92,7 @@ afterEach(() => {
 describe('routes', () => {
   it('opens Home with no project: Prepare ready, the rest locked, and the spend pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Prepare' })).toBeInTheDocument();
     expect(screen.getByText('No project open')).toBeInTheDocument();
     expect(screen.getByText('No policy yet')).toBeInTheDocument();
     // Home's own screen renders inside the shell's main region.
@@ -137,7 +137,7 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/', 'Test a policy before it reaches people'],
+    ['/', 'Prepare'],
     ['/projects/p1/prepare', 'Prepare'],
     ['/projects/p1/population', 'Population'],
     ['/projects/p1/issues', 'Issues'],

@@ -14,7 +14,7 @@ export interface PolicyPill { number: number; confirmed: boolean }
 export interface SpendPill { spentUsd: number; limitUsd: number }
 /** The current job's cost, shown beside the spend; label defaults to "This run", and Retest passes "This retest". */
 export interface RunCostPill { usd: number; label?: string }
-/** Who is signed in on the hosted site; the local app has none and shows its privacy note instead. */
+/** Who is signed in on the hosted site; the local app has no sign-in, so its rail has no account card. */
 export interface RailAccount { email: string | null; onSignOut: () => void }
 
 export interface AppShellProps {
@@ -63,13 +63,7 @@ export function AppShell({ projectName, eyebrow, title, status, policy, spend, r
           </p>
         </div>
         {rail}
-        <div className="rail:mt-auto">
-          {account ? (
-            <AccountCard account={account} />
-          ) : (
-            <p className="hidden border-t border-rail-line/60 pt-4 text-meta leading-5 text-rail-soft rail:block">{shellWords.railNote}</p>
-          )}
-        </div>
+        {account && <div className="rail:mt-auto"><AccountCard account={account} /></div>}
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
@@ -123,26 +117,27 @@ function RailBands() {
   );
 }
 
-/** Shows who is signed in, with the way out beside it. */
+/** Shows who is signed in and a clear way out: one row on the top band, stacked at the foot of the desktop rail. */
 function AccountCard({ account }: { account: RailAccount }) {
   const name = account.email ?? shellWords.yourAccount;
   return (
-    <div className="flex items-center gap-3 rounded-panel border border-rail-line/70 bg-white/[0.06] py-2 pr-2 pl-2.5">
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-table font-semibold text-signboard uppercase">
-        {name.charAt(0)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-caption text-rail-soft">{shellWords.signedIn}</p>
-        <p className="truncate text-meta text-white" title={name}>{name}</p>
+    <div className="flex items-center gap-3 rounded-panel border border-rail-line/70 bg-white/[0.06] p-2.5 rail:block rail:p-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-table font-semibold text-signboard uppercase">
+          {name.charAt(0)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-caption text-rail-soft">{shellWords.signedIn}</p>
+          <p className="truncate text-meta text-white" title={name}>{name}</p>
+        </div>
       </div>
       <button
         type="button"
         onClick={account.onSignOut}
-        aria-label={shellWords.signOut}
-        title={shellWords.signOut}
-        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-control text-rail-soft transition-colors hover:bg-rail-hover hover:text-white"
+        className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border border-white/35 px-3 text-table font-semibold text-white transition-colors hover:border-white hover:bg-white hover:text-signboard rail:mt-3 rail:w-full"
       >
-        <LogOut className="size-4" strokeWidth={2.25} />
+        <LogOut aria-hidden="true" className="size-4" strokeWidth={2.25} />
+        {shellWords.signOut}
       </button>
     </div>
   );

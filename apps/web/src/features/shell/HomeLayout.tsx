@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
-import { shellWords } from '@constants/copy';
+import { shellWords, stepNames, stepOrder } from '@constants/copy';
 import { useSpend } from '@hooks/useSpend';
 import { deriveStepStates } from '@utils/stepStates';
 import { railAccount } from './railAccount';
@@ -16,8 +16,8 @@ export function HomeLayout() {
   return (
     <AppShell
       projectName={null}
-      eyebrow={shellWords.home}
-      title={shellWords.homeTitle}
+      eyebrow={shellWords.stepOf(1, stepOrder.length)}
+      title={stepNames.prepare}
       policy={null}
       spend={spendPillOf(spend)}
       account={railAccount()}
