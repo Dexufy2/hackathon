@@ -6,7 +6,7 @@ import { splitClauses, type AiCall } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../config/env.js';
 import { setSendForTests } from './bedrockService.js';
-import { extractPdfText, MAX_VISION_PAGES } from './pdfService.js';
+import { extractPdfText, MAX_VISION_PAGES, VISION_BATCH_SIZE, VISION_MAX_TOKENS } from './pdfService.js';
 
 // Tiny valid 1x1 solid PNG (67 bytes) for embedding into hybrid test PDFs.
 const ONE_PX_PNG = Buffer.from(
@@ -97,8 +97,10 @@ describe('extractPdfText', () => {
 
     expect(send).toHaveBeenCalledTimes(1);
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(VISION_BATCH_SIZE).toBe(3);
+    expect(VISION_MAX_TOKENS).toBe(8192);
     expect(input.modelId).toBe(config.models.fast);
-    expect(input.inferenceConfig?.maxTokens).toBe(4500);
+    expect(input.inferenceConfig?.maxTokens).toBe(8192);
     expect(input.messages?.[0]?.content?.[0]).toMatchObject({
       document: { format: 'pdf', source: { bytes: expect.any(Uint8Array) } },
     });
@@ -140,7 +142,7 @@ describe('extractPdfText', () => {
     expect(r.data.pages[2]).toContain('3. Recipients must acknowledge their claim request');
   });
 
-  it('batches flagged vision pages into groups of 8 using pdf-lib', async () => {
+  it('batches flagged vision pages into groups of 3 using pdf-lib', async () => {
     const scanned10 = await buildScannedPagesPdf(10);
     const batchPageCounts: number[] = [];
     const send = vi.fn(async (input: ConverseCommandInput) => {
@@ -156,8 +158,8 @@ describe('extractPdfText', () => {
     const r = await extractPdfText(scanned10, { name: 'ten-scans.pdf' });
     if (!r.ok) throw new Error(r.error);
 
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(batchPageCounts.sort((a, b) => b - a)).toEqual([8, 2]);
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(batchPageCounts.sort((a, b) => b - a)).toEqual([3, 3, 3, 1]);
     expect(r.data.pages).toHaveLength(10);
     expect(r.data.pages[0]).toBe('1. Transcribed clause for scanned page 1.');
     expect(r.data.pages[9]).toBe('10. Transcribed clause for scanned page 10.');
@@ -219,8 +221,8 @@ describe('extractPdfText', () => {
         17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
       ]);
       expect(r.data.skippedVisionPages).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-      expect(send).toHaveBeenCalledTimes(3);
-      expect(slicedBatchCounts).toEqual([8, 8, 8]);
+      expect(send).toHaveBeenCalledTimes(8);
+      expect(slicedBatchCounts).toEqual([3, 3, 3, 3, 3, 3, 3, 3]);
 
       // Overflow pages 1..12 keep their local extracted text in exact page order
       expect(r.data.pages).toHaveLength(36);
@@ -253,6 +255,75 @@ describe('extractPdfText', () => {
     big.set(new TextEncoder().encode('%PDF-1.7\n'));
     const r = await extractPdfText(big);
     expect(r).toEqual({ ok: false, error: 'This PDF is too large. The limit is 10 MB.', kind: 'too_large' });
+  });
+
+  it('splits a vision batch in half recursively on max_tokens and merges all pages in order', async () => {
+    const scanned3 = await buildScannedPagesPdf(3);
+    const batchPageCounts: number[] = [];
+    const send = vi.fn(async (input: ConverseCommandInput) => {
+      const sentBytes = input.messages?.[0]?.content?.[0]?.document?.source?.bytes as Uint8Array;
+      const sliced = await PDFDocument.load(sentBytes);
+      const count = sliced.getPageCount();
+      batchPageCounts.push(count);
+      if (count === 3) {
+        return {
+          output: { message: { role: 'assistant', content: [] } },
+          stopReason: 'max_tokens',
+          usage: { inputTokens: 1500, outputTokens: 8192, totalTokens: 9692 },
+          metrics: { latencyMs: 12 },
+          $metadata: {},
+        } satisfies ConverseCommandOutput;
+      }
+      const prompt = input.messages?.[0]?.content?.[1]?.text ?? '';
+      const matches = [...prompt.matchAll(/pageNumber (\d+)/g)].map((m) => Number(m[1]));
+      return visionReply(matches.map((n) => ({ pageNumber: n, content: `${n}. Split vision page ${n}.` })));
+    });
+    setSendForTests(send);
+
+    const events: string[] = [];
+    const r = await extractPdfText(scanned3, {
+      name: 'split-vision.pdf',
+      emit: (e) => { if (e.type === 'progress') events.push(e.message); },
+    });
+    if (!r.ok) throw new Error(r.error);
+
+    expect(batchPageCounts).toEqual([3, 2, 1]);
+    expect(r.data.pages).toEqual([
+      '1. Split vision page 1.',
+      '2. Split vision page 2.',
+      '3. Split vision page 3.',
+    ]);
+    expect(events.some((m) => m.includes('AI vision output limit reached on 3 pages; splitting into smaller batches.'))).toBe(true);
+  });
+
+  it('falls back to locally extracted text when a single-page vision batch hits max_tokens', async () => {
+    const hybridBytes = await buildHybridPdf();
+    const send = vi.fn().mockResolvedValue({
+      output: { message: { role: 'assistant', content: [] } },
+      stopReason: 'max_tokens',
+      usage: { inputTokens: 1500, outputTokens: 8192, totalTokens: 9692 },
+      metrics: { latencyMs: 12 },
+      $metadata: {},
+    } satisfies ConverseCommandOutput);
+    setSendForTests(send);
+
+    const events: string[] = [];
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const r = await extractPdfText(hybridBytes, {
+        name: 'hybrid-max-tokens.pdf',
+        emit: (e) => { if (e.type === 'progress') events.push(e.message); },
+      });
+      if (!r.ok) throw new Error(r.error);
+
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(r.data.pages).toHaveLength(3);
+      expect(r.data.pages[1]).toContain('2. Refer to the eligibility flowchart below');
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('AI vision output limit reached on page 2; falling back to locally extracted text.'));
+      expect(events.some((m) => m.includes('AI vision output limit reached on page 2; falling back to locally extracted text.'))).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('returns a failure, not a rejection, for a damaged PDF', async () => {

@@ -19,11 +19,12 @@ import {
 // Tiered PDF reader:
 // 1. Fast local extraction with unpdf + deterministic noise/header/footer/TOC stripping (zero AI cost).
 // 2. Per-page triage for scanned/low-text pages, large unique images, or garbled multi-column tables.
-// 3. Targeted Claude Haiku 4.5 vision fallback ONLY for flagged pages, sliced with pdf-lib in batches of 8.
+// 3. Targeted Claude Haiku 4.5 vision fallback ONLY for flagged pages, sliced with pdf-lib in batches of 3.
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_VISION_PAGES = 24;
-export const VISION_BATCH_SIZE = 8;
+export const VISION_BATCH_SIZE = 3;
+export const VISION_MAX_TOKENS = 8192;
 
 const MIN_VISIBLE_CHARS = 40;
 const READ_TIMEOUT_MS = 20_000;
@@ -201,7 +202,7 @@ async function slicePdfPages(source: PDFDocument, pageNumbers: number[]): Promis
   return target.save();
 }
 
-/** Transcribes flagged PDF pages in batches of 8 via Claude Haiku 4.5 Converse document blocks. */
+/** Transcribes flagged PDF pages in batches of 3 via Claude Haiku 4.5 Converse document blocks, splitting on max_tokens. */
 async function transcribeFlaggedPages(
   bytes: Uint8Array,
   flaggedPages: number[],
@@ -221,53 +222,80 @@ async function transcribeFlaggedPages(
   let failure: Result<never> | undefined;
   let next = 0;
 
+  const transcribeBatch = async (batch: number[]): Promise<Result<void>> => {
+    let batchBytes: Uint8Array;
+    try {
+      batchBytes = await slicePdfPages(sourceDoc, batch);
+    } catch {
+      return fail(UNREADABLE, 'invalid_pdf');
+    }
+
+    const label =
+      batch.length === 1
+        ? `${baseName} page ${batch[0]}`
+        : `${baseName} pages ${batch[0]}-${batch[batch.length - 1]}`;
+
+    const result = await callForJson({
+      purpose: 'pdf page transcription',
+      tier: 'fast',
+      system: VISION_SYSTEM,
+      prompt: buildVisionPrompt(batch),
+      schema: VisionTranscriptionSchema,
+      toolName: 'record_page_transcriptions',
+      maxTokens: VISION_MAX_TOKENS,
+      document: {
+        name: label,
+        format: 'pdf',
+        bytes: batchBytes,
+        pageCount: batch.length,
+      },
+      onSpend: options?.onSpend,
+    });
+
+    if (!result.ok) {
+      if (result.kind === 'max_tokens') {
+        if (batch.length > 1) {
+          const mid = Math.ceil(batch.length / 2);
+          options?.emit?.({
+            type: 'progress',
+            message: `AI vision output limit reached on ${batch.length} pages; splitting into smaller batches.`,
+          });
+          const leftResult = await transcribeBatch(batch.slice(0, mid));
+          if (!leftResult.ok) return leftResult;
+          return transcribeBatch(batch.slice(mid));
+        }
+
+        // Single-page max_tokens: leave byPage unset so the merge step falls back to local text.
+        console.warn(`[civic-zero] AI vision output limit reached on page ${batch[0]}; falling back to locally extracted text.`);
+        options?.emit?.({
+          type: 'progress',
+          message: `AI vision output limit reached on page ${batch[0]}; falling back to locally extracted text.`,
+        });
+        return ok(undefined);
+      }
+      return result;
+    }
+
+    calls.push(result.data.call);
+    options?.onSpend?.(result.data.call);
+    const batchMap = mapBatchTranscriptions(batch, result.data.data.pages);
+    for (const [pageNum, content] of batchMap) byPage.set(pageNum, content);
+
+    options?.emit?.({
+      type: 'progress',
+      message: `Transcribed ${batch.length} visual ${batch.length === 1 ? 'page' : 'pages'} with AI vision.`,
+    });
+    return ok(undefined);
+  };
+
   const worker = async (): Promise<void> => {
     while (next < batches.length && !failure) {
       const batch = batches[next++]!;
-      let batchBytes: Uint8Array;
-      try {
-        batchBytes = await slicePdfPages(sourceDoc, batch);
-      } catch {
-        failure ??= fail(UNREADABLE, 'invalid_pdf');
+      const res = await transcribeBatch(batch);
+      if (!res.ok) {
+        failure ??= res;
         return;
       }
-
-      const label =
-        batch.length === 1
-          ? `${baseName} page ${batch[0]}`
-          : `${baseName} pages ${batch[0]}-${batch[batch.length - 1]}`;
-
-      const result = await callForJson({
-        purpose: 'pdf page transcription',
-        tier: 'fast',
-        system: VISION_SYSTEM,
-        prompt: buildVisionPrompt(batch),
-        schema: VisionTranscriptionSchema,
-        toolName: 'record_page_transcriptions',
-        maxTokens: 4500,
-        document: {
-          name: label,
-          format: 'pdf',
-          bytes: batchBytes,
-          pageCount: batch.length,
-        },
-        onSpend: options?.onSpend,
-      });
-
-      if (!result.ok) {
-        failure ??= result;
-        return;
-      }
-
-      calls.push(result.data.call);
-      options?.onSpend?.(result.data.call);
-      const batchMap = mapBatchTranscriptions(batch, result.data.data.pages);
-      for (const [pageNum, content] of batchMap) byPage.set(pageNum, content);
-
-      options?.emit?.({
-        type: 'progress',
-        message: `Transcribed ${batch.length} visual ${batch.length === 1 ? 'page' : 'pages'} with AI vision.`,
-      });
     }
   };
 

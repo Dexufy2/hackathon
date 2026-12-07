@@ -38,14 +38,14 @@ const DEFINITIONS: Clause[] = [{ id: '1', page: 1, text: '1. Interpretation: hou
 describe('readClauses', () => {
   afterEach(() => { setSendForTests(); });
 
-  it('asks the fast Haiku 4.5 model with 4500 max tokens, prompt caching on system/tools/definitions, and bilingual rules', async () => {
+  it('asks the fast Haiku 4.5 model with 8192 max tokens, prompt caching on system/tools/definitions, and bilingual rules', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);
     const r = await readClauses(CHUNK, { title: 'SKAS 2026', definitions: DEFINITIONS });
     expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] } } });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(input.modelId).toBe(config.models.fast);
-    expect(input.inferenceConfig).toEqual({ maxTokens: 4500 });
+    expect(input.inferenceConfig).toEqual({ maxTokens: 8192 });
 
     // Verify Bedrock prompt caching cachePoints on system, tool schema, and static context prefix
     expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
@@ -137,14 +137,14 @@ describe('rereadClauses', () => {
   const model = fixtureModel(['app']);
   const edited: Clause[] = [{ id: '10', page: 2, text: 'The recipient must acknowledge the SKAS claim request once at an authorised counter.' }];
 
-  it('asks the fast Haiku 4.5 model with 4500 max tokens and prompt caching to read only the edited clauses', async () => {
+  it('asks the fast Haiku 4.5 model with 8192 max tokens and prompt caching to read only the edited clauses', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);
     const r = await rereadClauses(model, edited);
     expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] }, call: { purpose: 'policy rereading' } } });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(input.modelId).toBe(config.models.fast);
-    expect(input.inferenceConfig).toEqual({ maxTokens: 4500 });
+    expect(input.inferenceConfig).toEqual({ maxTokens: 8192 });
     expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
     expect(input.messages?.[0]?.content?.[1]).toEqual({ cachePoint: { type: 'default' } });
     const { system, prompt } = promptsOf(input);

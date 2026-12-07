@@ -83,7 +83,7 @@ export async function readClauses(chunk: Clause[], context: ReadingContext, onSp
     prompt: buildReadPrompt(chunk),
     schema: ReadingChunkSchema,
     toolName: 'record_reading',
-    maxTokens: 4500,
+    maxTokens: 8192,
     onSpend,
   });
 }
@@ -117,7 +117,7 @@ export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpen
     prompt: buildRereadPrompt(edited),
     schema: ReadingChunkSchema,
     toolName: 'record_reading',
-    maxTokens: 4500,
+    maxTokens: 8192,
     onSpend,
   });
 }
