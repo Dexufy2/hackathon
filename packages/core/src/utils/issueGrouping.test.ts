@@ -120,4 +120,23 @@ describe('groupIssues', () => {
     expect(issues.map(i => i.id)).toEqual(['CZ-004', 'CZ-005']);
     expect(issues[0]).toEqual(judgement);
   });
+  it('titles a procedural_barrier blocked journey cleanly', () => {
+    const journey: Journey = {
+      citizenId: 'CZ-0001',
+      version: 1,
+      outcome: 'blocked',
+      steps: [],
+      blockedBy: { ruleId: 'SIM', clauseId: '12', requirement: 'procedural_barrier' },
+    };
+    const issues = groupIssues({ journeys: [journey], model: fixtureModel(['app']), version: 1, previous: [] });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      key: '12:procedural_barrier',
+      kind: 'no_route',
+      severity: 'critical',
+      clauseId: '12',
+      title: 'Clause 12 creates a practical or procedural barrier',
+      witnessIds: ['CZ-0001'],
+    });
+  });
 });

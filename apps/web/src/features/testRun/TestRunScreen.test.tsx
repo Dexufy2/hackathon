@@ -299,4 +299,29 @@ describe('TestRunScreen', () => {
     expect(cell()).not.toBe(before);
     expect(cell()).toHaveFocus();
   });
+
+  it('renders PopulationImpactCard and CitizenBrowser when run has populationImpact and journeys', () => {
+    const people = citizens();
+    const run = runOf(people, {
+      populationImpact: {
+        sampleSize: people.length,
+        totalHouseholds: 500_000,
+        statesIncluded: ['SWK'],
+        dataYear: 2024,
+        overall: {
+          eligible: { pct: 60, households: 300_000, sampleCount: 4 },
+          blocked: { pct: 40, households: 200_000, sampleCount: 3 },
+          notCovered: { pct: 0, households: 0, sampleCount: 0 },
+          unclear: { pct: 0, households: 0, sampleCount: 0 },
+        },
+        byState: [],
+        vulnerableGroups: [],
+      },
+    });
+    render(<TestRunScreen events={[]} run={run} citizens={people} model={MODEL} />);
+    expect(screen.getByRole('region', { name: 'Weighted population impact' })).toBeInTheDocument();
+    expect(screen.getByText('300,000 households')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'All tested citizens' })).toBeInTheDocument();
+    expect(screen.getByText(`Showing 1–${people.length} of ${people.length} citizens`)).toBeInTheDocument();
+  });
 });

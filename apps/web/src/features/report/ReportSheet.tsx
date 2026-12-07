@@ -1,3 +1,5 @@
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
+import { PopulationImpactCard } from '@components/PopulationImpactCard/PopulationImpactCard';
 import { reportWords, shellWords, stepNames } from '@constants/copy';
 import { formatWhen, type NumberedSection } from './reportFormat';
 import { ReportSectionBlock } from './ReportSectionBlock';
@@ -12,10 +14,12 @@ export interface ReportSheetProps {
   versionNumber?: number;
   writtenAt?: string;
   stale: boolean;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 
 /** Draws the sheet: the report's title, the version and when the summary was written, then every section in order. */
-export function ReportSheet({ sections, projectName, versionNumber, writtenAt, stale }: ReportSheetProps) {
+export function ReportSheet({ sections, projectName, versionNumber, writtenAt, stale, populationImpact, impactDelta }: ReportSheetProps) {
   const meta = metaLine(versionNumber, writtenAt);
   return (
     <article
@@ -24,6 +28,7 @@ export function ReportSheet({ sections, projectName, versionNumber, writtenAt, s
     >
       <h2 className="text-report text-ink">{projectName ? reportWords.sheetTitle(projectName) : stepNames.report}</h2>
       {meta && <p className="mt-2 text-meta text-ink-muted">{meta}</p>}
+      {populationImpact && <PopulationImpactCard impact={populationImpact} delta={impactDelta} className="mt-6" />}
       <div className="mt-9">
         {sections.map(({ section, number, headingId }) => (
           <ReportSectionBlock key={headingId} section={section} number={number} headingId={headingId} stale={stale} />

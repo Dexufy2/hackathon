@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
-  ChangeIntent, Issue, IssueStatus, Journey, Outcome, PolicyVersion, Project, RetestResult, Severity, TransitionKind,
+  ChangeIntent, ImpactDelta, Issue, IssueStatus, Journey, Outcome, PolicyVersion, PopulationImpact, Project, RetestResult, Severity, TransitionKind,
 } from '@civic/core';
 import type { ReportFacts, ReportStateIndicator } from '../../services/ai/reportWriter.js';
 
@@ -16,6 +16,8 @@ export interface ReportContext {
   dataSources: string[];
   stateNames: Record<string, string>;
   stateIndicators?: ReportStateIndicator[];
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 export interface SignOff { at: string; what: string }
 // How one citizen moved in a retest. Core's catch-all unchanged_other splits into no_change (the same outcome) and
@@ -45,6 +47,7 @@ export const INTENT_WORDS: Record<ChangeIntent, string> = {
 const SYNTHETIC_LIMIT = 'Every test citizen is synthetic, with a made-up name. None of them is a real person.';
 const LIST_LIMIT = "People built from your own list carry the figures from its rows under made-up names. Nobody's real claim was checked.";
 const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share of households is approximate.';
+const STRATIFIED_LIMIT = 'Projected Malaysian household figures are OpenDOSM-weighted estimates from synthetic stratified citizens, not individual claim records.';
 const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
 const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
 const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
@@ -76,9 +79,11 @@ export function countOutcomes(journeys: Journey[]): Record<Outcome, number> {
  * proposed anyone, and how unknown facts and outcomes were handled. */
 export function buildLimits(project: Project): string[] {
   const mode = project.population?.mode;
+  const hasStratified = project.suite.some((citizen) => citizen.origin === 'stratified');
   const aiProposed = project.suite.some((citizen) => citizen.origin === 'architect');
   return [
     mode === 'private' ? LIST_LIMIT : SYNTHETIC_LIMIT, ...(mode === 'public' ? [DOSM_LIMIT] : []),
+    ...(hasStratified ? [STRATIFIED_LIMIT] : []),
     ...(aiProposed ? [AI_LIMIT] : []), UNKNOWN_LIMIT, RULES_LIMIT,
   ];
 }
@@ -153,6 +158,8 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
     limits: buildLimits(project),
     ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),
+    ...(context.populationImpact ? { populationImpact: context.populationImpact } : {}),
+    ...(context.impactDelta ? { impactDelta: context.impactDelta } : {}),
   };
 }
 

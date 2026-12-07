@@ -1,0 +1,129 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
+import { PopulationImpactCard } from './PopulationImpactCard';
+
+function makeImpact(overrides: Partial<PopulationImpact> = {}): PopulationImpact {
+  return {
+    sampleSize: 100,
+    totalHouseholds: 1_250_000,
+    statesIncluded: ['SGR', 'SWK'],
+    dataYear: 2024,
+    overall: {
+      eligible: { pct: 42.5, households: 531_250, sampleCount: 43 },
+      blocked: { pct: 31.0, households: 387_500, sampleCount: 31 },
+      notCovered: { pct: 16.5, households: 206_250, sampleCount: 16 },
+      unclear: { pct: 10.0, households: 125_000, sampleCount: 10 },
+    },
+    byState: [
+      {
+        state: 'SGR',
+        stateName: 'Selangor',
+        totalHouseholds: 800_000,
+        sampleSize: 60,
+        outcomes: {
+          eligible: { pct: 50.0, households: 400_000, sampleCount: 30 },
+          blocked: { pct: 25.0, households: 200_000, sampleCount: 15 },
+          notCovered: { pct: 15.0, households: 120_000, sampleCount: 9 },
+          unclear: { pct: 10.0, households: 80_000, sampleCount: 6 },
+        },
+      },
+      {
+        state: 'SWK',
+        stateName: 'Sarawak',
+        totalHouseholds: 450_000,
+        sampleSize: 40,
+        outcomes: {
+          eligible: { pct: 29.2, households: 131_250, sampleCount: 13 },
+          blocked: { pct: 41.7, households: 187_500, sampleCount: 16 },
+          notCovered: { pct: 19.2, households: 86_250, sampleCount: 7 },
+          unclear: { pct: 10.0, households: 45_000, sampleCount: 4 },
+        },
+      },
+    ],
+    vulnerableGroups: [
+      {
+        key: 'hardcore_poverty',
+        label: 'Hardcore poverty (Miskin Tegar)',
+        labelBm: 'Miskin Tegar',
+        sampleSize: 12,
+        projectedHouseholds: 95_000,
+        outcomes: {
+          eligible: { pct: 25.0, households: 23_750, sampleCount: 3 },
+          blocked: { pct: 66.7, households: 63_365, sampleCount: 8 },
+          notCovered: { pct: 8.3, households: 7_885, sampleCount: 1 },
+          unclear: { pct: 0, households: 0, sampleCount: 0 },
+        },
+      },
+      {
+        key: 'senior',
+        label: 'Seniors (60+)',
+        labelBm: 'Warga emas',
+        sampleSize: 0,
+        projectedHouseholds: 0,
+        outcomes: {
+          eligible: { pct: 0, households: 0, sampleCount: 0 },
+          blocked: { pct: 0, households: 0, sampleCount: 0 },
+          notCovered: { pct: 0, households: 0, sampleCount: 0 },
+          unclear: { pct: 0, households: 0, sampleCount: 0 },
+        },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+const DELTA: ImpactDelta = {
+  fromVersion: 1,
+  toVersion: 2,
+  eligibleHouseholdsDelta: 12_400,
+  eligiblePctDelta: 4.2,
+  blockedHouseholdsDelta: -8_100,
+  blockedPctDelta: -2.7,
+  notCoveredHouseholdsDelta: -4_300,
+  notCoveredPctDelta: -1.5,
+  unclearHouseholdsDelta: 0,
+  unclearPctDelta: 0,
+  byStateDelta: [],
+};
+
+describe('PopulationImpactCard', () => {
+  it('renders projected percentages, Malaysian household counts, and zero h3 headings', () => {
+    render(<PopulationImpactCard impact={makeImpact()} />);
+    const region = screen.getByRole('region', { name: 'Weighted population impact' });
+    expect(region).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
+    expect(within(region).getByText('From data')).toBeInTheDocument();
+    expect(within(region).getByText('100 citizens · weighted to 1,250,000 Malaysian households · DOSM 2024')).toBeInTheDocument();
+    expect(within(region).getByText('42.5%')).toBeInTheDocument();
+    expect(within(region).getByText('531,250 households')).toBeInTheDocument();
+    expect(within(region).getByText('31.0%')).toBeInTheDocument();
+    expect(within(region).getByText('387,500 households')).toBeInTheDocument();
+  });
+
+  it('renders vulnerable groups with sampleSize > 0 and omits empty groups', () => {
+    render(<PopulationImpactCard impact={makeImpact()} />);
+    expect(screen.getByText('Vulnerable groups')).toBeInTheDocument();
+    expect(screen.getByText('Hardcore poverty (Miskin Tegar)')).toBeInTheDocument();
+    expect(screen.getByText('95,000')).toBeInTheDocument();
+    expect(screen.getByText('66.7%')).toBeInTheDocument();
+    expect(screen.queryByText('Seniors (60+)')).not.toBeInTheDocument();
+  });
+
+  it('renders multi-state breakdown when more than one state is present, and hides it for single-state runs', () => {
+    const { rerender } = render(<PopulationImpactCard impact={makeImpact()} />);
+    expect(screen.getByText('By state')).toBeInTheDocument();
+    expect(screen.getByText('Selangor')).toBeInTheDocument();
+    expect(screen.getByText('Sarawak')).toBeInTheDocument();
+
+    rerender(<PopulationImpactCard impact={makeImpact({ byState: [makeImpact().byState[0]!] })} />);
+    expect(screen.queryByText('By state')).not.toBeInTheDocument();
+  });
+
+  it('renders Before vs. After delta banner when delta is provided', () => {
+    render(<PopulationImpactCard impact={makeImpact()} delta={DELTA} />);
+    expect(screen.getByText('Change from version 1 to version 2')).toBeInTheDocument();
+    expect(screen.getByText('+12,400 eligible households (+4.2 pp)')).toBeInTheDocument();
+    expect(screen.getByText('-8,100 blocked households (-2.7 pp)')).toBeInTheDocument();
+  });
+});

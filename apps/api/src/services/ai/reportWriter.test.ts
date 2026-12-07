@@ -1,4 +1,5 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../config/env.js';
 import { setSendForTests } from '../bedrockService.js';
@@ -155,6 +156,105 @@ describe('writeReport', () => {
     expect(retried).toMatchObject({ ok: true, data: { data: validText } });
     const { prompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
     expect(prompt).toContain('These numbers are not in the facts: 99.');
+  });
+
+  it('accepts Bahasa Melayu text citing populationImpact and impactDelta figures while rejecting fabricated numbers', async () => {
+    const populationImpact: PopulationImpact = {
+      sampleSize: 100,
+      totalHouseholds: 682400,
+      statesIncluded: ['SWK'],
+      overall: {
+        eligible: { pct: 62.5, households: 426500, sampleCount: 62 },
+        blocked: { pct: 25.0, households: 170600, sampleCount: 25 },
+        notCovered: { pct: 10.0, households: 68240, sampleCount: 10 },
+        unclear: { pct: 2.5, households: 17060, sampleCount: 3 },
+      },
+      byState: [
+        {
+          state: 'SWK',
+          stateName: 'Sarawak',
+          totalHouseholds: 682400,
+          sampleSize: 100,
+          outcomes: {
+            eligible: { pct: 62.5, households: 426500, sampleCount: 62 },
+            blocked: { pct: 25.0, households: 170600, sampleCount: 25 },
+            notCovered: { pct: 10.0, households: 68240, sampleCount: 10 },
+            unclear: { pct: 2.5, households: 17060, sampleCount: 3 },
+          },
+        },
+      ],
+      vulnerableGroups: [
+        {
+          key: 'hardcore_poverty',
+          label: 'Hardcore Poverty',
+          labelBm: 'Miskin Tegar',
+          sampleSize: 15,
+          projectedHouseholds: 102360,
+          outcomes: {
+            eligible: { pct: 80.0, households: 81888, sampleCount: 12 },
+            blocked: { pct: 20.0, households: 20472, sampleCount: 3 },
+            notCovered: { pct: 0, households: 0, sampleCount: 0 },
+            unclear: { pct: 0, households: 0, sampleCount: 0 },
+          },
+        },
+        {
+          key: 'senior',
+          label: 'Senior Citizens (60+)',
+          labelBm: 'Warga Emas',
+          sampleSize: 20,
+          projectedHouseholds: 136480,
+          outcomes: {
+            eligible: { pct: 70.0, households: 95536, sampleCount: 14 },
+            blocked: { pct: 30.0, households: 40944, sampleCount: 6 },
+            notCovered: { pct: 0, households: 0, sampleCount: 0 },
+            unclear: { pct: 0, households: 0, sampleCount: 0 },
+          },
+        },
+      ],
+      dataYear: 2024,
+    };
+    const impactDelta: ImpactDelta = {
+      fromVersion: 1,
+      toVersion: 2,
+      eligibleHouseholdsDelta: 68240,
+      eligiblePctDelta: 10.0,
+      blockedHouseholdsDelta: -68240,
+      blockedPctDelta: -10.0,
+      notCoveredHouseholdsDelta: 0,
+      notCoveredPctDelta: 0,
+      unclearHouseholdsDelta: 0,
+      unclearPctDelta: 0,
+      byStateDelta: [
+        { state: 'SWK', stateName: 'Sarawak', eligibleHouseholdsDelta: 68240, blockedHouseholdsDelta: -68240 },
+      ],
+    };
+    const factsWithImpact: ReportFacts = { ...facts, populationImpact, impactDelta };
+
+    const validText = {
+      summary: 'Di Sarawak, 426500 isi rumah (62.5%) Boleh menuntut manakala 170600 isi rumah (25%) Disekat oleh Fasal 10 (CZ-001). Bagi kumpulan Miskin Tegar, 81888 isi rumah (80%) Boleh menuntut dan bagi Warga Emas, 40944 isi rumah (30%) Disekat. Perubahan versi 1 ke versi 2 meningkatkan isi rumah Boleh menuntut sebanyak 68240 (10%).',
+      recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 untuk membantu 40944 isi rumah Warga Emas yang Disekat.'],
+    };
+    const sendValid = vi.fn().mockResolvedValue(reply(validText));
+    setSendForTests(sendValid);
+    const res = await writeReport(factsWithImpact);
+    expect(res).toMatchObject({ ok: true, data: { data: validText } });
+
+    const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toContain('Miskin Tegar');
+    expect(system).toContain('Warga Emas');
+    expect(system).toContain('perbandingan sebelum dan selepas perubahan dasar');
+    expect(prompt).toContain('"totalHouseholds": 682400');
+    expect(prompt).toContain('"labelBm": "Miskin Tegar"');
+    expect(prompt).toContain('"eligibleHouseholdsDelta": 68240');
+
+    const sendForeign = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'Sebanyak 999888 isi rumah di Sarawak terjejas.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(validText));
+    setSendForTests(sendForeign);
+    const retried = await writeReport(factsWithImpact);
+    expect(retried).toMatchObject({ ok: true, data: { data: validText } });
+    const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(retryPrompt).toContain('These numbers are not in the facts: 999888.');
   });
 
   it('fails with the error kind when the call fails', async () => {

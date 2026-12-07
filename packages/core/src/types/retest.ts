@@ -1,4 +1,5 @@
 import type { Outcome } from './journey.js';
+import type { ImpactDelta } from './impact.js';
 
 // Shapes for a retest: how each citizen's outcome moved between two policy versions.
 
@@ -13,4 +14,5 @@ export interface ChangeDecision { citizenId: string; decision: 'approve' | 'reje
 export interface RetestResult {
   fromVersion: number; toVersion: number; transitions: Transition[]; newIssueKeys: string[]; counts: Record<TransitionKind, number>;
   decisions?: ChangeDecision[];                      // the latest one per citizen
+  impactDelta?: ImpactDelta;
 }

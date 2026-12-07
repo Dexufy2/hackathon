@@ -158,6 +158,95 @@ describe('callForJson', () => {
     setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
     expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
   });
+
+  it('routes the sim tier to Nova 2 Lite, prices at $0.30/1M in and $2.50/1M out, and strips cachePoint blocks', async () => {
+    const usage = { inputTokens: 2800, outputTokens: 1400, totalTokens: 4200 };
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 'Halo' }, 'tool_use', usage));
+    setSendForTests(send);
+
+    const r = await callForJson({
+      ...request,
+      purpose: 'citizen simulation',
+      tier: 'sim',
+      cacheSystem: true,
+      cachedContext: 'Policy context for simulation',
+      maxTokens: 4096,
+    });
+    if (!r.ok) throw new Error(r.error);
+
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.modelId).toBe('global.amazon.nova-2-lite-v1:0');
+    // Nova 2 Lite strips cachePoint from system, tools, and messages while preserving cachedContext text.
+    expect(input.system).toEqual([{ text: 'Be kind.' }]);
+    expect(input.toolConfig?.tools).toHaveLength(1);
+    expect(input.messages?.[0]?.content).toEqual([
+      { text: 'Policy context for simulation' },
+      { text: 'Say hello.' },
+    ]);
+    expect(JSON.stringify(input)).not.toContain('cachePoint');
+
+    // Exact Nova 2 Lite cost: (2800/1e6)*0.30 + (1400/1e6)*2.50 = 0.00084 + 0.00350 = 0.00434 USD.
+    const expectedUsd = estimateCost('sim', 2800, 1400);
+    expect(expectedUsd).toBeCloseTo(0.00434, 10);
+    expect(r.data.call.costUsd).toBeCloseTo(0.00434, 10);
+    expect(r.data.call.modelId).toBe('global.amazon.nova-2-lite-v1:0');
+    expect(ledger.totalUsd).toBeCloseTo(0.00434, 10);
+  });
+
+  it('reserves and settles AWS spend with try/finally for the sim tier (both success and failure)', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AUTH_MODE', 'cognito');
+    vi.stubEnv('CIVIC_STORAGE', 'aws');
+    vi.stubEnv('CIVIC_TABLE', 'state');
+    vi.stubEnv('CIVIC_DATA_BUCKET', 'bucket');
+    vi.stubEnv('COGNITO_USER_POOL_ID', 'ap-southeast-5_test');
+    vi.stubEnv('COGNITO_CLIENT_ID', 'client');
+    vi.stubEnv('COGNITO_DOMAIN', 'https://test.invalid');
+
+    const reservations: number[] = [];
+    const settlements: number[] = [];
+    const reserveSpend = vi.fn(async (micros: number) => {
+      reservations.push(micros);
+      return {
+        ok: true as const,
+        data: vi.fn(async (actual: number) => { settlements.push(actual); }),
+      };
+    });
+    vi.doMock('./cloudSpend.js', () => ({ reserveSpend }));
+
+    try {
+      const awsBedrock = await import('./bedrockService.js');
+      const { identity } = await import('./identity.js');
+
+      awsBedrock.setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Sim OK' }, 'tool_use', {
+        inputTokens: 2800,
+        outputTokens: 1400,
+        totalTokens: 4200,
+      })));
+      const okRes = await identity.run({ owner: 'alice', operation: 'job-sim' }, () =>
+        awsBedrock.callForJson({ ...request, tier: 'sim', maxTokens: 4096 }),
+      );
+      expect(okRes.ok).toBe(true);
+      // Actual Nova 2 Lite cost: $0.00434 -> 4340 micros
+      expect(settlements).toEqual([4340]);
+      // Reservation stays tiny (~$0.011 = 11,000 micros)
+      expect(reservations[0]).toBeGreaterThan(4340);
+      expect(reservations[0]).toBeLessThan(20_000);
+
+      // Throttled sim call -> must refund 100% (settle(0))
+      awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
+      const errRes = await identity.run({ owner: 'alice', operation: 'job-sim' }, () =>
+        awsBedrock.callForJson({ ...request, tier: 'sim', maxTokens: 4096 }),
+      );
+      expect(errRes).toMatchObject({ ok: false, kind: 'throttled' });
+      expect(settlements).toEqual([4340, 0]);
+    } finally {
+      vi.doUnmock('./cloudSpend.js');
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
+  });
 });
 
 describe('prompt caching, document blocks, and cache pricing', () => {

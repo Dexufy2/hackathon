@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import {
-  compareVersions, fail, groupIssues, ok, runJourney,
-  type ChangeDecision, type Citizen, type Journey, type PolicyVersion, type Project, type Result, type RetestResult,
+  compareVersions, computeImpactDelta, computePopulationImpact, fail, groupIssues, ok, runJourney,
+  type ChangeDecision, type Citizen, type DataPack, type Journey, type PolicyVersion, type Project, type Result, type RetestResult,
 } from '@civic/core';
+import { loadDataPack } from '../../services/dataPackService.js';
 import { updateProject } from '../../services/projectStore.js';
 
 // Retests and the officer's decisions on them. A retest never calls the AI: it replays the saved suite through runJourney
@@ -38,13 +39,35 @@ function replaySuite(suite: Citizen[], version: PolicyVersion): Journey[] {
 }
 
 /** Replays the whole suite on both versions, compares them, regroups the issues on the newer one and keeps the result. */
-function applyRetest(project: Project, toVersion: number): Result<Project> {
+function applyRetest(project: Project, toVersion: number, dataPack?: DataPack): Result<Project> {
   const pair = findPair(project, toVersion);
   if (!pair.ok) return pair;
   if (project.suite.length === 0) return fail(NO_SUITE, 'conflict');
   const { from, to } = pair.data;
+  const before = replaySuite(project.suite, from);
   const after = replaySuite(project.suite, to);
-  const result = compareVersions({ before: replaySuite(project.suite, from), after, intents: to.intent ?? [] });
+  const compared = compareVersions({ before, after, intents: to.intent ?? [] });
+  let result: RetestResult = compared;
+  if (project.population?.mode === 'public' && dataPack) {
+    const beforeImpact = computePopulationImpact({
+      dataPack,
+      citizens: project.suite,
+      journeys: before,
+      states: project.population.states,
+    });
+    const afterImpact = computePopulationImpact({
+      dataPack,
+      citizens: project.suite,
+      journeys: after,
+      states: project.population.states,
+    });
+    if (beforeImpact && afterImpact) {
+      result = {
+        ...compared,
+        impactDelta: computeImpactDelta(beforeImpact, afterImpact, from.number, to.number),
+      };
+    }
+  }
   // Judgement issues pass through groupIssues untouched; only a full test run regroups them.
   const issues = groupIssues({ journeys: after, model: to.model, version: to.number, previous: project.issues });
   return ok({ ...project, issues, retests: [...project.retests, result] });
@@ -52,7 +75,9 @@ function applyRetest(project: Project, toVersion: number): Result<Project> {
 
 /** Retests the latest confirmed version against the one before it, with no AI call, and appends the result. */
 export async function retest(projectId: string, toVersion: number): Promise<Result<RetestResult>> {
-  const saved = await updateProject(projectId, (project) => applyRetest(project, toVersion));
+  const pack = await loadDataPack();
+  const dataPack = pack.ok ? pack.data : undefined;
+  const saved = await updateProject(projectId, (project) => applyRetest(project, toVersion, dataPack));
   if (!saved.ok) return saved;
   const result = saved.data.retests.at(-1);
   return result ? ok(result) : fail(RETEST_GONE, 'not_found');

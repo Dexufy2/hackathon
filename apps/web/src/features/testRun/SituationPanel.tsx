@@ -1,8 +1,10 @@
 import { useRef } from 'react';
-import type { Citizen, Run } from '@civic/core';
+import type { Citizen, PolicyModel, Run } from '@civic/core';
 import { Pane } from '@components/Pane/Pane';
+import { PopulationImpactCard } from '@components/PopulationImpactCard/PopulationImpactCard';
 import { SituationMap } from '@components/SituationMap/SituationMap';
 import type { SituationCell, SituationKey } from '@domain/situation';
+import { CitizenBrowser } from './CitizenBrowser';
 import { hasTestedCell } from './runView';
 import { SelectedSituation } from './SelectedSituation';
 import { useFocusKeeper } from './useFocusKeeper';
@@ -21,20 +23,27 @@ interface SituationPanelProps {
   onSelect: (cell: SituationCell) => void;
   citizens: Citizen[];
   run?: Run;
+  model?: PolicyModel;
 }
 
 /** Shows the map under its round header, with the chosen situation's citizens below it. */
-export function SituationPanel({ title, cells, runKey, selected, onSelect, citizens, run }: SituationPanelProps) {
+export function SituationPanel({ title, cells, runKey, selected, onSelect, citizens, run, model }: SituationPanelProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   useFocusKeeper(mapRef, sameCell);
   const tested = hasTestedCell(cells);
   const chosen = selected && findCell(cells, selected);
   return (
     <Pane header={<h2 className="text-title text-ink">{title}</h2>} bodyClassName="flex flex-col gap-4">
+      {run?.populationImpact && (
+        <PopulationImpactCard impact={run.populationImpact} delta={run.impactDelta} className="flex-none" />
+      )}
       <div ref={mapRef} className="flex-none">
         <SituationMap key={`${runKey}:${tested ? 'tested' : 'empty'}`} cells={cells} selected={selected} onSelect={onSelect} />
       </div>
       <SelectedSituation cell={chosen} citizens={citizens} run={run} />
+      {run && run.journeys.length > 0 && citizens.length > 0 && (
+        <CitizenBrowser citizens={citizens} run={run} model={model} />
+      )}
     </Pane>
   );
 }

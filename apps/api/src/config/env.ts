@@ -75,9 +75,10 @@ export const config = {
   models: {
     reasoning: 'global.anthropic.claude-sonnet-4-6',
     fast: 'global.anthropic.claude-haiku-4-5-20251001-v1:0',
+    sim: 'global.amazon.nova-2-lite-v1:0',
   },
-  // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out.
-  pricesPerMTok: { reasoning: { in: 3, out: 15 }, fast: { in: 1, out: 5 } },
+  // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out, Nova 2 Lite $0.30 in / $2.50 out.
+  pricesPerMTok: { reasoning: { in: 3, out: 15 }, fast: { in: 1, out: 5 }, sim: { in: 0.30, out: 2.50 } },
   // CIVIC_DATA_DIR lets tests point the project store at a temp folder.
   dataDir: readEnv('CIVIC_DATA_DIR', fileURLToPath(new URL('../../.data', import.meta.url))),
   dataPackPath: fileURLToPath(new URL('../../data/datapack-my.json', import.meta.url)),

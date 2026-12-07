@@ -209,4 +209,34 @@ describe('ReportScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetryLoad).toHaveBeenCalledTimes(1);
   });
+
+  it('renders PopulationImpactCard above the nine report sections without adding any h3 headings', () => {
+    render(
+      <ReportScreen
+        report={{
+          ...WRITTEN,
+          populationImpact: {
+            sampleSize: 100,
+            totalHouseholds: 1_000_000,
+            statesIncluded: ['SGR'],
+            dataYear: 2024,
+            overall: {
+              eligible: { pct: 55.0, households: 550_000, sampleCount: 55 },
+              blocked: { pct: 25.0, households: 250_000, sampleCount: 25 },
+              notCovered: { pct: 15.0, households: 150_000, sampleCount: 15 },
+              unclear: { pct: 5.0, households: 50_000, sampleCount: 5 },
+            },
+            byState: [],
+            vulnerableGroups: [],
+          },
+        }}
+        projectName="SKAS 2026"
+        versionNumber={2}
+      />,
+    );
+    expect(screen.getByRole('region', { name: 'Weighted population impact' })).toBeInTheDocument();
+    expect(screen.getByText('550,000 households')).toBeInTheDocument();
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(titles).toEqual(NINE.map((section, index) => `${index + 1} ${section.title}`));
+  });
 });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fail, ok, type AiCall, type Result } from '@civic/core';
+import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type Result } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
 
 // The AI Report Writer: writes the impact report's summary and recommendations from facts code has already built from
@@ -27,6 +27,8 @@ export interface ReportFacts {
   approvals: string[];
   limits: string[];
   stateIndicators?: ReportStateIndicator[];
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 export interface ReportText { summary: string; recommendations: string[] }
 type SpendLog = (call: AiCall) => void;
@@ -38,8 +40,8 @@ const SYSTEM = `You write the summary and recommendations of an impact report on
 Write BOTH summary and recommendations in clear, formal Bahasa Melayu using active voice and official Malaysian public-policy terminology.
 
 Hard rules:
-1. Use only the facts given. Every number and digit sequence you write must appear in the facts. Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001"). When stateIndicators are present in the facts, you may cite relevant official state context figures and their year, preserving the exact numbers as given.
-2. summary must be one paragraph in Bahasa Melayu of at most five concise sentences: what was tested, the most severe open issues, what the changes fixed or broke, and what was not tested together with any key evidence limit.
+1. Use only the facts given. Every number and digit sequence you write must appear in the facts (write numbers using the exact digit sequences from the facts without adding thousands-separator commas). Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001"). When stateIndicators are present in the facts, you may cite relevant official state context figures and their year, preserving the exact numbers as given. When populationImpact is present in the facts, cite the weighted projected Malaysian household counts (isi rumah), percentages, key state impacts, and vulnerable-group impacts (Miskin Tegar, Warga Emas, Tiada Internet, Penganggur, Bukan Warganegara) using ONLY exact numbers from the facts. When impactDelta is present, cite the perbandingan sebelum dan selepas perubahan dasar (projected household and percentage changes) using ONLY exact numbers from the facts.
+2. summary must be one paragraph in Bahasa Melayu of at most five concise sentences: what was tested (including projected isi rumah impact when populationImpact is present), the most severe open issues, what the changes fixed or broke (including perbandingan sebelum dan selepas perubahan dasar when impactDelta is present), and what was not tested together with any key evidence limit.
 3. recommendations must list one to five concrete next steps in Bahasa Melayu, one sentence each, most important first. Name the exact clause (e.g. Fasal 10) or issue ID (e.g. CZ-001) each recommendation relates to.
 4. Translate English status/outcome terms in the facts using these exact official Bahasa Melayu terms:
    - "Can claim" -> "Boleh menuntut"

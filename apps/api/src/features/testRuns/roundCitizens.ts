@@ -1,16 +1,28 @@
 import {
-  StateCodeSchema, buildFactorCatalogue, casesToCitizens, fail, generatePairwise, levelOf, ok, rowsToCitizens,
-  type Citizen, type Fact, type Factor, type FactKey, type FactorKey, type PolicyModel, type PolicyVersion, type Population,
-  type Project, type Result, type StateCode,
+  StateCodeSchema, buildFactorCatalogue, casesToCitizens, fail, generatePairwise, generateStratifiedCitizens, levelOf, ok,
+  rowsToCitizens,
+  type Citizen, type DataPack, type Fact, type Factor, type FactKey, type FactorKey, type PolicyModel, type PolicyVersion,
+  type Population, type Project, type Result, type StateCode,
 } from '@civic/core';
 import type { ProposedCitizen } from '../../services/ai/testArchitect.js';
+import { loadDataPack } from '../../services/dataPackService.js';
 import { loadRows } from '../../services/uploadStore.js';
 
-// Who each round tests. Round 1 is built by code: every pair of factor levels for a public population, or the
-// officer's own rows for a private one. Rounds 2 and 3, and a discovery round after an edit, turn the AI's proposed
-// levels into citizens through the same citizen factory, so every fact's value and source is set by code, and never 'data'.
+// Who each round tests. Round 1 is built by code: 100 seeded OpenDOSM stratified citizens for a public population
+// (falling back to pairwise only if the data pack is unavailable), or the officer's own rows for a private one.
+// Rounds 2 and 3, and a discovery round after an edit, turn the AI's proposed levels into citizens through the same
+// citizen factory, so every fact's value and source is set by code, and never 'data'.
 
-export interface RunPlan { projectId: string; model: PolicyModel; version: number; states: StateCode[]; factors: Factor[]; firstCitizens: Citizen[] }
+export interface RunPlan {
+  projectId: string;
+  mode: Population['mode'];
+  model: PolicyModel;
+  version: number;
+  states: StateCode[];
+  factors: Factor[];
+  firstCitizens: Citizen[];
+  dataPack?: DataPack;
+}
 export interface CitizenIds { round: number; idPrefix: string; first?: number }
 interface Ready { version: PolicyVersion; population: Population }
 
@@ -54,12 +66,42 @@ export async function planRun(project: Project): Promise<Result<RunPlan>> {
   const ready = checkReady(project);
   if (!ready.ok) return ready;
   const { version: { model, number: version }, population } = ready.data;
-  const first = population.mode === 'public'
-    ? ok(pairwiseCitizens(model, version, population.states))
-    : await rowCitizens(project.id, population.mapping, version);
+  if (population.mode === 'public') {
+    const pack = await loadDataPack();
+    const firstCitizens = pack.ok
+      ? generateStratifiedCitizens({
+        dataPack: pack.data,
+        states: population.states,
+        seed: project.id,
+        version,
+        count: 100,
+        round: 1,
+        idPrefix: idPrefixFor(population.states),
+      })
+      : pairwiseCitizens(model, version, population.states);
+    return ok({
+      projectId: project.id,
+      mode: 'public',
+      model,
+      version,
+      states: population.states,
+      factors: buildFactorCatalogue(model, population.states),
+      firstCitizens,
+      ...(pack.ok ? { dataPack: pack.data } : {}),
+    });
+  }
+  const first = await rowCitizens(project.id, population.mapping, version);
   if (!first.ok) return first;
-  const states = population.mode === 'public' ? population.states : statesIn(model, first.data);
-  return ok({ projectId: project.id, model, version, states, factors: buildFactorCatalogue(model, states), firstCitizens: first.data });
+  const states = statesIn(model, first.data);
+  return ok({
+    projectId: project.id,
+    mode: 'private',
+    model,
+    version,
+    states,
+    factors: buildFactorCatalogue(model, states),
+    firstCitizens: first.data,
+  });
 }
 
 /** Marks a fact assumed where code would mark it from data: a person the AI proposed is never from data. */
@@ -87,8 +129,9 @@ export function proposalsToCitizens(proposals: ProposedCitizen[], plan: RunPlan,
 /** Plans a discovery round on a confirmed version: the states and factors the suite is measured on, and no round 1. */
 export function planDiscovery(project: Project, version: PolicyVersion): RunPlan {
   const { model, number } = version;
+  const mode: Population['mode'] = project.population?.mode ?? 'public';
   const states = project.population?.mode === 'public' ? project.population.states : statesIn(model, project.suite);
-  return { projectId: project.id, model, version: number, states, factors: buildFactorCatalogue(model, states), firstCitizens: [] };
+  return { projectId: project.id, mode, model, version: number, states, factors: buildFactorCatalogue(model, states), firstCitizens: [] };
 }
 
 /** Counts the citizens tested so far by their factor levels, as in "3 × incomeBand below, appAccess usable". */
