@@ -46,33 +46,46 @@ async function expectVisibleFocusOnEveryControl(page: Page): Promise<number> {
   return reached;
 }
 
-test('Home offers the policy document drop, the example and the list, and refuses an unsupported file', async ({ page }, testInfo) => {
+test('Dashboard links to New Policy Check where upload refuses an unsupported file', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Your policy checks' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
-  await expect(page.getByText(READING_USES_AI)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open the SKAS 2026 example' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  const workspaceNav = page.getByRole('navigation', { name: 'Workspace' });
+  await expect(workspaceNav.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Steps' })).toHaveCount(0);
+  await expect(page.getByText('No policy yet')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 2, name: 'Saved policy checks' })).toBeVisible();
-  await expect(page.getByText('Your policy checks will appear here.')).toBeVisible();
+  await expect(page.getByText('No policy checks yet')).toBeVisible();
+
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('home.png') });
+
+  await page.getByRole('link', { name: 'New Policy Check' }).first().click();
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'New Policy Check' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
+  await expect(page.getByText(READING_USES_AI).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /SKAS/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /BUDI MADANI/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /STR & SARA/ })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('not a policy') });
   await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/new$/);
 
   await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
-  await page.screenshot({ path: testInfo.outputPath('home.png') });
+  await page.screenshot({ path: testInfo.outputPath('new-policy-check.png') });
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('a long Your tests list renders all 20 past tests cleanly without horizontal overflow', async ({ page }) => {
+test('a long Saved policy checks list renders all 20 past tests cleanly without horizontal overflow', async ({ page }) => {
   const server = await mockApi(page);
   server.pastTests = seedPastTests(20);
   await page.goto('/');
   await expect(page.getByText('20 policy checks')).toBeVisible();
   const list = page.getByRole('region', { name: 'Saved policy checks' });
-  await expect(list.getByRole('link', { name: /Current step: Population/ })).toHaveCount(20);
+  await expect(list.getByRole('link', { name: /Continue Past welfare policy/ })).toHaveCount(20);
   await expectNoHorizontalOverflow(page);
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
@@ -80,13 +93,12 @@ test('a long Your tests list renders all 20 past tests cleanly without horizonta
 test('confirm stays locked until every question is answered', async ({ page }, testInfo) => {
   const server = await mockApi(page);
 
-  // The example is made on the first press, and the second press opens that same one instead of another copy.
+  // Seed the example via the API, then open it from the Dashboard table.
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open the SKAS 2026 example' }).click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/`));
-  await page.goto('/');
-  await expect(page.getByRole('link', { name: /SKAS 2026 example/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Open the SKAS 2026 example' }).click();
+  await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
+  await page.reload();
+  await expect(page.getByRole('link', { name: /SKAS 2026 example/ }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Continue SKAS 2026 example' }).click();
   // Wait for IssuesRoute's redirect to its first open issue to settle before clicking Prepare.
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
   expect(server.examplesMade, 'examples made').toBe(1);
@@ -100,8 +112,8 @@ test('confirm stays locked until every question is answered', async ({ page }, t
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-example.png') });
 
-  // A fresh upload, whose reading job is mocked, to see the questions.
-  await page.goto('/');
+  // A fresh upload on /new, whose reading job is mocked, to see the questions.
+  await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles(SAMPLE);
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
   const confirm = page.getByRole('button', { name: 'Confirm this reading' });
@@ -166,7 +178,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   const scanned = 'This PDF looks like a scan. Please upload a PDF with selectable text.';
   const server = await mockApi(page);
   server.refuseNextUpload = scanned;
-  await page.goto('/');
+  await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles({ ...SAMPLE, name: 'scan.pdf' });
 
   // Home hands the refusal to Prepare, which says why and offers another file, saying its reading uses AI.
@@ -189,5 +201,35 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   await (await chooser).setFiles(SAMPLE);
   await expect(page.getByText('13 of 13 clauses read')).toBeVisible();
   await expect(page.getByText(scanned)).toHaveCount(0);
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('Policy Selection starts a ready-to-use Malaysian policy and Back to Workspace returns to searchable Dashboard', async ({ page }) => {
+  const server = await mockApi(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'New Policy Check' }).first().click();
+  await expect(page).toHaveURL(/\/new$/);
+
+  await page.getByRole('button', { name: /Sarawak Basic Necessities Contribution Policy \(SKAS\)/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
+
+  const rail = page.locator('aside[data-surface="rail"]');
+  await expect(rail.getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute('href', '/');
+  await expect(rail.getByRole('navigation', { name: 'Steps' })).toBeVisible();
+  await expect(rail.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0);
+
+  await rail.getByRole('link', { name: 'Back to Workspace' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+
+  const search = page.getByRole('searchbox', { name: 'Search policy checks' });
+  await search.fill('skas');
+  await expect(page.getByText('Showing 1 of 1 policy check')).toBeVisible();
+
+  await search.fill('zzz');
+  await expect(page.getByText('Showing 0 of 1 policy check')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).last().click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('1 policy check')).toBeVisible();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });

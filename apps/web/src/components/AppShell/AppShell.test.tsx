@@ -49,11 +49,17 @@ describe('AppShell', () => {
     expect(screen.getByText('Spent so far: not known')).toBeInTheDocument();
   });
 
-  it('puts the rail on the blue rail surface with the app name linking home', () => {
+  it('puts the rail on the blue rail surface with the app name linking home and no sub-line when projectName is null', () => {
     renderShell({ projectName: null });
     expect(screen.getByRole('link', { name: 'Civic Zero' })).toHaveAttribute('href', '/');
-    expect(screen.getByText('No policy check open')).toBeInTheDocument();
+    expect(screen.queryByText('No policy check open')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Steps' }).closest('[data-surface="rail"]')).not.toBeNull();
+  });
+
+  it('omits the policy pill when policy is undefined', () => {
+    renderShell({ policy: undefined });
+    expect(screen.queryByText(/Policy version/)).not.toBeInTheDocument();
+    expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
   });
 
   it('shows the signed-in account with a sign-out button', () => {

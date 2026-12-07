@@ -3,6 +3,7 @@ import { Outlet, useParams } from 'react-router';
 import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
+import { BackToWorkspaceLink, OpenCheckName } from '@components/WorkspaceNav/WorkspaceNav';
 import { shellWords, stepNames, stepOrder } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
@@ -14,7 +15,8 @@ import { policyPillOf, spendPillOf } from './topBarFacts';
 import { useCurrentStep } from './useCurrentStep';
 import { useTopBarSlots } from './useTopBarSlots';
 
-// The frame of an open project: loads it, works out the rail, and hands the screen the project, the step states and
+// The frame of an open project (assessment mode): loads it, works out the rail (Back to Workspace, the policy check's
+// name and its seven steps), and hands the screen the project, the step states and
 // the top bar's two settable parts through the router's Outlet. A reload keeps the screen mounted, so text the officer
 // typed survives it.
 
@@ -39,7 +41,7 @@ export function ProjectLayout() {
 
   return (
     <AppShell
-      projectName={project?.name ?? null}
+      projectName={null}
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
       title={stepNames[current]}
       status={statusLine ?? project?.name}
@@ -50,7 +52,13 @@ export function ProjectLayout() {
       revealKey={`${projectId ?? ''}/${current}`}
       // Until the project arrives the rail shows plain names, not six "Locked" lines. A new key once it arrives, so
       // the steps it unlocks on load don't play the unlock motion.
-      rail={<StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} current={current} states={steps} loading={!project} />}
+      rail={
+        <>
+          <BackToWorkspaceLink />
+          <OpenCheckName name={project?.name ?? null} />
+          <StepNav key={project?.id ?? 'loading'} projectId={project?.id ?? null} current={current} states={steps} loading={!project} />
+        </>
+      }
     >
       {context ? <Outlet context={context} /> : <ProjectMessage error={error} onRetry={() => void reload()} />}
     </AppShell>

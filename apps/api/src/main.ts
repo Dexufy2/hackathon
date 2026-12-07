@@ -16,6 +16,7 @@ if (serverSettings.serveWeb && existsSync(join(serverSettings.webBundle, 'index.
   app.all('/api/*', (c) => c.notFound());
   app.get('*', serveStatic({ root: serverSettings.webBundle }));
   app.get('/projects/*', serveStatic({ root: serverSettings.webBundle, path: 'index.html' }));
+  app.get('/new', serveStatic({ root: serverSettings.webBundle, path: 'index.html' }));
 }
 
 const server = serve({ fetch: app.fetch, port: serverSettings.port, hostname: serverSettings.host }, (info) => {

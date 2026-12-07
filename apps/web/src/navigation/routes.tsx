@@ -1,12 +1,12 @@
 import { Suspense, type ComponentType } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import {
-  FirstStepRedirect, HomeLayout, HomeRoute, IssueDetailRoute, IssuesRoute, PopulationRoute, PrepareRoute,
-  ProjectLayout, RefineRoute, ReportRoute, RetestRoute, RouteError, TestRunRoute,
+  FirstStepRedirect, HomeLayout, HomeRoute, IssueDetailRoute, IssuesRoute, NewPolicyCheckRoute, PopulationRoute,
+  PrepareRoute, ProjectLayout, RefineRoute, ReportRoute, RetestRoute, RouteError, TestRunRoute,
 } from './lazyDoors';
 import { RouteLoading } from './RouteLoading';
 
-// Every URL of the app. Home is "/"; an open project is /projects/:id with one child route per step, and the step key
+// Every URL of the app. The global workspace is "/" (the Dashboard) and "/new" (Policy Selection); an open project is /projects/:id with one child route per step, and the step key
 // in each route's handle tells the shell which step is current. A bare /projects/:id opens the first step left to do.
 // Both are layout routes, so the shell stays. Each element is loaded lazily (lazyDoors.ts), so a screen's own work
 // stays inside its feature folder and never edits this file. A screen that fails to load or draw shows RouteError in
@@ -41,7 +41,10 @@ export const routes: RouteObject[] = [
     path: '/',
     element: shell(HomeLayout),
     errorElement: shellFailed,
-    children: [{ index: true, element: screen(HomeRoute), errorElement: screenFailed }],
+    children: [
+      { index: true, element: screen(HomeRoute), errorElement: screenFailed },
+      { path: 'new', element: screen(NewPolicyCheckRoute), errorElement: screenFailed },
+    ],
   },
   {
     path: '/projects/:id',

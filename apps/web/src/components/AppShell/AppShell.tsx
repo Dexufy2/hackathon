@@ -6,7 +6,7 @@ import { useScreenReveal } from '@components/Motion/useScreenReveal';
 import { shellWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 
-// The frame every screen sits in: a sticky blue step rail on desktop (or compact top band on narrower viewports),
+// The frame every screen sits in: a sticky blue rail (workspace navigation or the seven steps) on desktop (or compact top band on narrower viewports),
 // a sticky context bar with the screen title and status/spend pills, and a natural-scrolling workspace container.
 // Pure presentation: everything it shows arrives as props.
 
@@ -18,12 +18,15 @@ export interface RunCostPill { usd: number; label?: string }
 export interface RailAccount { email: string | null; onSignOut: () => void }
 
 export interface AppShellProps {
+  /** A line under the brand in the rail header; null shows none. The open policy check names itself in the rail. */
   projectName: string | null;
   /** A short line above the title placing the screen, as in "Step 4 of 7". */
   eyebrow?: string;
   title: string;
   status?: string;
-  policy: PolicyPill | null;
+  /** The policy version pill inside a policy check; null says "No policy yet", and left out there is no pill at all,
+   * as on the global workspace screens. */
+  policy?: PolicyPill | null;
   spend: SpendPill | null;
   runCost?: RunCostPill | null;
   /** Optional key that plays a subtle workspace reveal when switching steps. */
@@ -58,9 +61,11 @@ export function AppShell({ projectName, eyebrow, title, status, policy, spend, r
             <BrandMark size={MARK_SIZE} className="shrink-0" />
             {shellWords.appName}
           </Link>
-          <p className="min-w-0 truncate text-meta text-rail-soft rail:mt-1.5 rail:pl-10" title={projectName ?? shellWords.noProjectOpen}>
-            {projectName ?? shellWords.noProjectOpen}
-          </p>
+          {projectName !== null && (
+            <p className="min-w-0 truncate text-meta text-rail-soft rail:mt-1.5 rail:pl-10" title={projectName}>
+              {projectName}
+            </p>
+          )}
         </div>
         {rail}
         {account && <div className="rail:mt-auto"><AccountCard account={account} /></div>}
@@ -76,10 +81,12 @@ export function AppShell({ projectName, eyebrow, title, status, policy, spend, r
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 rail:shrink-0 rail:flex-nowrap">
-            <Pill icon={FileText}>
-              {policy && <StatusDot ok={policy.confirmed} />}
-              {policyText(policy)}
-            </Pill>
+            {policy !== undefined && (
+              <Pill icon={FileText}>
+                {policy && <StatusDot ok={policy.confirmed} />}
+                {policyText(policy)}
+              </Pill>
+            )}
             {runCost && <Pill icon={Receipt}><RunCostText runCost={runCost} /></Pill>}
             <Pill icon={Wallet}>
               {spend ? <SpendText spend={spend} /> : shellWords.spendNotKnown}
