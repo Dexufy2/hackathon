@@ -36,7 +36,11 @@ async function persist(project: Project, previous?: string) {
   const large = Buffer.byteLength(body) > 300_000;
   if (large) await writeObject(path, project);
   await db.send(new PutCommand({
-    TableName, Item: { ...key(projectKey(id)), revision, ...(large ? { path } : { body }), summary: { id, name, createdAt, isExample } },
+    TableName,
+    Item: {
+      ...key(projectKey(id)), revision, ...(large ? { path } : { body }),
+      ...(project.deletedAt ? { deletedAt: project.deletedAt } : { summary: { id, name, createdAt, isExample } }),
+    },
     ConditionExpression: previous ? 'revision = :previous' : 'attribute_not_exists(pk)',
     ...(previous && { ExpressionAttributeValues: { ':previous': previous } }),
   }));
@@ -46,12 +50,14 @@ export const cloudProjects: ProjectRepository = {
   async loadProject(id) {
     try {
       const record = await item(projectKey(id));
-      return record ? ok(await visibleProject(record)) : missing();
+      return record && !record.deletedAt ? ok(await visibleProject(record)) : missing();
     } catch (cause) { return failFromError(cause); }
   },
   async saveProject(project) {
     try {
-      await persist(project, (await item(projectKey(project.id)))?.revision);
+      const record = await item(projectKey(project.id));
+      if (record?.deletedAt) return missing();
+      await persist(project, record?.revision);
       return ok(true);
     } catch (cause) { return failFromError(cause); }
   },
@@ -59,7 +65,7 @@ export const cloudProjects: ProjectRepository = {
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
         const record = await item(projectKey(id));
-        if (!record) return missing();
+        if (!record || record.deletedAt) return missing();
         const updated = change(await visibleProject(record));
         if (updated.ok) await persist(updated.data, record.revision);
         return updated;
@@ -71,7 +77,7 @@ export const cloudProjects: ProjectRepository = {
   },
   async listProjects() {
     try {
-      const records = (await partition('PROJECT#', 'summary')).map((r) => r.summary as ProjectSummary);
+      const records = (await partition('PROJECT#', 'summary')).flatMap((r) => r.summary ? [r.summary as ProjectSummary] : []);
       return ok(records.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch (cause) { return failFromError(cause); }
   },

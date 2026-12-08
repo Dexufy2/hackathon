@@ -79,12 +79,12 @@ test('Dashboard links to New Policy Check where upload refuses an unsupported fi
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('Workspace shows three recent policies and opens the complete library', async ({ page }, testInfo) => {
+test('Workspace shows five recent policies and opens the complete library', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   server.pastTests = seedPastTests(20);
   await page.goto('/');
   const recent = page.getByRole('region', { name: 'Recent policies' });
-  await expect(recent.getByRole('row')).toHaveCount(4);
+  await expect(recent.getByRole('row')).toHaveCount(6);
   await expect(page.getByRole('region', { name: 'Continue working' }).getByRole('link', { name: 'Select population' })).toBeVisible();
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }]) {
     await page.setViewportSize(viewport);
@@ -95,8 +95,17 @@ test('Workspace shows three recent policies and opens the complete library', asy
   await expect(page.getByRole('heading', { level: 1, name: 'All policies' })).toBeVisible();
   await expect(page.getByText('20 policy checks')).toBeVisible();
   const list = page.getByRole('region', { name: 'Saved policy checks' });
-  await expect(list.getByRole('link', { name: /Continue Past welfare policy/ })).toHaveCount(20);
+  await expect(list.getByRole('link', { name: /Past welfare policy/ })).toHaveCount(20);
   await expectNoHorizontalOverflow(page);
+  await list.getByRole('button', { name: 'Actions for Past welfare policy 20' }).click();
+  await page.getByRole('menuitem', { name: 'Delete policy' }).click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete policy?' });
+  await expect(confirmation).toBeVisible();
+  await expect(page).toHaveURL(/\/policies$/);
+  await confirmation.getByRole('button', { name: 'Delete policy' }).click();
+  await expect(list.getByRole('link', { name: 'Past welfare policy 20', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Workspace', exact: true })).toBeVisible();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 

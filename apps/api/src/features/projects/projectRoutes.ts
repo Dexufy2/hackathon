@@ -1,5 +1,6 @@
+import { ok } from '@civic/core';
 import { Hono } from 'hono';
-import { createProject, listProjects, loadProject } from '../../services/projectStore.js';
+import { createProject, listProjects, loadProject, updateProject } from '../../services/projectStore.js';
 import { createExample } from './exampleSeed.js';
 import { projectResponse } from '../../utils/projectResponse.js';
 
@@ -38,4 +39,11 @@ projectRoutes.get('/', async (c) => {
 projectRoutes.get('/:id', async (c) => {
   const loaded = await loadProject(c.req.param('id'));
   return loaded.ok ? c.json(projectResponse(loaded.data)) : c.json({ error: loaded.error }, statusFor(loaded.kind));
+});
+
+projectRoutes.post('/:id/delete', async (c) => {
+  const deleted = await updateProject(c.req.param('id'), (project) => ok({ ...project, deletedAt: new Date().toISOString() }));
+  return deleted.ok || deleted.kind === 'not_found'
+    ? c.json(true)
+    : c.json({ error: deleted.error }, statusFor(deleted.kind));
 });

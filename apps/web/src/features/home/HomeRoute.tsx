@@ -8,5 +8,5 @@ export function HomeRoute() {
   const library = useLocation().pathname.replace(/\/$/, '') === '/policies';
   return library
     ? <TestList tests={list.tests} status={list.status} onRetry={list.reload} />
-    : <HomeScreen tests={list.tests} listStatus={list.status} onRetryList={list.reload} />;
+    : <HomeScreen tests={list.tests} listStatus={list.status} onRetryList={list.reload} onDeleted={list.reload} />;
 }

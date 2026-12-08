@@ -1,17 +1,21 @@
+import { useState } from 'react';
 import { ArrowRight, Ellipsis, FileText } from 'lucide-react';
-import { DropdownMenu } from 'radix-ui';
+import { AlertDialog, DropdownMenu } from 'radix-ui';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@components/ui/button';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
+import { deleteProject } from '@services/projectApi';
 import { stepNames, stepOrder } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { policiesByModified } from './policyCheckSearch';
 import type { TestListStatus, TestRow } from './useTestList';
 
 export interface HomeScreenProps {
   tests: TestRow[];
   listStatus: TestListStatus;
   onRetryList: () => void;
+  onDeleted?: () => void;
 }
 
 const surface = 'rounded-[10px] border border-hairline bg-panel';
@@ -99,7 +103,22 @@ function FeaturedPolicy({ row }: { row: TestRow }) {
   );
 }
 
-function RecentRow({ row }: { row: TestRow }) {
+function RecentRow({ row, onDeleted }: { row: TestRow; onDeleted?: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const remove = async () => {
+    setDeleting(true);
+    setError('');
+    const result = await deleteProject(row.id);
+    setDeleting(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setConfirm(false);
+    onDeleted?.();
+  };
   const navigate = useNavigate();
   const facts = row.facts?.dashboard;
   const modified = facts?.modified ?? row.createdAt;
@@ -134,21 +153,36 @@ function RecentRow({ row }: { row: TestRow }) {
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content align="end" sideOffset={5} className="z-30 min-w-36 rounded-lg border border-hairline bg-panel p-1 text-sm shadow-sm">
-              <DropdownMenu.Item className="cursor-pointer rounded px-3 py-2 outline-none data-highlighted:bg-subtle" onSelect={() => void navigate(href)}>Open policy</DropdownMenu.Item>
-              {row.facts?.hasReport && <DropdownMenu.Item className="cursor-pointer rounded px-3 py-2 outline-none data-highlighted:bg-subtle" onSelect={() => void navigate(`/projects/${encodeURIComponent(row.id)}/report`)}>View report</DropdownMenu.Item>}
+              <DropdownMenu.Item className="cursor-pointer rounded px-3 py-2 text-[#B42318] outline-none data-highlighted:bg-subtle" onSelect={() => { setError(''); setConfirm(true); }}>Delete policy</DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
+        <AlertDialog.Root open={confirm} onOpenChange={(open) => { if (!deleting) setConfirm(open); }}>
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay className="fixed inset-0 z-30 bg-ink/40" />
+            <AlertDialog.Content className="fixed top-1/2 left-1/2 z-40 w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-panel border border-hairline bg-panel p-6 text-left shadow-lg">
+              <AlertDialog.Title className={heading}>Delete policy?</AlertDialog.Title>
+              <AlertDialog.Description className="mt-2 text-sm text-ink-muted">
+                {row.name} and its assessment will be removed from your workspace.
+              </AlertDialog.Description>
+              {error && <p role="alert" className="mt-3 text-sm text-[#B42318]">{error}</p>}
+              <div className="mt-5 flex justify-end gap-2">
+                <AlertDialog.Cancel asChild><Button variant="outline" disabled={deleting}>Cancel</Button></AlertDialog.Cancel>
+                <Button variant="destructive" onClick={() => void remove()} disabled={deleting}>{deleting ? 'Deleting…' : 'Delete policy'}</Button>
+              </div>
+            </AlertDialog.Content>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       </td>
     </tr>
   );
 }
 
-export function HomeScreen({ tests, listStatus, onRetryList }: HomeScreenProps) {
-  const byModified = [...tests].sort((a, b) => (b.facts?.dashboard?.modified ?? b.createdAt).localeCompare(a.facts?.dashboard?.modified ?? a.createdAt));
+export function HomeScreen({ tests, listStatus, onRetryList, onDeleted }: HomeScreenProps) {
+  const byModified = policiesByModified(tests);
   const unfinished = byModified.filter((row) => row.facts && !row.facts.hasReport);
   const featured = unfinished.sort((a, b) => (b.lastOpened ?? '').localeCompare(a.lastOpened ?? ''))[0];
-  const recent = byModified.filter((row) => row.id !== featured?.id).slice(0, 3);
+  const recent = byModified.filter((row) => row.id !== featured?.id).slice(0, 5);
   const loading = listStatus === 'loading' || tests.some((row) => row.detail === 'loading');
 
   return (
@@ -167,22 +201,28 @@ export function HomeScreen({ tests, listStatus, onRetryList }: HomeScreenProps) 
           {listStatus === 'ready' && <Link to="/policies" className="inline-flex items-center gap-2 text-sm font-semibold text-signboard hover:underline">View all policies ({tests.length}) <ArrowRight aria-hidden="true" className="size-4" /></Link>}
         </div>
         {loading ? <div className={surface}><LoadingRows rows={3} className="p-5" /></div> : recent.length > 0 ? (
-          <div className={surface}>
-            <table className="w-full text-left text-sm text-ink">
-              <thead className="bg-[#F1F3F6] text-xs font-semibold text-ink-muted">
-                <tr>
-                  <th scope="col" className="rounded-tl-[9px] px-5 py-3">Policy</th>
-                  <th scope="col" className="px-4 py-3">Progress</th>
-                  <th scope="col" className="px-4 py-3">Unresolved issues</th>
-                  <th scope="col" className="px-4 py-3">Last modified</th>
-                  <th scope="col" className="rounded-tr-[9px] px-5 py-3 text-right">Management</th>
-                </tr>
-              </thead>
-              <tbody>{recent.map((row) => <RecentRow key={row.id} row={row} />)}</tbody>
-            </table>
-          </div>
+          <PolicyTable rows={recent} onDeleted={onDeleted} />
         ) : listStatus === 'ready' && <p className={cn(surface, 'px-6 py-5 text-sm text-ink-muted')}>No other recent policies.</p>}
       </section>
+    </div>
+  );
+}
+
+export function PolicyTable({ rows, onDeleted }: { rows: TestRow[]; onDeleted?: () => void }) {
+  return (
+    <div className={surface}>
+      <table className="w-full text-left text-sm text-ink">
+        <thead className="bg-[#F1F3F6] text-xs font-semibold text-ink-muted">
+          <tr>
+            <th scope="col" className="rounded-tl-[9px] px-5 py-3">Policy</th>
+            <th scope="col" className="px-4 py-3">Progress</th>
+            <th scope="col" className="px-4 py-3">Unresolved issues</th>
+            <th scope="col" className="px-4 py-3">Last modified</th>
+            <th scope="col" className="rounded-tr-[9px] px-5 py-3 text-right">Management</th>
+          </tr>
+        </thead>
+        <tbody>{rows.map((row) => <RecentRow key={row.id} row={row} onDeleted={onDeleted} />)}</tbody>
+      </table>
     </div>
   );
 }

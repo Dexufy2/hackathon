@@ -76,10 +76,10 @@ function dashboardFacts(project: Project): NonNullable<PolicyCheckFacts['dashboa
     action = 'View report';
   } else if (tested && project.amendmentDraft) {
     step = 'refine';
-    action = 'Review amendments';
+    action = 'Review';
   } else if (tested && version > 1 && !results) {
     step = latest?.confirmedAt ? 'retest' : 'refine';
-    action = latest?.confirmedAt ? 'Retest policy' : 'Review amendments';
+    action = latest?.confirmedAt ? 'Retest policy' : 'Review';
   } else if (tested && results) {
     step = 'retest';
     action = 'Compare results';
@@ -91,7 +91,7 @@ function dashboardFacts(project: Project): NonNullable<PolicyCheckFacts['dashboa
     action = actions[step];
   }
   const population = project.population;
-  const scope = population?.mode === 'private' ? population.fileName : population?.states.map((state) => stateNames[state]).join(', ');
+  const scope = population?.mode === 'private' ? population.fileName : publicScope(population?.states ?? []);
   const modified = [
     project.createdAt, project.report?.at, project.amendmentDraft?.at,
     ...project.versions.map((entry) => entry.confirmedAt),
@@ -105,4 +105,17 @@ function dashboardFacts(project: Project): NonNullable<PolicyCheckFacts['dashboa
     states: deriveStepStates(project, step),
     critical: project.issues.filter((issue) => issue.severity === 'critical' && OPEN_ISSUE_STATUSES.includes(issue.status)).length,
   };
+}
+
+const eastMalaysia = new Set(['SBH', 'SWK', 'LBN']);
+
+function publicScope(states: Extract<NonNullable<Project['population']>, { mode: 'public' }>['states']) {
+  const distinct = [...new Set(states)];
+  const east = distinct.filter((state) => eastMalaysia.has(state)).length;
+  if (distinct.length === Object.keys(stateNames).length || (distinct.length > 2 && east > 0 && east < distinct.length)) {
+    return 'National · Whole Malaysia';
+  }
+  if (east === 3) return 'East Malaysia';
+  if (distinct.length > 2) return 'Peninsular Malaysia';
+  return distinct.map((state) => stateNames[state]).join(', ');
 }
