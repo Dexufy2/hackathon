@@ -202,7 +202,7 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(screen.getByText('12 of 15 testable scenarios tested')).toBeInTheDocument();
     expect(screen.getByText('5 scenarios cannot be measured with the available data')).toBeInTheDocument();
     expect(screen.getByText(/Clause 2: Recipients must be citizens living in the state\./)).toBeInTheDocument();
-    expect(screen.getByText(/Citizenship and place of residence cannot be written as checkable rules/)).toBeInTheDocument();
+    expect(screen.queryByText(/Citizenship and place of residence cannot be written as checkable rules/)).not.toBeInTheDocument();
   });
 
   it('opens the methodology on the Population impact tab, with a sortable group table', async () => {

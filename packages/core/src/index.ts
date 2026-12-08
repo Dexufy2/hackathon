@@ -3,7 +3,7 @@ export type { Result } from './types/result.js';
 export { ok, fail } from './types/result.js';
 
 export type {
-  ClauseId, Clause, Channel, NumField, Condition, PolicyRule, ClauseStatus,
+  ClauseId, Clause, Channel, NumField, Condition, ChoiceCondition, PolicyRule, ClauseStatus,
   ClauseReading, Question, PolicyModel, ReadingChunk,
 } from './types/policy.js';
 export {
@@ -12,12 +12,12 @@ export {
 } from './types/policy.js';
 
 export type {
-  StateCode, HouseholdType, FactKey, FactValue, Fact,
+  StateCode, HouseholdType, Citizenship, FactKey, FactValue, Fact,
   AgeBand, EmploymentStatus, PovertyStatus, CitizenStateContext, CitizenProfile,
   Citizen, CitizenProposal,
 } from './types/citizen.js';
 export {
-  StateCodeSchema, HouseholdTypeSchema, FactKeySchema, FactValueSchema, FactSchema,
+  StateCodeSchema, HouseholdTypeSchema, CitizenshipSchema, FactKeySchema, FactValueSchema, FactSchema,
   AgeBandSchema, EmploymentStatusSchema, PovertyStatusSchema, CitizenStateContextSchema, CitizenProfileSchema,
   CitizenSchema, CitizenProposalSchema,
 } from './types/citizen.js';
@@ -62,11 +62,13 @@ export type { ChunkOptions } from './utils/clauseChunker.js';
 export { estimateTokens, estimateClauseTokens, chunkClauses, splitChunkInHalf } from './utils/clauseChunker.js';
 export type { ReadingCheck } from './utils/readingCheck.js';
 export { verifyQuote, checkReading } from './utils/readingCheck.js';
-export { evaluateEligibility, findRoute } from './utils/rulesEngine.js';
+export { evaluateEligibility, findRoute, splitEligibility } from './utils/rulesEngine.js';
 export { runJourney } from './utils/journeyRunner.js';
 export { fixtureModel, fixtureCitizens } from './utils/testFixtures.js';
 export type { SkasRun, SkasRunAnswer, SkasRunIssue } from './utils/skasRunFixture.js';
 export { skasRun } from './utils/skasRunFixture.js';
+export type { ModelledRules } from './utils/unmodelledRules.js';
+export { noteNotModelled, settleStatus, splitUnmodelled } from './utils/unmodelledRules.js';
 export type { GuardedSteps } from './utils/channelEvidence.js';
 export { guardStepChannels, isDeadlineOnly, namesChannel } from './utils/channelEvidence.js';
 export type { PairwiseFactor } from './utils/pairwise.js';
@@ -90,7 +92,7 @@ export type { ResolveInput, OutcomeSummary } from './utils/issueResolution.js';
 export { resolveIssueOutcomes, applyIssueOutcomes, countRegressions, summarizeOutcomes } from './utils/issueResolution.js';
 export type { VersionRow, BarrierSide, BarrierComparison } from './utils/versionHistory.js';
 export { statusInVersion, versionHistory, compareBarriers } from './utils/versionHistory.js';
-export { FACT_LABELS } from './utils/factLabels.js';
+export { CITIZENSHIP_NAMES, FACT_LABELS, STATE_NAMES } from './utils/factLabels.js';
 export type { ShareRange, HouseholdRange } from './utils/impactEstimate.js';
 export { estimateShareBelow, estimateHouseholds } from './utils/impactEstimate.js';
 export type { PolicyDomain, StateIndicator } from './utils/policyDomains.js';

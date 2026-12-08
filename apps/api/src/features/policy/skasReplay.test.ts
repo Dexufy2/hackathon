@@ -130,6 +130,36 @@ describe('the SKAS sample run, replayed through the channel guard', () => {
     expect(confirmed.data.model.readings.find((reading) => reading.clauseId === '4')?.status).toBe('unclear');
   });
 
+  it('Prepare answers: lists the K-status requirement of clause 2 as not modelled instead of asking to reword it', async () => {
+    const asked: Question = {
+      id: 'Q1', clauseId: '2', text: "We couldn't match our reading of clause 2 to its words. What does it require?",
+      answer: { kind: 'clarify', text: 'A Malaysian citizen with a K-status MyKad living in Sarawak, on the STR 2026 list.' },
+    };
+    const model: PolicyModel = { family: 'household_cash_aid', clauses: skasRun.clausesV1, readings: V1_READINGS, rules: skasRun.rulesV1, questions: [asked] };
+    const project = await saveProject(model);
+    mockApplyAnswers.mockResolvedValue(ok({ data: skasRun.answersClause2, call: fakeCall('policy answers') }));
+    const confirmed = await confirmReading(project.id);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    expect(idsIn(confirmed.data.model.rules, '2')).toEqual(['R2b']);
+    const reading = confirmed.data.model.readings.find((candidate) => candidate.clauseId === '2');
+    expect(reading).toMatchObject({ status: 'rule', ruleIds: ['R2b'] });
+    expect(reading?.notModelled).toEqual([skasRun.answersClause2.rules[0]?.quote]);
+  });
+
+  it('Prepare answers: keeps clause 2 as citizenship and state conditions everyone must meet, with the MyKad not modelled', async () => {
+    const asked: Question = { id: 'Q1', clauseId: '2', text: 'What does clause 2 require?', answer: { kind: 'clarify', text: 'Citizens living in Sarawak.' } };
+    const model: PolicyModel = { family: 'household_cash_aid', clauses: skasRun.clausesV1, readings: V1_READINGS, rules: skasRun.rulesV1, questions: [asked] };
+    const project = await saveProject(model);
+    const [stored, list] = skasRun.answersClause2.rules;
+    const r2a = { ...stored, kind: 'eligibility', requiredForAll: true, conditions: [{ field: 'citizenship', op: 'in', values: ['citizen'] }, { field: 'state', op: 'in', values: ['SWK'] }] } as PolicyRule;
+    const reading = { ...skasRun.answersClause2.readings[0], notModelled: ['A MyKad bearing the K status (Anak Sarawak)'] } as ClauseReading;
+    mockApplyAnswers.mockResolvedValue(ok({ data: { rules: [r2a, list as PolicyRule], readings: [reading] }, call: fakeCall('policy answers') }));
+    const confirmed = await confirmReading(project.id);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    expect(confirmed.data.model.rules.find((rule) => rule.id === 'R2a')).toMatchObject({ requiredForAll: true, conditions: r2a.kind === 'eligibility' ? r2a.conditions : [] });
+    expect(confirmed.data.model.readings.find((candidate) => candidate.clauseId === '2')?.notModelled).toEqual(['A MyKad bearing the K status (Anak Sarawak)']);
+  });
+
   it('Prepare answers: keeps a channel the officer named in answer to the redeem question', async () => {
     const asked: Question = {
       id: 'Q1', clauseId: '4',

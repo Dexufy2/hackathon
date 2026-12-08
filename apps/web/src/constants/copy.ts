@@ -1,4 +1,4 @@
-import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
+import type { ChangeIntent, Citizenship, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
 
 // The UI word table: the only names the screens use for core's keys (build plan, Section 1).
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
@@ -163,6 +163,8 @@ export const factValueWords = {
 export const householdTypeWords: Record<HouseholdType, string> = {
   married: 'Married', single_parent: 'Single parent', widowed: 'Widowed', divorced: 'Divorced', single: 'Single',
 };
+
+export const citizenshipWords: Record<Citizenship, string> = { citizen: 'Malaysian citizen', non_citizen: 'Not a citizen' };
 
 export const stateNames: Record<StateCode, string> = {
   JHR: 'Johor', KDH: 'Kedah', KTN: 'Kelantan', MLK: 'Melaka', NSN: 'Negeri Sembilan', PHG: 'Pahang', PRK: 'Perak',
@@ -760,6 +762,8 @@ export const prepareWords = {
   confirmInterpretation: 'Confirm interpretation',
   editInterpretation: 'Edit interpretation',
   proposedReading: 'Proposed reading',
+  /** Requirements of a clause no rule can check, so no test checks them. */
+  notModelled: 'Not tested, the data cannot check it',
   noRules: 'No rules were extracted from this policy.',
   ruleFrom: (clauseId: string) => `From clause ${clauseId}`,
   basedOn: 'Based on',
@@ -830,7 +834,13 @@ export const prepareWords = {
 export const ruleFactWords = {
   kinds: { eligibility: 'Eligibility', list_required: 'Recipient list', step: 'Step', deadline: 'Deadline' },
   category: 'Category',
-  fields: { householdIncome: 'Household income', age: 'Age', eligibleChildren: 'Eligible children', householdType: 'Household type' },
+  fields: {
+    householdIncome: 'Household income', age: 'Age', eligibleChildren: 'Eligible children', householdType: 'Household type',
+    citizenship: 'Citizenship', state: 'Lives in',
+  },
+  /** Shown on a rule everyone covered must meet, whatever their category. */
+  appliesTo: 'Applies to',
+  everyone: 'Everyone covered',
   onList: 'Recipient list',
   required: 'Required',
   appeal: 'Appeal allowed',
@@ -857,8 +867,11 @@ export const ruleWords = {
     '==': (value: string) => `exactly ${value}`,
   },
   householdIs: (types: string) => `household is ${types}`,
+  citizenshipIs: (values: string) => `citizenship is ${values}`,
+  livesIn: (states: string) => `lives in ${states}`,
   or: 'or',
   whoQualifies: (category: string, conditions: string) => `Who qualifies (${category}): ${conditions}.`,
+  requiredOfAll: (category: string, conditions: string) => `Everyone covered must meet (${category}): ${conditions}.`,
   onList: 'Only people on the recipient list can claim.',
   appeal: { yes: 'An appeal is allowed.', no: 'No appeal.', unknown: 'Whether an appeal is allowed is unknown.' },
   step: (order: number, name: string, channels: string) => `Step ${order}, ${name}: ${channels}.`,

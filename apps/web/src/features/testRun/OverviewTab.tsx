@@ -140,17 +140,17 @@ function AffectedGroups({ impact }: { impact: PopulationImpact }) {
   );
 }
 
-/** What the run could not apply: clauses with no checkable rule, and the two fields the rule format lacks. */
+/** What the run could not apply: clauses with no checkable rule, and requirements no fact can check. Nothing when none. */
 export function Limits({ unmodelled }: { unmodelled: UnmodelledClause[] }) {
+  if (unmodelled.length === 0) return null;
   return (
     <Section title={w.limitsHeading}>
       <div className="grid gap-2 rounded-panel border border-side-effect/30 bg-side-effect-tint/60 px-4 py-3.5">
         <p className="text-table text-ink">{w.limitsLead}</p>
         <ul className="grid list-disc gap-1 pl-5 text-table text-ink">
-          {unmodelled.map((clause) => (
-            <li key={clause.clauseId}>{w.clauseLimit(clause.clauseId, clause.summary)}</li>
+          {unmodelled.map((clause, index) => (
+            <li key={`${clause.clauseId}-${index}`}>{w.clauseLimit(clause.clauseId, clause.summary)}</li>
           ))}
-          <li>{w.schemaLimit}</li>
         </ul>
       </div>
     </Section>

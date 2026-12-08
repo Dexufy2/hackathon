@@ -29,7 +29,6 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
     ...(impact ? [w.limits.caveat] : []),
     w.limits.assumed,
     ...unmodelled.map((clause) => overviewWords.clauseLimit(clause.clauseId, clause.summary)),
-    overviewWords.schemaLimit,
     ...(run.status === 'incomplete' ? [w.limits.incomplete] : []),
   ];
 

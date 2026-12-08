@@ -84,6 +84,12 @@ export function ClauseCard({ ref, ...props }: ClauseCardProps) {
             <span className="text-ink">{answerText(question)}</span>
           </p>
         ))}
+        {(reading?.notModelled?.length ?? 0) > 0 && (
+          <p className="max-w-policy text-table text-ink-muted">
+            {`${prepareWords.notModelled}: `}
+            <span className="text-ink">{reading?.notModelled?.join('; ')}</span>
+          </p>
+        )}
       </section>
 
       {rules.length > 0 && (

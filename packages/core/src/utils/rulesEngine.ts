@@ -1,9 +1,9 @@
 import type { Citizen, FactKey } from '../types/citizen.js';
-import { HouseholdTypeSchema } from '../types/citizen.js';
+import { HouseholdTypeSchema, StateCodeSchema } from '../types/citizen.js';
 import type { Journey } from '../types/journey.js';
-import type { Channel, ClauseId, Condition, PolicyRule } from '../types/policy.js';
+import type { Channel, ChoiceCondition, ClauseId, Condition, NumField, PolicyRule } from '../types/policy.js';
 import type { Unknown } from './factReader.js';
-import { readChoice, readFlag, readNumber } from './factReader.js';
+import { readChoice, readCitizenship, readFlag, readNumber } from './factReader.js';
 
 // The rules engine: decides each policy rule for one citizen with three values, pass, fail or
 // unknown. It reads a fact only when a rule needs it, so a fact the policy never asks about
@@ -16,7 +16,7 @@ export interface RuleVerdict { result: Check; via?: Channel; unknownCause?: Unkn
 export interface ConditionCheck { condition: Condition; result: Check; actual: number | string }
 export interface CategoryCheck { result: Check; checks: ConditionCheck[]; unknownFact?: FactKey }
 
-export type NumCondition = Exclude<Condition, { field: 'householdType' }>;
+export type NumCondition = Extract<Condition, { field: NumField }>;
 type Usability = { state: 'yes' | 'no' | 'policy_unclear' } | { state: 'fact_unknown'; factKey: FactKey };
 
 const COMPARE: Record<NumCondition['op'], (actual: number, limit: number) => boolean> = {
@@ -60,12 +60,19 @@ function anyOf(results: Check[]): Check {
   return results.includes('unknown') ? 'unknown' : 'fail';
 }
 
+/** Reads the word a choice condition compares: household type, citizenship or state. */
+function readChoiceField(condition: ChoiceCondition, citizen: Citizen): string {
+  if (condition.field === 'citizenship') return readCitizenship(citizen);
+  if (condition.field === 'state') return readChoice(citizen, 'state', StateCodeSchema.options);
+  return readChoice(citizen, 'householdType', HouseholdTypeSchema.options);
+}
+
 /** Checks one eligibility condition against the citizen's facts. */
 function checkCondition(condition: Condition, citizen: Citizen): ConditionCheck {
-  if (condition.field === 'householdType') {
-    const actual = readChoice(citizen, 'householdType', HouseholdTypeSchema.options);
-    const result = toCheck(actual === 'unknown' ? actual : condition.values.includes(actual));
-    return { condition, result, actual };
+  if (condition.op === 'in') {
+    const actual = readChoiceField(condition, citizen);
+    const listed: readonly string[] = condition.values;
+    return { condition, result: toCheck(actual === 'unknown' ? actual : listed.includes(actual)), actual };
   }
   const actual = readNumber(citizen, condition.field);
   const result = toCheck(actual === 'unknown' ? actual : COMPARE[condition.op](actual, condition.value));
@@ -80,16 +87,25 @@ export function checkCategory(rule: RuleOfKind<'eligibility'>, citizen: Citizen)
   return result === 'unknown' && unknownFact ? { result, checks, unknownFact } : { result, checks };
 }
 
-/** Decides who is covered: categories are OR, conditions inside a category are AND. */
+/** Splits eligibility rules into those everyone must meet and the categories, of which one is enough. */
+export function splitEligibility(rules: PolicyRule[]): { required: RuleOfKind<'eligibility'>[]; categories: RuleOfKind<'eligibility'>[] } {
+  const all = rulesOfKind(rules, 'eligibility');
+  return { required: all.filter(rule => rule.requiredForAll === true), categories: all.filter(rule => rule.requiredForAll !== true) };
+}
+
+/** Decides who is covered: every rule required of all must hold (AND), and then one category (OR); conditions are AND. */
 export function evaluateEligibility(rules: PolicyRule[], citizen: Citizen):
   { result: Check; failed?: { ruleId: string; clauseId: ClauseId }; unknownFact?: FactKey } {
-  const categories = rulesOfKind(rules, 'eligibility');
-  const [first] = categories;
-  if (!first) return { result: 'pass' };
-  const checks = categories.map(rule => checkCategory(rule, citizen));
-  const result = anyOf(checks.map(check => check.result));
-  if (result === 'fail') return { result, failed: { ruleId: first.id, clauseId: first.clauseId } };
-  const unknownFact = checks.find(check => check.unknownFact)?.unknownFact;
+  const { required, categories } = splitEligibility(rules);
+  const requiredChecks = required.map(rule => ({ rule, check: checkCategory(rule, citizen) }));
+  const categoryChecks = categories.map(rule => ({ rule, check: checkCategory(rule, citizen) }));
+  const anyCategory = categories.length === 0 ? 'pass' : anyOf(categoryChecks.map(({ check }) => check.result));
+  const result = allOf([...requiredChecks.map(({ check }) => check.result), anyCategory]);
+  if (result === 'fail') {
+    const failed = requiredChecks.find(({ check }) => check.result === 'fail')?.rule ?? categories[0];
+    return failed ? { result, failed: { ruleId: failed.id, clauseId: failed.clauseId } } : { result };
+  }
+  const unknownFact = [...requiredChecks, ...categoryChecks].find(({ check }) => check.unknownFact)?.check.unknownFact;
   return result === 'unknown' && unknownFact ? { result, unknownFact } : { result };
 }
 

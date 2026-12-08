@@ -105,11 +105,13 @@ export function changeName(result: RetestResult): string {
   return `V${result.fromVersion} to V${result.toVersion}`;
 }
 
-/** Lists the clauses the latest confirmed reading couldn't test: those with no rule, and those still unclear. */
+/** Lists what the latest confirmed reading couldn't test: each requirement no rule can check, clauses with no rule, and
+ * those still unclear. */
 export function untestedClauses(project: Project): string[] {
   return (latestConfirmed(project)?.model.readings ?? []).flatMap((reading) => {
-    if (reading.status === 'no_rule') return [`Clause ${reading.clauseId} has no rule a computer can check.`];
-    return reading.status === 'unclear' ? [`Clause ${reading.clauseId} is still unclear.`] : [];
+    const unmodelled = (reading.notModelled ?? []).map((item) => `Clause ${reading.clauseId} requires something the data can't check, so it was not tested: ${item}`);
+    if (reading.status === 'no_rule') return unmodelled.length > 0 ? unmodelled : [`Clause ${reading.clauseId} has no rule a computer can check.`];
+    return [...(reading.status === 'unclear' ? [`Clause ${reading.clauseId} is still unclear.`] : []), ...unmodelled];
   });
 }
 

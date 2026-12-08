@@ -1,4 +1,5 @@
-import type { Citizen, FactKey, FactValue } from '../types/citizen.js';
+import type { Citizen, Citizenship, FactKey, FactValue } from '../types/citizen.js';
+import { CitizenshipSchema } from '../types/citizen.js';
 
 // Defensive readers for citizen facts. A fact's value is not typed by its key, so each reader
 // accepts only the shape it expects: a missing fact, the string 'unknown', or a value of the
@@ -27,4 +28,10 @@ export function readFlag(citizen: Citizen, key: FactKey): boolean | Unknown {
 export function readChoice<T extends string>(citizen: Citizen, key: FactKey, choices: readonly T[]): T | Unknown {
   const value = readRaw(citizen, key);
   return choices.find(choice => choice === value) ?? 'unknown';
+}
+
+/** Reads citizenship: the citizenship fact, else the citizen's data profile, as saved suites from before the fact have it. */
+export function readCitizenship(citizen: Citizen): Citizenship | Unknown {
+  const fact = readChoice(citizen, 'citizenship', CitizenshipSchema.options);
+  return fact === 'unknown' ? citizen.profile?.citizenship ?? 'unknown' : fact;
 }

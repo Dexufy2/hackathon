@@ -1,5 +1,5 @@
 import {
-  checkReading, guardStepChannels, verifyQuote,
+  checkReading, guardStepChannels, noteNotModelled, settleStatus, splitUnmodelled, verifyQuote,
   type Clause, type ClauseId, type ClauseReading, type PolicyModel, type PolicyRule,
   type Question, type ReadingCheck, type ReadingChunk,
 } from '@civic/core';
@@ -26,10 +26,8 @@ function firstPerClause(readings: ClauseReading[]): ClauseReading[] {
   return [...byClause.values()];
 }
 
-/** Tells whether a rule can be kept: its quote is word for word in its clause, and an eligibility rule has a condition. */
+/** Tells whether a rule can be kept: its quote is word for word in its clause. */
 function isSoundRule(rule: PolicyRule, clauseText: string): boolean {
-  // A category with no conditions would cover everyone, so the AI's reading would decide outcomes.
-  if (rule.kind === 'eligibility' && rule.conditions.length === 0) return false;
   return rule.quote.trim() !== '' && verifyQuote(rule.quote, clauseText);
 }
 
@@ -38,6 +36,12 @@ function checkRules(chunk: Clause[], rules: PolicyRule[]): { kept: PolicyRule[];
   const texts = new Map(chunk.map((clause) => [clause.id, clause.text]));
   const kept = rules.filter((rule) => isSoundRule(rule, texts.get(rule.clauseId) ?? ''));
   return { kept, unsound: rules.filter((rule) => !kept.includes(rule)).map((rule) => rule.clauseId) };
+}
+
+/** Lists in a reading the requirements of its clause that no rule can check, and settles its status from the rules kept. */
+function withUnmodelled(reading: ClauseReading, unmodelled: PolicyRule[], kept: PolicyRule[]): ClauseReading {
+  const noted = noteNotModelled(reading, unmodelled.filter((rule) => rule.clauseId === reading.clauseId).map((rule) => rule.quote));
+  return { ...noted, status: settleStatus(noted, kept.some((rule) => rule.clauseId === reading.clauseId)) };
 }
 
 /** Drops a reading's misquotes and marks it unclear when any quote or rule of its clause failed a check. */
@@ -83,14 +87,18 @@ function officerWords(answers: Question[], step: Step): string {
 }
 
 /** Keeps only what the AI said about these clauses: one reading each, exact quotes, sound rules, steps whose channels
- * their words name, no answers; asks about doubts. On Prepare, a Clarify answer that names a step counts as its words. */
+ * their words name, no answers; asks about doubts. A rule that checks nothing goes to its reading's not-modelled list,
+ * never to a question. On Prepare, a Clarify answer that names a step counts as its words. */
 export function cleanChunk(chunk: Clause[], raw: ReadingChunk, answers: Question[] = []): CleanedChunk {
   const check = checkReading(chunk, raw.readings);
   const rules = checkRules(chunk, inChunk(chunk, raw.rules));
-  const guarded = guardStepChannels(rules.kept, (step) => officerWords(answers, step));
+  const modelled = splitUnmodelled(rules.kept);
+  const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, step));
   const misread = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
   const doubtful = new Set([...misread, ...guarded.unrouted.map((step) => step.clauseId)]);
-  const readings = firstPerClause(inChunk(chunk, raw.readings)).map((reading) => doubtReading(reading, check.badQuotes, doubtful));
+  const readings = firstPerClause(inChunk(chunk, raw.readings))
+    .map((reading) => withUnmodelled(reading, modelled.unmodelled, guarded.rules))
+    .map((reading) => doubtReading(reading, check.badQuotes, doubtful));
   const questions = inChunk(chunk, raw.questions).map(({ answer: _answer, ...question }) => question);
   const routes = guarded.unrouted.map(routeQuestion);
   const doubts = askAboutUnclear(readings.filter((reading) => doubtful.has(reading.clauseId)), [...questions, ...routes], unmatchedQuestion);
@@ -141,11 +149,12 @@ export function uniqueRuleIds(rules: PolicyRule[]): PolicyRule[] {
   });
 }
 
-/** Points each reading at its clause's rules; a "rule" reading left with none becomes unclear. */
+/** Points each reading at its clause's rules; a "rule" reading left with none becomes unclear, or no rule when every
+ * requirement it has is listed as not modelled. */
 export function linkRules(readings: ClauseReading[], rules: PolicyRule[]): ClauseReading[] {
   return readings.map((reading) => {
     const ruleIds = rules.filter((rule) => rule.clauseId === reading.clauseId).map((rule) => rule.id);
-    return { ...reading, ruleIds, status: reading.status === 'rule' && ruleIds.length === 0 ? 'unclear' : reading.status };
+    return { ...reading, ruleIds, status: settleStatus(reading, ruleIds.length > 0) };
   });
 }
 
