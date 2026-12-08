@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router';
 
-export const chapters = ['Population intelligence', 'Artificial intelligence', 'Policy intelligence'] as const;
+export const chapters = ['Mathematical intelligence', 'Artificial intelligence', 'Policy intelligence'] as const;
 
 export function useShowcasePage() {
   const [params, setParams] = useSearchParams();

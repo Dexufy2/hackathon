@@ -1,0 +1,526 @@
+/* Page 02, the Intelligence Atlas. Every rule is scoped under .atlas so nothing here reaches another page.
+   Sizes follow the owner's reference (an 820px-wide panel): 1cqi is a hundredth of the panel's width, so a reference
+   size of n px is n / 8.2 cqi, capped by the viewport's height where the panel is short. */
+
+.atlas {
+  container-type: inline-size;
+  --pad-x: clamp(1.25rem, 2.7cqi, 2rem);
+  --pad-y: clamp(1.125rem, min(2.9cqi, 4.2vh), 2rem);
+  --atlas-ease: cubic-bezier(.16, 1, .3, 1);
+  --atlas-ink: #dce8f4;
+  --atlas-line: #bbd5ef;
+  --atlas-blue: #123f69;
+}
+
+/* Figures in the platform sans. Both app faces draw a slashed zero, which reads as code; Page 01 does the same. */
+.atlas-digits,
+.atlas-figure {
+  font-family: system-ui, sans-serif;
+  font-variant-numeric: lining-nums;
+}
+
+/* Stage: institutional blue with a soft radial lift behind the landscape. */
+.atlas-stage {
+  background: radial-gradient(ellipse closest-side at 50% 56%, #28669a, var(--atlas-blue));
+}
+
+/* Whatever the camera brings close slides under the header's fade, never over its text. The scrim repeats the stage's
+   own background, so it is invisible until something passes beneath it. */
+.atlas-scrim {
+  background: inherit;
+  mask-image: linear-gradient(#000 calc(var(--head) - 8px), transparent calc(var(--head) + 28px));
+}
+
+.atlas-eyebrow {
+  color: var(--color-ink-muted);
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .14em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.atlas-eyebrow-stage {
+  color: var(--atlas-line);
+}
+
+.atlas-headline {
+  margin-top: clamp(.375rem, 1.2vh, .75rem);
+  font-size: clamp(2rem, min(4.6cqi, 6.1vh), 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.atlas-subtitle {
+  margin-top: clamp(.375rem, 1vh, .625rem);
+  color: var(--atlas-ink);
+  font-size: clamp(.9375rem, min(1.46cqi, 2.1vh), 1.1875rem);
+  line-height: 1.35;
+}
+
+.atlas-wordmark {
+  font-size: clamp(1rem, 1.6cqi, 1.375rem);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+}
+
+.atlas-note {
+  margin-top: .375rem;
+  color: color-mix(in oklab, var(--color-rail-soft) 90%, var(--atlas-blue));
+  font-size: .75rem;
+  line-height: 1rem;
+}
+
+/* Landscape */
+
+/* Anything that grows into place grows from its own centre, not from the stage's corner. */
+.atlas-enter,
+.atlas-enter-quick {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.atlas-camera {
+  transform-origin: 0 0;
+  transition: transform 750ms var(--atlas-ease);
+}
+
+.atlas-part {
+  transition: opacity 420ms ease;
+}
+
+.atlas-part.is-dim {
+  opacity: .16;
+}
+
+.atlas-rings ellipse {
+  fill: none;
+  stroke: var(--atlas-line);
+  stroke-opacity: .12;
+}
+
+.atlas-stream {
+  fill: none;
+  stroke: var(--atlas-line);
+  stroke-width: 1;
+  transition: stroke-opacity 420ms ease;
+}
+
+.atlas-streams-inputs .atlas-stream { stroke-opacity: .2; }
+.atlas-streams-swarm .atlas-stream { stroke-opacity: .24; }
+.atlas-streams-findings .atlas-stream { stroke-opacity: .38; }
+.atlas-streams.is-lit .atlas-stream { stroke-opacity: .6; }
+
+.atlas-card {
+  fill: rgb(255 255 255 / .07);
+  stroke: var(--atlas-line);
+  stroke-opacity: .5;
+}
+
+.atlas-doc,
+.atlas-doc-line,
+.atlas-doc-ink {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.atlas-doc-line {
+  stroke-opacity: .7;
+}
+
+.atlas-doc-ink {
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.atlas-card-label,
+.atlas-findings-label,
+.atlas-station,
+.atlas-station-note {
+  font-family: var(--font-ui);
+}
+
+.atlas-card-label {
+  fill: #fff;
+  font-weight: 500;
+}
+
+.atlas-citizen {
+  fill: var(--atlas-ink);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.atlas-spoke {
+  fill: none;
+  stroke: var(--atlas-line);
+  stroke-opacity: .3;
+  stroke-width: 1;
+}
+
+.atlas-part.is-lit .atlas-spoke {
+  stroke-opacity: .5;
+}
+
+.atlas-core {
+  fill: var(--atlas-ink);
+}
+
+.atlas-edge {
+  fill: var(--atlas-blue);
+  stroke: var(--atlas-ink);
+  stroke-width: 1.5;
+}
+
+.atlas-findings {
+  fill: #fff;
+}
+
+.atlas-findings-line,
+.atlas-findings-ink {
+  fill: none;
+  stroke: #729cc2;
+}
+
+.atlas-findings-ink {
+  stroke: var(--color-signboard);
+}
+
+.atlas-findings-label {
+  fill: var(--color-signboard);
+  font-weight: 700;
+}
+
+.atlas-unclear circle {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.4;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.atlas-unclear .atlas-unclear-dot {
+  fill: #fff;
+  stroke: none;
+}
+
+.atlas-unclear.is-shown circle {
+  opacity: 1;
+}
+
+.atlas-station {
+  fill: var(--atlas-ink);
+  font-weight: 500;
+  letter-spacing: .12em;
+}
+
+.atlas-station-note {
+  fill: color-mix(in oklab, var(--color-rail-soft) 86%, var(--atlas-blue));
+  font-size: 11px;
+}
+
+.atlas-stations {
+  transition: opacity 300ms ease;
+}
+
+.atlas-stations.is-hidden {
+  opacity: 0;
+}
+
+.atlas-hit {
+  fill: transparent;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.atlas-reticle path {
+  fill: none;
+  stroke: #fff;
+  stroke-opacity: .85;
+  stroke-width: 1.2;
+}
+
+/* On a narrow stage the landscape is a picture of the run; the inspector below carries every word of it. */
+.atlas-compact text {
+  display: none;
+}
+
+/* One-shot activations: signals run along a stream once, glints settle on the nodes a step lights. */
+
+.atlas-signal {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: .08 1.2;
+  stroke-dashoffset: .08;
+  opacity: 0;
+}
+
+.atlas-glint {
+  fill: #fff;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.atlas-glint-ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.atlas-draw {
+  fill: none;
+}
+
+.atlas-scan {
+  stroke: #fff;
+  stroke-opacity: .55;
+  stroke-width: 1;
+  opacity: 0;
+}
+
+/* Inspector: three columns on white, divided by inset hairlines, no cards. */
+
+.atlas-column {
+  position: relative;
+  padding: clamp(.875rem, min(2cqi, 2.6vh), 1.375rem) var(--pad-x) clamp(.75rem, min(1.8cqi, 2.2vh), 1.25rem);
+}
+
+.atlas-column + .atlas-column::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--pad-x) auto;
+  border-top: 1px solid var(--color-hairline);
+}
+
+@media (min-width: 900px) {
+  .atlas-column + .atlas-column::before {
+    inset: 13% auto 14% 0;
+    border-top: 0;
+    border-left: 1px solid var(--color-hairline);
+  }
+}
+
+.atlas-layer {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.atlas-layer:hover {
+  background: var(--color-panel-hover);
+}
+
+.atlas-layer[aria-pressed="true"] {
+  background: var(--color-selected);
+}
+
+.atlas-layer:focus-visible {
+  outline-offset: -4px;
+}
+
+.atlas-layer-row {
+  display: flex;
+  margin-top: clamp(.5rem, 1.4vh, .875rem);
+  align-items: flex-end;
+  gap: clamp(1rem, 2.6cqi, 1.75rem);
+}
+
+/* The figure's line box is trimmed to the cap height so it sits on its labels' baseline. */
+.atlas-figure {
+  color: var(--color-signboard);
+  font-size: clamp(2.75rem, min(5.6cqi, 7.6vh), 4.25rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+}
+
+.atlas-layer-name {
+  display: block;
+  color: var(--color-ink);
+  font-size: clamp(1rem, min(1.83cqi, 2.6vh), 1.3125rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.atlas-layer-tagline {
+  display: block;
+  margin-top: .125rem;
+  color: var(--color-ink-muted);
+  font-size: var(--text-meta);
+  line-height: 1.125rem;
+}
+
+.atlas-layer-caption {
+  display: block;
+  color: color-mix(in oklab, var(--color-ink-muted) 82%, #fff);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+
+.atlas-layer-action {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  margin-top: auto;
+  padding-top: clamp(.5rem, 1.4vh, .875rem);
+  color: var(--color-signboard);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.atlas-layer:hover .atlas-layer-action {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.atlas-purpose {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.atlas-purpose-body {
+  margin-top: clamp(.25rem, .9vh, .625rem);
+}
+
+.atlas-purpose-title {
+  color: var(--color-signboard);
+  font-size: clamp(1.375rem, min(2.8cqi, 3.9vh), 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.atlas-purpose-text {
+  max-width: 60ch;
+  margin-top: .375rem;
+  color: var(--color-ink-muted);
+  font-size: var(--text-meta);
+  line-height: 1.125rem;
+  text-wrap: pretty;
+}
+
+.atlas-purpose-caption {
+  margin-top: .25rem;
+  color: color-mix(in oklab, var(--color-ink-muted) 82%, #fff);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+
+.atlas-counter {
+  min-width: 2.5rem;
+  color: var(--color-ink-muted);
+  font-size: .75rem;
+  text-align: center;
+}
+
+.atlas-control {
+  display: inline-grid;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: var(--radius-tag);
+  color: var(--color-signboard);
+  cursor: pointer;
+}
+
+.atlas-control-text {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: 0 .5rem;
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.atlas-control:hover:not([aria-disabled="true"]) {
+  background: var(--color-selected);
+}
+
+.atlas-control[aria-disabled="true"] {
+  color: var(--color-control);
+  cursor: default;
+}
+
+/* Motion. Everything above is the settled state; the entrance and activations only run when motion is welcome. */
+
+@keyframes atlas-rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes atlas-emerge {
+  from { opacity: 0; transform: scale(.25); }
+}
+
+@keyframes atlas-fade {
+  from { opacity: 0; }
+}
+
+@keyframes atlas-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes atlas-signal {
+  0% { stroke-dashoffset: .08; opacity: 1; }
+  88% { opacity: 1; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
+}
+
+@keyframes atlas-glint {
+  0% { opacity: 0; transform: scale(2.4); }
+  45% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes atlas-ring {
+  from { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes atlas-reticle {
+  from { opacity: 0; transform: scale(1.08); }
+}
+
+@keyframes atlas-scan {
+  0% { opacity: 0; transform: translateX(0); }
+  12%, 85% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(var(--travel)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .atlas[data-entering] .atlas-head { animation: atlas-rise 600ms var(--atlas-ease) both; }
+  .atlas[data-entering] .atlas-brand { animation: atlas-rise 600ms var(--atlas-ease) 120ms both; }
+  .atlas[data-entering] .atlas-enter { animation: atlas-emerge 440ms var(--atlas-ease) var(--d, 0ms) both; }
+  .atlas[data-entering] .atlas-enter-quick { animation: atlas-emerge 300ms var(--atlas-ease) var(--d, 0ms) both; }
+  .atlas[data-entering] .atlas-enter-fade { animation: atlas-fade 420ms ease var(--d, 0ms) both; }
+  .atlas[data-entering] .atlas-enter-draw { stroke-dasharray: 1; animation: atlas-draw 480ms var(--atlas-ease) var(--d, 0ms) both; }
+
+  .atlas-signal { animation: atlas-signal 520ms cubic-bezier(.45, 0, .25, 1) var(--d, 0ms) both; }
+  .atlas-glint { animation: atlas-glint 620ms var(--atlas-ease) var(--d, 0ms) both; }
+  .atlas-glint-ring { animation: atlas-ring 520ms var(--atlas-ease) var(--d, 0ms) both; }
+  .atlas-draw { stroke-dasharray: 1; animation: atlas-draw 520ms var(--atlas-ease) var(--d, 0ms) both; }
+  .atlas-reticle { transform-box: fill-box; transform-origin: center; animation: atlas-reticle 520ms var(--atlas-ease) 260ms both; }
+  .atlas-scan { animation: atlas-scan 900ms cubic-bezier(.45, 0, .25, 1) var(--d, 0ms) both; }
+}
+
+/* Reduced motion: no camera travel, no entrance, no travelling signals. Glints and highlights still show the chosen
+   step, as a change of state rather than a movement. */
+@media (prefers-reduced-motion: reduce) {
+  .atlas-camera { transition: none; }
+  .atlas-signal,
+  .atlas-scan { display: none; }
+}
