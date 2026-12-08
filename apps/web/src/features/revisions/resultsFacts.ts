@@ -34,7 +34,7 @@ export function remainingIssueIds(outcomes: readonly IssueOutcome[]): string[] {
 
 export interface Headline { title: string; detail: string; tone: 'success' | 'warning' }
 
-/** Writes the headline: how many targeted issues the version resolved, then whether any regression was found. */
+/** Writes the headline: how many targeted issues the version resolved, then whether anything got worse. */
 export function headlineOf(project: Project, result: RetestResult, outcomes: readonly IssueOutcome[], summary: OutcomeSummary): Headline {
   const targeted = targetedIssueIds(project, result);
   const fixed = targeted.filter((id) => outcomes.find((outcome) => outcome.issueId === id)?.verdict === 'fixed');
@@ -43,9 +43,17 @@ export function headlineOf(project: Project, result: RetestResult, outcomes: rea
   if (targeted.length > 0 && fixed.length === targeted.length) title = resultsWords.headlineResolved(fixed.length, allCritical);
   else if (fixed.length > 0) title = resultsWords.headlinePartial(fixed.length, targeted.length);
   else title = resultsWords.headlineNone(result.toVersion);
-  const detail = summary.regressions === 0 ? resultsWords.noRegressions : resultsWords.regressions(summary.regressions);
-  const tone = targeted.length > 0 && fixed.length === targeted.length && summary.regressions === 0 ? 'success' : 'warning';
-  return { title, detail, tone };
+  const tone = targeted.length > 0 && fixed.length === targeted.length && !summary.gotWorse ? 'success' : 'warning';
+  return { title, detail: worseDetail(summary), tone };
+}
+
+/** Says what got worse in the retest, or that nothing did. */
+function worseDetail(summary: OutcomeSummary): string {
+  const parts = [
+    summary.worseIssueIds.length > 0 ? resultsWords.worseIssues(summary.worseIssueIds) : '',
+    summary.regressions > 0 ? resultsWords.regressions(summary.regressions) : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : resultsWords.noRegressions;
 }
 
 /** The evaluated test citizens facing a barrier in the baseline and the retested version, over the same citizens. */

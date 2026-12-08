@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureModel, type Issue, type IssueOutcome, type ProjectResponse as Project, type RetestResult } from '@civic/core';
+import { fixtureModel, skasRun, type Issue, type IssueOutcome, type ProjectResponse as Project, type RetestResult } from '@civic/core';
 import { barrierViewOf, headlineOf, outcomesOf, remainingIssueIds, scorecardOf, targetedIssueIds } from './resultsFacts';
 
 const model = fixtureModel(['app']);
@@ -42,14 +42,24 @@ describe('resultsFacts', () => {
 
   it('headlines every critical issue resolved with no regressions as a success', () => {
     const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'fixed'), outcome('CZ-003', 'open', 'medium')];
-    const headline = headlineOf(project(), result({ issueOutcomes: outcomes }), outcomes, { resolved: 2, remaining: 1, newIssues: 0, regressions: 0, remainingBySeverity: { critical: 0, medium: 1, low: 0 } });
+    const headline = headlineOf(project(), result({ issueOutcomes: outcomes }), outcomes, { resolved: 2, remaining: 1, newIssues: 0, regressions: 0, worseIssueIds: [], gotWorse: false, remainingBySeverity: { critical: 0, medium: 1, low: 0 } });
     expect(headline).toEqual({ title: 'Both critical issues resolved', detail: 'No regressions detected in evaluated scenarios.', tone: 'success' });
   });
 
   it('headlines a partial fix and a regression as a warning', () => {
     const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
-    const headline = headlineOf(project(), result(), outcomes, { resolved: 1, remaining: 1, newIssues: 0, regressions: 2, remainingBySeverity: { critical: 1, medium: 0, low: 0 } });
+    const headline = headlineOf(project(), result(), outcomes, { resolved: 1, remaining: 1, newIssues: 0, regressions: 2, worseIssueIds: [], gotWorse: true, remainingBySeverity: { critical: 1, medium: 0, low: 0 } });
     expect(headline).toEqual({ title: '1 of 2 targeted issues resolved', detail: '2 regressions detected. Review them below.', tone: 'warning' });
+  });
+
+  it('never says no regressions when an open issue got worse: the SKAS run, CZ-002 from 5 to 9 test citizens', () => {
+    const skasIssues = skasRun.issues.map(({ witnessCount, ...rest }) => ({ ...rest, witnessIds: Array.from({ length: witnessCount }, (_, i) => `W${i}`) }));
+    const skas = project({ issues: skasIssues });
+    const card = scorecardOf(skas, result({ issueOutcomes: skasRun.issueOutcomes }));
+    expect(card.summary).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-002'], gotWorse: true });
+    expect(card.headline.detail).toBe('CZ-002 got worse.');
+    expect(card.headline.detail).not.toMatch(/No regressions/);
+    expect(card.headline.tone).toBe('warning');
   });
 
   it('works verdicts out from the transitions for a retest saved before verdicts existed', () => {

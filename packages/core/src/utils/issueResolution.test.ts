@@ -6,6 +6,7 @@ import { runJourney } from './journeyRunner.js';
 import { compareVersions } from './retestCompare.js';
 import { groupIssues } from './issueGrouping.js';
 import { applyIssueOutcomes, countRegressions, resolveIssueOutcomes, summarizeOutcomes } from './issueResolution.js';
+import { skasRun } from './skasRunFixture.js';
 
 const model = fixtureModel(['app', 'counter']);
 
@@ -114,9 +115,34 @@ describe('summarizeOutcomes and countRegressions', () => {
     const retest = result([fixedT('A', a.key), stuckT('B', b.key), brokeT('C', c.key), brokeT('D', c.key)]);
     const outcomes = resolveIssueOutcomes({ issues: [a, b, c], previous: [a, b], model, result: retest });
     expect(summarizeOutcomes(outcomes, retest)).toEqual({
-      resolved: 1, remaining: 2, newIssues: 1, regressions: 2, remainingBySeverity: { critical: 1, medium: 1, low: 0 },
+      resolved: 1, remaining: 2, newIssues: 1, regressions: 2, worseIssueIds: ['CZ-003'], gotWorse: true,
+      remainingBySeverity: { critical: 1, medium: 1, low: 0 },
     });
     const decided = { ...retest, decisions: [{ citizenId: 'C', decision: 'approve' as const, at: 'now' }] };
     expect(countRegressions(decided)).toBe(1);
+  });
+
+  it('counts an open issue as worse when more test citizens hit it: the SKAS run, CZ-002 from 5 to 9', () => {
+    const summary = summarizeOutcomes(skasRun.issueOutcomes, result([]));
+    expect(skasRun.issueOutcomes.find((o) => o.issueId === 'CZ-002')).toMatchObject({ verdict: 'open', witnessesBefore: 5, witnessesAfter: 9 });
+    expect(summary.regressions).toBe(0);
+    expect(summary.worseIssueIds).toEqual(['CZ-002']);
+    expect(summary.gotWorse).toBe(true);
+  });
+
+  it('counts a regression row as worse even when nobody became blocked: could claim, now unclear', () => {
+    const fresh = issue('CZ-005', '4:unclear:R4a', { kind: 'unclear_rule', status: 'new', firstSeenVersion: 2 });
+    const unclearNow: Transition = { citizenId: 'E', before: 'route_open', after: 'unknown', kind: 'unchanged_other', issueKeyAfter: fresh.key };
+    const retest = result([unclearNow]);
+    const outcomes = resolveIssueOutcomes({ issues: [fresh], previous: [], model, result: retest });
+    expect(outcomes[0]?.verdict).toBe('regression');
+    expect(summarizeOutcomes(outcomes, retest)).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-005'], gotWorse: true });
+  });
+
+  it('finds nothing worse when every issue holds or improves', () => {
+    const a = issue('CZ-001', '3:on_recipient_list');
+    const retest = result([stuckT('A', a.key), fixedT('B', a.key)]);
+    const outcomes = resolveIssueOutcomes({ issues: [a], previous: [a], model, result: retest });
+    expect(summarizeOutcomes(outcomes, retest)).toMatchObject({ worseIssueIds: [], gotWorse: false });
   });
 });

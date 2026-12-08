@@ -24,11 +24,16 @@ export interface OutcomeSummary {
   newIssues: number;
   /** Test citizens who could claim before and can't now, less the ones the officer recorded as intended. */
   regressions: number;
+  /** Issues that got worse: a regression, a reopened issue, or an open one that more test citizens hit than before. */
+  worseIssueIds: string[];
+  /** Something got worse in this retest: an issue, or a test citizen's claim. */
+  gotWorse: boolean;
   /** Remaining issues by severity. */
   remainingBySeverity: Record<Severity, number>;
 }
 
 const OPEN_VERDICTS: readonly IssueVerdict[] = ['open', 'reopened', 'unverified', 'new', 'regression'];
+const WORSE_VERDICTS: readonly IssueVerdict[] = ['regression', 'reopened'];
 
 /** Says whether every test citizen the issue was found with was replayed in the retest. */
 function allReplayed(witnessIds: string[], replayed: Set<string>): boolean {
@@ -91,6 +96,12 @@ export function countRegressions(result: RetestResult): number {
   return result.transitions.filter((t) => t.kind === 'side_effect' && !intended.has(t.citizenId)).length;
 }
 
+/** Says whether an issue got worse: someone who could claim now hits it, it came back, or more test citizens hit it. */
+export function isWorse(outcome: IssueOutcome): boolean {
+  if (WORSE_VERDICTS.includes(outcome.verdict)) return true;
+  return outcome.verdict === 'open' && outcome.witnessesAfter > outcome.witnessesBefore;
+}
+
 /** Sums the verdicts into what the results scorecard shows. */
 export function summarizeOutcomes(outcomes: IssueOutcome[], result: RetestResult): OutcomeSummary {
   const remainingBySeverity: Record<Severity, number> = { critical: 0, medium: 0, low: 0 };
@@ -102,5 +113,7 @@ export function summarizeOutcomes(outcomes: IssueOutcome[], result: RetestResult
     if (OPEN_VERDICTS.includes(outcome.verdict)) remainingBySeverity[outcome.severity] += 1;
   }
   const remaining = remainingBySeverity.critical + remainingBySeverity.medium + remainingBySeverity.low;
-  return { resolved, remaining, newIssues, regressions: countRegressions(result), remainingBySeverity };
+  const regressions = countRegressions(result);
+  const worseIssueIds = outcomes.filter(isWorse).map((outcome) => outcome.issueId);
+  return { resolved, remaining, newIssues, regressions, worseIssueIds, gotWorse: regressions > 0 || worseIssueIds.length > 0, remainingBySeverity };
 }

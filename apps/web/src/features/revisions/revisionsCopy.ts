@@ -115,6 +115,7 @@ export const resultsWords = {
   headlinePartial: (resolved: number, targeted: number) => `${resolved} of ${targeted} targeted issues resolved`,
   headlineNone: (version: number) => `Version ${version} did not resolve the targeted issues`,
   noRegressions: 'No regressions detected in evaluated scenarios.',
+  worseIssues: (ids: readonly string[]) => (ids.length <= 3 ? `${joinNames(ids)} got worse.` : `${ids.length} issues got worse.`),
   regressions: (count: number) => `${plural(count, 'regression', 'regressions')} detected. Review ${count === 1 ? 'it' : 'them'} below.`,
   impactTitle: 'Estimated households facing barriers',
   citizensTitle: 'Evaluated citizen scenarios facing barriers',

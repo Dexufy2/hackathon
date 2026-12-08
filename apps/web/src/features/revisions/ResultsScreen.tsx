@@ -38,7 +38,7 @@ interface ResultsScreenProps {
 export function ResultsScreen(props: ResultsScreenProps) {
   const { project, result, change, fresh, onDecide, discovery, onOpenReport, issueHref } = props;
   const card = scorecardOf(project, result);
-  const regressedIssues = card.outcomes.filter((outcome) => outcome.verdict === 'regression' || outcome.verdict === 'reopened');
+  const worseIssues = card.outcomes.filter((outcome) => card.summary.worseIssueIds.includes(outcome.issueId));
   const version = project.versions.find((candidate) => candidate.number === result.toVersion);
 
   return (
@@ -47,19 +47,20 @@ export function ResultsScreen(props: ResultsScreenProps) {
 
       <ResolutionSummary summary={card.summary} outcomes={card.outcomes} issues={project.issues} version={result.toVersion} issueHref={issueHref} />
 
-      {(card.summary.regressions > 0 || regressedIssues.length > 0) && (
+      {card.summary.gotWorse && (
         <Section title={resultsWords.regressionTitle}>
           <div className="grid gap-4">
             {card.summary.regressions > 0 && <p className="text-body text-ink">{resultsWords.regressionLead(card.summary.regressions)}</p>}
             <SideEffectBanner result={result} citizens={project.suite} onDecide={onDecide} />
-            {regressedIssues.length > 0 && (
+            {worseIssues.length > 0 && (
               <ul className="grid gap-2">
-                {regressedIssues.map((outcome) => (
+                {worseIssues.map((outcome) => (
                   <li key={outcome.issueId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-table text-ink">
                     <VerdictTag verdict={outcome.verdict} />
                     <span className="font-num font-semibold tabular-nums">{outcome.issueId}</span>
                     <span>{project.issues.find((issue) => issue.id === outcome.issueId)?.title}</span>
                     <span className="text-meta text-ink-muted">{basisWords[outcome.basis](result.toVersion)}</span>
+                    <span className="font-num text-meta text-ink-muted tabular-nums">{resultsWords.witnessMove(outcome.witnessesBefore, outcome.witnessesAfter)}</span>
                   </li>
                 ))}
               </ul>

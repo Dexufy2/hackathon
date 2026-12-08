@@ -78,7 +78,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(retestVersion).toHaveBeenCalledOnce();
     expect(retestVersion).toHaveBeenCalledWith('p1', 2);
     expect(await screen.findByRole('heading', { level: 2, name: 'Version 2 did not resolve the targeted issues' })).toBeInTheDocument();
-    expect(screen.getByText('1 regression detected. Review it below.')).toBeInTheDocument();
+    expect(screen.getByText('CZ-001 got worse. 1 regression detected. Review it below.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
     await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed'));
   });
