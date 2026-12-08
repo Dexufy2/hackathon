@@ -21,7 +21,8 @@ const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/;
 // bare "Page 4". A line that only ends "page 3" is body text, so the count needs "of" unless the line is the page number.
 const PAGE_OF_COUNT = /\b(?:page|halaman|muka surat)\s+\d+\s+(?:of|daripada|dari)\s+\d+$/i;
 const PAGE_ONLY = /^(?:page|halaman|muka surat)\s+\d+$/i;
-// A whole-line heading that starts the back matter: everything after it, up to an appendix or schedule, is not policy.
+// A whole-line heading that starts the back matter (a references list), once a clause has started: everything after it
+// is not policy, up to an appendix or schedule, or up to the next clause.
 const BACK_MATTER = /^(?:#{1,6}\s+)?(?:references|reference list|bibliography|sources|rujukan|senarai rujukan|bibliografi|sumber)\s*:?$/i;
 
 /** Strips optional leading Markdown heading hashes for marker matching. */
@@ -80,20 +81,9 @@ function isPageFooter(text: string): boolean {
   return PAGE_OF_COUNT.test(text) || PAGE_ONLY.test(text);
 }
 
-/** Drops page footers and the back matter (a references list) from each page, keeping blank lines so paragraphs
- * still split. An appendix or schedule after the back matter is policy again. */
-function withoutFurniture(pages: string[]): string[] {
-  let inBackMatter = false;
-  return pages.map(page => {
-    const kept: string[] = [];
-    for (const raw of page.split(/\r?\n/)) {
-      const text = raw.trim();
-      if (BACK_MATTER.test(text)) inBackMatter = true;
-      else if (inBackMatter && readStructuralStart(text)) inBackMatter = false;
-      if (!inBackMatter && !isPageFooter(text)) kept.push(raw);
-    }
-    return kept.join('\n');
-  });
+/** Drops page footers from each page, keeping blank lines so paragraphs still split. */
+function withoutFooters(pages: string[]): string[] {
+  return pages.map(page => page.split(/\r?\n/).filter(raw => !isPageFooter(raw.trim())).join('\n'));
 }
 
 /** Flattens pages into trimmed, non-empty lines that remember their 1-based page. */
@@ -136,23 +126,36 @@ function readClauseStart(line: string, previous: string | undefined): string | u
 
 // A numbered list inside a clause ("2. ELIGIBILITY" followed by "1. Households…", "2. Seniors…", "3. Singles…") can
 // continue the clause numbers too: "3. Singles" both follows sub-item 2 and follows clause 2. The look of the line
-// decides: it starts a clause only when it looks like the document's clause headings (all capitals, or a short title),
-// so a run-on list item stays inside its clause.
+// decides: it stays a list item only when it looks like the earlier items of that list and not like the document's
+// clause headings (all capitals, or a short title). When it looks like both, it starts a clause.
 type HeadingStyle = 'caps' | 'title' | 'item';
 
-/** The list open inside the current clause (its last number), and how the document's clause headings look. */
-interface ListState { nested?: number; headingStyle?: HeadingStyle }
+/** The list open inside the current clause: its last number and how its items look. */
+interface ListState { nested?: number; itemStyles?: HeadingStyle[] }
 
 const ITEM_NUMBER = /^(\d+)[.)]\s+\S/;
 const NUMBER_PREFIX = /^\d+(?:\.\d+)*[.)]?\s+/;
 const SHORT_TITLE = 60;
+// On a tie the more heading-like style wins, so one run-on clause line can't make every heading look like a list item.
+const STYLE_PREFERENCE: HeadingStyle[] = ['caps', 'title', 'item'];
 
 /** Reads how a numbered line looks: all capitals, a short title, or a list item that runs on into text. */
 function headingStyle(line: string): HeadingStyle {
   const words = stripHeadingHashes(line).replace(NUMBER_PREFIX, '');
   const letters = words.replace(/[^A-Za-z]/g, '');
   if (letters.length > 0 && letters.replace(/[^A-Z]/g, '').length / letters.length >= 0.8) return 'caps';
-  return words.length <= SHORT_TITLE && !/[:;.]/.test(words) ? 'title' : 'item';
+  return words.length <= SHORT_TITLE && !/[:;.…]/.test(words) ? 'title' : 'item';
+}
+
+/** Reads how the document's clause headings look from every top-level clause line so far: the most common style. */
+function documentHeadingStyle(headings: HeadingStyle[]): HeadingStyle | undefined {
+  let best: HeadingStyle | undefined;
+  let bestCount = 0;
+  for (const style of STYLE_PREFERENCE) {
+    const count = headings.filter(heading => heading === style).length;
+    if (count > bestCount) [best, bestCount] = [style, count];
+  }
+  return best;
 }
 
 /** Gives the single-level number a line starts with, as in "3. Singles", or undefined. */
@@ -161,18 +164,50 @@ function itemNumber(line: string): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** Tells whether a line that could start a clause is the next item of the list open inside the current clause and
- * doesn't look like the document's clause headings. */
-function isNestedItem(line: string, list: ListState): boolean {
+/** Tells whether a line continues an open numbered list: it has the list's next number and looks like its earlier
+ * items. */
+function continuesList(line: string, list: ListState): boolean {
   if (WORD_START.test(stripHeadingHashes(line)) || list.nested === undefined) return false;
-  return itemNumber(line) === list.nested + 1 && headingStyle(line) !== list.headingStyle;
+  return itemNumber(line) === list.nested + 1 && (list.itemStyles ?? []).includes(headingStyle(line));
 }
 
-/** Follows the list inside the current clause after a body line: "1." opens it, and the next number continues it. */
+/** Tells whether a line that could start a clause is the next item of the list open inside the current clause: it
+ * continues that list and doesn't look like the document's clause headings. */
+function isNestedItem(line: string, list: ListState, headings: HeadingStyle | undefined): boolean {
+  return continuesList(line, list) && headingStyle(line) !== headings;
+}
+
+/** Follows the list inside the current clause after a body line: "1." opens it, the next number continues it, and
+ * each item adds how it looks. */
 function followList(line: string, list: ListState): ListState {
   const number = itemNumber(line);
-  if (number === 1) return { ...list, nested: 1 };
-  return list.nested !== undefined && number === list.nested + 1 ? { ...list, nested: number } : list;
+  if (number === 1) return { nested: 1, itemStyles: [headingStyle(line)] };
+  if (list.nested === undefined || number !== list.nested + 1) return list;
+  const style = headingStyle(line);
+  const itemStyles = list.itemStyles ?? [];
+  return { nested: number, itemStyles: itemStyles.includes(style) ? itemStyles : [...itemStyles, style] };
+}
+
+/** Tells whether a line opens the back matter: a whole-line references heading once a clause has started. Before
+ * that, a line such as "Rujukan:" is a letterhead field, not a references list. */
+function startsBackMatter(line: string, clauseStarted: boolean): boolean {
+  return clauseStarted && BACK_MATTER.test(line);
+}
+
+/** Gives the numbers that can come next after a clause: the next one at its own level or at any level above it. */
+function nextClauseNumbers(previous: string): string[] {
+  const parts = previous.split('.').map(Number);
+  return parts.map((part, level) => [...parts.slice(0, level), part + 1].join('.'));
+}
+
+/** Tells whether a line inside the back matter ends it: an appendix or other structural heading, or the line that
+ * starts the next expected clause. Reference lists are numbered too, so a line that continues the references' own
+ * list stays a reference, even when it also looks like a clause heading. */
+function endsBackMatter(line: string, previous: string | undefined, references: ListState): boolean {
+  if (readStructuralStart(line)) return true;
+  if (previous === undefined) return false;
+  const number = readClauseStart(line, previous);
+  return number !== undefined && nextClauseNumbers(previous).includes(number) && !continuesList(line, references);
 }
 
 /** Returns a unique clause ID, disambiguating collisions with the active section context. */
@@ -204,7 +239,9 @@ function splitNumbered(lines: Line[]): Clause[] {
   let currentSection: string | undefined;
   let previousNumber: string | undefined;
   let list: ListState = {};
+  const headings: HeadingStyle[] = [];
   let inTable = false;
+  let backMatter: ListState | undefined;
 
   const closeCurrent = (): void => {
     if (!current) return;
@@ -225,6 +262,17 @@ function splitNumbered(lines: Line[]): Clause[] {
     const line = lines[i]!;
     const nextLine = lines[i + 1];
 
+    if (backMatter && !endsBackMatter(line.text, previousNumber, backMatter)) {
+      backMatter = followList(line.text, backMatter);
+      continue;
+    }
+    backMatter = undefined;
+    if (startsBackMatter(line.text, current !== undefined || clauses.length > 0)) {
+      backMatter = {};
+      inTable = false;
+      continue;
+    }
+
     if (startsOrContinuesTable(line, nextLine, inTable)) {
       inTable = true;
       promotePendingSection();
@@ -240,7 +288,7 @@ function splitNumbered(lines: Line[]): Clause[] {
       closeCurrent();
       currentSection = structural.id;
       previousNumber = undefined;
-      list = { headingStyle: list.headingStyle };
+      list = {};
 
       if (structural.isSectionHeader) {
         pendingSection = { id: structural.id, page: line.page, line: line.text };
@@ -252,14 +300,15 @@ function splitNumbered(lines: Line[]): Clause[] {
     }
 
     const rawClauseNum = readClauseStart(line.text, previousNumber);
-    if (rawClauseNum && !isNestedItem(line.text, list)) {
+    if (rawClauseNum && !isNestedItem(line.text, list, documentHeadingStyle(headings))) {
       closeCurrent();
       const id = allocateUniqueId(rawClauseNum, currentSection, usedIds);
       const sectionHeading = pendingSection?.line;
       pendingSection = undefined;
       current = { id, page: line.page, lines: [line.text], heading: sectionHeading };
       previousNumber = rawClauseNum;
-      list = { headingStyle: list.headingStyle ?? headingStyle(line.text) };
+      list = {};
+      if (itemNumber(line.text) !== undefined) headings.push(headingStyle(line.text));
       continue;
     }
 
@@ -300,9 +349,9 @@ function splitParagraphs(pages: string[]): Clause[] {
 }
 
 /** Turns PDF page text into numbered clauses, or paragraphs when nothing is numbered; page footers and the back matter
- * are never part of a clause. */
+ * after a clause are never part of a clause. */
 export function splitClauses(pages: string[]): Clause[] {
-  const policy = withoutFurniture(pages);
+  const policy = withoutFooters(pages);
   const numbered = splitNumbered(toLines(policy));
   return numbered.length > 0 ? numbered : splitParagraphs(policy);
 }
