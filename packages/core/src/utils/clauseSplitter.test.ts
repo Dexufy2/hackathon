@@ -238,6 +238,35 @@ describe('page footers and back matter', () => {
     expect(splitClauses(pages).map(c => [c.id, c.text])).toEqual([['1', '1. Tujuan\nBantuan tunai.'], ['Lampiran A', 'Lampiran A\nBorang permohonan.']]);
   });
 
+  it('ends the back matter at the line that starts the next clause', () => {
+    const pages = [[
+      '1. PURPOSE', 'Cash aid for families.', '2. WHO QUALIFIES', 'Households.', '3. PAYMENT', 'Paid monthly.',
+      'Sources', 'Household Income Survey 2022', '4. APPEALS', 'Appeal within 30 days.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3', '4']);
+    expect(clauses[2]?.text).toBe('3. PAYMENT\nPaid monthly.');
+    expect(clauses[3]?.text).toBe('4. APPEALS\nAppeal within 30 days.');
+  });
+
+  it('keeps a numbered references list out even when its numbers run past the next clause number', () => {
+    const pages = [[
+      '1. PURPOSE', 'Cash aid.', '2. WHO QUALIFIES', 'Households.', '3. PAYMENT', 'Paid monthly.', 'References',
+      '1. Ministry of Finance (2025). Budget 2026.', '2. DOSM (2023). Household Income Survey.',
+      '3. LHDN (2026). STR portal.', '4. BSN (2026). Branch list.', '5. JPN (2026). Civil registry.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3']);
+    expect(clauses[2]?.text).toBe('3. PAYMENT\nPaid monthly.');
+  });
+
+  it('reads a Rujukan letterhead field before the first clause as heading text, not back matter', () => {
+    const pages = ['Rujukan:\nMOF.600-2/1/3\n1. TUJUAN\nBantuan tunai.\n2. SYARAT\nWarganegara Malaysia.'];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2']);
+    expect(clauses[0]?.heading).toBe('Rujukan: MOF.600-2/1/3');
+  });
+
   it('never treats a references heading inside a sentence as back matter', () => {
     const pages = ['1. Purpose\nReferences to the STR list mean the 2026 list.\n2. Who qualifies'];
     expect(splitClauses(pages).map(c => c.id)).toEqual(['1', '2']);
