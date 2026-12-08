@@ -13,7 +13,7 @@ import { Button } from '@components/ui/button';
 import { issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
 import { issuesUiWords } from './issuesCopy';
-import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
+import { IssueStatusTag, IssueTypeTag } from './IssueTags';
 
 // Hero issue summary and policy clause evidence panel. "Ask about this issue" (it opens the Ask card at the foot of the
 // issue) and "Copy link" sit in the hero header; issues are fixed in one batch from the list, never one by one here, followed by the highlighted Impact Callout + evidence limit,
@@ -90,7 +90,6 @@ function IssueHeroHeader({ issue, reach, headingId, link, onAsk }: IssueHeroHead
             <IssueStatusTag status={issue.status} />
           </RecordChange>
           <IssueTypeTag type={issue.type} />
-          <ClauseChip clauseId={issue.clauseId} />
         </div>
         <h2 id={headingId} className="mt-2.5 text-section tracking-[-0.02em] text-ink">
           {issue.title}

@@ -83,7 +83,6 @@ export function BatchFixPanel({ issues, selected, onSelectCritical, onClearSelec
               </Button>
             )}
           </div>
-          <p className="text-meta text-ink">{batchFixWords.lead}</p>
           <p className="text-meta text-ink-muted">{usesAiLine()}</p>
         </div>
       ) : (

@@ -65,7 +65,7 @@ export function IssueRow({ issue, reach, selected = false, batch }: IssueRowProp
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-meta text-ink-muted">
           <ClauseChip clauseId={issue.clauseId} />
           <span>{issuesWords.affects(reach)}</span>
-          <IssueTypeTag type={issue.type} />
+          {issue.type === 'judgement' && <IssueTypeTag type={issue.type} />}
         </span>
       </Link>
     </li>

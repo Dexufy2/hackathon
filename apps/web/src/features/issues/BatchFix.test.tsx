@@ -67,7 +67,7 @@ describe('IssuesScreen batch fix', () => {
     expect(counts.querySelector('dd')).toHaveClass('tabular-nums');
     expect(within(panel).getByRole('button', { name: 'Fix all critical issues (2)' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Fix all open issues (3)' })).toBeInTheDocument();
-    expect(within(panel).getByText('AI will propose amendments for your review. Your policy will not change yet.')).toBeInTheDocument();
+    expect(within(panel).queryByText('AI will propose amendments for your review. Your policy will not change yet.')).not.toBeInTheDocument();
     expect(within(panel).getByText('Uses AI.')).toBeInTheDocument();
   });
 
