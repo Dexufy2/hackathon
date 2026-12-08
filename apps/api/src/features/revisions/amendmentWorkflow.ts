@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   fail, ok,
-  type AiCall, type AmendmentDraft, type Issue, type IssueStatus, type PolicyVersion, type Project, type Result,
+  type AiCall, type AmendmentDraft, type Issue, type IssueStatus, type PolicyVersion, type Project, type Question, type Result,
   type VersionAmendment,
 } from '@civic/core';
 import { proposeAmendments } from '../../services/ai/amendmentProposer.js';
@@ -166,13 +166,24 @@ const RETEST_MESSAGES: Record<RetestStage, string> = {
   impact: 'Calculating the before-and-after impact.',
 };
 
-/** Confirms a new version whose reading raised no questions; no AI call is needed, as Confirm then rewrites nothing. */
-function confirmUnquestioned(project: Project, number: number): Result<Project> {
+/** The sign-off line for a question the approval settled with the AI's own reading. */
+function readAsLine(question: Question): string {
+  return `Read as (clause ${question.clauseId}): ${question.proposedReading ?? question.text}`;
+}
+
+/** Confirms a new version as the AI read it, without stopping to ask: each open question takes the AI's proposed
+ * reading (a Confirm answer) and is recorded as a "Read as" line in the sign-off. No AI call is needed, as Confirm
+ * rewrites nothing. */
+function confirmAsRead(project: Project, number: number): Result<Project> {
   const version = project.versions.at(-1);
   if (version?.number !== number || version.confirmedAt) return fail('This version changed while it was being checked.', 'conflict');
-  if (version.model.questions.length > 0) return fail('Answer the questions about this version first.', 'conflict');
-  version.confirmedAt = new Date().toISOString();
-  project.approvals.push({ at: version.confirmedAt, what: `Confirmed the reading of version ${number}` });
+  const at = new Date().toISOString();
+  for (const question of version.model.questions.filter((open) => !open.answer)) {
+    question.answer = { kind: 'confirm' };
+    project.approvals.push({ at, what: readAsLine(question) });
+  }
+  version.confirmedAt = at;
+  project.approvals.push({ at, what: `Confirmed the reading of version ${number}` });
   return ok(project);
 }
 
@@ -186,8 +197,7 @@ export async function approveJob({ projectId, input, amendments, aiSuggested }: 
   if (!made.ok) return failed(made);
   const number = made.data.number;
   emit(stageEvent('validate', `Checking the amended rules of version ${number}.`));
-  if (made.data.model.questions.length > 0) return emit({ type: 'done', data: { version: number, needsAnswers: true } });
-  const confirmed = await updateProject(projectId, (project) => confirmUnquestioned(project, number));
+  const confirmed = await updateProject(projectId, (project) => confirmAsRead(project, number));
   if (!confirmed.ok) return failed(confirmed);
   const retested = await retestInStages(projectId, number, async (stage) => {
     emit(stageEvent(stage, RETEST_MESSAGES[stage]));

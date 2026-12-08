@@ -37,6 +37,10 @@ export const reviewWords = {
   viewEvidence: 'View supporting evidence',
   hideEvidence: 'Hide supporting evidence',
   evidenceAffects: (count: number) => `Affects ${plural(count, 'test citizen', 'test citizens')}`,
+  /** Under the reason: how many test citizens the amendment's issues reach, each person once. */
+  covers: (count: number) => `Covers ${plural(count, 'test citizen', 'test citizens')}`,
+  /** The AI's one-line trade-off of the change. */
+  tradeoff: (line: string) => `Trade-off: ${line}`,
   openIssue: 'Open issue',
   excluded: 'Left out of this version',
   approve: (to: number) => `Approve Version ${to} & retest`,
@@ -46,7 +50,6 @@ export const reviewWords = {
   noneIncluded: 'Include at least one amendment to approve.',
   manual: 'Write amendments manually',
   statusLine: (version: number) => `Reviewing the draft of version ${version}`,
-  fixCritical: (count: number) => `Fix all critical issues (${count})`,
   fixOpen: (count: number) => `Fix all open issues (${count})`,
   backToIssues: 'Back to issues',
   aiLabel: 'Suggested by AI. Not approved yet.',
@@ -55,8 +58,11 @@ export const reviewWords = {
 /** Step 5 before any amendments exist, and while the AI drafts them. */
 export const draftWords = {
   emptyTitle: 'No amendments proposed yet',
-  emptyBody: 'Choose the issues to fix on Issues, or fix every critical issue now.',
-  openIssues: 'Choose issues',
+  emptyBody: 'Fix every open issue now, or look at them on Issues first.',
+  openIssues: 'Open Issues',
+  /** After a fix has been retested, the fix loop goes on to Report instead of round again. */
+  retestedBody: 'This version has been retested. Write up the results on Report.',
+  goToReport: 'Go to Report',
   drafting: 'Drafting coordinated amendments',
   draftingBadge: 'One AI call',
   draftingStatus: (count: number) => `Grouping ${plural(count, 'issue', 'issues')} by clause and drafting one amendment per clause.`,

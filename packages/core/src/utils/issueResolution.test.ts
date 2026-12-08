@@ -5,7 +5,7 @@ import { fixtureCitizens, fixtureModel } from './testFixtures.js';
 import { runJourney } from './journeyRunner.js';
 import { compareVersions } from './retestCompare.js';
 import { groupIssues } from './issueGrouping.js';
-import { applyIssueOutcomes, countRegressions, resolveIssueOutcomes, summarizeOutcomes } from './issueResolution.js';
+import { applyIssueOutcomes, countRegressions, fixRetested, resolveIssueOutcomes, summarizeOutcomes } from './issueResolution.js';
 import { skasRun } from './skasRunFixture.js';
 import { strSara } from './strSaraFixture.js';
 
@@ -159,5 +159,20 @@ describe('summarizeOutcomes and countRegressions', () => {
     const retest = result([stuckT('A', a.key), fixedT('B', a.key)]);
     const outcomes = resolveIssueOutcomes({ issues: [a], previous: [a], model, result: retest });
     expect(summarizeOutcomes(outcomes, retest)).toMatchObject({ worseIssueIds: [], gotWorse: false });
+  });
+});
+
+describe('fixRetested', () => {
+  const model = fixtureModel(['app']);
+  const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+  const retest: RetestResult = { fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts };
+  const version = (number: number, confirmed = true) => ({ number, model, editedClauseIds: [], ...(confirmed ? { confirmedAt: 'T' } : {}) });
+
+  it('is true only once the latest confirmed fix version has been retested', () => {
+    expect(fixRetested({ versions: [version(1)], retests: [] })).toBe(false);
+    expect(fixRetested({ versions: [version(1), version(2)], retests: [] })).toBe(false);
+    expect(fixRetested({ versions: [version(1), version(2)], retests: [retest] })).toBe(true);
+    expect(fixRetested({ versions: [version(1), version(2), version(3)], retests: [retest] })).toBe(false);
+    expect(fixRetested({ versions: [version(1), version(2), version(3, false)], retests: [retest] })).toBe(true);
   });
 });

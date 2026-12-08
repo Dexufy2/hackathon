@@ -135,6 +135,14 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002'));
   });
 
+  it('opens no issue when every issue is fixed, leaving the list empty on its own', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, { ...JUDGEMENT, status: 'fixed' }] }));
+    const router = openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: /0 of 0|issues/i })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/projects/p1/issues');
+    expect(getIssue).not.toHaveBeenCalled();
+  });
+
   it('loads the list once, and opens the issue with its impact line already in place', async () => {
     const user = userEvent.setup();
     const list = deferred<Result<{ issues: ListedIssue[] }>>();
@@ -397,5 +405,16 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(router.state.location.pathname).toBe('/projects/p1/refine');
     expect(router.state.location.state).toEqual({ amend: ['CZ-001', 'CZ-002'] });
     expect(screen.getByText('Refine page')).toBeInTheDocument();
+  });
+
+  it('hides the fix panel once a fix has been retested, since the next step is Report', async () => {
+    const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+    const project = context.project;
+    const v2 = { ...project.versions[0]!, number: 2 };
+    context = { ...context, project: { ...project, versions: [...project.versions, v2], retests: [{ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts }] } };
+    openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: CRITICAL.title })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Decide what to fix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Fix all/ })).not.toBeInTheDocument();
   });
 });

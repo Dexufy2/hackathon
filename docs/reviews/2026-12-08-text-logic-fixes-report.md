@@ -22,10 +22,16 @@ marked DEFER, and items that did not fit in the time, are listed under "Deferred
 | 62ec5e2 | Generality | Sample policy names removed from code comments. |
 | ba163c3 | Splitter | A section's numbered list (for example "1. Households…" under "2. ELIGIBILITY CRITERIA") stays inside its section and no longer starts new clauses. Tested on the real text of all 3 sample PDFs and a sentence-case case. |
 | 72fd9b4 | Priority 2 / Task 10 | One shared "got worse" fact (core `retestSummary`) for the Results headline, the worse block and the Report. |
-| 7aafd86 | Priority 3 / I3, item 8 | Issues: one "Fix all open issues (N)" button with "Uses AI." under it. The critical button, checkboxes, "Select critical" and "Clear selection" are deleted. |
-| 76e92b3 | Priority 6 / A2 | Issues opens the first issue the list shows, never a hidden fixed one. |
+| 7aafd86 | Priority 3 / item 8 | Issues: one "Fix all open issues (N)" button with "Uses AI." under it. The critical button, checkboxes, "Select critical" and "Clear selection" are deleted. |
+| 76e92b3, ebee034 | Priority 6 / A2 | Issues opens the first issue the list shows, never a hidden fixed one. When every issue is fixed it opens none, so the empty list shows on its own. |
 | 8ee6213 | Priority 4 | Results: Version history and More checks ("Look for new issues") deleted, with their components and copy. |
 | 3f1e4a4 | User decision | The Report summary and recommendations are always written in English. |
+| a09ac35 | Report | This report (first version). |
+| cc39b7f | (a) / A1 | Refine's empty state: one "Fix all open issues (N)" button sending every open issue (`fixCritical` deleted), and "Go to Report" with no fix button once the latest fix version is retested. |
+| f2b700a | Priority 2 follow-up | The Report reads a retest's household change from the report's delta when the retest has none, so it never says "nothing got worse" above a line showing more blocked households. |
+| 865d7c3 | A1 | Core `fixRetested` is the one rule for "the latest fix version has been retested". Issues hides the fix panel from the route (BatchFixPanel itself untouched) and Refine shows Go to Report. |
+| 5dd2b72 | (b) / F1, A3 | Approve & retest no longer stops on reread questions. Each open question takes the AI's proposed reading as a Confirm answer, with no AI call, and is recorded as "Read as (clause N): …" in the sign-off record, which the Report shows. |
+| b3e4c8f | (c) / priority 8 | Each Refine amendment card shows its issue IDs (already there), "Covers N test citizens" and "Trade-off: …". The amendment prompt and schema ask for `tradeoff` (optional, so older drafts load), and core's plan check carries it through. |
 
 ## Shared "got worse" fact (72fd9b4)
 
@@ -118,26 +124,43 @@ How this stays general: there is one rule, in core `clauseSplitter.ts` (`heading
   text, so it needs no word list.
 - Wording: one helper, web `readingText`, and one copy function, `householdsIn`.
 
+## Lead's list, A1–A7 and items 7–9: state
+
+- Done:
+  - A1: Refine and Issues offer no fix after a retest; Refine shows Go to Report (cc39b7f, 865d7c3). The "Start
+    version 3 after a confirmation" button is not built.
+  - A2: 76e92b3, ebee034.
+  - A3 and F1: 5dd2b72. The "Read as" line is on the Report sign-off record; it is not yet shown on Results.
+  - Item 8: the single fix button (7aafd86).
+  - The Results removals (8ee6213).
+  - The Refine fixes and trade-off line (b3e4c8f).
+- Already in place on this branch:
+  - I1: "All" hides fixed issues; the Fixed status option shows them.
+  - D2: Results has no "Fix remaining issues".
+  - D1: left as it is, as asked.
+- Not done:
+  - A4 and A5.
+  - R1–R3, F2, F3.
+  - I2, I3 (removing the Critical, Needs judgement and Open filters), I4, I5.
+- Deferred by the coordinator:
+  - A6, the version labels.
+  - A7, Ask AI as a drawer.
+  - Item 7, merging near-duplicate issues.
+  - Item 9, the repeated-block cuts beyond Version history and More checks.
+  - The Prepare question cap.
+  - Priority 7, the quote-qualifier check. It moved to the agent that now owns reading accuracy.
+
 ## Deferred, with reasons
 
 - Time box, so these were not started:
-  - Priority 5, F1/A3 and A1. To go straight to the retest, the approval job must confirm a version that still has
-    reread questions (`amendmentWorkflow.ts`, `approveJob`; web `useBatchFlow.ts`) and save the AI's reading as a
-    "Read as:" note. That needs a schema field and tests, which did not fit.
-  - Priority 7: the quote-qualifier check (household-type, citizenship and state words in a quote with no matching
-    condition become a Prepare question).
-  - Priority 8: the issue IDs and the one-line trade-off on each Refine amendment card.
   - Task 8: policy area exclusions.
   - Task 9: the placeholder guard (conditions that can never fail), the singles category and the list-gate prompt
     rules.
   - The rest of Task 10: one "New issues" count across screens, and Report figures that match the named version.
-  - R1–R3, F2, F3, I1, I2, I4, I5, D2. D1 is left as it is, as asked.
-- The coordinator marked these DEFER:
-  - A7: Ask AI as a drawer.
-  - Item 7: merging near-duplicate issues.
-  - Item 9: repeated-block cuts beyond Version history and More checks.
-  - A6: version labels.
-  - The Prepare question cap.
+  - Three-sample tests for the earlier fixes. The channel guard, the citizenship and state conditions and
+    `namesNotInPolicy` are still tested on SKAS fixtures only; the generality condition asks for all three samples.
+  - Removing the dead discovery code: `startDiscovery`, the `/versions/:v/discover` route, the 'discovery' job kind
+    and core's `versionHistory`.
 - Typed own readings ("Your answer: C") were not pursued, as instructed.
 
 ## Known gaps and flakes
@@ -147,13 +170,15 @@ How this stays general: there is one rule, in core `clauseSplitter.ts` (`heading
 - The Playwright specs in `e2e/` are not part of `npm test` and were not run. `e2e/remediation.spec.ts` still expects
   the removed "Fix all critical issues", "Fix remaining issues", Version history and checkbox controls. It needs
   updating before the next e2e run.
+- The report facts changed shape (`gotWorse` added, `language` removed). Every saved Report summary will therefore
+  read as stale until it is written again.
 
 ## Checks at the final commit
 
-These ran at 3f1e4a4, the last code commit. This report adds no code.
+These ran at b3e4c8f, the last code commit. The report commit adds no code.
 
 | Check | Result |
 | --- | --- |
-| `npm test` (AWS off) | core 324 passed (26 files), api 504 passed (45 files), web 686 passed (88 files) |
+| `npm test` (AWS off) | core 325 passed (26 files), api 505 passed (45 files), web 689 passed (88 files) |
 | `npm run typecheck` | clean |
 | `npm run lint` | clean |

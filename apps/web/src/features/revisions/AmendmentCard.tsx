@@ -29,6 +29,11 @@ interface AmendmentCardProps {
   issueHref: (issueId: string) => string;
 }
 
+/** Counts the test citizens the amendment's issues reach, each person once. */
+function citizensCovered(issues: readonly Issue[]): number {
+  return new Set(issues.flatMap((issue) => issue.witnessIds)).size;
+}
+
 /** Shows one amendment for review, with Include, Edit wording and View supporting evidence. */
 export function AmendmentCard({ amendment, heading, choice, onChange, issues, issueHref }: AmendmentCardProps) {
   const headingId = useId();
@@ -102,6 +107,8 @@ export function AmendmentCard({ amendment, heading, choice, onChange, issues, is
         <div className="rounded-control border border-hairline bg-subtle px-4 py-3">
           <p className="text-meta font-semibold text-ink">{reviewWords.reason}</p>
           <p className="mt-1 max-w-[72ch] text-body text-ink">{amendment.rationale}</p>
+          <p className="mt-2 text-meta text-ink-muted tabular-nums">{reviewWords.covers(citizensCovered(issues))}</p>
+          {amendment.tradeoff && <p className="mt-1 max-w-[72ch] text-meta text-ink">{reviewWords.tradeoff(amendment.tradeoff)}</p>}
           <p className="mt-2 text-caption text-ink-muted">{reviewWords.aiLabel}</p>
         </div>
 

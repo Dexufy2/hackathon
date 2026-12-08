@@ -100,6 +100,15 @@ describe('proposeAmendments', () => {
     expect(prompt).toMatch(/check the other clauses for a requirement that still blocks the same people/);
   });
 
+  it('asks for a one-line trade-off on each amendment and carries it into the draft', async () => {
+    const withTradeoff = { ...PLAN, amendments: [{ ...PLAN.amendments[2]!, tradeoff: '  Counters need staff on the activation days.  ' }] };
+    const send = vi.fn().mockResolvedValue(reply(withTradeoff));
+    setSendForTests(send);
+    const r = await proposeAmendments({ issues, model });
+    expect(promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput).system).toMatch(/tradeoff says in one plain sentence what the change costs or risks/);
+    expect(r.ok && r.data.data.amendments[0]?.tradeoff).toBe('Counters need staff on the activation days.');
+  });
+
   it('asks for only the agencies the policy names, and flags a new one for the officer to check', async () => {
     const withAgency = { ...model, clauses: model.clauses.map((c) => (c.id === '9' ? { ...c, text: 'Activate in the S Pay Global app or at a BSN branch.' } : c)) };
     const jkm = { ...PLAN, amendments: [{ clauseId: '9', newText: 'Activate in the app, at a BSN branch or at a JKM counter.', addressesIssueIds: ['CZ-002'], rationale: 'Adds a counter.' }] };

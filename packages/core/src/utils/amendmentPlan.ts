@@ -14,7 +14,7 @@ import type { ProposedAmendment } from '../types/remediation.js';
 export interface ClauseGroup { clauseId: ClauseId; issueIds: string[]; relatedClauseIds: ClauseId[] }
 
 /** An amendment as the AI proposes it, before checking. */
-export interface RawAmendment { clauseId: string; newText: string; addressesIssueIds: string[]; rationale: string }
+export interface RawAmendment { clauseId: string; newText: string; addressesIssueIds: string[]; rationale: string; tradeoff?: string }
 
 export interface CheckedPlan { amendments: ProposedAmendment[]; unaddressedIssueIds: string[] }
 
@@ -93,7 +93,8 @@ export function checkAmendmentPlan(model: PolicyModel, requestedIds: string[], r
     const clause = clauses.get(clauseId);
     const addressesIssueIds = amendment ? knownIds(amendment.addressesIssueIds, requestedIds) : [];
     if (!amendment || !clause || addressesIssueIds.length === 0) return [];
-    return [{ clauseId, originalText: clause.text, newText: amendment.newText, addressesIssueIds, rationale: amendment.rationale }];
+    const tradeoff = amendment.tradeoff?.trim();
+    return [{ clauseId, originalText: clause.text, newText: amendment.newText, addressesIssueIds, rationale: amendment.rationale, ...(tradeoff ? { tradeoff } : {}) }];
   });
   if (amendments.length === 0) return fail(NO_AMENDMENTS, 'invalid_output');
   const addressed = new Set(amendments.flatMap((amendment) => amendment.addressesIssueIds));
