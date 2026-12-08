@@ -2,7 +2,6 @@ import { situationCells, type Citizen, type CoverageReport, type Issue, type Pol
 import { testRunWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
 import type { SituationCell } from '@domain/situation';
-import type { VerdictFacts } from './testRunCopy';
 
 // How the Test screen reads a test run: where it stands, which round it is on, its counts and its Situation Map.
 // A followed job's events are the newest word, so they come first; the saved run fills in the rest, and stands alone
@@ -20,6 +19,9 @@ export const CONNECTION_LOST = 'connection_lost';
 export type RunPhase = 'empty' | 'running' | 'done' | 'incomplete';
 
 export interface IssueCounts { confirmed: number; judgement: number }
+
+/** A finished run's headline facts: its version, the blocked share when the household estimate ran, and its issues. */
+export interface VerdictFacts { version: number; blockedPct?: number; issues: number; critical: number }
 
 /** What one round's progress event carries. */
 export interface RoundProgress {

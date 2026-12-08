@@ -1,0 +1,110 @@
+import type {
+  AiCall, Citizen, Issue, Journey, Outcome, PolicyModel, PopulationImpact, Project, Run, StateCode, VulnerableGroupImpact,
+} from '@civic/core';
+import { stateNames } from '@constants/copy';
+
+// The facts the completed overview is built from, each read straight off the saved run, its citizens, the issue
+// register and the AI log: nothing here is estimated or made up for the screen. Overlapping vulnerable groups are
+// ranked, never added together.
+
+/** The AI calls a test run makes, by their logged purpose. */
+export const RUN_PURPOSES = ['citizen simulation', 'test architect', 'citizen judgement'] as const;
+
+export interface IssueSummary { total: number; critical: number; confirmed: number; judgement: number }
+
+/** Keeps the issues a run still sees: those with test citizens, and wording issues, which never have any. */
+export function liveIssues(issues: Issue[]): Issue[] {
+  return issues.filter((issue) => issue.witnessIds.length > 0 || issue.kind === 'wording');
+}
+
+/** Counts the live issues: all of them, the critical ones, and those confirmed by rules or needing judgement. */
+export function issueSummary(issues: Issue[]): IssueSummary {
+  const live = liveIssues(issues);
+  return {
+    total: live.length,
+    critical: live.filter((issue) => issue.severity === 'critical').length,
+    confirmed: live.filter((issue) => issue.type === 'confirmed').length,
+    judgement: live.filter((issue) => issue.type === 'judgement').length,
+  };
+}
+
+/** The run's statistical estimate, only when it came from the 10,000-household microsimulation. */
+export function modelledImpact(run: Run | undefined): PopulationImpact | undefined {
+  return run?.populationImpact?.method === 'statistical_microsimulation' ? run.populationImpact : undefined;
+}
+
+/** Counts the run's simulated citizens by outcome: a count of scenarios, not a population estimate. */
+export function sampleOutcomes(journeys: Journey[]): Record<Outcome, number> {
+  const counts: Record<Outcome, number> = { route_open: 0, blocked: 0, excluded: 0, unknown: 0 };
+  for (const journey of journeys) counts[journey.outcome] += 1;
+  return counts;
+}
+
+/** Ranks the vulnerable groups the estimate found anyone in by their blocked share, highest first; ties keep order. */
+export function mostAffected(impact: PopulationImpact): VulnerableGroupImpact[] {
+  return impact.vulnerableGroups
+    .filter((group) => group.sampleSize > 0)
+    .map((group, index) => ({ group, index }))
+    .sort((a, b) => b.group.outcomes.blocked.pct - a.group.outcomes.blocked.pct || a.index - b.index)
+    .map(({ group }) => group);
+}
+
+/** Joins place names as "Sabah", "Sabah and Sarawak" or "Sabah, Sarawak and Labuan". */
+export function placesText(states: StateCode[]): string {
+  const names = states.map((code) => stateNames[code] ?? code);
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** The regions the run covered: the estimate's states, else the citizens' own, else the saved population's. */
+export function runStates(run: Run | undefined, citizenStates: StateCode[], project: Pick<Project, 'population'>): StateCode[] {
+  if (run?.populationImpact?.statesIncluded.length) return run.populationImpact.statesIncluded;
+  if (citizenStates.length > 0) return citizenStates;
+  return project.population?.mode === 'public' ? project.population.states : [];
+}
+
+/** A requirement the reading could not turn into a checkable rule: clauses marked unclear that set no rule. */
+export interface UnmodelledClause { clauseId: string; summary: string }
+
+/** Lists the clauses whose requirements no outcome applies, because the reading set no rule for them. */
+export function unmodelledClauses(model: PolicyModel | undefined): UnmodelledClause[] {
+  if (!model) return [];
+  return model.readings
+    .filter((reading) => reading.status === 'unclear' && reading.ruleIds.length === 0)
+    .map((reading) => ({ clauseId: reading.clauseId, summary: reading.plainSummary }));
+}
+
+/** Who a run tested, counted by where they came from: round 1's base profiles and each later round's additions. */
+export interface CitizenMix { total: number; byRound: { round: number; count: number }[]; simulated: number; proposed: number }
+
+/** Counts a run's citizens by round, how many the AI simulated (Bedrock notes) and how many it proposed. */
+export function citizenMix(cases: { citizen: Citizen; journey: Journey }[]): CitizenMix {
+  const rounds = new Map<number, number>();
+  for (const { citizen } of cases) rounds.set(citizen.round, (rounds.get(citizen.round) ?? 0) + 1);
+  return {
+    total: cases.length,
+    byRound: [...rounds].sort((a, b) => a[0] - b[0]).map(([round, count]) => ({ round, count })),
+    simulated: cases.filter(({ journey }) => journey.simulation !== undefined).length,
+    proposed: cases.filter(({ citizen }) => citizen.origin === 'architect').length,
+  };
+}
+
+/** The AI calls made for one run: test-run purposes logged from its start until the next run started. */
+export function runCalls(run: Run, project: Pick<Project, 'aiLog' | 'runs'>): AiCall[] {
+  const start = Date.parse(run.startedAt);
+  const next = project.runs.map((candidate) => Date.parse(candidate.startedAt)).filter((time) => time > start).sort((a, b) => a - b)[0];
+  return project.aiLog
+    .filter((call) => (RUN_PURPOSES as readonly string[]).includes(call.purpose))
+    .filter((call) => {
+      const at = Date.parse(call.at);
+      return at >= start && (next === undefined || at < next);
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** How the run stopped, for its notice: by the officer, by the AI budget, or for another reason. */
+export function stopKind(reason: string | undefined): 'cancelled' | 'budget' | 'other' {
+  if (!reason) return 'other';
+  if (/^cancel/i.test(reason)) return 'cancelled';
+  return /cost limit|budget/i.test(reason) ? 'budget' : 'other';
+}

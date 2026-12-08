@@ -32,7 +32,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
 
   await visitStep(page, 'Prepare', 'Policy interpretation', 'Review policy interpretation');
   await visitStep(page, 'Population', 'Places to test', 'Define your test population');
-  await visitStep(page, 'Test', 'Test finished');
+  await visitStep(page, 'Test', /potential issues? identified/, 'Simulation overview');
 
   await visitStep(page, 'Issues', 'Who this affects', 'Policy issues');
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));

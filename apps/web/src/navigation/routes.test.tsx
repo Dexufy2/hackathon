@@ -180,9 +180,9 @@ describe('routes', () => {
 
   it('renders the Test screen inside the shell once it has asked for the running test', async () => {
     openAt('/projects/p1/test');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Test' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Simulation overview' })).toBeInTheDocument();
     const main = await screen.findByRole('main');
-    expect(await within(main).findByRole('heading', { level: 2, name: 'Progress' })).toBeInTheDocument();
+    expect(await within(main).findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/api/projects/p1/runs/current'))).toBe(true);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
@@ -207,8 +207,8 @@ describe('routes', () => {
     projectAnswer = { status: 200, body: testedProject() };
     await act(async () => screen.getByRole('button', { name: 'Try again' }).click());
     const main = screen.getByRole('main');
-    expect(await within(main).findByRole('heading', { level: 2, name: 'Progress' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Test' })).toBeInTheDocument();
+    expect(await within(main).findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Simulation overview' })).toBeInTheDocument();
   });
 
   it('sends an unknown URL home', () => {
