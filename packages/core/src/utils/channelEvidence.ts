@@ -3,8 +3,10 @@ import type { RuleOfKind } from './rulesEngine.js';
 
 // The channel-evidence guard. A step rule the AI read may list only the ways its own words name, so a misread
 // channel never opens or closes a route: "agent" needs words about acting for someone, "counter" a counter, office or
-// in-person visit, "app" an app, online service or wallet. A quote that only sets a deadline is never a step. Words are
-// matched whole, in English and Bahasa Melayu. Phone is not in the guard's list, so a phone channel is kept as read.
+// in-person visit, "app" an app, mobile or online service or wallet ("application" is the claim form, not an app). A
+// quote that only sets a deadline is never a step: it is dropped when its clause already has a deadline rule, and
+// otherwise asked about. Words are matched whole, in English and Bahasa Melayu. Phone is not in the guard's list, so a
+// phone channel is kept as read.
 
 type Step = RuleOfKind<'step'>;
 type CheckedChannel = Exclude<Channel, 'phone'>;
@@ -15,7 +17,7 @@ export interface GuardedSteps { rules: PolicyRule[]; unrouted: Step[] }
 const CHANNEL_WORDS: Record<CheckedChannel, RegExp> = {
   agent: /\b(?:behalf|representatives?|prox(?:y|ies)|agents?|next of kin|nominees?|guardians?|bagi pihak|wakil|waris|proksi|ejen|penama)\b/i,
   counter: /\b(?:counters?|offices?|centres?|centers?|branch(?:es)?|in[ -]person|kiosks?|kaunter|pejabat|pusat|cawangan|bersemuka|hadir sendiri)\b/i,
-  app: /\b(?:apps?|applications?|online|portal|digital|wallets?|website|internet|e-[a-z]+|aplikasi|dalam talian|atas talian|dompet)\b/i,
+  app: /\b(?:apps?|mobile|online|portal|digital|wallets?|e-wallets?|website|internet|aplikasi|dalam talian|atas talian|dompet)\b/i,
 };
 
 const DEADLINE_WORDS = /\b(?:deadline|before|no later than|within \S+ (?:working |calendar )?(?:days?|weeks?|months?)|expir(?:y|es|ed)|cut-?off|closing date|tarikh akhir|tarikh tutup|sebelum|dalam tempoh|tamat)\b/i;
@@ -37,18 +39,25 @@ function keepNamed(step: Step, evidence: string): Step {
   return { ...step, channels, proxyAllowed };
 }
 
-/** Checks every step against its quote and any extra evidence: a deadline-only step is dropped, unnamed channels are
- * removed, and a step left with no channel is dropped and listed so its clause can be asked about. */
+/** Lists the clauses that already have a deadline rule, where a deadline-only step adds nothing. */
+function timedClauses(rules: PolicyRule[]): Set<string> {
+  return new Set(rules.filter((rule) => rule.kind === 'deadline').map((rule) => rule.clauseId));
+}
+
+/** Checks every step against its quote and any extra evidence: a deadline-only step is dropped when its clause has a
+ * deadline rule, unnamed channels are removed, and a step left with no channel is listed so its clause can be asked
+ * about. */
 export function guardStepChannels(rules: PolicyRule[], extra: (step: Step) => string = () => ''): GuardedSteps {
   const kept: PolicyRule[] = [];
   const unrouted: Step[] = [];
+  const timed = timedClauses(rules);
   for (const rule of rules) {
     if (rule.kind !== 'step') {
       kept.push(rule);
       continue;
     }
     const evidence = `${rule.quote}\n${extra(rule)}`;
-    if (isDeadlineOnly(evidence)) continue;
+    if (isDeadlineOnly(evidence) && timed.has(rule.clauseId)) continue;
     const step = keepNamed(rule, evidence);
     if (step.channels.length > 0) kept.push(step);
     else unrouted.push(rule);

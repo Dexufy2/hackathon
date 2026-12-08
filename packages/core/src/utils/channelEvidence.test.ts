@@ -32,6 +32,12 @@ describe('namesChannel', () => {
     expect(namesChannel('agent', 'with the assistance of a trained officer')).toBe(false);
     expect(namesChannel('phone', 'anything')).toBe(true);
   });
+
+  it('reads "application" as the claim form, never as an app', () => {
+    expect(namesChannel('app', 'Applications can be made at any counter.')).toBe(false);
+    expect(namesChannel('app', 'Submit your application form.')).toBe(false);
+    expect(namesChannel('counter', 'Applications can be made at any counter.')).toBe(true);
+  });
 });
 
 describe('isDeadlineOnly', () => {
@@ -67,6 +73,13 @@ describe('guardStepChannels', () => {
     const guarded = guardStepChannels(skasRun.answersClause4V2.rules);
     expect(guarded.unrouted.map((rule) => rule.id)).toEqual(['R4b']);
     expect(guarded.rules.map((rule) => rule.id)).toEqual(['R4a', 'R4c']);
+  });
+
+  it('asks about a dated step with no channel words when its clause sets no deadline, instead of dropping it', () => {
+    const dated = step('Recipients must update their details before 31 March.', ['app']);
+    expect(guardStepChannels([dated])).toEqual({ rules: [], unrouted: [dated] });
+    const deadline: PolicyRule = { id: 'R9b', clauseId: '9', quote: 'before 31 March', source: 'document', kind: 'deadline', stepName: 'update', lateOutcome: 'excluded' };
+    expect(guardStepChannels([dated, deadline])).toEqual({ rules: [deadline], unrouted: [] });
   });
 
   it('counts extra evidence, such as an officer\'s answer, as naming a channel', () => {
