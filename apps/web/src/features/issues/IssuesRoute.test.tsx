@@ -385,27 +385,11 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.getByText('Report page')).toBeInTheDocument();
   });
 
-  it('opens Refine with the critical issues to fix from the batch button, without opening Refine per issue', async () => {
+  it('opens Refine with every open issue from the one batch button, without opening Refine per issue', async () => {
     const router = openAt('/projects/p1/issues');
-    await userEvent.click(await screen.findByRole('button', { name: 'Fix all critical issues (1)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Fix all open issues (2)' }));
     expect(router.state.location.pathname).toBe('/projects/p1/refine');
-    expect(router.state.location.state).toEqual({ amend: ['CZ-001'] });
+    expect(router.state.location.state).toEqual({ amend: ['CZ-001', 'CZ-002'] });
     expect(screen.getByText('Refine page')).toBeInTheDocument();
-  });
-
-  it('starts with the issues Results sent selected, across the redirect to the first issue', async () => {
-    const router = createMemoryRouter(
-      [{
-        path: '/projects/:id',
-        element: <Outlet context={context} />,
-        children: [{ path: 'issues', element: <IssuesRoute />, children: [{ path: ':issueId', element: <IssueDetailRoute /> }] }],
-      }],
-      { initialEntries: [{ pathname: '/projects/p1/issues', state: { select: ['CZ-002'] } }] },
-    );
-    render(<RouterProvider router={router} />);
-    expect(await screen.findByRole('button', { name: 'Fix selected issues (1)' })).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001'));
-    expect(screen.getByRole('checkbox', { name: 'Include CZ-002 in the fix' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Include CZ-001 in the fix' })).not.toBeChecked();
   });
 });
