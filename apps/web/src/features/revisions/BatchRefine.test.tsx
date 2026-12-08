@@ -1,0 +1,196 @@
+import { configure, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  fail, fixtureCitizens, fixtureModel, ok,
+  type AiCall, type AmendmentDraft, type Issue, type PolicyVersion, type Project,
+} from '@civic/core';
+import { approveAmendments, startAmendments } from '@services/revisionApi';
+import { approvalOf, verificationSteps } from './batchFacts';
+import { forgetJob } from './jobMemory';
+import { RefineRoute } from './RefineRoute';
+import { fakeBrowser, openStep, openStream, realBrowser, shell } from './routeTestKit';
+
+// Step 5's batch loop end to end in the browser, with every service mocked and the job streams driven by hand: click 1
+// arrives from Issues with the issues to fix, one amendment job drafts them, the review cards show, and click 2
+// approves and verifies the new version, following the job's real stages, then opens Results by itself.
+
+vi.mock('@services/issueApi', () => ({ getIssue: vi.fn(), startFix: vi.fn(), markIssueFixed: vi.fn(), listIssues: vi.fn(), askAboutIssue: vi.fn() }));
+vi.mock('@services/revisionApi', () => ({
+  startVersion: vi.fn(), retestVersion: vi.fn(), decideChange: vi.fn(), startAmendments: vi.fn(), approveAmendments: vi.fn(),
+}));
+vi.mock('@services/policyApi', () => ({ answerQuestion: vi.fn(), confirmReading: vi.fn() }));
+vi.mock('@services/runApi', () => ({ startTestRun: vi.fn(), getRun: vi.fn(), startDiscovery: vi.fn() }));
+
+const MODEL = fixtureModel(['app']);
+const CLAUSE_10 = MODEL.clauses.find((clause) => clause.id === '10')!;
+const CLAUSE_4 = MODEL.clauses.find((clause) => clause.id === '4')!;
+const NEW_10 = `${CLAUSE_10.text.replace('in the S Pay Global app', 'in the S Pay Global app or at an authorised counter')}`;
+const NEW_4 = `${CLAUSE_4.text} Staff may verify income from payslips.`;
+const V1: PolicyVersion = { number: 1, model: MODEL, confirmedAt: '2026-12-06T01:00:00.000Z', editedClauseIds: [] };
+
+function issue(id: string, clauseId: string, severity: Issue['severity'] = 'critical'): Issue {
+  return {
+    id, key: `${clauseId}:${id}`, kind: 'no_route', severity, type: 'confirmed', title: `Issue ${id} on clause ${clauseId}`, clauseId,
+    witnessIds: ['H2', 'H3'], firstSeenVersion: 1, status: 'open', history: [{ version: 1, status: 'new' }],
+  };
+}
+
+const ISSUES = [issue('CZ-001', '10'), issue('CZ-002', '10'), issue('CZ-003', '4', 'medium')];
+
+const DRAFT: AmendmentDraft = {
+  baseVersion: 1, issueIds: ['CZ-001', 'CZ-002', 'CZ-003'], intents: ['add_route'], unaddressedIssueIds: [], at: '2026-12-06T02:00:00.000Z',
+  amendments: [
+    { clauseId: '4', originalText: CLAUSE_4.text, newText: NEW_4, addressesIssueIds: ['CZ-003'], rationale: 'Keeps the income limit and adds a check.' },
+    { clauseId: '10', originalText: CLAUSE_10.text, newText: NEW_10, addressesIssueIds: ['CZ-001', 'CZ-002'], rationale: 'Adds a counter route for both issues.' },
+  ],
+};
+
+function projectWith(change: Partial<Project> = {}): Project {
+  return {
+    id: 'p1', name: 'SKAS 2026 example', createdAt: '2026-12-06T00:00:00.000Z', isExample: true,
+    versions: [V1], suite: fixtureCitizens(), runs: [], issues: ISSUES, retests: [], aiLog: [], approvals: [], ...change,
+  };
+}
+
+const call = (id: string, costUsd: number): AiCall => ({ id, purpose: 'amendment proposal', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd, output: null, at: '' });
+
+configure({ asyncUtilTimeout: 4000 });
+
+beforeEach(() => {
+  fakeBrowser();
+  forgetJob('amend', 'p1');
+  forgetJob('approve', 'p1');
+});
+afterEach(realBrowser);
+
+describe('batch Refine', { timeout: 20000 }, () => {
+  it('drafts coordinated amendments once on arrival from Issues, then shows the review pre-populated', async () => {
+    shell.saved = projectWith();
+    vi.mocked(startAmendments).mockResolvedValue(ok({ jobId: 'amend-1' }));
+    openStep('refine', <RefineRoute />, {}, { amend: ['CZ-001', 'CZ-002', 'CZ-003'] });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Drafting coordinated amendments' })).toBeInTheDocument();
+    await waitFor(() => expect(startAmendments).toHaveBeenCalledOnce());
+    expect(startAmendments).toHaveBeenCalledWith('p1', ['CZ-001', 'CZ-002', 'CZ-003']);
+
+    shell.saved = projectWith({ amendmentDraft: DRAFT, aiLog: [call('c1', 0.05)] });
+    openStream().send({ type: 'done', data: DRAFT });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Version 1 → Version 2 · Draft' })).toBeInTheDocument();
+    // 3 issues on 2 clauses give 2 coordinated amendments, not 3 rewrites.
+    expect(screen.getByText('2 proposed clause amendments addressing 3 issues')).toBeInTheDocument();
+    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenCalledWith(0.05, 'One AI call'));
+    expect(startAmendments).toHaveBeenCalledOnce();
+  });
+
+  it('reuses a stored draft for the same issues on the same version, with no new AI call', async () => {
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
+    openStep('refine', <RefineRoute />, {}, { amend: ['CZ-003', 'CZ-002', 'CZ-001'] });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Version 1 → Version 2 · Draft' })).toBeInTheDocument();
+    expect(startAmendments).not.toHaveBeenCalled();
+  });
+
+  it('draws one review card per clause with Include, the addressed issues, both wordings and the reason, and no intent boxes', async () => {
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
+    openStep('refine', <RefineRoute />);
+    const card = (await screen.findByRole('heading', { level: 3, name: 'Clause 10' })).closest('article')!;
+    expect(within(card).getByRole('switch', { name: 'Include the amendment to clause 10' })).toBeChecked();
+    expect(within(card).getByRole('list', { name: 'Addresses CZ-001 and CZ-002' })).toBeInTheDocument();
+    expect(within(card).getByText('Original wording')).toBeInTheDocument();
+    expect(within(card).getByText('Proposed wording')).toBeInTheDocument();
+    expect(card.querySelector('ins')).toHaveTextContent(/Added: .*authorised counter/);
+    expect(within(card).getByText('Reason for amendment')).toBeInTheDocument();
+    expect(within(card).getByText('Adds a counter route for both issues.')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Add another way to complete a step' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save as version/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Write amendments manually' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-003');
+
+    await userEvent.click(within(card).getByRole('button', { name: 'View supporting evidence' }));
+    expect(within(card).getByText('Issue CZ-001 on clause 10')).toBeInTheDocument();
+    expect(within(card).getAllByText('Affects 2 test citizens')).toHaveLength(2);
+  });
+
+  it('approves the included, edited amendments with one press, follows each verification stage, then opens Results', async () => {
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
+    vi.mocked(approveAmendments).mockResolvedValue(ok({ jobId: 'approve-1' }));
+    const router = openStep('refine', <RefineRoute />);
+    const card4 = (await screen.findByRole('heading', { level: 3, name: /^Clause 4/ })).closest('article')!;
+    await userEvent.click(within(card4).getByRole('switch', { name: 'Include the amendment to clause 4' }));
+    expect(within(card4).getByText('Left out of this version')).toBeInTheDocument();
+    const card10 = screen.getByRole('heading', { level: 3, name: /^Clause 10/ }).closest('article')!;
+    await userEvent.click(within(card10).getByRole('button', { name: 'Edit wording' }));
+    const editor = within(card10).getByRole('textbox', { name: 'Wording for clause 10' });
+    await userEvent.type(editor, ' Help is free.');
+    expect(screen.getByText('1 of 2 amendments included')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve Version 2 & retest' }));
+    expect(approveAmendments).toHaveBeenCalledWith('p1', { edits: [{ clauseId: '10', newText: `${NEW_10} Help is free.` }] });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Verifying Version 2' })).toBeInTheDocument();
+    const stream = openStream();
+    stream.send({ type: 'progress', message: 'Saving the revised policy version.', data: { stage: 'save' } });
+    stream.send({ type: 'progress', message: 'Replaying the original test citizens and synthetic population.', data: { stage: 'replay' } });
+    const replay = screen.getByText('Replay original population & citizen scenarios').closest('[data-stage-step]')!;
+    expect(replay).toHaveAttribute('data-stage-step', 'replay');
+    expect(screen.getByText('Replaying the original test citizens and synthetic population.')).toBeInTheDocument();
+
+    shell.saved = projectWith({
+      versions: [V1, { number: 2, model: MODEL, editedClauseIds: ['10'], confirmedAt: '2026-12-06T03:00:00.000Z' }],
+      retests: [{ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts: { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 } }],
+    });
+    stream.send({ type: 'done', data: { version: 2, needsAnswers: false } });
+    expect(await screen.findByText('The retest screen')).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ freshRetest: true });
+  });
+
+  it('keeps the officer on the review with the reason when the approval is refused', async () => {
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
+    vi.mocked(approveAmendments).mockResolvedValue(fail('The policy changed since these amendments were proposed. Ask for new amendments.'));
+    openStep('refine', <RefineRoute />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve Version 2 & retest' }));
+    expect(await screen.findByText('Verification stopped: The policy changed since these amendments were proposed. Ask for new amendments.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Version 1 → Version 2 · Draft' })).toBeInTheDocument();
+  });
+
+  it('can not approve with every amendment left out', async () => {
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
+    openStep('refine', <RefineRoute />);
+    await userEvent.click(await screen.findByRole('switch', { name: 'Include the amendment to clause 4' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Include the amendment to clause 10' }));
+    expect(screen.getByRole('button', { name: 'Approve Version 2 & retest' })).toBeDisabled();
+    expect(screen.getByText('Include at least one amendment to approve.')).toBeInTheDocument();
+  });
+
+  it('offers the batch fix from an empty Refine, and opens Issues to choose', async () => {
+    shell.saved = projectWith();
+    vi.mocked(startAmendments).mockResolvedValue(ok({ jobId: 'amend-2' }));
+    openStep('refine', <RefineRoute />);
+    expect(screen.getByRole('heading', { level: 2, name: 'No amendments proposed yet' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Choose issues' })).toHaveAttribute('href', '/projects/p1/issues');
+    await userEvent.click(screen.getByRole('button', { name: 'Fix all critical issues (2)' }));
+    expect(startAmendments).toHaveBeenCalledWith('p1', ['CZ-001', 'CZ-002']);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Drafting coordinated amendments' })).toBeInTheDocument();
+    openStream().send({ type: 'failed', message: 'The AI took too long.', kind: 'timeout' });
+    expect(await screen.findByText("We couldn't draft the amendments: The AI took too long.")).toBeInTheDocument();
+  });
+
+  it('ignores a draft made against an older version', () => {
+    shell.saved = projectWith({ amendmentDraft: { ...DRAFT, baseVersion: 0 } });
+    openStep('refine', <RefineRoute />);
+    expect(screen.getByRole('heading', { level: 2, name: 'No amendments proposed yet' })).toBeInTheDocument();
+  });
+});
+
+describe('batchFacts', () => {
+  it('sends only the included amendments, with trimmed wording', () => {
+    expect(approvalOf(DRAFT, { '4': { included: false, text: NEW_4 }, '10': { included: true, text: `  ${NEW_10}  ` } })).toEqual({
+      edits: [{ clauseId: '10', newText: NEW_10 }],
+    });
+  });
+
+  it('marks the stages before the latest one done, it active, and the rest pending', () => {
+    expect(verificationSteps('issues', false).map((step) => [step.id, step.state])).toEqual([
+      ['save', 'done'], ['validate', 'done'], ['replay', 'done'], ['issues', 'active'], ['regressions', 'pending'], ['impact', 'pending'],
+    ]);
+    expect(verificationSteps('impact', true).every((step) => step.state === 'done')).toBe(true);
+    expect(verificationSteps(undefined, false).every((step) => step.state === 'pending')).toBe(true);
+  });
+});

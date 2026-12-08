@@ -52,8 +52,8 @@ export const shell: FakeShellState = {
 
 const OPEN_STEPS: ShellStepStates = { prepare: 'done', population: 'done', test: 'done', issues: 'done', refine: 'ready', retest: 'ready', report: 'ready' };
 
-/** Opens one step of project p1 inside the fake shell, under StrictMode as the app runs. */
-export function openStep(path: string, element: ReactElement, steps: Partial<ShellStepStates> = {}) {
+/** Opens one step of project p1 inside the fake shell, under StrictMode as the app runs, with an optional location state. */
+export function openStep(path: string, element: ReactElement, steps: Partial<ShellStepStates> = {}, state?: unknown) {
   const router = createMemoryRouter(
     [{
       path: '/projects/:id',
@@ -62,9 +62,10 @@ export function openStep(path: string, element: ReactElement, steps: Partial<She
         { path: path.split('?')[0], element },
         { path: 'retest', element: <p>The retest screen</p> },
         { path: 'issues', element: <p>The issues screen</p> },
+        { path: 'report', element: <p>The report screen</p> },
       ],
     }],
-    { initialEntries: [`/projects/p1/${path}`] },
+    { initialEntries: [{ pathname: `/projects/p1/${path.split('?')[0]}`, search: path.includes('?') ? `?${path.split('?')[1]}` : '', state }] },
   );
   render(
     <StrictMode>

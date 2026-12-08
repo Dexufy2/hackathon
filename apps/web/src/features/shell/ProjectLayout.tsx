@@ -4,7 +4,9 @@ import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
 import { BackToWorkspaceLink, OpenCheckName } from '@components/WorkspaceNav/WorkspaceNav';
-import { populationWords, prepareWords, shellWords, stepNames, stepOrder, type StepKey } from '@constants/copy';
+import {
+  issuesWords, populationWords, prepareWords, refineWords, retestWords, shellWords, stepNames, stepOrder, type StepKey,
+} from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
 import { useSpend } from '@hooks/useSpend';
@@ -21,7 +23,13 @@ import { useTopBarSlots } from './useTopBarSlots';
 // typed survives it.
 
 /** The steps whose page title says their job instead of the step name. */
-const PAGE_TITLES: Partial<Record<StepKey, string>> = { prepare: prepareWords.pageTitle, population: populationWords.pageTitle };
+const PAGE_TITLES: Partial<Record<StepKey, string>> = {
+  prepare: prepareWords.pageTitle,
+  population: populationWords.pageTitle,
+  issues: issuesWords.pageTitle,
+  refine: refineWords.pageTitle,
+  retest: retestWords.pageTitle,
+};
 
 /** Loads the project in the URL and renders the shell with the current step's screen inside it. */
 export function ProjectLayout() {

@@ -15,8 +15,8 @@ import { issueTypeHelp, issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
 import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
 
-// Hero issue summary and policy clause evidence panel. Promotes the primary "Suggest a fix" CTA and "Copy link" right
-// into the hero header so officers can act immediately, followed by the highlighted Impact Callout + evidence limit,
+// Hero issue summary and policy clause evidence panel. "Suggest a fix" (a secondary action: the batch fix above the
+// list is the primary one) and "Copy link" sit in the hero header, followed by the highlighted Impact Callout + evidence limit,
 // the warm policy-paper ClauseQuote, and any AI judgement note.
 
 export interface IssueDetailProps {
@@ -101,7 +101,7 @@ function IssueHeroHeader({ issue, reach, headingId, link, refineHref }: IssueHer
         <p className="mt-1.5 text-table font-semibold text-ink-muted">{issuesWords.affects(reach)}</p>
       </div>
       <div className="grid grid-cols-[auto_auto] items-center justify-start gap-2 sm:justify-end">
-        <Button asChild>
+        <Button asChild variant="outline">
           <Link to={refineHref} className="no-underline">
             {issuesWords.suggestFix}
             <ArrowRight aria-hidden="true" className="size-4" />

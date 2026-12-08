@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { Issue } from '@civic/core';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import type { AmendmentDraft, Issue, Project } from '@civic/core';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
@@ -9,41 +9,165 @@ import type { IssueDetail } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { getIssue } from '@services/issueApi';
+import { AmendmentReview } from './AmendmentReview';
+import { DraftingProgress, VerificationProgress } from './BatchProgress';
 import { HeldVersionChoice, type HeldVersion } from './HeldVersionChoice';
 import { recallJob } from './jobMemory';
 import { MessagePane } from './MessagePane';
+import { ProblemLine } from './ProblemLine';
 import { clauseLookup, issueToRefine, versionAwaitingRetest } from './refineFacts';
 import { RefineScreen } from './RefineScreen';
 import { freshRetestState, latestConfirmed } from './retestFacts';
+import { draftWords, reviewWords } from './revisionsCopy';
+import { useBatchFlow } from './useBatchFlow';
 import { useFixJob } from './useFixJob';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useRevealMotion } from './useRefineMotion';
 import { useVersionFlow } from './useVersionFlow';
 
-// The Refine step's route element. It picks the issue (?issue=CZ-001, else the first open one; a version still being
-// read or waiting for its retest keeps its own issue). When the address asked for another issue, it never swaps
-// silently: a choice says which version is waiting and lets the officer review and retest it here, or go back to the
-// issue they asked for on Issues (there is no way to discard a made version, so nothing is thrown away). It opens it with
-// its clause and test citizens, runs "Suggest a wording" and the new version's reading, confirmation and retest, then
-// opens Retest. Leaving with unsaved words asks first. The top bar says which clause is changing and what each AI job
-// cost.
+// The Refine step's route element (step 5, "Review proposed amendments"). By default it runs click 2 of the batch
+// remediation loop: Issues sends the issues to fix in the location state ({ amend }), one AI call drafts coordinated
+// amendments (a stored draft for the same issues on the same version is reused, never asked for twice), the officer
+// reviews them, and "Approve Version N+1 & retest" saves the version and verifies it at once, opening Results when the
+// retest is done. Manual editing of one issue's clause (?issue=CZ-001, from Suggest a fix or Write amendments manually)
+// keeps the per-issue editor below, and so does a version still being read or waiting for its questions or retest.
 
-/** Shows the Refine screen for the chosen issue, or the step's locked or empty line. */
+/** Shows the Refine step: the batch review, its waits, or the per-issue editor. */
 export function RefineRoute() {
   const outlet = useProjectOutlet();
+  // Checked before anything reads a version, so a locked project is never read further.
+  if (outlet.steps.refine === 'locked') return <MessagePane heading={stepNames.refine} title={refineWords.locked} />;
+  return <BatchRefine outlet={outlet} />;
+}
+
+/** The draft to review: the latest, when it was made against the version the next one would start from. */
+function usableDraft(project: Project): AmendmentDraft | undefined {
+  const draft = project.amendmentDraft;
+  return draft && draft.baseVersion === latestConfirmed(project)?.number ? draft : undefined;
+}
+
+/** Reads the issue ids Issues sent to fix, from the location state ({ amend: [...] }). */
+function amendIdsOf(state: unknown): string[] | undefined {
+  const amend = (state as { amend?: unknown } | null)?.amend;
+  const ids = Array.isArray(amend) ? amend.filter((id): id is string => typeof id === 'string') : [];
+  return ids.length > 0 ? ids : undefined;
+}
+
+/** Says whether two lists hold the same ids. */
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/** Lists the ids of the open critical issues, else of every open issue. */
+function defaultFixIds(project: Project): { ids: string[]; critical: boolean } {
+  const open = project.issues.filter((issue) => issue.status !== 'fixed');
+  const critical = open.filter((issue) => issue.severity === 'critical');
+  return critical.length > 0 ? { ids: critical.map((issue) => issue.id), critical: true } : { ids: open.map((issue) => issue.id), critical: false };
+}
+
+/** Chooses what Refine shows and runs the batch loop's two jobs. */
+function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
+  const { project, reload, setRunCostUsd, setStatusLine } = outlet;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const projectPath = `/projects/${encodeURIComponent(project.id)}`;
+  const openResults = useCallback(() => void navigate(`${projectPath}/retest`, { state: freshRetestState }), [navigate, projectPath]);
+  const batch = useBatchFlow({ project, reload, onCost: setRunCostUsd, onVerified: openResults });
+  const draft = usableDraft(project);
+  const awaiting = versionAwaitingRetest(project);
+  const manual = params.get('issue') !== null || awaiting !== undefined || recallJob('version', project.id) !== undefined;
+  const claimed = useRef<string | null>(null);
+  const askedIds = amendIdsOf(location.state);
+  const startAmend = batch.amend.start;
+
+  // Starts the amendments Issues asked for, once per arrival, then drops the ask so a reload never starts it again.
+  useEffect(() => {
+    if (!askedIds || claimed.current === location.key) return;
+    claimed.current = location.key;
+    void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    if (awaiting || (draft && sameIds(draft.issueIds, askedIds))) return;
+    startAmend(askedIds);
+  }, [askedIds, location.key, location.pathname, location.search, navigate, awaiting, draft, startAmend]);
+
+  useEffect(() => {
+    if (!manual && draft) setStatusLine(reviewWords.statusLine(draft.baseVersion + 1));
+  }, [manual, draft, setStatusLine]);
+
+  if (batch.approve.active) {
+    return (
+      <VerificationProgress
+        version={batch.approve.version}
+        stage={batch.approve.stage}
+        message={batch.approve.message}
+        finished={batch.approve.finished}
+        error={batch.approve.error}
+        onBack={() => {
+          batch.approve.dismiss();
+          void reload();
+        }}
+      />
+    );
+  }
+  if (manual) return <ManualRefine outlet={outlet} />;
+  const willDraft = askedIds !== undefined && !awaiting && !(draft && sameIds(draft.issueIds, askedIds));
+  if (batch.amend.running || willDraft) return <DraftingProgress issueCount={batch.amend.issueCount ?? askedIds?.length} />;
+  if (draft) {
+    const firstIssue = draft.amendments[0]?.addressesIssueIds[0];
+    return (
+      <AmendmentReview
+        key={draft.at}
+        draft={draft}
+        clauses={latestConfirmed(project)?.model.clauses ?? []}
+        issues={project.issues}
+        issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
+        issuesHref={`${projectPath}/issues`}
+        manualHref={firstIssue ? `${projectPath}/refine?issue=${encodeURIComponent(firstIssue)}` : undefined}
+        onApprove={batch.approve.start}
+        error={batch.approve.error}
+      />
+    );
+  }
+  const fix = defaultFixIds(project);
+  return (
+    <MessagePane
+      heading={draftWords.emptyTitle}
+      title={draftWords.emptyBody}
+      action={
+        <div className="grid justify-items-center gap-3">
+          <div className="flex flex-wrap justify-center gap-2">
+            {fix.ids.length > 0 && (
+              <Button onClick={() => startAmend(fix.ids)}>
+                {fix.critical ? reviewWords.fixCritical(fix.ids.length) : reviewWords.fixOpen(fix.ids.length)}
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to={`${projectPath}/issues`} className="no-underline">{draftWords.openIssues}</Link>
+            </Button>
+          </div>
+          {batch.amend.error && <ProblemLine live>{batch.amend.error}</ProblemLine>}
+        </div>
+      }
+    />
+  );
+}
+
+/** The per-issue editor (advanced manual editing): one issue's clause, its Suggest a wording, and its version's
+ * reading, questions and retest. It picks the issue (?issue=CZ-001, else the first open one; a version still being read
+ * or waiting for its retest keeps its own issue). When the address asked for another issue, it never swaps silently:
+ * a choice says which version is waiting and lets the officer review and retest it here, or go back to the issue they
+ * asked for on Issues. Leaving with unsaved words asks first. */
+function ManualRefine({ outlet }: { outlet: ProjectOutletContext }) {
   const [params, setParams] = useSearchParams();
-  const locked = outlet.steps.refine === 'locked';
   const asked = params.get('issue');
-  const readingFor = locked ? undefined : recallJob('version', outlet.project.id)?.about;
-  const issue = locked ? undefined : issueToRefine(outlet.project, asked, readingFor);
+  const readingFor = recallJob('version', outlet.project.id)?.about;
+  const issue = issueToRefine(outlet.project, asked, readingFor);
 
   // Puts the chosen issue in the address when it has none, so coming back, or the reload after Create, keeps it.
   useEffect(() => {
     if (issue && !asked) setParams({ issue: issue.id }, { replace: true });
   }, [issue, asked, setParams]);
 
-  // Checked before anything reads a version, so a locked project is never read further.
-  if (locked) return <MessagePane heading={stepNames.refine} title={refineWords.locked} />;
   if (!issue) {
     const issuesPath = `/projects/${encodeURIComponent(outlet.project.id)}/issues`;
     return (

@@ -140,7 +140,7 @@ describe('routes', () => {
 
   it('opens a chosen issue on the Issues step', async () => {
     openAt('/projects/p1/issues/CZ-001');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Policy issues' })).toBeInTheDocument();
     await screenInMain();
     expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(screen.getByText('Locked. Find an issue to unlock')).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe('routes', () => {
     expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
     expect(within(main).getByRole('heading', { level: 2, name: 'Issue CZ-002' })).toBeInTheDocument();
     expect(within(main).getByRole('list', { name: '2 issues' })).toBe(list);
-    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Policy issues' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('aria-current', 'step');
   });
 
@@ -168,8 +168,8 @@ describe('routes', () => {
     ['/new', 'New Policy Check'],
     ['/projects/p1/prepare', 'Review policy interpretation'],
     ['/projects/p1/population', 'Define your test population'],
-    ['/projects/p1/issues', 'Issues'],
-    ['/projects/p1/issues/CZ-001', 'Issues'],
+    ['/projects/p1/issues', 'Policy issues'],
+    ['/projects/p1/issues/CZ-001', 'Policy issues'],
     ['/projects/p1/report', 'Report'],
   ])('renders %s inside the shell, under the top bar’s %s', async (url, title) => {
     openAt(url);
@@ -188,8 +188,8 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/projects/p1/refine', 'Refine', 'Locked. Find an issue to unlock'],
-    ['/projects/p1/retest', 'Results', 'Locked. Change a clause to unlock'],
+    ['/projects/p1/refine', 'Review proposed amendments', 'Locked. Find an issue to unlock'],
+    ['/projects/p1/retest', 'Policy improvement results', 'Locked. Change a clause to unlock'],
   ])('renders the locked step %s inside the shell, with the rail tooltip saying what unlocks it', async (url, title, unlockLine) => {
     openAt(url);
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();

@@ -34,7 +34,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   await visitStep(page, 'Population', 'Places to test', 'Define your test population');
   await visitStep(page, 'Test', /potential issues? identified/, 'Simulation overview');
 
-  await visitStep(page, 'Issues', 'Who this affects');
+  await visitStep(page, 'Issues', 'Who this affects', 'Policy issues');
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
   const firstClauseId = server.example?.issues.find((issue) => issue.id === 'CZ-001')?.clauseId ?? '';
   expect(firstClauseId).not.toBe('');
@@ -43,21 +43,24 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   await expect(citizenCard.getByText(new RegExp(`clause ${firstClauseId}`, 'i')).first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await visitStep(page, 'Refine', `Change to clause ${firstClauseId}`);
+  await visitStep(page, 'Refine', 'No amendments proposed yet', 'Review proposed amendments');
+  await page.goto(`/projects/${EXAMPLE_ID}/refine?issue=CZ-001`);
+  await expect(page.getByRole('heading', { level: 2, name: `Change to clause ${firstClauseId}` })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
   // Version 2 retest: switching to counter-only removed app-only households, so the side-effect banner appears.
   server.exampleUpTo = 2;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Policy improvement results' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Version 2 did not resolve the targeted issues' })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText(/This change removes \d+ households? that could claim before\./);
   await expectNoHorizontalOverflow(page);
 
   // Version 3 retest: allowing app or counter restores app-only households, so no side-effect banner is shown.
   server.exampleUpTo = undefined;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 3' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Policy improvement results' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Version 3 did not resolve the targeted issues' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/This change removes/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
@@ -77,8 +80,9 @@ test('Issues, Refine, Retest, and Report reflow cleanly on narrow tablet and com
   ];
   const routes = [
     { path: `/projects/${EXAMPLE_ID}/issues/CZ-001`, heading: 'Who this affects' },
-    { path: `/projects/${EXAMPLE_ID}/refine`, heading: /^Change to clause/ },
-    { path: `/projects/${EXAMPLE_ID}/retest`, heading: 'Retest of version 3' },
+    { path: `/projects/${EXAMPLE_ID}/refine`, heading: 'No amendments proposed yet' },
+    { path: `/projects/${EXAMPLE_ID}/refine?issue=CZ-001`, heading: /^Change to clause/ },
+    { path: `/projects/${EXAMPLE_ID}/retest`, heading: 'Version 3 did not resolve the targeted issues' },
     { path: `/projects/${EXAMPLE_ID}/report`, heading: 'Impact report for SKAS 2026 example' },
   ];
   for (const viewport of viewports) {

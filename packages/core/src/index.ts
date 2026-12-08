@@ -40,6 +40,10 @@ export type { FactorKey, Factor, Situation, CoverageReport } from './types/cover
 export type { ChangeIntent, TransitionKind, Transition, ChangeDecision, RetestResult } from './types/retest.js';
 
 export type {
+  ProposedAmendment, AmendmentDraft, VersionAmendment, IssueVerdict, VerdictBasis, IssueOutcome, VersionImpact, RetestImpacts,
+} from './types/remediation.js';
+
+export type {
   PercentileBin, Provenance, IncomeStats, PovertyStats, InflationStats, DemographicsStats,
   LabourStats, EducationStats, HealthcareBedsStats, HealthcareStaffStats, EconomyStats,
   StateDomains, StateData, NationalData, DataPack,
@@ -76,6 +80,12 @@ export {
 } from './utils/populationImpact.js';
 export { severityFor, issueKeyOf, groupIssues } from './utils/issueGrouping.js';
 export { compareVersions } from './utils/retestCompare.js';
+export type { ClauseGroup, RawAmendment, CheckedPlan } from './utils/amendmentPlan.js';
+export { groupIssuesByClause, checkAmendmentPlan, cleanIntents } from './utils/amendmentPlan.js';
+export type { ResolveInput, OutcomeSummary } from './utils/issueResolution.js';
+export { resolveIssueOutcomes, applyIssueOutcomes, countRegressions, summarizeOutcomes } from './utils/issueResolution.js';
+export type { VersionRow, BarrierSide, BarrierComparison } from './utils/versionHistory.js';
+export { statusInVersion, versionHistory, compareBarriers } from './utils/versionHistory.js';
 export { FACT_LABELS } from './utils/factLabels.js';
 export type { ShareRange, HouseholdRange } from './utils/impactEstimate.js';
 export { estimateShareBelow, estimateHouseholds } from './utils/impactEstimate.js';
