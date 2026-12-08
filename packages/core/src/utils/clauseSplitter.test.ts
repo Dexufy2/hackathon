@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { splitClauses } from './clauseSplitter.js';
+import { budiMadani } from './budiMadaniFixture.js';
 import { skasRun } from './skasRunFixture.js';
+import { strSara } from './strSaraFixture.js';
 
 describe('splitClauses', () => {
   it('splits numbered clauses and keeps page numbers', () => {
@@ -127,27 +129,74 @@ describe('splitClauses', () => {
   });
 });
 
-describe('splitClauses on the SKAS sample run', () => {
-  const clauses = splitClauses(skasRun.pages);
+/** Gives the first line of a clause's text: its number and heading. */
+function firstLine(text: string): string {
+  return text.split('\n')[0] ?? '';
+}
 
-  it('keeps the five clauses and their pages', () => {
-    expect(clauses.map(c => [c.id, c.page])).toEqual([['1', 1], ['2', 2], ['3', 2], ['4', 3], ['5', 3]]);
+describe('splitClauses on the three in-app samples', () => {
+  const samples = [
+    {
+      name: 'SKAS', pages: skasRun.pages, lastWords: 'are ineligible to claim benefits under this policy.',
+      clauses: [
+        ['1', 1, '1. POLICY OBJECTIVE'], ['2', 2, '2. ELIGIBILITY CRITERIA'], ['3', 2, '3. ASSISTANCE RATES AND DISBURSEMENT SCHEDULE'],
+        ['4', 3, '4. DELIVERY MECHANISM AND REDEMPTION RULES'], ['5', 3, '5. EXCLUSIONS, EXPIRY, AND GOVERNANCE'],
+      ],
+    },
+    {
+      name: 'BUDI MADANI', pages: budiMadani.pages, lastWords: 'with no automatic rollover of unused monthly quotas.',
+      clauses: [
+        ['1', 1, '1. POLICY OBJECTIVE'], ['2', 2, '2. GEOGRAPHICAL SCOPE'], ['3', 2, '3. TARGETED ASSISTANCE TIERS AND ELIGIBILITY CRITERIA'],
+        ['4', 2, '4. APPLICATION, VERIFICATION, AND DELIVERY'], ['5', 3, '5. EXCLUSIONS AND OPERATIONAL RESTRICTIONS'],
+      ],
+    },
+    {
+      name: 'STR & SARA', pages: strSara.pages, lastWords: 'into cash.',
+      clauses: [
+        ['1', 1, '1. POLICY OBJECTIVE'], ['2', 1, '2. ELIGIBILITY CRITERIA'], ['3', 2, '3. BENEFIT STRUCTURE AND ANNUAL PAYOUTS'],
+        ['4', 2, '4. APPLICATION, VERIFICATION, AND DELIVERY'], ['5', 3, '5. COMPLIANCE AND DISQUALIFICATION'],
+      ],
+    },
+  ];
+
+  for (const sample of samples) {
+    const clauses = splitClauses(sample.pages);
+
+    it(`${sample.name}: splits into the five numbered sections of the PDF, with their pages and headings`, () => {
+      expect(clauses.map(c => [c.id, c.page, firstLine(c.text)])).toEqual(sample.clauses);
+    });
+
+    it(`${sample.name}: leaves the page footers and the references list out of every clause`, () => {
+      expect(clauses.filter(c => /Page \d+ of 3/.test(c.text)).map(c => c.id)).toEqual([]);
+      const last = clauses.at(-1)?.text ?? '';
+      expect(last.endsWith(sample.lastWords)).toBe(true);
+      expect(last).not.toMatch(/REFERENCES|Official Portal|https:/);
+    });
+  }
+
+  it('keeps the last item of a numbered list inside its section, even when its number follows the section number', () => {
+    expect(splitClauses(skasRun.pages).find(c => c.id === '2')?.text).toMatch(/\n3\. Category and Gross Monthly Income Thresholds:/);
+    const eligibility = splitClauses(strSara.pages).find(c => c.id === '2')?.text ?? '';
+    expect(eligibility).toMatch(/\n3\. Single Individuals: Aged 21 to 59 years/);
+    expect(splitClauses(strSara.pages).find(c => c.id === '3')?.text).not.toMatch(/Single Individuals: Aged 21 to 59 years \(or/);
   });
 
-  it('leaves the page footers out of every clause', () => {
-    expect(clauses.filter(c => /Page \d+ of 3/.test(c.text)).map(c => c.id)).toEqual([]);
-    expect(clauses[0]?.text.endsWith('premises within Sarawak [1].')).toBe(true);
-  });
-
-  it('leaves the references list out of the last clause', () => {
-    const last = clauses.at(-1)?.text ?? '';
-    expect(last.endsWith('are ineligible to claim benefits under this policy.')).toBe(true);
-    expect(last).not.toMatch(/REFERENCES|ukas\.sarawak|Official Portal/);
-  });
-
-  it('reads the same clause words as the run, without the footer and references', () => {
+  it('reads the same clause words as the SKAS run for a clause it split right, without the footer and references', () => {
     const stored = skasRun.clausesV1.find(c => c.id === '4')?.text;
-    expect(clauses.find(c => c.id === '4')?.text).toBe(stored);
+    expect(splitClauses(skasRun.pages).find(c => c.id === '4')?.text).toBe(stored);
+  });
+
+  it('tells a list item from a heading when the headings are in sentence case', () => {
+    const pages = [[
+      '1. Purpose of the scheme', 'Cash aid for families.', '2. Who qualifies', 'The following people qualify:',
+      '1. Households: income RM2,500 and below.', '2. Seniors: aged 60 and above.', '3. Singles: aged 21 to 59.',
+      '3. Payments', 'Paid monthly.', '4. How to apply', 'Apply online.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => [c.id, firstLine(c.text)])).toEqual([
+      ['1', '1. Purpose of the scheme'], ['2', '2. Who qualifies'], ['3', '3. Payments'], ['4', '4. How to apply'],
+    ]);
+    expect(clauses[1]?.text).toMatch(/3\. Singles: aged 21 to 59\.$/);
   });
 });
 

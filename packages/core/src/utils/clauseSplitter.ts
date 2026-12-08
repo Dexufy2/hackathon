@@ -134,6 +134,47 @@ function readClauseStart(line: string, previous: string | undefined): string | u
   return numbered && continuesSequence(previous, numbered) ? numbered : undefined;
 }
 
+// A numbered list inside a clause ("2. ELIGIBILITY" followed by "1. Households…", "2. Seniors…", "3. Singles…") can
+// continue the clause numbers too: "3. Singles" both follows sub-item 2 and follows clause 2. The look of the line
+// decides: it starts a clause only when it looks like the document's clause headings (all capitals, or a short title),
+// so a run-on list item stays inside its clause.
+type HeadingStyle = 'caps' | 'title' | 'item';
+
+/** The list open inside the current clause (its last number), and how the document's clause headings look. */
+interface ListState { nested?: number; headingStyle?: HeadingStyle }
+
+const ITEM_NUMBER = /^(\d+)[.)]\s+\S/;
+const NUMBER_PREFIX = /^\d+(?:\.\d+)*[.)]?\s+/;
+const SHORT_TITLE = 60;
+
+/** Reads how a numbered line looks: all capitals, a short title, or a list item that runs on into text. */
+function headingStyle(line: string): HeadingStyle {
+  const words = stripHeadingHashes(line).replace(NUMBER_PREFIX, '');
+  const letters = words.replace(/[^A-Za-z]/g, '');
+  if (letters.length > 0 && letters.replace(/[^A-Z]/g, '').length / letters.length >= 0.8) return 'caps';
+  return words.length <= SHORT_TITLE && !/[:;.]/.test(words) ? 'title' : 'item';
+}
+
+/** Gives the single-level number a line starts with, as in "3. Singles", or undefined. */
+function itemNumber(line: string): number | undefined {
+  const match = ITEM_NUMBER.exec(stripHeadingHashes(line));
+  return match ? Number(match[1]) : undefined;
+}
+
+/** Tells whether a line that could start a clause is the next item of the list open inside the current clause and
+ * doesn't look like the document's clause headings. */
+function isNestedItem(line: string, list: ListState): boolean {
+  if (WORD_START.test(stripHeadingHashes(line)) || list.nested === undefined) return false;
+  return itemNumber(line) === list.nested + 1 && headingStyle(line) !== list.headingStyle;
+}
+
+/** Follows the list inside the current clause after a body line: "1." opens it, and the next number continues it. */
+function followList(line: string, list: ListState): ListState {
+  const number = itemNumber(line);
+  if (number === 1) return { ...list, nested: 1 };
+  return list.nested !== undefined && number === list.nested + 1 ? { ...list, nested: number } : list;
+}
+
 /** Returns a unique clause ID, disambiguating collisions with the active section context. */
 function allocateUniqueId(rawId: string, sectionContext: string | undefined, usedIds: Set<string>): string {
   if (!usedIds.has(rawId)) {
@@ -162,6 +203,7 @@ function splitNumbered(lines: Line[]): Clause[] {
   let pendingSection: { id: string; page: number; line: string } | undefined;
   let currentSection: string | undefined;
   let previousNumber: string | undefined;
+  let list: ListState = {};
   let inTable = false;
 
   const closeCurrent = (): void => {
@@ -198,6 +240,7 @@ function splitNumbered(lines: Line[]): Clause[] {
       closeCurrent();
       currentSection = structural.id;
       previousNumber = undefined;
+      list = { headingStyle: list.headingStyle };
 
       if (structural.isSectionHeader) {
         pendingSection = { id: structural.id, page: line.page, line: line.text };
@@ -209,16 +252,18 @@ function splitNumbered(lines: Line[]): Clause[] {
     }
 
     const rawClauseNum = readClauseStart(line.text, previousNumber);
-    if (rawClauseNum) {
+    if (rawClauseNum && !isNestedItem(line.text, list)) {
       closeCurrent();
       const id = allocateUniqueId(rawClauseNum, currentSection, usedIds);
       const sectionHeading = pendingSection?.line;
       pendingSection = undefined;
       current = { id, page: line.page, lines: [line.text], heading: sectionHeading };
       previousNumber = rawClauseNum;
+      list = { headingStyle: list.headingStyle ?? headingStyle(line.text) };
       continue;
     }
 
+    list = followList(line.text, list);
     promotePendingSection();
     if (current) current.lines.push(line.text);
     else heading.push(line.text);

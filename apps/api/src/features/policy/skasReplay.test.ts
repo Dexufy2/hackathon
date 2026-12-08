@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ok, skasRun,
-  type AiCall, type ClauseReading, type PolicyModel, type PolicyRule, type Project, type Question, type ReadingChunk,
+  type AiCall, type Clause, type ClauseReading, type PolicyModel, type PolicyRule, type Project, type Question, type ReadingChunk,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyAnswers, readClauses } from '../../services/ai/policyReader.js';
@@ -44,29 +44,37 @@ function fakeCall(purpose: string): AiCall {
   return { id: `ai-${Math.random()}`, purpose, modelId: 'test-model', inputTokens: 100, outputTokens: 50, latencyMs: 1, costUsd: 0.001, output: null, at: '2026-12-08T00:00:00.000Z' };
 }
 
-// Readings of clauses 1 to 5, rebuilt from the run's version 1 rules: one quote per rule.
-const V1_READINGS: ClauseReading[] = ['1', '2', '3', '4', '5'].map((clauseId) => {
-  const rules = skasRun.rulesV1.filter((rule) => rule.clauseId === clauseId);
+/** A clause's reading over the given rules: one quote per rule, or no rule. */
+function readingOf(clauseId: string, rules: PolicyRule[]): ClauseReading {
+  const own = rules.filter((rule) => rule.clauseId === clauseId);
   return {
-    clauseId, status: rules.length > 0 ? 'rule' : 'no_rule', plainSummary: `Clause ${clauseId}.`,
-    quotes: [...new Set(rules.map((rule) => rule.quote))], ruleIds: rules.map((rule) => rule.id),
+    clauseId, status: own.length > 0 ? 'rule' : 'no_rule', plainSummary: `Clause ${clauseId}.`,
+    quotes: [...new Set(own.map((rule) => rule.quote))], ruleIds: own.map((rule) => rule.id),
   };
-});
-
-/** The reading of one clause of version 1, or a no-rule reading for a clause the run never had. */
-function storedReading(clauseId: string): ClauseReading {
-  const reading = V1_READINGS.find((candidate) => candidate.clauseId === clauseId);
-  return reading ?? { clauseId, status: 'no_rule', plainSummary: 'Lists the sources.', quotes: [], ruleIds: [] };
 }
 
-/** The fake reader: answers each chunk with the run's version 1 rules and readings for its clauses. */
-async function storedReader(chunk: { id: string }[]) {
-  const ids = new Set(chunk.map((clause) => clause.id));
-  const data: ReadingChunk = {
-    readings: chunk.map((clause) => storedReading(clause.id)),
-    rules: skasRun.rulesV1.filter((rule) => ids.has(rule.clauseId)),
-    questions: [],
-  };
+// The Prepare tests below keep the run's stored clauses (clausesV1, split before the nested-list fix, so its clause 3
+// holds the income categories and the rates) on purpose: they replay answers the run gave to those stored clauses.
+const V1_READINGS: ClauseReading[] = skasRun.clausesV1.map((clause) => readingOf(clause.id, skasRun.rulesV1));
+
+/** Squashes spaces and case, so a quote is found in a clause whatever its line breaks. */
+function squash(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Moves each stored rule to the clause of this split whose words hold its quote, as a reader of this split would. */
+function rekeyed(chunk: Clause[]): PolicyRule[] {
+  return skasRun.rulesV1.flatMap((rule) => {
+    const home = chunk.find((clause) => squash(clause.text).includes(squash(rule.quote)));
+    return home ? [{ ...rule, clauseId: home.id }] : [];
+  });
+}
+
+/** The fake reader for the first reading, which re-splits the PDF pages: it answers each chunk with the run's version 1
+ * rules, each moved to the clause of the new split that holds its quote. */
+async function storedReader(chunk: Clause[]) {
+  const rules = rekeyed(chunk);
+  const data: ReadingChunk = { readings: chunk.map((clause) => readingOf(clause.id, rules)), rules, questions: [] };
   return ok({ data, call: fakeCall('policy reading') });
 }
 
@@ -97,6 +105,18 @@ describe('the SKAS sample run, replayed through the channel guard', () => {
     expect(read.data.questions.map((question) => question.text)).toContain(
       "Clause 4 doesn't say how people can redeem. Which ways does it allow: the app, a counter, phone, or someone acting for them?",
     );
+  });
+
+  it('first reading: splits the pages as the PDF numbers them, so the income categories sit in clause 2, not the rates clause', async () => {
+    mockReadClauses.mockImplementation(async (chunk) => storedReader(chunk));
+    const read = await runReading(skasRun.pages, noop, noop);
+    if (!read.ok) throw new Error(read.error);
+    expect(read.data.clauses.map((clause) => clause.text.split('\n')[0])).toEqual([
+      '1. POLICY OBJECTIVE', '2. ELIGIBILITY CRITERIA', '3. ASSISTANCE RATES AND DISBURSEMENT SCHEDULE',
+      '4. DELIVERY MECHANISM AND REDEMPTION RULES', '5. EXCLUSIONS, EXPIRY, AND GOVERNANCE',
+    ]);
+    expect(idsIn(read.data.rules, '2')).toEqual(['R2b', 'R3a', 'R3a2', 'R3b', 'R3c']);
+    expect(idsIn(read.data.rules, '3')).toEqual([]);
   });
 
   it('Prepare answers: confirms clause 5 with its deadline only, never the agent step the AI read from it (R5a)', async () => {
