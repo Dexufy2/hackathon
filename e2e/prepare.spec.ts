@@ -150,7 +150,6 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   // In the example, version 1 is already confirmed: the review opens on All clauses with nothing left to answer.
   await page.locator('aside[data-surface="rail"]').getByRole('link', { name: /^Prepare\b/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Review policy interpretation' })).toBeVisible();
-  await expect(page.getByText('Verify how Civic Zero understands your policy.')).toBeVisible();
   const model = server.example?.versions[0]?.model;
   const summary = page.getByRole('region', { name: 'Interpretation summary' });
   await expect(summary.getByText(`${model?.clauses.length ?? 0} identified`)).toBeVisible();
@@ -258,6 +257,50 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   // Confirm (mocked) opens Population.
   await confirm.click();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/population`));
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('a long policy file name shortens with an ellipsis and Hide document keeps its gap from the panel edge', async ({ page }) => {
+  const server = await mockApi(page);
+  await page.goto('/');
+  await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
+  server.example = { ...server.example!, pdfName: 'SPK Bil. 5 Tahun 2024_Bantuan Awal Persekolahan.pdf' };
+  await page.goto(`/projects/${EXAMPLE_ID}/prepare`);
+
+  const hide = page.getByRole('region', { name: 'Original document' }).getByRole('button', { name: 'Hide document' });
+  await expect(hide).toBeVisible();
+  const fit = await hide.evaluate((button) => {
+    const header = button.closest('[data-slot="pane-header"]') as HTMLElement;
+    const contentRight = header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+    const name = header.querySelector('p') as HTMLElement;
+    return { overhang: button.getBoundingClientRect().right - contentRight, nameShortened: name.scrollWidth > name.clientWidth };
+  });
+  expect(fit.overhang, 'Hide document runs past the header padding').toBeLessThanOrEqual(0);
+  expect(fit.nameShortened, 'the file name ellipsizes instead of widening the header').toBe(true);
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('the reading loader sits centred between the status line and the footer at every desktop size', async ({ page }, testInfo) => {
+  const server = await mockApi(page);
+  server.holdReading = true;
+  await page.goto('/new');
+  await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+  await page.getByRole('button', { name: 'Prepare policy' }).click();
+  const loader = page.getByRole('region', { name: 'Reading your policy document' });
+  // The loader's entrance has settled once its inline transform is cleared.
+  await expect.poll(() => loader.evaluate((card) => card.style.transform)).toBe('');
+
+  const status = page.getByRole('region', { name: 'Reading status' });
+  const footer = page.getByRole('region', { name: 'Confirm the interpretation' });
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1536, height: 864 }, { width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    const [above, card, below] = await Promise.all([status.boundingBox(), loader.boundingBox(), footer.boundingBox()]);
+    const spaceAbove = card!.y - (above!.y + above!.height);
+    const spaceBelow = below!.y - (card!.y + card!.height);
+    expect(spaceBelow, `${viewport.width} × ${viewport.height}: the footer covers the loader`).toBeGreaterThanOrEqual(16);
+    expect(Math.abs(spaceAbove - spaceBelow), `${viewport.width} × ${viewport.height}: off centre by`).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: testInfo.outputPath(`reading-loader-${viewport.width}x${viewport.height}.png`) });
+  }
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 

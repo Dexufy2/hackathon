@@ -33,6 +33,8 @@ export interface MockApi {
   refused: string[];
   /** How many times the browser opened the reading job's event stream. */
   streamOpens: number;
+  /** Set, the reading job never finishes, so a flow can look at the reading loader for as long as it needs. */
+  holdReading?: boolean;
   /** Set, the next policy upload is refused with this message, as the API refuses a scanned PDF. */
   refuseNextUpload?: string;
   /** The issues the last amendment request asked to fix, until its job's stream saves the draft. */
@@ -193,10 +195,11 @@ function eventStream(finished: boolean): string {
   return ['retry: 1500\n\n', ...lines, ...done].join('');
 }
 
-/** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1. */
+/** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1;
+ * with holdReading set, every connection ends mid-reading. */
 function serveEvents(route: Route, state: MockApi): Promise<void> {
   state.streamOpens += 1;
-  const finished = state.streamOpens > 1;
+  const finished = !state.holdReading && state.streamOpens > 1;
   if (finished && state.project.versions.length === 0) {
     state.project = { ...state.project, pdfName: 'skas-2026.pdf', versions: [{ number: 1, model: freshModel(), editedClauseIds: [] }] };
   }

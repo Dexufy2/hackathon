@@ -86,7 +86,9 @@ export function PrepareScreen(props: PrepareScreenProps) {
   const readingStage = job.state === 'running' ? buildReadingStage(job, { pdfName: props.pdfName, replacing: Boolean(version) }) : null;
 
   return (
-    <div className="flex flex-col gap-gutter">
+    // flex-1 fills the page's height, so while the first reading runs its loader centres between the status line and
+    // the footer.
+    <div className="flex flex-1 flex-col gap-gutter">
       <ReadingStatus job={job} onRetry={retry} />
       {version && <SummaryStrip counts={reviewCounts(version.model)} confirmed={Boolean(confirmed)} />}
       <Notices {...props} uploadError={refusal} />

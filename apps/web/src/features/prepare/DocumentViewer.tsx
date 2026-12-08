@@ -44,7 +44,9 @@ export function DocumentViewer(props: DocumentViewerProps) {
       scrollable
       className="max-h-[75dvh] split:sticky split:top-[calc(var(--spacing-topbar)+1.5rem)] split:max-h-[calc(100dvh-var(--spacing-topbar)-10rem)]"
       header={
-        <div className="grid gap-3">
+        // grid-cols-1 caps the column at the panel's width, so a long file name ellipsizes instead of pushing
+        // Hide document past the panel's edge.
+        <div className="grid grid-cols-1 gap-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 id={titleId} className="text-title text-ink">{prepareWords.documentTitle}</h2>

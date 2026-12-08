@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { PolicyModel } from '@civic/core';
+import { ActionBar } from '@components/ActionBar/ActionBar';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { ApprovalLine } from '@components/ApprovalLine/ApprovalLine';
 import { Button } from '@components/ui/button';
@@ -30,12 +31,9 @@ export interface ConfirmFooterProps {
 /** Shows the sticky confirmation footer. */
 export function ConfirmFooter(props: ConfirmFooterProps) {
   return (
-    <section
-      aria-label={prepareWords.footerLabel}
-      className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 rounded-panel border border-hairline bg-panel px-4 py-3 sm:px-5 sm:py-3.5 shadow-[0_-4px_16px_rgb(21_32_46/0.08)] design:px-6"
-    >
+    <ActionBar aria-label={prepareWords.footerLabel}>
       {props.confirmed ? <ConfirmedRecord confirmed={props.confirmed} onNext={props.onNext} /> : <ConfirmAction {...props} />}
-    </section>
+    </ActionBar>
   );
 }
 
