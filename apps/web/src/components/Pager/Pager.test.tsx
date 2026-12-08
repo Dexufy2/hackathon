@@ -2,18 +2,23 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { usePaged } from '@hooks/usePaged';
 import { Pager } from './Pager';
 
-const ITEMS = Array.from({ length: 23 }, (_, index) => `Item ${index + 1}`);
+// The paging itself (usePaged) is tested in hooks; here a plain slice drives the pager, since components may not
+// import from hooks.
 
-function Paged({ items = ITEMS, size = 8 }: { items?: string[]; size?: number }) {
-  const [list] = useState(items);
-  const paged = usePaged(list, size);
+const ITEMS = Array.from({ length: 23 }, (_, index) => `Item ${index + 1}`);
+const SIZE = 8;
+
+function Paged({ items = ITEMS }: { items?: string[] }) {
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(items.length / SIZE));
+  const shown = items.slice((page - 1) * SIZE, page * SIZE);
+  const first = (page - 1) * SIZE + 1;
   return (
     <>
-      <ul>{paged.items.map((item) => <li key={item}>{item}</li>)}</ul>
-      <Pager {...paged} onPage={paged.setPage} label="Things" />
+      <ul>{shown.map((item) => <li key={item}>{item}</li>)}</ul>
+      <Pager page={page} pageCount={pageCount} first={first} last={first + shown.length - 1} total={items.length} onPage={setPage} label="Things" />
     </>
   );
 }
