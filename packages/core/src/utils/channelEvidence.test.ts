@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import type { PolicyRule } from '../types/policy.js';
+import { guardStepChannels, isDeadlineOnly, namesChannel } from './channelEvidence.js';
+import type { RuleOfKind } from './rulesEngine.js';
+import { skasRun } from './skasRunFixture.js';
+
+type Step = RuleOfKind<'step'>;
+
+/** Finds one stored rule by id. */
+function ruleOf(rules: PolicyRule[], id: string): PolicyRule {
+  const rule = rules.find((candidate) => candidate.id === id);
+  if (!rule) throw new Error(`no rule ${id}`);
+  return rule;
+}
+
+/** Makes a step rule with the given quote and channels. */
+function step(quote: string, channels: Step['channels'], proxyAllowed: Step['proxyAllowed'] = 'unknown'): Step {
+  return { id: 'R9', clauseId: '9', quote, source: 'document', kind: 'step', stepName: 'apply', order: 1, channels, proxyAllowed };
+}
+
+describe('namesChannel', () => {
+  it('matches whole words in English and Malay', () => {
+    expect(namesChannel('app', 'through the SPay Global mobile application')).toBe(true);
+    expect(namesChannel('app', 'for approved basic food')).toBe(false);
+    expect(namesChannel('app', 'melalui aplikasi atau dalam talian')).toBe(true);
+    expect(namesChannel('app', 'in an e-wallet')).toBe(true);
+    expect(namesChannel('counter', 'with the assistance of a trained officer')).toBe(false);
+    expect(namesChannel('counter', 'at any authorised government service centre')).toBe(true);
+    expect(namesChannel('counter', 'hadir sendiri di kaunter')).toBe(true);
+    expect(namesChannel('agent', 'a family member may act on their behalf')).toBe(true);
+    expect(namesChannel('agent', 'boleh diwakili oleh waris')).toBe(true);
+    expect(namesChannel('agent', 'with the assistance of a trained officer')).toBe(false);
+    expect(namesChannel('phone', 'anything')).toBe(true);
+  });
+});
+
+describe('isDeadlineOnly', () => {
+  it('reads clause 5.1 of the SKAS run as a deadline, not a step', () => {
+    const r5a = ruleOf(skasRun.answersClause5.rules, 'R5a');
+    expect(isDeadlineOnly(r5a.quote)).toBe(true);
+  });
+  it('keeps a quote that names a way to act', () => {
+    expect(isDeadlineOnly('Acknowledge in the app before 31 March.')).toBe(false);
+    expect(isDeadlineOnly('Recipients must live within the State of Sarawak.')).toBe(false);
+  });
+});
+
+describe('guardStepChannels', () => {
+  it('drops the agent-only step the Prepare answers read from clause 5\'s deadline (R5a), keeping its deadline rule', () => {
+    const guarded = guardStepChannels(skasRun.answersClause5.rules);
+    expect(guarded.rules.map((rule) => rule.id)).toEqual(['R5c']);
+    expect(guarded.unrouted).toEqual([]);
+  });
+
+  it('drops the counter-only redeem step the rereading read from clause 4.3 (R4b) and lists it as unrouted', () => {
+    const guarded = guardStepChannels(skasRun.rereadV2.rules);
+    expect(guarded.rules.map((rule) => rule.id)).toEqual(['R4a', 'R4c', 'R5a', 'R5b']);
+    expect(guarded.unrouted.map((rule) => [rule.id, rule.stepName])).toEqual([['R4b', 'redeem']]);
+  });
+
+  it('keeps the app and counter of the reread acknowledge step, but not the agent the officer clause never names', () => {
+    const r4a = guardStepChannels(skasRun.rereadV2.rules).rules.find((rule) => rule.id === 'R4a');
+    expect(r4a).toMatchObject({ kind: 'step', channels: ['app', 'counter'], proxyAllowed: 'unknown' });
+  });
+
+  it('drops the same counter-only redeem step from the answers that confirmed version 2', () => {
+    const guarded = guardStepChannels(skasRun.answersClause4V2.rules);
+    expect(guarded.unrouted.map((rule) => rule.id)).toEqual(['R4b']);
+    expect(guarded.rules.map((rule) => rule.id)).toEqual(['R4a', 'R4c']);
+  });
+
+  it('counts extra evidence, such as an officer\'s answer, as naming a channel', () => {
+    const redeem = step('Vouchers may only be redeemed at registered merchants.', ['app']);
+    expect(guardStepChannels([redeem]).unrouted).toHaveLength(1);
+    expect(guardStepChannels([redeem], () => 'They redeem in the SPay Global app.').rules).toEqual([redeem]);
+  });
+
+  it('never keeps a step with an empty channel list', () => {
+    const guarded = guardStepChannels([step('Applicants must sign the form.', [])]);
+    expect(guarded.rules).toEqual([]);
+    expect(guarded.unrouted).toHaveLength(1);
+  });
+
+  it('keeps a phone channel as read, and leaves other rules alone', () => {
+    const phone = step('Applicants must sign the form.', ['phone']);
+    const rules = [phone, ruleOf(skasRun.rulesV1, 'R3a')];
+    expect(guardStepChannels(rules).rules).toEqual(rules);
+  });
+});

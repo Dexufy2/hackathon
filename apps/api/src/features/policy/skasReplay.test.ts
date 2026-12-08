@@ -1,0 +1,152 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  ok, skasRun,
+  type AiCall, type ClauseReading, type PolicyModel, type PolicyRule, type Project, type Question, type ReadingChunk,
+} from '@civic/core';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyAnswers, readClauses } from '../../services/ai/policyReader.js';
+
+// Replays the AI replies of the SKAS sample run (docs/reviews/2026-12-08-skas-sample-run.md) through the first reading
+// and Prepare's answers, with every AI call mocked: code must catch the misread channels the run let through.
+
+vi.mock('../../services/ai/policyReader.js', () => ({ readClauses: vi.fn(), applyAnswers: vi.fn() }));
+const mockReadClauses = vi.mocked(readClauses);
+const mockApplyAnswers = vi.mocked(applyAnswers);
+
+// config reads CIVIC_DATA_DIR when first imported, so the workflows and store are imported after the env is stubbed.
+let runReading: typeof import('./readingWorkflow.js')['runReading'];
+let confirmReading: typeof import('./confirmWorkflow.js')['confirmReading'];
+let store: typeof import('../../services/projectStore.js');
+let dataDir: string;
+
+beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'civic-skas-'));
+  vi.stubEnv('CIVIC_DATA_DIR', dataDir);
+  runReading = (await import('./readingWorkflow.js')).runReading;
+  confirmReading = (await import('./confirmWorkflow.js')).confirmReading;
+  store = await import('../../services/projectStore.js');
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(dataDir, { recursive: true, force: true });
+});
+beforeEach(() => {
+  mockReadClauses.mockReset();
+  mockApplyAnswers.mockReset();
+});
+
+const noop = (): void => {};
+
+/** Builds a priced AI call for a fake reply. */
+function fakeCall(purpose: string): AiCall {
+  return { id: `ai-${Math.random()}`, purpose, modelId: 'test-model', inputTokens: 100, outputTokens: 50, latencyMs: 1, costUsd: 0.001, output: null, at: '2026-12-08T00:00:00.000Z' };
+}
+
+// Readings of clauses 1 to 5, rebuilt from the run's version 1 rules: one quote per rule.
+const V1_READINGS: ClauseReading[] = ['1', '2', '3', '4', '5'].map((clauseId) => {
+  const rules = skasRun.rulesV1.filter((rule) => rule.clauseId === clauseId);
+  return {
+    clauseId, status: rules.length > 0 ? 'rule' : 'no_rule', plainSummary: `Clause ${clauseId}.`,
+    quotes: [...new Set(rules.map((rule) => rule.quote))], ruleIds: rules.map((rule) => rule.id),
+  };
+});
+
+/** The reading of one clause of version 1, or a no-rule reading for a clause the run never had. */
+function storedReading(clauseId: string): ClauseReading {
+  const reading = V1_READINGS.find((candidate) => candidate.clauseId === clauseId);
+  return reading ?? { clauseId, status: 'no_rule', plainSummary: 'Lists the sources.', quotes: [], ruleIds: [] };
+}
+
+/** The fake reader: answers each chunk with the run's version 1 rules and readings for its clauses. */
+async function storedReader(chunk: { id: string }[]) {
+  const ids = new Set(chunk.map((clause) => clause.id));
+  const data: ReadingChunk = {
+    readings: chunk.map((clause) => storedReading(clause.id)),
+    rules: skasRun.rulesV1.filter((rule) => ids.has(rule.clauseId)),
+    questions: [],
+  };
+  return ok({ data, call: fakeCall('policy reading') });
+}
+
+/** Saves a project whose unconfirmed version 1 holds the given model. */
+async function saveProject(model: PolicyModel, number = 1): Promise<Project> {
+  const created = await store.createProject('SKAS sample run');
+  if (!created.ok) throw new Error(created.error);
+  const earlier = number > 1 ? [{ number: 1, model, editedClauseIds: [], confirmedAt: '2026-12-08T00:00:00.000Z' }] : [];
+  const project = { ...created.data, versions: [...earlier, { number, model, editedClauseIds: [] }] };
+  await store.saveProject(project);
+  return project;
+}
+
+/** Rules of one clause, by id. */
+function idsIn(rules: PolicyRule[], clauseId: string): string[] {
+  return rules.filter((rule) => rule.clauseId === clauseId).map((rule) => rule.id);
+}
+
+describe('the SKAS sample run, replayed through the channel guard', () => {
+  it('first reading: drops the agent step read from the deadline and the redeem step no words give a way to do', async () => {
+    mockReadClauses.mockImplementation(async (chunk) => storedReader(chunk));
+    const read = await runReading(skasRun.pages, noop, noop);
+    if (!read.ok) throw new Error(read.error);
+    expect(read.data.rules.find((rule) => rule.kind === 'step' && rule.clauseId === '5')).toBeUndefined();
+    expect(idsIn(read.data.rules, '5')).toEqual(['R5c']);
+    expect(idsIn(read.data.rules, '4')).toEqual(['R4a']);
+    expect(read.data.readings.find((reading) => reading.clauseId === '4')?.status).toBe('unclear');
+    expect(read.data.questions.map((question) => question.text)).toContain(
+      "Clause 4 doesn't say how people can redeem. Which ways does it allow: the app, a counter, phone, or someone acting for them?",
+    );
+  });
+
+  it('Prepare answers: confirms clause 5 with its deadline only, never the agent step the AI read from it (R5a)', async () => {
+    const q4 = skasRun.questionsV1.find((question) => question.clauseId === '5') as Question;
+    const model: PolicyModel = {
+      family: 'household_cash_aid', clauses: skasRun.clausesV1, readings: V1_READINGS,
+      rules: skasRun.rulesV1.filter((rule) => rule.id !== 'R5a'), questions: [{ ...q4, id: 'Q1' }],
+    };
+    const project = await saveProject(model);
+    mockApplyAnswers.mockResolvedValue(ok({ data: skasRun.answersClause5, call: fakeCall('policy answers') }));
+    const confirmed = await confirmReading(project.id);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    expect(idsIn(confirmed.data.model.rules, '5')).toEqual(['R5c']);
+    expect(confirmed.data.model.rules.some((rule) => rule.kind === 'step' && rule.channels.includes('agent') && rule.clauseId === '5')).toBe(false);
+  });
+
+  it('Prepare answers: drops the counter-only redeem step from version 2 without refusing the officer\'s answer', async () => {
+    const q1 = skasRun.questionsV2[0] as Question;
+    const model: PolicyModel = {
+      family: 'household_cash_aid', clauses: skasRun.clausesV2, readings: V1_READINGS,
+      rules: skasRun.rulesV1.filter((rule) => rule.clauseId !== '4'), questions: [q1],
+    };
+    const project = await saveProject(model, 2);
+    mockApplyAnswers.mockResolvedValue(ok({ data: skasRun.answersClause4V2, call: fakeCall('policy answers') }));
+    const confirmed = await confirmReading(project.id);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    const rules = confirmed.data.model.rules;
+    expect(idsIn(rules, '4')).toEqual(['R4a', 'R4c']);
+    // The officer's answer to the acknowledgement question talks about acting on someone's behalf, so it counts there.
+    expect(rules.find((rule) => rule.id === 'R4a')).toMatchObject({ channels: ['app', 'counter', 'agent'], proxyAllowed: false });
+    expect(confirmed.data.model.readings.find((reading) => reading.clauseId === '4')?.status).toBe('unclear');
+  });
+
+  it('Prepare answers: keeps a channel the officer named in answer to the redeem question', async () => {
+    const asked: Question = {
+      id: 'Q1', clauseId: '4',
+      text: "Clause 4 doesn't say how people can redeem. Which ways does it allow: the app, a counter, phone, or someone acting for them?",
+      answer: { kind: 'clarify', text: 'Recipients redeem in the SPay Global app at registered merchants.' },
+    };
+    const model: PolicyModel = {
+      family: 'household_cash_aid', clauses: skasRun.clausesV1, readings: V1_READINGS,
+      rules: skasRun.rulesV1.filter((rule) => rule.id !== 'R4b'), questions: [asked],
+    };
+    const project = await saveProject(model);
+    const redeem = skasRun.rulesV1.find((rule) => rule.id === 'R4b') as PolicyRule;
+    const r4a = skasRun.rulesV1.find((rule) => rule.id === 'R4a') as PolicyRule;
+    const reading: ClauseReading = { clauseId: '4', status: 'rule', plainSummary: 'Acknowledge and redeem in the app.', quotes: [], ruleIds: [] };
+    mockApplyAnswers.mockResolvedValue(ok({ data: { rules: [r4a, redeem], readings: [reading] }, call: fakeCall('policy answers') }));
+    const confirmed = await confirmReading(project.id);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    expect(confirmed.data.model.rules.find((rule) => rule.id === 'R4b')).toMatchObject({ channels: ['app'] });
+  });
+});
