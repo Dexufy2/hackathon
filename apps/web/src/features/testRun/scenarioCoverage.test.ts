@@ -7,12 +7,15 @@ import {
   countInconclusive, coverageSummary, defaultDimensions, levelTable, limitsOf, runCases, scenarioFactors, scenarioMatrix, statesOfCitizens,
 } from './scenarioCoverage';
 
-/** The fixture model with its income condition taken out, as a policy that tests no income (BUDI MADANI's case). */
+/** The fixture model with its income condition taken out, as a policy that tests no income (BUDI MADANI's case). A
+ * category left with no condition is dropped: kept, it could only be Unclear, since nothing would check it. */
 function noIncomeModel(): PolicyModel {
   const model = fixtureModel(['app', 'counter']);
-  model.rules = model.rules.map((rule) => (rule.kind === 'eligibility'
-    ? { ...rule, conditions: rule.conditions.filter((condition) => condition.field !== 'householdIncome') }
-    : rule));
+  model.rules = model.rules
+    .map((rule) => (rule.kind === 'eligibility'
+      ? { ...rule, conditions: rule.conditions.filter((condition) => condition.field !== 'householdIncome') }
+      : rule))
+    .filter((rule) => rule.kind !== 'eligibility' || rule.conditions.length > 0);
   return model;
 }
 
