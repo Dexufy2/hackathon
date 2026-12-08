@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Issue, PolicyModel, Project } from '@civic/core';
+import type { Issue, PolicyModel, ProjectResponse as Project } from '@civic/core';
 import { policyCheckFactsOf, stepBadgeText } from './policyCheckFacts';
 
 const AT = '2026-12-06T09:00:00.000Z';
@@ -46,7 +46,6 @@ function completedRun() {
     rounds: 1,
     stopReason: '',
     startedAt: AT,
-    costUsd: 0.1,
     journeys: [{ citizenId: 'H1', version: 1, outcome: 'route_open' as const, steps: [] }],
     coverage: { total: 0, covered: 0, noData: 0, uncovered: [] },
   };

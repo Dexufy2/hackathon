@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fail, fixtureCitizens, fixtureModel, ok,
-  type AiCall, type AmendmentDraft, type Issue, type PolicyVersion, type Project,
+  type AmendmentDraft, type Issue, type PolicyVersion, type ProjectResponse as Project,
 } from '@civic/core';
 import { approveAmendments, startAmendments } from '@services/revisionApi';
 import { approvalOf, verificationSteps } from './batchFacts';
@@ -53,8 +53,6 @@ function projectWith(change: Partial<Project> = {}): Project {
   };
 }
 
-const call = (id: string, costUsd: number): AiCall => ({ id, purpose: 'amendment proposal', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd, output: null, at: '' });
-
 configure({ asyncUtilTimeout: 4000 });
 
 beforeEach(() => {
@@ -73,12 +71,11 @@ describe('batch Refine', { timeout: 20000 }, () => {
     await waitFor(() => expect(startAmendments).toHaveBeenCalledOnce());
     expect(startAmendments).toHaveBeenCalledWith('p1', ['CZ-001', 'CZ-002', 'CZ-003']);
 
-    shell.saved = projectWith({ amendmentDraft: DRAFT, aiLog: [call('c1', 0.05)] });
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
     openStream().send({ type: 'done', data: DRAFT });
     expect(await screen.findByRole('heading', { level: 2, name: 'Version 1 → Version 2 · Draft' })).toBeInTheDocument();
     // 3 issues on 2 clauses give 2 coordinated amendments, not 3 rewrites.
     expect(screen.getByText('2 proposed clause amendments addressing 3 issues')).toBeInTheDocument();
-    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenCalledWith(0.05, 'One AI call'));
     expect(startAmendments).toHaveBeenCalledOnce();
   });
 

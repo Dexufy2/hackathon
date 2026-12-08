@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fail, ok, type Citizen, type Journey, type PolicyVersion, type Project, type Result } from '@civic/core';
+import { fail, ok, type Citizen, type Journey, type PolicyVersion, type ProjectResponse as Project, type Result } from '@civic/core';
 import type { IssueAnswer, IssueDetail, ListedIssue } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
 import { askAboutIssue, getIssue, listIssues } from '@services/issueApi';
@@ -14,7 +14,7 @@ const AT = '2026-12-06T09:00:00.000Z';
 const CLAUSE_10 = { id: '10', text: 'Recipients must acknowledge receipt through the S Pay Global app.', page: 1 };
 const CLAUSE_12 = { id: '12', text: 'Recipients who cannot travel may be visited at home.', page: 2 };
 const IMPACT = 'About 40% of Sarawak households qualify on income. This issue blocks those who also can\'t use the app. How many that is hasn\'t been measured.';
-const BUDGET = "You've reached the AI spending limit for Civic Zero. The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.";
+const BUDGET = "You've reached the AI spending limit for Civic Zero. The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.";
 
 /** A test citizen in Sarawak who can't use the app. */
 function citizen(id: string, name: string): Citizen {
@@ -108,7 +108,6 @@ beforeEach(() => {
     reload: vi.fn(async () => ok(project)),
     steps: { prepare: 'done', population: 'done', test: 'done', issues: 'current', refine: 'ready', retest: 'locked', report: 'ready' },
     setStatusLine: vi.fn(),
-    setRunCostUsd: vi.fn(),
   };
   vi.mocked(listIssues).mockResolvedValue(ok({ issues: [CRITICAL, JUDGEMENT] }));
   vi.mocked(getIssue).mockImplementation(async (_projectId, issueId) => {

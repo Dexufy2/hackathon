@@ -31,7 +31,7 @@ const SWK: Population = { mode: 'public', states: ['SWK'] };
 const PRIVATE: Population = { mode: 'private', fileName: 'list.csv', rowCount: 7, mapping: {} };
 const KEY = '10:step:channel';
 const BLOCKED_MESSAGE = 'Retest first. Some citizens are still blocked by this clause.';
-const BUDGET_USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+const BUDGET_USED_UP = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
 const SWK_IMPACT = "About 40% of Sarawak households qualify on income. This issue blocks those who also can't use the app. How many that is hasn't been measured.";
 const FIX: FixProposal = {
   clauseId: '10', newText: 'The recipient must acknowledge the claim once in the app or at an authorised counter.',

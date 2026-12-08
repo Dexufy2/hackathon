@@ -204,8 +204,7 @@ async function checkBudget(): Promise<Result<true>> {
   const spent = await spentSoFar();
   if (!spent.ok) return spent;
   if (spent.data < config.spendLimitUsd) return ok(true);
-  const limit = config.spendLimitUsd.toFixed(2);
-  return fail(`The AI budget for this app is used up (USD ${limit}). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.`, 'budget');
+  return fail('The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.', 'budget');
 }
 
 /** Computes USD cost for one Bedrock TokenUsage block, including cache read/write rates. */

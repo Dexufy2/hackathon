@@ -10,7 +10,7 @@ import { expectNoHorizontalOverflow } from './pageChecks.js';
 // to test-results, which git ignores.
 
 const SAMPLE = { name: 'skas-2026.pdf', mimeType: 'application/pdf', buffer: readFileSync(SAMPLE_PDF) };
-const READING_USES_AI = 'Reading the PDF uses AI · adds to Spent so far (USD).';
+const READING_GUIDANCE = 'Civic Zero reads the document so you can review its interpretation.';
 
 const [ASKED_OPEN, PROPOSED] = QUESTIONS as [(typeof QUESTIONS)[number], (typeof QUESTIONS)[number]];
 
@@ -64,7 +64,7 @@ test('Dashboard links to New Policy Check where upload refuses an unsupported fi
   await expect(page).toHaveURL(/\/new$/);
   await expect(page.getByRole('heading', { level: 1, name: 'New Policy Check' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
-  await expect(page.getByText(READING_USES_AI).first()).toBeVisible();
+  await expect(page.getByText(READING_GUIDANCE).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /SKAS/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /BUDI MADANI/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /STR & SARA/ })).toBeVisible();
@@ -177,7 +177,7 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   await expect(page.getByRole('heading', { name: 'All questions resolved' })).toBeVisible();
   await expect(page.getByText(/2 of 2 questions resolved/)).toBeVisible();
   await expect(confirm).toBeEnabled();
-  await expect(page.getByText('Confirming uses AI · adds to Spent so far (USD).')).toBeVisible();
+  await expect(page.getByText('Confirming uses AI.')).toBeVisible();
 
   // All clauses: four-layer cards with the uncertainty kept visible; Extracted rules lists the real rules.
   await page.getByRole('tab', { name: 'All clauses' }).click();
@@ -227,7 +227,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   // Home hands the refusal to Prepare, which says why and offers another file, saying its reading uses AI.
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));
   await expect(page.getByText(scanned)).toBeVisible();
-  await expect(page.getByText(READING_USES_AI)).toBeVisible();
+  await expect(page.getByText(READING_GUIDANCE)).toBeVisible();
   const chooseAnother = page.getByRole('button', { name: 'Choose another file' });
   await expect(chooseAnother).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm & continue' })).toBeDisabled();

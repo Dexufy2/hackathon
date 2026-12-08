@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { runResponse } from '../../utils/projectResponse.js';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { startDiscovery } from './discoveryRound.js';
 import { loadRun, startTestRun } from './testRunLoop.js';
@@ -30,7 +31,7 @@ testRunRoutes.get('/:id/runs/current', async (c) => {
 
 testRunRoutes.get('/:id/runs/:runId', async (c) => {
   const found = await loadRun(c.req.param('id'), c.req.param('runId'));
-  return found.ok ? c.json(found.data) : c.json({ error: found.error }, statusFor(found.kind));
+  return found.ok ? c.json(runResponse(found.data)) : c.json({ error: found.error }, statusFor(found.kind));
 });
 
 testRunRoutes.post('/:id/versions/:v/discover', async (c) => {

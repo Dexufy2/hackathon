@@ -7,7 +7,7 @@ import { AMEND_JOB, APPROVE_JOB, approvalEvents, approveDraft, buildDraft } from
 
 // The API as the e2e flows see it, mocked in the browser so no flow writes to the real server or calls the AI. It
 // holds its own projects: the list Home shows, the SKAS 2026 example (made from the committed fixture, as the API's
-// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Other GETs, such as the spend, reach the
+// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Unmocked GETs reach the
 // real API; any other write is refused and recorded, so a slip can never spend AI credit or leave a project behind.
 
 export const EXAMPLE_ID = 'p-e2e-example';

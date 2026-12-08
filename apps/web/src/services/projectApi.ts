@@ -1,4 +1,4 @@
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import type { ProjectSummary } from '@domain/projects';
 import { apiGet, apiSend } from './apiClient';
 import { projectPath } from './apiPaths';

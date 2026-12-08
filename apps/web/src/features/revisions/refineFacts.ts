@@ -1,4 +1,4 @@
-import type { ClauseId, Issue, PolicyVersion, Project } from '@civic/core';
+import type { ClauseId, Issue, PolicyVersion, ProjectResponse as Project } from '@civic/core';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
 import type { StageStep } from '@components/StageLoader/StageLoader';
 import { refineWords } from '@constants/copy';
@@ -8,7 +8,7 @@ import { latestConfirmed, needsRetest } from './retestFacts';
 import type { RefineDraft } from './useRefineDraft';
 
 // What the Refine screen reads from the project: which issue to work on, the version a change would start from, a
-// version already made but not yet retested, how to quote a clause, and what a job's AI calls cost.
+// version already made but not yet retested and how to quote a clause.
 
 /** Picks the issue to refine. A version still being read keeps the issue it was made for (readingFor). A version
  * waiting for its questions or its retest keeps its clause: the issue in the address when it is on that clause, else
@@ -49,12 +49,6 @@ export function clauseLookup(version: PolicyVersion | undefined): (clauseId: Cla
     const clause = version?.model.clauses.find((candidate) => candidate.id === clauseId);
     return clause ? { text: clause.text, page: clause.page } : undefined;
   };
-}
-
-/** Adds up what the AI calls logged since a job started cost, from the ids logged before it. */
-export function newCallsCost(project: Project, knownIds: string[]): number {
-  const known = new Set(knownIds);
-  return project.aiLog.filter((call) => !known.has(call.id)).reduce((sum, call) => sum + call.costUsd, 0);
 }
 
 /** Says whether confirming this version asks the AI: it is unconfirmed and a question was answered Clarify or Not sure. */

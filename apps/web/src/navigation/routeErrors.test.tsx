@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Project } from '@civic/core';
+import type { ProjectResponse as Project } from '@civic/core';
 import { routes } from './routes';
 
 // A screen whose code fails to load (a dropped connection, or a new version deployed while the app was open) must not
@@ -20,9 +20,8 @@ const project = {
   runs: [],
 } as unknown as Project;
 
-/** Answers the shell's two calls: the project and the spend. */
-async function fakeApi(input: RequestInfo | URL): Promise<Response> {
-  if (String(input).endsWith('/api/spend')) return new Response(JSON.stringify({ spentUsd: 0, limitUsd: 10 }), { status: 200 });
+/** Answers the shell's project request. */
+async function fakeApi(_input: RequestInfo | URL): Promise<Response> {
   return new Response(JSON.stringify(project), { status: 200 });
 }
 

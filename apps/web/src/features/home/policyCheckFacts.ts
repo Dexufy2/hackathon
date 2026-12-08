@@ -1,4 +1,4 @@
-import type { IssueStatus, Project } from '@civic/core';
+import type { IssueStatus, ProjectResponse as Project } from '@civic/core';
 import { homeWords, stepNames, stepOrder, type StepKey } from '@constants/copy';
 import { firstOpenStep } from '@utils/stepStates';
 

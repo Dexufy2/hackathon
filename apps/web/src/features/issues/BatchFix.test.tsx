@@ -68,7 +68,7 @@ describe('IssuesScreen batch fix', () => {
     expect(within(panel).getByRole('button', { name: 'Fix all critical issues (2)' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Fix all open issues (3)' })).toBeInTheDocument();
     expect(within(panel).getByText('AI will propose amendments for your review. Your policy will not change yet.')).toBeInTheDocument();
-    expect(within(panel).getByText('Uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
+    expect(within(panel).getByText('Uses AI.')).toBeInTheDocument();
   });
 
   it('sends the critical issues with one press, without opening any issue first', async () => {

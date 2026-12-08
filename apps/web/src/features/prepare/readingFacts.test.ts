@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PolicyModel, Project } from '@civic/core';
+import type { PolicyModel, ProjectResponse as Project } from '@civic/core';
 import { clausesOnPage, confirmUsesAi, isReadingConfirmed, isUnread, openQuestions, pagesOf, readingVersion } from './readingFacts';
 
 const MODEL: PolicyModel = {

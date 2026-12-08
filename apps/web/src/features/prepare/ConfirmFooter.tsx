@@ -12,7 +12,7 @@ import { reviewCounts } from './reviewFacts';
 
 // The bar that stays at the foot of the review: how many clarifications are resolved (and how many stay marked as
 // uncertain) on the left, and Confirm & continue on the right, held back with its reason until it can run. When
-// confirming will call the AI (an answer is "Write my own reading" or "Not sure") it says so, with the cost line.
+// confirming will call the AI (an answer is "Write my own reading" or "Not sure") it says so.
 // Once confirmed it shows the confirmation record and the way on to Population.
 
 export interface ConfirmFooterProps {

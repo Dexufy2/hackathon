@@ -27,7 +27,7 @@ export function DiscoveryBar({ discovery }: { discovery: DiscoveryState }) {
   const failedKind = last?.type === 'failed' ? last.kind : undefined;
   // Stopped before the AI answered, the search simply ends with nothing added.
   const stopped = failedKind === 'cancelled';
-  // A used-up AI budget is shown as the API words it, since it says how to raise the limit.
+  // A used-up AI budget is shown as the API words it, since it includes next steps.
   const failedText = failedKind === 'budget' ? undefined : retestWords.lookFailed;
   return (
     <div className="grid w-full gap-2">

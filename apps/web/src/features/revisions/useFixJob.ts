@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FixSuggestion, Project, Result } from '@civic/core';
+import type { FixSuggestion, ProjectResponse as Project, Result } from '@civic/core';
 import { refineWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
 import { useJobEvents } from '@hooks/useJobEvents';
 import { startFix } from '@services/issueApi';
 import { forgetJob, recallJob, rememberJob, type RememberedJob } from './jobMemory';
-import { newCallsCost } from './refineFacts';
 import type { SuggestionView } from './SuggestionSlot';
 
 // "Suggest a wording": the fix job for one issue. It starts the job (it uses AI), follows it, and gives
 // the suggestion it returns, or the one the API kept from an earlier press. A used-up AI budget is shown in the API's
-// own words, since they say how to raise the limit; any other failure, including a refusal to start, is worded for the
-// officer. Once the job ends, the project is reloaded so the top bar can show what the suggestion cost.
+// own words. Other failures are worded for the officer.
 
 interface FixJobOptions {
   project: Project;
@@ -20,7 +18,6 @@ interface FixJobOptions {
   /** The suggestion the API kept for this issue, if any. */
   stored?: FixSuggestion;
   reload: () => Promise<Result<Project>>;
-  onCost: (usd: number) => void;
 }
 
 export interface FixJobState {
@@ -30,7 +27,7 @@ export interface FixJobState {
 }
 
 /** Runs the fix job for one issue and gives what the suggestion slot shows. */
-export function useFixJob({ project, issueId, clauseId, stored, reload, onCost }: FixJobOptions): FixJobState {
+export function useFixJob({ project, issueId, clauseId, stored, reload }: FixJobOptions): FixJobState {
   const projectId = project.id;
   const [job, setJob] = useState<RememberedJob | null>(() => {
     const remembered = recallJob('suggest', projectId);
@@ -42,15 +39,13 @@ export function useFixJob({ project, issueId, clauseId, stored, reload, onCost }
   const { status, last } = useJobEvents(job?.jobId ?? null);
   const endedJobId = useRef<string | null>(null);
 
-  // Once the job ends, either way, reload the project: its AI calls are logged, so the cost can be shown.
+  // Refresh the saved suggestion after the job ends.
   useEffect(() => {
     if (!job || (status !== 'done' && status !== 'failed') || endedJobId.current === job.jobId) return;
     endedJobId.current = job.jobId;
     forgetJob('suggest', projectId);
-    void reload().then((answer) => {
-      if (answer.ok) onCost(newCallsCost(answer.data, job.known ?? []));
-    });
-  }, [job, status, projectId, reload, onCost]);
+    void reload();
+  }, [job, status, projectId, reload]);
 
   /** Asks the API to start the fix job for the issue, and follows it. */
   const start = useCallback(async () => {
@@ -62,10 +57,10 @@ export function useFixJob({ project, issueId, clauseId, stored, reload, onCost }
       setStartError(started.kind === 'budget' ? started.error : refineWords.suggestFailed(started.error));
       return;
     }
-    const next = { jobId: started.data.jobId, about: issueId, known: project.aiLog.map((call) => call.id) };
+    const next = { jobId: started.data.jobId, about: issueId };
     rememberJob('suggest', projectId, next);
     setJob(next);
-  }, [projectId, issueId, project.aiLog]);
+  }, [projectId, issueId]);
 
   const running = starting || status === 'running';
   const current = (status === 'done' ? suggestionOf(last, issueId) : undefined) ?? (status === 'running' ? undefined : stored);

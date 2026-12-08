@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Citizen, DataPack, Project, Result, StateData } from '@civic/core';
+import type { Citizen, DataPack, ProjectResponse as Project, Result, StateData } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
 import { checkPrivateColumns, choosePublicStates, getDataPack, mapPrivateColumns, uploadPopulationCsv } from '@services/populationApi';
 import { startTestRun } from '@services/runApi';
@@ -46,7 +46,7 @@ function TestStandIn() {
 function openPopulation(opened: Project, steps: Partial<ProjectOutletContext['steps']> = {}) {
   const reload = vi.fn(async (): Promise<Result<Project>> => ({ ok: true, data: opened }));
   const context: ProjectOutletContext = {
-    project: opened, reload, setStatusLine: vi.fn(), setRunCostUsd: vi.fn(),
+    project: opened, reload, setStatusLine: vi.fn(),
     steps: { prepare: 'done', population: 'current', test: 'locked', issues: 'locked', refine: 'locked', retest: 'locked', report: 'locked', ...steps },
   };
   const router = createMemoryRouter([{
@@ -100,11 +100,11 @@ describe('PopulationRoute', () => {
   });
 
   it('shows the server\'s words when the run can\'t start, stays on Population, and reloads the places it saved', async () => {
-    vi.mocked(startTestRun).mockResolvedValue({ ok: false, error: 'The AI budget is used up: USD 1.00 of USD 1.00 spent. Raise the limit to test again.' });
+    vi.mocked(startTestRun).mockResolvedValue({ ok: false, error: 'An AI usage limit has been reached. Try a smaller request if possible, or contact your Civic Zero administrator.' });
     const { reload } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
     await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The AI budget is used up: USD 1.00 of USD 1.00 spent. Raise the limit to test again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('An AI usage limit has been reached. Try a smaller request if possible, or contact your Civic Zero administrator.');
     expect(choosePublicStates).toHaveBeenCalledWith('p1', ['SWK']);
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(screen.queryByText(/Test screen/)).not.toBeInTheDocument();

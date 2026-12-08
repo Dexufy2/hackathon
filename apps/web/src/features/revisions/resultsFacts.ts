@@ -1,6 +1,6 @@
 import {
   compareBarriers, resolveIssueOutcomes, summarizeOutcomes,
-  type BarrierComparison, type IssueOutcome, type IssueVerdict, type OutcomeSummary, type Project, type RetestResult,
+  type BarrierComparison, type IssueOutcome, type IssueVerdict, type OutcomeSummary, type ProjectResponse as Project, type RetestResult,
 } from '@civic/core';
 import { resultsWords } from './revisionsCopy';
 

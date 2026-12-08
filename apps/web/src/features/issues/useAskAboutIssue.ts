@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import type { IssueAnswer } from '@domain/issues';
 import { askAboutIssue } from '@services/issueApi';
 
@@ -7,8 +7,7 @@ import { askAboutIssue } from '@services/issueApi';
 // issue. The detail stays mounted while the officer moves between issues, so nothing typed or answered for one issue
 // shows on another, and an answer that lands after they moved on is filed under the issue it was asked about. Each
 // answer keeps the question it answers, and sending a new question drops the last answer and failure at once, so an
-// answer never sits under a question it wasn't for. Every question is billed, answered or not, so the project and the
-// spend are reloaded after each one.
+// answer never sits under a question it wasn't for. The project refreshes after each question.
 
 export interface AskState {
   draft: string;

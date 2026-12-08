@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import type { AmendmentDraft, Issue, Project } from '@civic/core';
+import type { AmendmentDraft, Issue, ProjectResponse as Project } from '@civic/core';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
@@ -67,13 +67,13 @@ function defaultFixIds(project: Project): { ids: string[]; critical: boolean } {
 
 /** Chooses what Refine shows and runs the batch loop's two jobs. */
 function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
-  const { project, reload, setRunCostUsd, setStatusLine } = outlet;
+  const { project, reload, setStatusLine } = outlet;
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const projectPath = `/projects/${encodeURIComponent(project.id)}`;
   const openResults = useCallback(() => void navigate(`${projectPath}/retest`, { state: freshRetestState }), [navigate, projectPath]);
-  const batch = useBatchFlow({ project, reload, onCost: setRunCostUsd, onVerified: openResults });
+  const batch = useBatchFlow({ project, reload, onVerified: openResults });
   const draft = usableDraft(project);
   const awaiting = versionAwaitingRetest(project);
   const manual = params.get('issue') !== null || awaiting !== undefined || recallJob('version', project.id) !== undefined;
@@ -267,23 +267,21 @@ interface RefineFlowProps {
 
 /** Runs the Refine step for one opened issue. */
 function RefineFlow({ outlet, detail, clause }: RefineFlowProps) {
-  const { project, reload, setStatusLine, setRunCostUsd } = outlet;
+  const { project, reload, setStatusLine } = outlet;
   const navigate = useNavigate();
   const [unsaved, setUnsaved] = useState(false);
   const leave = useLeaveGuard(unsaved);
   const base = latestConfirmed(project);
   const issue = detail.issue;
 
-  // Shows what the suggestion cost in the top bar, labelled as this suggestion.
-  const suggestionCost = useCallback((usd: number) => setRunCostUsd(usd, refineWords.thisSuggestion), [setRunCostUsd]);
   // Opens Results once the new version is retested, telling it to play its motion once.
   const openRetest = useCallback(
     () => void navigate(`/projects/${encodeURIComponent(project.id)}/retest`, { state: freshRetestState }),
     [navigate, project.id],
   );
 
-  const fix = useFixJob({ project, issueId: issue.id, clauseId: clause.id, stored: detail.suggestion, reload, onCost: suggestionCost });
-  const flow = useVersionFlow({ project, issueId: issue.id, reload, onCost: setRunCostUsd, onRetested: openRetest });
+  const fix = useFixJob({ project, issueId: issue.id, clauseId: clause.id, stored: detail.suggestion, reload });
+  const flow = useVersionFlow({ project, issueId: issue.id, reload, onRetested: openRetest });
 
   useEffect(() => {
     setStatusLine(refineWords.statusLine(clause.id, issue.id));

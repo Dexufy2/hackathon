@@ -7,7 +7,7 @@ import { populationWords } from '@constants/copy';
 import type { StartView } from './populationTypes';
 
 // The screen's action bar: Back to Prepare on the left, and the one primary action, Start simulation, on the right.
-// Start simulation is described by the simulation plan above it (which carries the AI cost and time notes), so a
+// Start simulation is described by the simulation plan above it (which carries the AI usage and time notes), so a
 // screen reader hears what the run will do with the button. When a run would replace the last run's test citizens it
 // asks first, and a failure to start, such as the AI budget being used up, shows the server's words as they are.
 

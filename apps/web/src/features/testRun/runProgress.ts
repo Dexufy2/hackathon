@@ -1,4 +1,4 @@
-import type { Population, Run } from '@civic/core';
+import type { Population, RunResponse as Run } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
 import { TEST_ROUNDS, type RoundProgress, type RunStanding } from './runView';
 

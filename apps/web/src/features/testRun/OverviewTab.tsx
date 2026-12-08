@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import type { Outcome, PopulationImpact, Run } from '@civic/core';
+import type { Outcome, PopulationImpact, RunResponse as Run } from '@civic/core';
 import { Button } from '@components/ui/button';
 import { outcomeTones, statusClassNames } from '@constants/theme';
 import { cn } from '@utils/cn';

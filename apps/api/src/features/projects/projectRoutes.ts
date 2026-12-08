@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createProject, listProjects, loadProject } from '../../services/projectStore.js';
 import { createExample } from './exampleSeed.js';
+import { projectResponse } from '../../utils/projectResponse.js';
 
 // Project routes: create a project or the ready-made example, list every project, or open one.
 
@@ -20,13 +21,13 @@ function readName(body: unknown): string {
 
 projectRoutes.post('/', async (c) => {
   const created = await createProject(readName(await c.req.json().catch(() => null)));
-  return created.ok ? c.json(created.data, 201) : c.json({ error: created.error }, statusFor(created.kind));
+  return created.ok ? c.json(projectResponse(created.data), 201) : c.json({ error: created.error }, statusFor(created.kind));
 });
 
 // The ready-made SKAS 2026 example, copied from the committed fixture with no AI call.
 projectRoutes.post('/example', async (c) => {
   const created = await createExample();
-  return created.ok ? c.json(created.data, 201) : c.json({ error: created.error }, statusFor(created.kind));
+  return created.ok ? c.json(projectResponse(created.data), 201) : c.json({ error: created.error }, statusFor(created.kind));
 });
 
 projectRoutes.get('/', async (c) => {
@@ -36,5 +37,5 @@ projectRoutes.get('/', async (c) => {
 
 projectRoutes.get('/:id', async (c) => {
   const loaded = await loadProject(c.req.param('id'));
-  return loaded.ok ? c.json(loaded.data) : c.json({ error: loaded.error }, statusFor(loaded.kind));
+  return loaded.ok ? c.json(projectResponse(loaded.data)) : c.json({ error: loaded.error }, statusFor(loaded.kind));
 });

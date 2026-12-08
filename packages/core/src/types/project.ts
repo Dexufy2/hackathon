@@ -47,3 +47,8 @@ export interface Project {
   fixSuggestions?: FixSuggestion[];                  // the latest one per issue
   amendmentDraft?: AmendmentDraft;                   // the latest coordinated amendments, until a version is made from them
 }
+
+/** Project and run data exposed to end users, excluding internal AI accounting. */
+export type RunResponse = Omit<Run, 'costUsd'>;
+export type AiCallResponse = Omit<AiCall, 'costUsd'>;
+export type ProjectResponse = Omit<Project, 'runs' | 'aiLog'> & { runs: RunResponse[]; aiLog: AiCallResponse[] };

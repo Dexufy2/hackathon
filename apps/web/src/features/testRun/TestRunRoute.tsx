@@ -11,9 +11,8 @@ import { TestRunScreen } from './TestRunScreen';
 import { useTestRunJob } from './useTestRunJob';
 
 // The Test step's route element: reads the open project from the shell, follows its test run, fills the top bar
-// (the title says what the simulation is doing, the status line names the policy and version, and the run cost shows
-// only while a simulation runs; afterwards it lives in Run details), and hands everything to TestRunScreen. While it
-// asks the API which run is going, it shows a loading panel, so an older run never shows as the current one.
+// with the simulation title and policy version, and hands everything to TestRunScreen. A loading panel covers
+// the initial request for the current run.
 
 /** Shows the Test screen for the open project's latest test run. */
 export function TestRunRoute() {
@@ -23,7 +22,7 @@ export function TestRunRoute() {
 }
 
 /** The Test step for one project. */
-function ProjectTestRun({ project, reload, steps, setStatusLine, setRunCostUsd, setScreenTitle }: ProjectOutletContext) {
+function ProjectTestRun({ project, reload, steps, setStatusLine, setScreenTitle }: ProjectOutletContext) {
   const navigate = useNavigate();
   const job = useTestRunJob(project, reload);
   const { run, checking } = job;
@@ -32,15 +31,13 @@ function ProjectTestRun({ project, reload, steps, setStatusLine, setRunCostUsd, 
   const locked = steps.test === 'locked';
   const phase = checking ? undefined : standingOf({ events: job.events, live: job.live, run }).phase;
   const running = phase === 'running';
-  const costUsd = running && run?.status === 'running' ? run.costUsd : undefined;
   const title = phase === undefined || locked ? null : running ? progressWords.pageTitle : run ? overviewWords.pageTitle : null;
   const base = `/projects/${encodeURIComponent(project.id)}`;
 
   useEffect(() => {
     setStatusLine(version === undefined ? null : overviewWords.statusLine(project.name, version));
-    setRunCostUsd(costUsd ?? null);
     setScreenTitle?.(title);
-  }, [version, costUsd, title, project.name, setStatusLine, setRunCostUsd, setScreenTitle]);
+  }, [version, title, project.name, setStatusLine, setScreenTitle]);
 
   if (checking && !locked) return <CheckingRun />;
   return (

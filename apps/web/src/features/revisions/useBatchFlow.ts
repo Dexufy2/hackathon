@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
 import type { ApprovalDone, ApprovalStage, ApproveInput } from '@domain/revisions';
 import { useJobEvents } from '@hooks/useJobEvents';
 import { approveAmendments, startAmendments } from '@services/revisionApi';
 import { forgetJob, recallJob, rememberJob, type RememberedJob } from './jobMemory';
-import { newCallsCost } from './refineFacts';
 import { draftWords, verifyWords } from './revisionsCopy';
 
 // The two jobs of the batch remediation loop, as Refine follows them. "amend" asks the AI once for coordinated
@@ -17,8 +16,6 @@ import { draftWords, verifyWords } from './revisionsCopy';
 interface BatchFlowOptions {
   project: Project;
   reload: () => Promise<Result<Project>>;
-  /** Called with what an AI step cost and its label, for the top bar. */
-  onCost: (usd: number, label: string) => void;
   /** Called once the approved version is retested, to open Results. */
   onVerified: () => void;
 }
@@ -77,7 +74,7 @@ function failureText(event: JobEvent | undefined, wrap: (message: string) => str
 }
 
 /** Follows the amendment and approval jobs of one project. */
-export function useBatchFlow({ project, reload, onCost, onVerified }: BatchFlowOptions): BatchFlow {
+export function useBatchFlow({ project, reload, onVerified }: BatchFlowOptions): BatchFlow {
   const projectId = project.id;
   const nextVersion = (project.versions.filter((v) => v.confirmedAt).at(-1)?.number ?? 0) + 1;
 
@@ -93,18 +90,17 @@ export function useBatchFlow({ project, reload, onCost, onVerified }: BatchFlowO
   const approveEvents = useJobEvents(approveJob?.jobId ?? null);
   const approveEnded = useRef<string | null>(null);
 
-  // The draft is saved once the amendment job ends; reload to show it, and what it cost.
+  // The draft is saved once the amendment job ends; reload to show it.
   useEffect(() => {
     const { status, last } = amendEvents;
     if (!amendJob || (status !== 'done' && status !== 'failed') || amendEnded.current === amendJob.jobId) return;
     amendEnded.current = amendJob.jobId;
     forgetJob('amend', projectId);
-    void reload().then((answer) => {
-      if (answer.ok) onCost(newCallsCost(answer.data, amendJob.known ?? []), draftWords.draftingBadge);
+    void reload().then(() => {
       setAmendError(failureText(last, draftWords.failed));
       setAmendJob(null);
     });
-  }, [amendJob, amendEvents, projectId, reload, onCost]);
+  }, [amendJob, amendEvents, projectId, reload]);
 
   // Once the approval ends: reload, then open Results; a reading that asked questions stays on Refine to answer them,
   // and a failure stays on the verification screen with its reason.
@@ -114,12 +110,11 @@ export function useBatchFlow({ project, reload, onCost, onVerified }: BatchFlowO
     approveEnded.current = approveJob.jobId;
     forgetJob('approve', projectId);
     const done = doneOf(last);
-    void reload().then((answer) => {
-      if (answer.ok) onCost(newCallsCost(answer.data, approveJob.known ?? []), verifyWords.badge);
+    void reload().then(() => {
       if (done && !done.needsAnswers) onVerified();
       else if (done) setApproveJob(null);
     });
-  }, [approveJob, approveEvents, projectId, reload, onCost, onVerified]);
+  }, [approveJob, approveEvents, projectId, reload, onVerified]);
 
   const startAmend = useCallback(async (issueIds: string[]) => {
     setAmendStarting(true);
@@ -130,10 +125,10 @@ export function useBatchFlow({ project, reload, onCost, onVerified }: BatchFlowO
       setAmendError(started.kind === 'budget' ? started.error : draftWords.failed(started.error));
       return;
     }
-    const next = { jobId: started.data.jobId, about: String(issueIds.length), known: project.aiLog.map((call) => call.id) };
+    const next = { jobId: started.data.jobId, about: String(issueIds.length) };
     rememberJob('amend', projectId, next);
     setAmendJob(next);
-  }, [projectId, project.aiLog]);
+  }, [projectId]);
 
   const startApprove = useCallback(async (input: ApproveInput) => {
     setApproveStarting(true);
@@ -144,10 +139,10 @@ export function useBatchFlow({ project, reload, onCost, onVerified }: BatchFlowO
       setApproveStartError(started.kind === 'budget' ? started.error : verifyWords.failed(started.error));
       return;
     }
-    const next = { jobId: started.data.jobId, about: String(nextVersion), known: project.aiLog.map((call) => call.id) };
+    const next = { jobId: started.data.jobId, about: String(nextVersion) };
     rememberJob('approve', projectId, next);
     setApproveJob(next);
-  }, [projectId, project.aiLog, nextVersion]);
+  }, [projectId, nextVersion]);
 
   const amendRunning = amendStarting || amendJob !== null;
   const approveBusy = approveStarting || approveJob !== null;

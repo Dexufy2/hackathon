@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fail, ok, type AiCall, type Project } from '@civic/core';
+import { fail, ok, type ProjectResponse as Project } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
 import type { Report } from '@domain/reports';
 import { getReport, startReport } from '@services/reportApi';
@@ -39,12 +39,10 @@ class FakeEventSource {
   }
 }
 
-const CALL = { id: 'c-1', purpose: 'policy reading', costUsd: 0.2 } as AiCall;
 const PROJECT = {
-  id: 'p1', name: 'SKAS 2026', aiLog: [CALL],
+  id: 'p1', name: 'SKAS 2026',
   versions: [{ number: 1, confirmedAt: '2026-12-05T00:00:00Z' }, { number: 2, confirmedAt: '2026-12-06T00:00:00Z' }],
 } as Project;
-const SUMMARY_CALL = { id: 'c-2', purpose: 'impact report', costUsd: 0.04 } as AiCall;
 
 const SIGN_OFF = { title: 'Sign-off record', aiWritten: false, body: 'Nothing signed off yet.' };
 const NOT_WRITTEN: Report = {
@@ -61,10 +59,9 @@ const WRITTEN: Report = {
 function makeContext(locked = false): ProjectOutletContext {
   return {
     project: PROJECT,
-    reload: vi.fn(async () => ok({ ...PROJECT, aiLog: [CALL, SUMMARY_CALL] })),
+    reload: vi.fn(async () => ok({ ...PROJECT })),
     steps: { report: locked ? 'locked' : 'current' } as ProjectOutletContext['steps'],
     setStatusLine: vi.fn(),
-    setRunCostUsd: vi.fn(),
   };
 }
 
@@ -122,7 +119,7 @@ describe('ReportRoute', () => {
     expect(getReport).not.toHaveBeenCalled();
   });
 
-  it('writes the summary, follows the job, then reads the report, the project and the spend again', async () => {
+  it('writes the summary, follows the job, then reads the report and project again', async () => {
     vi.mocked(getReport).mockResolvedValueOnce(ok(NOT_WRITTEN)).mockResolvedValueOnce(ok(WRITTEN));
     vi.mocked(startReport).mockResolvedValue(ok({ jobId: 'j-1' }));
     const context = makeContext();
@@ -137,7 +134,6 @@ describe('ReportRoute', () => {
     latestStream().deliver({ type: 'done', data: { writtenAt: WRITTEN.writtenAt } });
     expect(await screen.findByText('Two issues block older people.')).toBeInTheDocument();
     expect(context.reload).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(context.setRunCostUsd).toHaveBeenCalledWith(0.04, 'This summary'));
     expect(screen.getByRole('button', { name: 'Save as PDF' })).toBeEnabled();
   });
 
@@ -151,7 +147,7 @@ describe('ReportRoute', () => {
     expect(FakeEventSource.instances).toHaveLength(0);
   });
 
-  it('reads the report again when the summary fails, since the spend still counts', async () => {
+  it('reads the report again when the summary fails', async () => {
     vi.mocked(getReport).mockResolvedValue(ok(NOT_WRITTEN));
     vi.mocked(startReport).mockResolvedValue(ok({ jobId: 'j-2' }));
     const context = makeContext();

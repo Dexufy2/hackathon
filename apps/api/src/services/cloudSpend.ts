@@ -34,7 +34,7 @@ export async function reserveSpend(micros: number) {
       ConditionExpression: '(attribute_not_exists(micros) OR micros <= :room)',
       ExpressionAttributeValues: { ':amount': micros, ':room': room } } };
   });
-  const exhausted = () => fail('The spend limit for this request, account or app has been reached.', 'budget');
+  const exhausted = () => fail('An AI usage limit has been reached. Try a smaller request if possible, or contact your Civic Zero administrator.', 'budget');
   if (accounts.some(({ cap }) => micros > cap * 1e6)) return exhausted();
   try {
     await transact(new TransactWriteCommand({ TransactItems: updates, ClientRequestToken: randomUUID() }));

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
   fixtureCitizens, fixtureModel, runJourney,
-  type AiCall, type Citizen, type Issue, type OutcomeBreakdown, type PopulationImpact, type Run,
+  type AiCallResponse as AiCall, type Citizen, type Issue, type OutcomeBreakdown, type PopulationImpact, type RunResponse as Run,
 } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
 import { TestRunScreen, type TestRunScreenProps } from './TestRunScreen';
@@ -58,7 +58,7 @@ function runOf(people: Citizen[], change: Partial<Run> = {}): Run {
   return {
     id: 'run-1', version: 1, status: 'done', rounds: 2, journeys: people.map((citizen) => runJourney(MODEL, 1, citizen)),
     coverage: { total: 20, covered: 12, noData: 5, uncovered: [{ a: { factor: 'appAccess', level: 'not_usable' }, b: { factor: 'counterReachable', level: 'false' } }] },
-    stopReason: 'All situations tested', startedAt: '2026-12-06T09:00:00.000Z', costUsd: 0.0123, ...change,
+    stopReason: 'All situations tested', startedAt: '2026-12-06T09:00:00.000Z', ...change,
   };
 }
 
@@ -71,9 +71,9 @@ function issueOf(id: string, witnessIds: string[], type: Issue['type'] = 'confir
 }
 
 const CALLS: AiCall[] = [
-  { id: 'c1', purpose: 'citizen simulation', modelId: 'global.amazon.nova-2-lite-v1:0', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.002, output: null, at: '2026-12-06T09:00:05.000Z' },
-  { id: 'c2', purpose: 'test architect', modelId: 'global.anthropic.claude-sonnet-4-6', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.01, output: null, at: '2026-12-06T09:01:00.000Z' },
-  { id: 'c3', purpose: 'policy reading', modelId: 'global.anthropic.claude-haiku-4-5', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.5, output: null, at: '2026-12-06T09:00:30.000Z' },
+  { id: 'c1', purpose: 'citizen simulation', modelId: 'global.amazon.nova-2-lite-v1:0', inputTokens: 1, outputTokens: 1, latencyMs: 1, output: null, at: '2026-12-06T09:00:05.000Z' },
+  { id: 'c2', purpose: 'test architect', modelId: 'global.anthropic.claude-sonnet-4-6', inputTokens: 1, outputTokens: 1, latencyMs: 1, output: null, at: '2026-12-06T09:01:00.000Z' },
+  { id: 'c3', purpose: 'policy reading', modelId: 'global.anthropic.claude-haiku-4-5', inputTokens: 1, outputTokens: 1, latencyMs: 1, output: null, at: '2026-12-06T09:00:30.000Z' },
 ];
 
 /** Renders the screen with a finished run by default. */
@@ -146,9 +146,9 @@ describe('TestRunScreen while a simulation runs', () => {
     expect(within(screen.getByRole('group', { name: 'Stop the simulation?' })).getByRole('button', { name: 'Stop simulation' })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('folds the execution details away until asked, then shows the run, population, models and cost', async () => {
+  it('folds the execution details away until asked, then shows the run, population, and models', async () => {
     const people = citizens();
-    const run = runOf(people, { status: 'running', rounds: 1, costUsd: 0.0123 });
+    const run = runOf(people, { status: 'running', rounds: 1 });
     renderScreen({ live: true, run, events: [] });
     const toggle = screen.getByRole('button', { name: 'Execution details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -157,7 +157,7 @@ describe('TestRunScreen while a simulation runs', () => {
     expect(screen.getByText('run-1')).toBeVisible();
     expect(screen.getByText('Sabah and Sarawak')).toBeVisible();
     expect(screen.getByText('Amazon Nova 2 Lite, Claude Sonnet 4.6')).toBeVisible();
-    expect(screen.getByText('USD 0.01')).toBeVisible();
+    expect(screen.queryByText(/USD|Current run cost/)).not.toBeInTheDocument();
   });
 });
 
@@ -274,7 +274,7 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(screen.getByText('Cannot use the app · Cannot reach a counter')).toBeInTheDocument();
   });
 
-  it('puts run metadata, the run’s own AI calls, the recorded cost and the limitations in Run details', async () => {
+  it('puts run metadata, the run’s own AI calls, and the limitations in Run details', async () => {
     renderScreen();
     await userEvent.click(screen.getByRole('tab', { name: 'Run details' }));
     expect(screen.getByText('run-1')).toBeInTheDocument();
@@ -282,7 +282,7 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(within(log).getByText('Citizen journeys simulated')).toBeInTheDocument();
     expect(within(log).getByText('Edge cases proposed')).toBeInTheDocument();
     expect(within(log).queryByText('policy reading')).not.toBeInTheDocument();
-    expect(screen.getByText("USD 0.01 recorded for this run's AI calls")).toBeInTheDocument();
+    expect(screen.queryByText(/USD|^Cost$/)).not.toBeInTheDocument();
     expect(screen.getByText(/All citizens are synthetic scenarios/)).toBeInTheDocument();
     expect(screen.getByText('Round 3').closest('li')).toHaveTextContent('Not required');
   });

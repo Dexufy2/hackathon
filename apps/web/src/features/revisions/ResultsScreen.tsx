@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { versionHistory, type Project, type RetestResult } from '@civic/core';
+import { versionHistory, type ProjectResponse as Project, type RetestResult } from '@civic/core';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import { DiscoveryBar, type DiscoveryState } from './DiscoveryBar';

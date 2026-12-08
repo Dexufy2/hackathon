@@ -192,7 +192,7 @@ function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
     </Button>
   );
   const body = (() => {
-    if (uploadError) return <EmptyState title={uploadError} body={prepareWords.readingUsesAi} action={chooseAnother} />;
+    if (uploadError) return <EmptyState title={uploadError} body={prepareWords.readingGuidance} action={chooseAnother} />;
     // Try again in the status line says reading again uses AI, so this says only that nothing was read.
     if (job.state === 'failed') return <EmptyState title={prepareWords.nothingRead} />;
     return <EmptyState title={prepareWords.empty} />;

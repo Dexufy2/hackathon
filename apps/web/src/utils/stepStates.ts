@@ -1,4 +1,4 @@
-import type { IssueStatus, Project } from '@civic/core';
+import type { IssueStatus, ProjectResponse as Project } from '@civic/core';
 import { stepOrder, type StepKey, type StepState } from '@constants/copy';
 import type { ShellStepKey, ShellStepState } from '@domain/steps';
 
