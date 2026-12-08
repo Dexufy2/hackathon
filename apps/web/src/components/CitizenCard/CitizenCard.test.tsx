@@ -74,4 +74,30 @@ describe('CitizenCard', () => {
     expect(failing.querySelector('blockquote')).toBeNull();
     expect(within(failing).getAllByText(/clause 10/i).length).toBeGreaterThan(0);
   });
+
+  it('shows lived context and AI-observed procedural barriers when simulation notes are present', () => {
+    const bob: Citizen = {
+      ...household('H2'),
+      origin: 'stratified',
+      story: 'Works as a smallholder in rural Sarawak with intermittent mobile coverage.',
+    };
+    const journey = {
+      ...runJourney(v1, 1, bob),
+      simulation: {
+        practicalBarriers: ['No smartphone signal at the longhouse', 'Nearest counter is 45 km away'],
+        unclearClauseNote: 'Clause 10 does not specify offline verification.',
+        clauseIds: ['10'],
+        flag: 'procedural_barrier' as const,
+      },
+    };
+    render(<CitizenCard citizen={bob} journey={journey} />);
+    expect(screen.getByText('Lived context')).toBeInTheDocument();
+    expect(screen.getByText('Works as a smallholder in rural Sarawak with intermittent mobile coverage.')).toBeInTheDocument();
+    expect(screen.getByText('Practical & procedural barriers noted by AI')).toBeInTheDocument();
+    expect(screen.getByText('Suggested by AI')).toBeInTheDocument();
+    expect(screen.getByText('No smartphone signal at the longhouse')).toBeInTheDocument();
+    expect(screen.getByText('Nearest counter is 45 km away')).toBeInTheDocument();
+    expect(screen.getByText('Unclear clause note')).toBeInTheDocument();
+    expect(screen.getByText('Clause 10 does not specify offline verification.')).toBeInTheDocument();
+  });
 });

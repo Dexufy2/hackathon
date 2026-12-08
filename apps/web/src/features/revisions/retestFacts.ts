@@ -1,7 +1,7 @@
 import type { ChangeIntent, Issue, PolicyVersion, Project } from '@civic/core';
 
-// What the Retest screen reads from the project: the latest confirmed version, whether it still needs its retest, the
-// change between it and the version before, and the issues on the changed clauses with when each was marked fixed.
+// What the Results screen reads from the project: the latest confirmed version, whether it still needs its retest, and
+// the change between it and the version before.
 
 /** One changed clause: its wording in the version before and in the retested version. */
 export interface ChangedClause { clauseId: string; page?: number; before: string; after: string }
@@ -20,9 +20,6 @@ export interface RetestChange {
   /** The issues on the changed clauses, such as CZ-001. */
   issueIds: string[];
 }
-
-/** One issue on a changed clause, with when it was marked fixed if it was, and whether the version reads its clause as unclear. */
-export interface IssueToSettle { issue: Issue; fixedAt?: string; clauseUnclear?: boolean }
 
 /** Finds the latest version whose reading is confirmed. */
 export function latestConfirmed(project: Project): PolicyVersion | undefined {
@@ -56,27 +53,9 @@ export function retestChangeOf(project: Project, fromVersion: number, toVersion:
   };
 }
 
-/** Lists the issues on the clauses the version changed, each with when it was marked fixed and whether the version
- * still reads its clause as unclear (what settles a wording issue). */
-export function issuesToSettle(project: Project, toVersion: number): IssueToSettle[] {
-  const version = project.versions.find((candidate) => candidate.number === toVersion);
-  const unclear = (clauseId: string) => version?.model.readings.find((reading) => reading.clauseId === clauseId)?.status === 'unclear';
-  return issuesOnClauses(project, version?.editedClauseIds ?? []).map((issue) => ({
-    issue,
-    fixedAt: fixedAtOf(project, issue),
-    clauseUnclear: unclear(issue.clauseId),
-  }));
-}
-
 /** Finds the issues whose clause is one of these. */
 function issuesOnClauses(project: Project, clauseIds: string[]): Issue[] {
   return project.issues.filter((issue) => clauseIds.includes(issue.clauseId));
-}
-
-/** Finds when a fixed issue was last marked fixed, from the project's approvals. */
-function fixedAtOf(project: Project, issue: Issue): string | undefined {
-  if (issue.status !== 'fixed') return undefined;
-  return project.approvals.filter((approval) => approval.what === `Marked ${issue.id} as fixed`).at(-1)?.at;
 }
 
 /** The location state Refine sends when it has just run the retest, so the table plays its motion once. */

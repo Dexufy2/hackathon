@@ -47,9 +47,20 @@ const NAMES = [
   { name: 'Rosli bin Daud', gender: 'm' },
 ] as const satisfies readonly PickedName[];
 
+const FEMALE_NAMES = NAMES.filter(entry => entry.gender === 'f');
+const MALE_NAMES = NAMES.filter(entry => entry.gender === 'm');
+
 /** Picks a name for a seed; any number, even negative, fractional or not finite, lands on the list. */
 export function pickName(seed: number): PickedName {
   const whole = Number.isFinite(seed) ? Math.trunc(seed) : 0;
   const index = ((whole % NAMES.length) + NAMES.length) % NAMES.length;
   return { ...(NAMES[index] ?? NAMES[0]) };
+}
+
+/** Picks a gender-matched name for a seed; any number, even negative, fractional or not finite, lands on the list. */
+export function pickNameForSex(seed: number, sex: 'female' | 'male'): PickedName {
+  const pool = sex === 'female' ? FEMALE_NAMES : MALE_NAMES;
+  const whole = Number.isFinite(seed) ? Math.trunc(seed) : 0;
+  const index = ((whole % pool.length) + pool.length) % pool.length;
+  return { ...(pool[index] ?? pool[0]!) };
 }

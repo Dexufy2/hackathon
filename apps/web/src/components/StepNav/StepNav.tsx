@@ -1,15 +1,16 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ArrowRight, Check, Lock } from 'lucide-react';
 import { Link } from 'react-router';
-import { shellWords, stepNames, stepOrder, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
+import { shellWords, stepLockedHint, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { useStepUnlockMotion } from './useStepUnlockMotion';
 
-// The step rail: the seven steps as stops on a vertical line. Each stop shows its state twice, as a marker shape and
-// as a word, so it never rests on colour. Done, current and ready steps link to their screens; a locked step is plain
-// text with the one line that unlocks it. `current` is the step on screen: it gets aria-current="step" unless locked.
-// A step that unlocks while the rail is on screen cross-fades its padlock away. While the project is still loading,
-// the steps show as plain names with a quiet dot, since their states aren't known yet.
+// The step rail: the seven steps as stops on a vertical line on desktop, and a clean wrapping horizontal strip on
+// narrower viewports. Each stop shows its state twice, as a marker shape and as a word, so it never rests on colour.
+// Done, current and ready steps link to their screens. A locked step is plain text with one compact word, "Locked";
+// what unlocks it is a tooltip on hover and keyboard focus (and its description for screen readers), so the rail
+// carries no stacked explanatory lines. On Home, where no policy check is open, the rail is a quiet preview of the
+// journey: numbered names, no state words, no links and no step marked "Active".
 
 export interface StepNavProps {
   projectId: string | null;
@@ -17,19 +18,23 @@ export interface StepNavProps {
   states: Record<StepKey, StepState>;
   /** True while the project loads: names only, no state words, no links. */
   loading?: boolean;
+  /** True on Home: every step shows as a numbered preview, none current and none linked. */
+  preview?: boolean;
 }
 
 interface StepItemProps { step: StepKey; state: StepState; href: string | null; isOnScreen: boolean; isLast: boolean }
 
 /** Shows the seven steps in order, each with its state; with no project open nothing links. */
-export function StepNav({ projectId, current, states, loading = false }: StepNavProps) {
+export function StepNav({ projectId, current, states, loading = false, preview = false }: StepNavProps) {
   const scope = useRef<HTMLElement>(null);
   useStepUnlockMotion(scope, states);
   return (
     <nav ref={scope} aria-label={shellWords.steps} aria-busy={loading || undefined} data-surface="rail">
-      <ol className="flex flex-wrap gap-x-5 gap-y-2 rail:block">
+      {preview && <p className="mb-3 text-meta text-rail-soft rail:mb-4">{stepPreviewWords.lead}</p>}
+      <ol className="flex flex-wrap gap-x-4 gap-y-2.5 rail:block rail:space-y-1">
         {stepOrder.map((step, index) => {
           const isLast = index === stepOrder.length - 1;
+          if (preview) return <PreviewItem key={step} step={step} number={index + 1} isLast={isLast} />;
           if (loading) return <PendingItem key={step} step={step} isLast={isLast} />;
           return (
             <StepItem
@@ -55,8 +60,8 @@ function stepPath(projectId: string, step: StepKey): string {
 /** Joins a stop's classes: room for the marker, and the rail line down to the next stop unless it is the last. */
 function stopClasses(isLast: boolean): string {
   return cn(
-    'relative pl-8 rail:min-h-13 rail:pl-9',
-    !isLast && "rail:after:absolute rail:after:top-[26px] rail:after:bottom-0.5 rail:after:left-[11px] rail:after:w-0.5 rail:after:bg-rail-line rail:after:content-['']",
+    'relative pl-8 rail:min-h-[3.5rem] rail:pl-9',
+    !isLast && "rail:after:absolute rail:after:top-[30px] rail:after:-bottom-1 rail:after:left-[11px] rail:after:w-0.5 rail:after:bg-rail-line rail:after:content-['']",
   );
 }
 
@@ -64,10 +69,25 @@ function stopClasses(isLast: boolean): string {
 function PendingItem({ step, isLast }: { step: StepKey; isLast: boolean }) {
   return (
     <li className={stopClasses(isLast)}>
-      <span aria-hidden="true" className="absolute top-0.5 left-0 grid size-6 place-items-center">
+      <span aria-hidden="true" className="absolute top-1.5 left-0 grid size-6 place-items-center">
         <span className="size-2 rounded-full bg-rail-soft" />
       </span>
-      <span className="block py-[3px] leading-[22px] font-semibold text-rail-soft">{stepNames[step]}</span>
+      <span className="block py-1.5 leading-[22px] font-semibold text-rail-soft">{stepNames[step]}</span>
+    </li>
+  );
+}
+
+/** Shows one stop of the Home preview: an open ring, the step's name and its number, with nowhere to go yet. */
+function PreviewItem({ step, number, isLast }: { step: StepKey; number: number; isLast: boolean }) {
+  return (
+    <li className={stopClasses(isLast)}>
+      <span aria-hidden="true" className="absolute top-1.5 left-0 grid size-6 place-items-center">
+        <span className="size-3 rounded-full border-2 border-rail-soft bg-signboard" />
+      </span>
+      <span className="block py-1.5 leading-[22px] font-semibold text-white/85">
+        {stepNames[step]}{' '}
+        <span className="block text-caption leading-4 font-normal text-rail-soft">{stepPreviewWords.stepNumber(number)}</span>
+      </span>
     </li>
   );
 }
@@ -75,11 +95,12 @@ function PendingItem({ step, isLast }: { step: StepKey; isLast: boolean }) {
 /** Shows one stop: its marker, then its name and state word as a link, or as plain text when there is nowhere to go. */
 function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
   const isCurrent = state === 'current';
+  const hint = lockHint(step, state);
   const label = (
     <>
       {stepNames[step]}{' '}
-      <span className={isCurrent ? 'block text-caption font-normal text-ink-muted' : 'block text-caption font-normal text-rail-soft'}>
-        {stateLine(step, state)}
+      <span className={cn('block text-caption leading-4 font-normal', isCurrent ? 'text-white/85' : 'text-rail-soft')}>
+        {stepStateWords[state]}
       </span>
     </>
   );
@@ -87,14 +108,18 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
     <li className={stopClasses(isLast)}>
       <StepMarker step={step} state={state} />
       {href === null ? (
-        <span className="block py-[3px] leading-[22px] font-semibold text-white">{label}</span>
+        hint ? <LockedLabel step={step} hint={hint}>{label}</LockedLabel> : (
+          <span className="block rounded-control py-1.5 leading-[22px] font-semibold text-white">{label}</span>
+        )
       ) : (
         <Link
           to={href}
           aria-current={isOnScreen ? 'step' : undefined}
           className={cn(
-            'block rounded-control py-[3px] leading-[22px] font-semibold text-white no-underline underline-offset-3 hover:underline',
-            isCurrent && '-ml-2.5 bg-white px-2.5 text-signboard hover:no-underline',
+            'block rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white no-underline transition-colors',
+            isCurrent
+              ? 'bg-white/[0.14] ring-1 ring-white/25 ring-inset hover:bg-white/[0.18]'
+              : 'hover:bg-rail-hover hover:underline hover:underline-offset-3',
           )}
         >
           {label}
@@ -104,10 +129,39 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
   );
 }
 
+/**
+ * A locked step's name and "Locked", reachable by keyboard, with what unlocks it as a tooltip shown on hover and focus.
+ * The tooltip is the label's description, so a screen reader hears "Population Locked" then "Locked. Confirm the
+ * reading to unlock"; title gives the same words to pointer users whose browser shows native tooltips. The drawn
+ * tooltip shows on the desktop rail only, so it never pushes the narrow top band sideways.
+ */
+function LockedLabel({ step, hint, children }: { step: StepKey; hint: string; children: ReactNode }) {
+  const tipId = `step-lock-hint-${step}`;
+  return (
+    <span className="group/lock relative block">
+      <span
+        tabIndex={0}
+        title={hint}
+        aria-describedby={tipId}
+        className="block cursor-default rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white/80 hover:bg-white/[0.06]"
+      >
+        {children}
+      </span>
+      <span
+        id={tipId}
+        role="tooltip"
+        className="pointer-events-none absolute top-full left-0 z-30 mt-1 hidden w-max max-w-[calc(var(--rail-width)-3rem)] rounded-control bg-ink px-2.5 py-1.5 text-caption leading-4 font-normal text-white shadow-overlay rail:group-focus-within/lock:block rail:group-hover/lock:block"
+      >
+        {hint}
+      </span>
+    </span>
+  );
+}
+
 /** Draws a stop's marker: a tick when done, an arrow when current, an open circle when ready, a padlock when locked. */
 function StepMarker({ step, state }: { step: StepKey; state: StepState }) {
   return (
-    <span aria-hidden="true" className="absolute top-0.5 left-0 size-6">
+    <span aria-hidden="true" className="absolute top-1.5 left-0 size-6">
       {/* The padlock is always drawn and hidden once unlocked, so an unlock can cross-fade from it. */}
       <span data-step-lock={step} className={cn('absolute inset-0 grid place-items-center text-rail-soft', state !== 'locked' && 'opacity-0')}>
         <Lock className="size-3.5" strokeWidth={2.5} />
@@ -130,8 +184,8 @@ function StepMarker({ step, state }: { step: StepKey; state: StepState }) {
   );
 }
 
-/** Writes the word under a step's name; a locked step adds the line that unlocks it, as in "Locked. Run a test to unlock". */
-function stateLine(step: StepKey, state: StepState): string {
-  if (state !== 'locked' || step === 'prepare') return stepStateWords[state];
-  return `${stepStateWords.locked}. ${stepUnlockLines[step]}`;
+/** What unlocks a locked step, as in "Locked. Run a test to unlock"; nothing for any other step. */
+function lockHint(step: StepKey, state: StepState): string | undefined {
+  if (state !== 'locked' || step === 'prepare') return undefined;
+  return stepLockedHint(stepUnlockLines[step]);
 }

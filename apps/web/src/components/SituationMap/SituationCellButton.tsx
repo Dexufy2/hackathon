@@ -10,7 +10,7 @@ import { useCellUpdateMotion } from './useCellUpdateMotion';
 // The selected cell's 2 px ring is its border plus an ::after layer, so it paints above the tint.
 
 const CELL_CLASS = [
-  'relative isolate flex cursor-pointer flex-col items-start justify-between overflow-hidden rounded-control border bg-panel p-2 text-left design:p-3',
+  'relative isolate flex cursor-pointer flex-col items-start justify-between overflow-hidden rounded-control border bg-panel p-3 text-left transition-colors design:p-4',
   'hover:border-control aria-pressed:border-signboard',
   'aria-pressed:after:pointer-events-none aria-pressed:after:absolute aria-pressed:after:inset-0 aria-pressed:after:shadow-[inset_0_0_0_1px_var(--color-signboard)]',
 ].join(' ');

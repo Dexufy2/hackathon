@@ -35,4 +35,93 @@ describe('splitClauses', () => {
   it('does not start on a year or date at the top', () => {
     expect(splitClauses(['2026 was a hard year\n10 March payment\n\nMore text']).map(x => x.id)).toEqual(['P1', 'P2']);
   });
+
+  it('recognizes Bahasa Melayu and English structural headers with Arabic, Roman, and letter IDs', () => {
+    const pages = [
+      [
+        'Bahagian I: Pengenalan',
+        'Dasar ini terpakai kepada semua pemohon.',
+        'Perkara 1 Permohonan hendaklah dibuat secara dalam talian.',
+        'Bab 2: Pelaksanaan',
+        '1. Semakan kelayakan dijalankan setiap bulan.',
+        'Jadual 1: Kadar Bantuan',
+        '| Kategori | Jumlah |',
+        '| --- | --- |',
+        '| 1. Isi Rumah | RM5,000 |',
+        'Lampiran A: Borang Akuan',
+        'Tandatangan pemohon diperlukan.',
+      ].join('\n'),
+    ];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['Bahagian I', '1', 'Bab 2 - 1', 'Jadual 1', 'Lampiran A']);
+    expect(clauses[0]?.text).toContain('Dasar ini terpakai');
+    expect(clauses[2]?.heading).toBe('Bab 2: Pelaksanaan');
+    expect(clauses[3]?.text).toContain('| 1. Isi Rumah | RM5,000 |');
+    expect(clauses[4]?.text).toContain('Tandatangan pemohon diperlukan.');
+  });
+
+  it('strips Markdown heading hashes for matching while preserving line text', () => {
+    const pages = [
+      '## Bahagian A: Kelayakan\n### 1. Syarat Asas\nWarganegara Malaysia.\n#### Fasal 2 Had Umur\nBerumur 18 tahun ke atas.',
+    ];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2']);
+    expect(clauses[0]?.heading).toBe('## Bahagian A: Kelayakan');
+    expect(clauses[0]?.text).toContain('### 1. Syarat Asas');
+    expect(clauses[1]?.text).toContain('#### Fasal 2 Had Umur');
+  });
+
+  it('disambiguates clause IDs deterministically when numbering resets under a later Bahagian', () => {
+    const pages = [
+      [
+        'Bahagian A: Kelayakan',
+        '1. Warganegara Malaysia',
+        '2. Pendapatan isi rumah',
+        'Bahagian B: Pembayaran',
+        '1. Bayaran dibuat secara berperingkat',
+        '2. Penyaluran ke akaun bank',
+      ].join('\n'),
+    ];
+    const clauses = splitClauses(pages);
+    const ids = clauses.map(c => c.id);
+    expect(ids).toEqual(['1', '2', 'Bahagian B - 1', 'Bahagian B - 2']);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('never splits mid-table even when table rows start with numbers', () => {
+    const pages = [
+      [
+        '1. Jadual Kadar Bantuan',
+        '| Bil | Kategori | Jumlah |',
+        '| --- | --- | --- |',
+        '| 1. Isi Rumah | B40 | RM5,000 |',
+        '| 2 | Warga Emas | RM1,000 |',
+        '2. Syarat Tambahan',
+        'Kategori | Had',
+        '--- | ---',
+        '1. Bujang | RM2,500',
+        '3. Penutup',
+      ].join('\n'),
+    ];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3']);
+    expect(clauses[0]?.text).toContain('| 1. Isi Rumah | B40 | RM5,000 |');
+    expect(clauses[0]?.text).toContain('| 2 | Warga Emas | RM1,000 |');
+    expect(clauses[1]?.text).toContain('1. Bujang | RM2,500');
+  });
+
+  it('keeps Markdown tables intact in paragraph fallback mode', () => {
+    const pages = [
+      'Pengenalan dasar.\n\n| Kategori | Kadar |\n| --- | --- |\n\n| 1 | RM500 |\n\nPenutup.',
+    ];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['P1', 'P2', 'P3']);
+    expect(clauses[1]?.text).toContain('| 1 | RM500 |');
+  });
+
+  it('does not treat prose starting with Bahagian or Part as structural headers', () => {
+    const pages = ['Bahagian ini menerangkan skop dasar.\n\nPart of the aid is paid monthly.'];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['P1', 'P2']);
+  });
 });

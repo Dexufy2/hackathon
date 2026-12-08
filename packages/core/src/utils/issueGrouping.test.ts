@@ -21,7 +21,7 @@ const wordingModel = (answer: 'not_sure' | 'confirm'): PolicyModel => {
 };
 
 const baseIssue = (over: Partial<Issue>): Issue => ({
-  id: 'CZ-001', key: '10:step:acknowledge:channel', kind: 'no_route', severity: 'critical', type: 'confirmed',
+  id: 'CZ-001', key: '10:step:channel', kind: 'no_route', severity: 'critical', type: 'confirmed',
   title: 't', clauseId: '10', witnessIds: ['H2'], firstSeenVersion: 1, status: 'new', history: [{ version: 1, status: 'new' }], ...over,
 });
 
@@ -34,7 +34,7 @@ describe('severityFor', () => {
 describe('issueKeyOf', () => {
   it('keys blocked, unclear and other journeys', () => {
     const journeys = run(['app'], 1);
-    expect(issueKeyOf(journeys[1]!)).toBe('10:step:acknowledge:channel');
+    expect(issueKeyOf(journeys[1]!)).toBe('10:step:channel');
     expect(issueKeyOf(unclearJourney('X'))).toBe('10:unclear:R10');
     expect(issueKeyOf(journeys[0]!)).toBeUndefined();
   });
@@ -44,13 +44,32 @@ describe('groupIssues', () => {
   it('groups H2 and H3 into one critical issue', () => {
     const issues = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [] });
     expect(issues).toHaveLength(1);
-    expect(issues[0]).toMatchObject({ id: 'CZ-001', key: '10:step:acknowledge:channel', severity: 'critical', type: 'confirmed', witnessIds: ['H2', 'H3'], status: 'new' });
+    expect(issues[0]).toMatchObject({ id: 'CZ-001', key: '10:step:channel', severity: 'critical', type: 'confirmed', witnessIds: ['H2', 'H3'], status: 'new' });
     expect(issues[0]?.title).toBe('No way to complete acknowledge without the app');
   });
   it('keeps the same issue id across versions', () => {
     const v1 = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [] });
     const v2 = groupIssues({ journeys: run(['app', 'counter'], 2), model: fixtureModel(['app', 'counter']), version: 2, previous: v1 });
     expect(v2.find(i => i.key === v1[0]!.key)?.id).toBe('CZ-001');
+  });
+  it('keeps one issue id when AI rewords the step name on reread', () => {
+    const rename = (stepName: string): PolicyModel => {
+      const model = fixtureModel(['app']);
+      const step = model.rules.find(r => r.id === 'R10');
+      if (step?.kind === 'step') step.stepName = stepName;
+      return model;
+    };
+    const m1 = rename('activate S Pay Global account');
+    const m2 = rename('activate');
+    const v1 = groupIssues({ journeys: fixtureCitizens().map(c => runJourney(m1, 1, c)), model: m1, version: 1, previous: [] });
+    const v2 = groupIssues({ journeys: fixtureCitizens().map(c => runJourney(m2, 2, c)), model: m2, version: 2, previous: v1 });
+    expect(v2).toHaveLength(1);
+    expect(v2[0]).toMatchObject({
+      id: 'CZ-001',
+      key: '10:step:channel',
+      status: 'open',
+      title: 'No way to complete activate without the app',
+    });
   });
   it('titles a two-channel step', () => {
     const issues = groupIssues({ journeys: run(['app', 'counter'], 2), model: fixtureModel(['app', 'counter']), version: 2, previous: [] });
@@ -100,5 +119,24 @@ describe('groupIssues', () => {
     const issues = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [judgement] });
     expect(issues.map(i => i.id)).toEqual(['CZ-004', 'CZ-005']);
     expect(issues[0]).toEqual(judgement);
+  });
+  it('titles a procedural_barrier blocked journey cleanly', () => {
+    const journey: Journey = {
+      citizenId: 'CZ-0001',
+      version: 1,
+      outcome: 'blocked',
+      steps: [],
+      blockedBy: { ruleId: 'SIM', clauseId: '12', requirement: 'procedural_barrier' },
+    };
+    const issues = groupIssues({ journeys: [journey], model: fixtureModel(['app']), version: 1, previous: [] });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      key: '12:procedural_barrier',
+      kind: 'no_route',
+      severity: 'critical',
+      clauseId: '12',
+      title: 'Clause 12 creates a practical or procedural barrier',
+      witnessIds: ['CZ-0001'],
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { fireEvent } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { AppShell, type AppShellProps } from './AppShell';
 
 /** Renders the shell with a project open, version 2 confirmed and USD 0.35 of USD 10.00 spent, changed by the given props. */
@@ -23,7 +24,7 @@ describe('AppShell', () => {
   it('names the policy version and the spend so far in the top bar', () => {
     renderShell();
     expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 2');
-    expect(screen.getByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect(screen.getByText(/Spent so far/).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
     expect(screen.queryByText(/This run/)).not.toBeInTheDocument();
   });
 
@@ -48,10 +49,36 @@ describe('AppShell', () => {
     expect(screen.getByText('Spent so far: not known')).toBeInTheDocument();
   });
 
-  it('puts the rail on the blue rail surface with the app name linking home', () => {
+  it('puts the rail on the blue rail surface with the app name linking home and no sub-line when projectName is null', () => {
     renderShell({ projectName: null });
     expect(screen.getByRole('link', { name: 'Civic Zero' })).toHaveAttribute('href', '/');
-    expect(screen.getByText('No project open')).toBeInTheDocument();
+    expect(screen.queryByText('No policy check open')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Steps' }).closest('[data-surface="rail"]')).not.toBeNull();
+  });
+
+  it('omits the policy pill when policy is undefined', () => {
+    renderShell({ policy: undefined });
+    expect(screen.queryByText(/Policy version/)).not.toBeInTheDocument();
+    expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
+  });
+
+  it('shows the signed-in account with a sign-out button', () => {
+    const onSignOut = vi.fn();
+    renderShell({ account: { email: 'officer@example.gov.my', onSignOut } });
+    expect(screen.getByText('officer@example.gov.my')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(onSignOut).toHaveBeenCalledOnce();
+  });
+
+  it('shows no account card or sign-out when there is no account', () => {
+    renderShell();
+    expect(screen.queryByText('Signed in')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+  });
+
+  it('places the screen with a short line above the title when given one', () => {
+    renderShell({ eyebrow: 'Step 4 of 7' });
+    expect(screen.getByText('Step 4 of 7')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
   });
 });

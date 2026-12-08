@@ -1,4 +1,4 @@
-import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, Severity, StateCode, TransitionKind } from '@civic/core';
+import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
 
 // The UI word table: the only names the screens use for core's keys (build plan, Section 1).
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
@@ -10,10 +10,11 @@ export type StepKey = (typeof stepOrder)[number];
 export type StepState = 'done' | 'current' | 'ready' | 'locked';
 
 export const stepNames: Record<StepKey, string> = {
-  prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Retest', report: 'Report',
+  prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Results', report: 'Report',
 };
 
-// The one line under a locked step that says what unlocks it. Prepare comes first, so nothing ever locks it.
+// What unlocks a locked step, shown as the step's tooltip (and read to screen readers) beside its compact "Locked"
+// status. Prepare comes first, so nothing ever locks it.
 export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
   population: 'Confirm the reading to unlock',
   test: 'Choose who to test to unlock',
@@ -24,8 +25,25 @@ export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
 };
 
 export const stepStateWords: Record<StepState, string> = {
-  done: 'Done', current: 'You are here', ready: 'Ready', locked: 'Locked',
+  done: 'Done', current: 'Active', ready: 'Ready', locked: 'Locked',
 };
+
+/** A locked step's tooltip, as in "Locked. Run a test to unlock". */
+export const stepLockedHint = (unlockLine: string) => `${stepStateWords.locked}. ${unlockLine}`;
+
+/** The rail on Home, where no policy check is open: the seven steps as a quiet preview, none of them "Active". */
+export const stepPreviewWords = {
+  lead: 'Every policy check follows these steps.',
+  /** The line under a step's name in the preview, as in "Step 3". */
+  stepNumber: (step: number) => `Step ${step}`,
+} as const;
+
+/** What every AI-backed press says beside it: one wording for cost everywhere, in the top bar's currency. */
+const AI_SPEND = 'adds to Spent so far (USD)';
+/** Writes "Uses AI · adds to Spent so far (USD).", or with what uses it, "Reading the PDF uses AI · adds to …". */
+export function usesAiLine(what?: string): string {
+  return what ? `${what} uses AI · ${AI_SPEND}.` : `Uses AI · ${AI_SPEND}.`;
+}
 
 // The shell every screen shares: the step rail, the top bar and its pills, and the project's loading states.
 // The pills read "Policy version 2", "Policy version 2, not confirmed" or "No policy yet", "This run USD 0.12" while a
@@ -33,10 +51,12 @@ export const stepStateWords: Record<StepState, string> = {
 export const shellWords = {
   appName: 'Civic Zero',
   steps: 'Steps',
-  noProjectOpen: 'No project open',
-  railNote: 'Local app. Raw rows from your own lists never leave this computer.',
-  homeTitle: 'Test a policy before it reaches people',
+  noProjectOpen: 'No policy check open',
+  signedIn: 'Signed in',
+  yourAccount: 'Your account',
+  signOut: 'Sign out',
   home: 'Home',
+  stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
   policyVersion: 'Policy version',
   notConfirmed: 'not confirmed',
   noPolicyYet: 'No policy yet',
@@ -46,10 +66,17 @@ export const shellWords = {
   of: 'of',
   spendNotKnown: 'Spent so far: not known',
   comingNext: 'This screen is coming next.',
-  openingProject: 'Opening the project',
-  projectFailed: "We couldn't open this project.",
+  openingProject: 'Opening the policy check',
+  projectFailed: "We couldn't open this policy check.",
   tryAgain: 'Try again',
-  backToTests: 'Go back to your tests',
+  backToTests: 'Go back to your policy checks',
+  /** The global workspace rail on the Dashboard and Policy Selection, and the way back to it from a policy check. */
+  workspaceNav: 'Workspace',
+  dashboard: 'Dashboard',
+  newCheck: 'New Policy Check',
+  backToWorkspace: 'Back to Workspace',
+  /** Names the policy check open in the assessment rail, for screen readers. */
+  openCheck: 'Open policy check',
 } as const;
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
@@ -221,14 +248,14 @@ export const reportWords = {
   /** The empty summary on paper, where there is nothing to press. */
   notWrittenOnPaper: "The summary isn't written yet.",
   writeSummary: 'Write the summary',
-  aiCost: 'This uses AI (the reasoning model), so it adds to Spent so far.',
+  aiCost: usesAiLine(),
   writing: 'Writing the summary from the verified results',
   written: 'The summary is written.',
   waitForSummary: 'Wait for the summary to finish.',
   writeFailed: (message: string) => `We couldn't write the summary: ${message}. The rest of the report is ready to save.`,
   stale: 'The summary is out of date: the results changed after it was written. Press Write the summary to write it again.',
   writeAgainTitle: 'Write the summary again?',
-  writeAgainBody: 'The current summary and recommendations are replaced, and the AI call adds to Spent so far.',
+  writeAgainBody: `The current summary and recommendations are replaced. ${usesAiLine()}`,
   writeAgain: 'Write it again',
   savePdf: 'Save as PDF',
   loadFailed: "We couldn't load the report.",
@@ -254,13 +281,24 @@ export const issueTypeWords: Record<'confirmed' | 'judgement', string> = {
   judgement: 'Needs your judgement',
 };
 
+/** One plain line under an issue's type, tying it back to the reading the officer confirmed in Prepare. */
+export const issueTypeHelp: Record<'confirmed' | 'judgement', (clauseId: string) => string> = {
+  confirmed: (clauseId) => `Your confirmed reading of clause ${clauseId} in Prepare blocks these citizens.`,
+  judgement: () => 'The policy wording is unclear, so the AI made a call for you to review.',
+};
+
 export const issuesWords = {
+  /** The page title of step 4; the rail keeps the step name "Issues". */
+  pageTitle: 'Policy issues',
   /** The empty state, kept as one sentence: it is matched whole. */
   empty: 'No issues found in what we tested. Check What we did not test before you rely on this.',
   openUntested: 'Open What we did not test',
   loadFailed: "We couldn't load the issues. Reload the page to try again.",
   /** The step's Locked state, before any test has run. */
   locked: 'Run a test to unlock.',
+  /** The one-line overview above the list, as in "7 issues · 2 critical · 3 need your judgement". */
+  overview: (total: number, critical: number, judgement: number) =>
+    `${total} ${total === 1 ? 'issue' : 'issues'} · ${critical} critical · ${judgement} ${judgement === 1 ? 'needs' : 'need'} your judgement`,
   /** The list header, counting every issue whatever its status: "5 issues", or "2 of 5 issues" while filters hide some. */
   listCount: (shown: number, total: number) =>
     `${shown === total ? '' : `${shown} of `}${total} ${total === 1 ? 'issue' : 'issues'}`,
@@ -297,7 +335,7 @@ export const issuesWords = {
   ask: 'Ask about this issue',
   question: 'Your question',
   askButton: 'Ask',
-  askHint: 'The AI answers from this clause and these test citizens. Each question adds a little to Spent so far.',
+  askHint: `The AI answers from this clause and these test citizens. ${usesAiLine('Each question')}`,
   writeQuestion: 'Write a question first.',
   thinking: 'Thinking about your question',
   /** Labels the question an answer is for, shown above that answer. */
@@ -325,15 +363,20 @@ export const testRunWords = {
   situationsTested: (covered: number, total: number) => `${covered} of ${total} situations tested`,
   noData: (count: number) => `${count} with no data`,
   citizensTested: (count: number) => `${count} ${count === 1 ? words.citizen : words.citizens} tested`,
+  /** The detailed lens, named the same everywhere: "100 simulated citizens (detailed journeys)". */
+  citizensLens: (count: number) => `${count.toLocaleString('en-GB')} simulated ${count === 1 ? words.citizen : words.citizens} (detailed journeys)`,
+  /** The statistical lens, named the same everywhere: "10,000 households (statistical estimate)". */
+  householdsLens: (count: number) => `${count.toLocaleString('en-GB')} ${count === 1 ? 'household' : 'households'} (statistical estimate)`,
+  /** Defines a situation once, under the Situation Map's title. */
+  situationsDefined: 'Each box is an income level × how people can access the service.',
   issues: (confirmed: number, judgement: number) =>
     `Issues: ${confirmed} confirmed, ${judgement} ${judgement === 1 ? 'needs' : 'need'} your judgement`,
-  /** What the run spent in ringgit, as in "RM 0.56"; the amount is already worked out at the fixed rate. */
-  ringgit: (amount: string) => `${factValueWords.ringgit} ${amount}`,
-  spent: 'spent',
-  /** The fixed rate behind the ringgit figure, shown with its "Assumed for this test" tag. */
-  rate: (rate: string) => `At ${factValueWords.ringgit} ${rate} to USD 1`,
+  /** What the run spent, in the top bar's currency, as in "This run USD 0.12". */
+  runCostLabel: shellWords.thisRun,
+  runCost: (usd: number) => `${shellWords.usd} ${usd.toFixed(2)}`,
+  runCostNote: `Part of ${shellWords.spentSoFar} in the top bar.`,
   activity: 'Activity',
-  feedEmpty: 'Nothing tested yet. Go to Population and press Start testing.',
+  feedEmpty: 'Nothing tested yet. Go to Population and press Start simulation.',
   feedWaiting: 'Nothing tested yet.',
   /** One feed sentence, as in "Aminah, 67, Sarawak: Blocked at clause 10." */
   feedLine: (who: string, what: string) => `${who}: ${what}.`,
@@ -357,7 +400,7 @@ export const testRunWords = {
   stopFailed: (message: string) => `We couldn't stop the test: ${message}`,
   seeIssues: 'See issues',
   resume: 'Resume',
-  resumeNote: 'Resume starts a new test run. It uses AI, so it adds to Spent so far.',
+  resumeNote: `Resume runs the rest of the test as a new run. ${usesAiLine()}`,
 } as const;
 
 // Refine and Retest (Task 21). Counts read "1 test citizen" or "2 test citizens"; names are joined as "Siti",
@@ -397,23 +440,37 @@ function revisionIs(names: string[]): string {
 
 /** Refine: change one clause, from the officer's own words or the AI's suggestion, then make and retest a new version. */
 export const refineWords = {
+  /** The page title of step 5; the rail keeps the step name "Refine". */
+  pageTitle: 'Review proposed amendments',
   locked: `${stepUnlockLines.refine}.`,
   noIssue: 'No issue chosen. Open an issue and press Suggest a fix.',
   openIssues: 'Open Issues',
   loadFailed: (message: string) => `We couldn't open this issue: ${revisionClip(message)}. Reload the page to try again.`,
   noClause: 'This clause is no longer in the policy, so there is nothing to change.',
   statusLine: (clauseId: string, issueId: string) => `Changing clause ${clauseId} for ${issueId}`,
-  /** Said when the address asked for another issue while a version made for this one still waits for its retest. */
-  redirected: (asked: string, version: number) => `Version ${version} needs its retest before ${asked} can be changed, so its change is shown here.`,
-  changeTitle: (clauseId: string) => `Change to clause ${clauseId}`,
+  /** The choice shown when the address asked for another issue while a version still waits for its retest. */
+  heldTitle: (version: number, heldIssue: string) => `Version ${version} (for ${heldIssue}) hasn't been retested yet.`,
+  heldBody: (version: number, asked: string) =>
+    `${asked} can be changed once version ${version} is retested. Review and retest version ${version} now, or go back to ${asked} and look at it first.`,
+  heldReview: (version: number) => `Review and retest version ${version}`,
+  heldBack: (asked: string) => `Go back to ${asked}`,
+  changeTitle: (clauseId: string | string[]) => {
+    const list = Array.isArray(clauseId) ? clauseId : [clauseId];
+    return `Change to ${list.length === 1 ? 'clause' : 'clauses'} ${revisionNames(list)}`;
+  },
   forIssue: (issueId: string, title: string) => `For issue ${issueId} · ${title}`,
   version: (number: number) => `Version ${number}`,
   newWording: 'Your new wording',
+  newWordingFor: (clauseId: string) => `Your new wording for clause ${clauseId}`,
+  alsoChange: 'Also change another clause',
+  chooseClause: 'Choose a clause to add',
+  removeClause: (clauseId: string) => `Remove clause ${clauseId}`,
+  clauseOption: (clauseId: string, preview: string) => `Clause ${clauseId} — ${preview}`,
   draftTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number} draft`,
   newTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number}`,
   editedFromAi: 'Edited from a suggestion by AI. Not approved yet.',
   suggest: 'Suggest a wording',
-  suggestUsesAi: 'Uses AI credit.',
+  suggestUsesAi: usesAiLine(),
   suggestRunning: 'A suggestion is being written.',
   suggesting: (clauseId: string) => `Writing a suggestion for clause ${clauseId}`,
   suggestFailed: (message: string) => `We couldn't get a suggestion: ${revisionClip(message)}. Write your own wording, or try again.`,
@@ -431,9 +488,9 @@ export const refineWords = {
   replaceConfirm: 'Use the suggestion',
   intentQuestion: 'What should this change do?',
   noteLabel: 'Note, if you want one',
-  create: (number: number) => `Create version ${number} and retest`,
+  create: (number: number) => `Save as version ${number} and retest`,
   createHeld: 'Change the wording and pick what it should do.',
-  createUsesAi: 'Reading the new wording uses AI credit.',
+  createUsesAi: usesAiLine('Reading the new wording'),
   discard: 'Discard draft',
   discardTitle: (clauseId: string) => `Discard your new wording for clause ${clauseId}?`,
   discardBody: (number: number) => `Version ${number} stays as it is.`,
@@ -445,7 +502,7 @@ export const refineWords = {
   retest: (number: number) => `Retest version ${number}`,
   answerFirst: 'Answer the questions first.',
   /** Shown beside Retest when a Clarify or Not sure answer means confirming the reading asks the AI. */
-  confirmUsesAi: 'Applying your answers uses AI credit.',
+  confirmUsesAi: usesAiLine('Applying your answers'),
   confirming: (number: number) => `Confirming version ${number}`,
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
@@ -466,6 +523,8 @@ export const refineWords = {
 
 /** Retest: how every test citizen moved between two versions, the officer's calls on side effects, and Mark fixed. */
 export const retestWords = {
+  /** The page title of step 6; the rail keeps the step name "Results". */
+  pageTitle: 'Policy improvement results',
   locked: `${stepUnlockLines.retest}.`,
   statusLine: (clauseIds: string[]) => `${clauseIds.length === 1 ? 'Clause' : 'Clauses'} ${revisionNames(clauseIds)} changed`,
   thisRetest: 'This retest',
@@ -481,21 +540,23 @@ export const retestWords = {
   fromAi: 'Edited from a suggestion by AI.',
   note: 'Note',
   startNext: (number: number) => `Start version ${number}`,
+  goToReport: 'Go to Report',
+  verdictLabel: 'What this version did',
   resultsTitle: (number: number) => `Retest of version ${number}`,
   replayed: (count: number) => `Replayed the same ${revisionCitizens(count)}. Retests make no AI calls.`,
   removes: (count: number) => `This change removes ${count} ${count === 1 ? 'household' : 'households'} that could claim before.`,
   noLongerClaim: (names: string[]) => `${revisionNames(names)} can no longer claim.`,
   intended: 'This is intended',
-  undo: 'Undo this change',
+  undo: 'Fix this in the next version',
   intendedTitle: 'Record this as intended?',
   intendedBody: (name: string) => `The report will say you chose this: ${name} can no longer claim. We'll record the decision and the time.`,
   intendedConfirm: 'Record as intended',
-  undoTitle: (name: string) => `Undo this change for ${name}?`,
+  undoTitle: (name: string) => `Fix this for ${name} in the next version?`,
   undoBody: (name: string, next: number) =>
     `We'll record that ${name} should still be able to claim, and version ${next} will need to put it right.`,
-  undoConfirm: 'Undo this change',
+  undoConfirm: 'Fix this in the next version',
   markedIntended: 'Marked as intended',
-  askedToUndo: 'Asked to undo this change',
+  askedToUndo: 'To be fixed in the next version',
   countsLabel: 'What this retest found',
   fixed: transitionWords.fixed,
   stillBlocked: transitionWords.still_broken,
@@ -548,37 +609,103 @@ export const retestWords = {
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
   tryAgain: shellWords.tryAgain,
   lookForNew: 'Look for new issues',
-  lookUsesAi: 'Uses AI credit.',
+  lookUsesAi: usesAiLine(),
   looking: 'Looking for new issues',
   lookFailed: (message: string) => `We couldn't look for new issues: ${revisionClip(message)}.`,
   lookNone: 'No new issues found.',
   lookFound: (count: number) => `Found ${count} new ${count === 1 ? 'issue' : 'issues'}. Open Issues to see ${count === 1 ? 'it' : 'them'}.`,
   lookStopped: 'Stopped looking. Nothing was added.',
   lookStopFailed: (message: string) => `We couldn't stop the search: ${revisionClip(message)}.`,
+  /** The one-line verdict at the top of Results: what the version fixed, then what still needs the officer. */
+  verdict: (version: number, fixed: number, sideEffects: number, openIssues: number) => {
+    const did = fixed === 0
+      ? `Version ${version} didn't change the outcome for any blocked test citizen.`
+      : `Version ${version} fixed the outcome for ${revisionCitizens(fixed)}.`;
+    if (sideEffects === 0 && openIssues === 0) return `${did} No side effects need a decision and no issues are still open.`;
+    const left = [
+      sideEffects > 0 ? `${sideEffects} ${sideEffects === 1 ? 'side effect needs' : 'side effects need'} your decision` : '',
+      openIssues > 0 ? `${openIssues} ${openIssues === 1 ? 'issue is' : 'issues are'} still open` : '',
+    ].filter(Boolean);
+    const rest = left.join(', and ');
+    return `${did} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`;
+  },
+  /** Under the verdict: what the two next steps do. */
+  verdictNextOpen: (next: number) => `Start version ${next} to keep fixing, or go to Report to write up where things stand.`,
+  verdictNextDone: (next: number) => `You can write up the results now, or start version ${next} to change more.`,
   stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
 } as const;
 
 /** Said wherever a press sends a policy PDF to be read, since the reading is an AI call. */
-const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
+const READING_USES_AI = usesAiLine('Reading the PDF');
 
-// Home (Task 17): start a test from a policy PDF or the example, and reopen a past test.
+/** Accepted policy document extensions and MIME types for Home and Prepare file pickers. */
+export const POLICY_ACCEPT =
+  '.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown';
+
+// Home (Task 17): start a policy check from a policy document or the example, and reopen a past one.
 export const homeWords = {
-  start: 'Start a test',
-  dropPrompt: 'Drop a policy PDF here, or choose a file',
-  wrongType: 'Only PDF files can be tested for now.',
+  /** The Dashboard's top bar title, its orienting line, and its one primary action. */
+  title: 'Dashboard',
+  lead: 'Test a policy with simulated citizens before it reaches the public. Continue a saved policy check, or start a new one.',
+  newCheck: 'New Policy Check',
+  /** The workspace figures above the table, read only from saved policy checks. */
+  summaryLabel: 'Workspace summary',
+  summary: { total: 'Policy checks', openIssues: 'Open issues', reports: 'Reports written' },
+  summaryPending: 'Still counting',
+  yourTests: 'Saved policy checks',
+  /** The table header's count, as in "3 policy checks". */
+  testCount: (count: number) => `${count} ${count === 1 ? 'policy check' : 'policy checks'}`,
+  searchLabel: 'Search policy checks',
+  searchPlaceholder: 'Search by name, step or status',
+  clearSearch: 'Clear search',
+  /** The live count while a search is typed, as in "Showing 2 of 5 policy checks". */
+  showing: (shown: number, total: number) => `Showing ${shown} of ${total} ${total === 1 ? 'policy check' : 'policy checks'}`,
+  noMatchTitle: (query: string) => `No policy checks match “${query}”`,
+  noMatchBody: 'Try a different name, a step such as Issues, or a status such as Ready to test.',
+  emptyTitle: 'No policy checks yet',
+  emptyBody: 'Upload a policy document or choose a ready-to-use Malaysian policy to start your first policy check.',
+  listFailed: "We couldn't load your policy checks. Check the app is running, then try again.",
+  columns: { name: 'Policy check', step: 'Current step', status: 'Status', created: 'Created', action: 'Action' },
+  /** A row's current step badge, as in "Step 4 · Issues". */
+  stepBadge: (number: number, name: string) => `Step ${number} · ${name}`,
+  stepPending: 'Checking',
+  createdOn: 'Created',
+  continue: 'Continue',
+  /** The Continue link's full name for screen readers, as in "Continue SKAS 2026". */
+  continueNamed: (name: string) => `Continue ${name}`,
+  /** A row's status, read from its saved work only. */
+  status: {
+    notRead: 'Policy not read yet',
+    toConfirm: 'Reading to confirm',
+    choosePopulation: 'Choose who to test',
+    readyToTest: 'Ready to test',
+    openIssues: (version: number, count: number) => `v${version} · ${count} open ${count === 1 ? 'issue' : 'issues'}`,
+    noIssues: (version: number) => `v${version} · No issues found`,
+    allSettled: (version: number) => `v${version} · All issues fixed`,
+    reportWritten: (version: number) => `v${version} · Report written`,
+    unknown: 'Status not available',
+  },
+  /** The shared drop zone's words, also used by Prepare's Replace. */
+  dropPrompt: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file',
+  wrongType: 'Choose a PDF, DOCX, TXT, or Markdown policy file.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
   uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
   readingUsesAi: READING_USES_AI,
-  openExample: 'Open the SKAS 2026 example',
-  exampleNote: 'A finished example to look around in.',
-  exampleFailed: "We couldn't open the example. Check the app is running, then try again.",
-  yourTests: 'Your tests',
-  /** The list header's count, as in "3 tests". */
-  testCount: (count: number) => `${count} ${count === 1 ? 'test' : 'tests'}`,
-  empty: 'Your tests will appear here.',
-  listFailed: "We couldn't load your tests. Check the app is running, then try again.",
-  /** A row's current step, read by screen readers as "Current step: Retest". */
-  currentStep: 'Current step',
+} as const;
+
+// The Policy Selection screen at /new: two ways to start a new, separate policy check.
+export const newCheckWords = {
+  title: 'New Policy Check',
+  back: 'Back to Dashboard',
+  lead: 'Upload your own policy document, or start from a ready-to-use Malaysian policy. Each choice creates a new, separate policy check.',
+  uploadTitle: 'Upload a policy document',
+  uploadBody: 'Use a policy your team is drafting or reviewing. PDF, DOCX, TXT and Markdown files are accepted.',
+  readyTitle: 'Use a ready-to-use Malaysian policy',
+  readyBody: 'Sample policies written for three different reaches: one state, Peninsular Malaysia only, and the whole country.',
+  use: 'Use this policy',
+  opening: 'Opening',
+  pages: (count: number) => `PDF · ${count} ${count === 1 ? 'page' : 'pages'}`,
+  sampleFailed: (title: string) => `We couldn't open ${title}. Check the app is running, then try again.`,
 } as const;
 
 /** Joins clause numbers in plain words for Prepare: "6", "6 and 10", "2, 6 and 10". */
@@ -587,18 +714,84 @@ function prepareClauseList(clauseIds: string[]): string {
   return `${clauseIds.slice(0, -1).join(', ')} and ${clauseIds.at(-1)}`;
 }
 
-// Prepare (Task 17): the reading check bar, the PDF's pages, what the reader understood of each clause, its questions
-// and Confirm. Chip marks: ✓ a rule, ○ no rule needed, ? needs your answer.
+// Prepare (Task 17, redesigned as "Review policy interpretation"): the summary strip, the three review tabs, the
+// decision-framed clarifications, the clause cards, the original document beside them, and the confirmation footer.
 export const prepareWords = {
-  clausesRead: (read: number, total: number) => `${read} of ${total} clauses read`,
-  marks: { rule: 'Turned into a rule', no_rule: 'No rule needed', ask: 'Needs your answer' },
-  /** A chip's name, as in "Clause 4: Needs your answer". */
-  chip: (clauseId: string, mark: string) => `Clause ${clauseId}: ${mark}`,
-  checkLabel: 'Reading check',
-  questionsLeft: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} left`,
+  /** The top bar's title on this step; the rail keeps the step name "Prepare". */
+  pageTitle: 'Review policy interpretation',
+  pageLead: 'Verify how Civic Zero understands your policy.',
+  /** The three-metric strip at the top. */
+  summaryLabel: 'Interpretation summary',
+  metricClauses: 'Clauses',
+  metricRules: 'Rules',
+  metricAttention: 'Needs attention',
+  clausesIdentified: (count: number) => `${count} identified`,
+  rulesExtracted: (count: number) => `${count} extracted`,
+  questionsCount: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'}`,
+  /** Under a metric, when it helps: unread clauses, where the rules go, and answers marked Not sure. */
+  unreadNote: (count: number) => `${count} could not be read`,
+  rulesNote: 'Drive the test run',
+  allResolved: 'All resolved',
+  uncertainNote: (count: number) => `${count} marked as uncertain`,
   /** The top bar's status line while questions are open. */
   questionsToAnswer: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} to answer`,
-  confirm: 'Confirm this reading',
+  /** The review tabs. */
+  tabsLabel: 'Review the interpretation',
+  tabAttention: (count: number) => `Needs attention (${count})`,
+  tabClauses: 'All clauses',
+  tabRules: 'Extracted rules',
+  /** A clarification, framed as a policy decision. */
+  clarificationOf: (index: number, total: number) => `Clarification ${index} of ${total}`,
+  clauseBadge: (clauseId: string, page: number) => `Clause ${clauseId} · Page ${page}`,
+  understoodLabel: 'What Civic Zero understood',
+  notInterpreted: 'Civic Zero could not interpret this clause yet.',
+  whyMatters: 'Why this matters',
+  whyRules: (count: number) =>
+    count === 1 ? 'Your answer decides how the test run applies this rule:' : `Your answer decides how the test run applies these ${count} rules:`,
+  whyNoRule: 'The test run has no rule from this clause yet.',
+  decision: 'Your decision',
+  acceptProposed: 'Accept the proposed reading',
+  writeOwn: 'Write my own reading',
+  writeOwnHint: 'When you confirm, Civic Zero rewrites this clause from your words.',
+  notSure: 'Not sure',
+  notSureHint:
+    "Civic Zero won't guess. The clause stays marked as uncertain, so the test run and the report show it as unclear instead of as a firm rule.",
+  ownReadingLabel: 'What does this clause mean?',
+  writeFirst: 'Write what this clause means first.',
+  chooseFirst: 'Choose an answer first.',
+  saveAndContinue: 'Save and continue',
+  saveAnswer: 'Save answer',
+  yourAnswer: 'Your answer',
+  answerWords: { confirm: 'Proposed reading accepted', clarify: 'Your own reading', not_sure: 'Not sure' },
+  uncertain: 'Marked as uncertain',
+  needsAnswer: 'Needs answer',
+  resolved: 'Resolved',
+  changeAnswer: 'Change answer',
+  allClarifications: 'All clarifications',
+  resolvedTitle: 'All questions resolved',
+  resolvedBody: 'Check your answers below, then confirm the interpretation.',
+  confirmedQuestionsTitle: 'Your answers',
+  noQuestionsTitle: 'Nothing needs your attention',
+  noQuestionsBody: 'Civic Zero asked no questions about this policy.',
+  /** A clause card's four layers. */
+  status: { rule: 'Sets a rule', no_rule: 'No rule', unclear: 'Unclear', unread: 'Not read' },
+  pagePill: (page: number) => `Page ${page}`,
+  interpretation: "Civic Zero's interpretation",
+  extractedRule: (count: number) => (count === 1 ? 'Extracted rule' : `Extracted rules (${count})`),
+  viewPassage: 'View original passage',
+  confirmInterpretation: 'Confirm interpretation',
+  editInterpretation: 'Edit interpretation',
+  proposedReading: 'Proposed reading',
+  noRules: 'No rules were extracted from this policy.',
+  ruleFrom: (clauseId: string) => `From clause ${clauseId}`,
+  basedOn: 'Based on',
+  fromDocument: 'From the document',
+  fromAnswer: 'From your answer',
+  /** The persistent footer: clarification progress beside Confirm. */
+  footerLabel: 'Confirm the interpretation',
+  resolvedOf: (resolved: number, total: number) => `${resolved} of ${total} ${total === 1 ? 'question' : 'questions'} resolved`,
+  noQuestionsToResolve: 'No questions to resolve',
+  confirm: 'Confirm & continue',
   answerFirst: (count: number) => (count === 1 ? 'Answer the last question first.' : `Answer the ${count} questions first.`),
   /** Confirm held while Clarify words are typed but not saved, as in "Save or clear your answer for clause 6 first." */
   saveFirst: (clauseIds: string[]) =>
@@ -606,12 +799,12 @@ export const prepareWords = {
       ? `Save or clear your answer for clause ${prepareClauseList(clauseIds)} first.`
       : `Save or clear your answers for clauses ${prepareClauseList(clauseIds)} first.`,
   /** Beside Confirm when an answer is Clarify or Not sure: Confirm then rewrites those clauses with AI. */
-  confirmUsesAi: 'Confirming uses AI, so it adds to Spent so far.',
+  confirmUsesAi: usesAiLine('Confirming'),
   /** Confirm's answer didn't arrive in time; the screen checks the project again for a while. */
   stillConfirming: 'Still confirming the reading…',
   confirmUnknown: "We couldn't tell whether the reading was confirmed. Check the app is running, then try again.",
   waitForReading: 'Wait for the reading to finish.',
-  noPdfYet: 'Upload a policy PDF first.',
+  noPdfYet: 'Upload a policy document first.',
   reading: 'Reading the policy',
   /** The reading's progress. The API reads chunks of clauses at the same time, so only counts are certain. */
   readingCount: (total: number) => `Reading ${total} ${total === 1 ? 'clause' : 'clauses'}`,
@@ -620,28 +813,30 @@ export const prepareWords = {
   readingUsesAi: READING_USES_AI,
   /** A failed reading, with the job's reason; its own full stop is dropped so the sentence reads once. */
   readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
+  readingStatus: 'Reading status',
   tryAgain: 'Try again',
   chooseAnother: 'Choose another file',
-  empty: 'Start from Home by dropping a policy PDF.',
+  empty: 'No policy document yet. Go to the Dashboard and start a New Policy Check to upload one or pick a ready-to-use policy.',
+  backToDashboard: 'Go to the Dashboard',
   nothingRead: 'Nothing has been read yet.',
-  understood: 'What I understood',
-  clauseCount: (count: number) => `${count} ${count === 1 ? 'clause' : 'clauses'}`,
-  show: 'Show',
-  all: 'All',
-  questions: (count: number) => `Questions (${count})`,
-  noQuestions: 'The reader asked no questions.',
-  /** The reading panel's scrolling body, for keyboard users. */
-  readingBody: 'Clauses as understood',
-  fromDocument: 'From the document',
-  fromAnswer: 'From your answer',
-  policyPdf: 'Policy PDF',
+  understood: 'Policy interpretation',
+  /** The original document viewer. */
+  documentTitle: 'Original document',
+  documentNote: 'Showing the text Civic Zero read from each page of your file.',
+  policyPdf: 'Policy document',
   pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
   pageText: (page: number) => `Text read from page ${page}`,
+  goToPage: 'Go to page',
   previousPage: 'Previous page',
   nextPage: 'Next page',
-  replacePdf: 'Replace the PDF',
-  replaceTitle: 'Replace the policy PDF?',
-  replaceBody: `The reading, your answers and every later step of this project are cleared. ${READING_USES_AI}`,
+  zoomOut: 'Zoom out',
+  zoomIn: 'Zoom in',
+  zoomReset: (percent: number) => `Reset zoom, now ${percent}%`,
+  hideDocument: 'Hide document',
+  showDocument: 'Show document',
+  replacePdf: 'Replace the policy file',
+  replaceTitle: 'Replace the policy document?',
+  replaceBody: `The reading, your answers and every later step of this policy check are cleared. ${READING_USES_AI}`,
   confirmed: 'Reading confirmed',
   goToPopulation: 'Go to Population',
   leaveTitle: 'Leave without saving?',
@@ -651,6 +846,25 @@ export const prepareWords = {
       ? `Your answer for clause ${prepareClauseList(clauseIds)} isn't saved.`
       : `Your answers for clauses ${prepareClauseList(clauseIds)} aren't saved.`,
   leave: 'Leave without saving',
+} as const;
+
+// An extracted rule as a compact key-value table on Prepare: only the fields the rule really has.
+export const ruleFactWords = {
+  kinds: { eligibility: 'Eligibility', list_required: 'Recipient list', step: 'Step', deadline: 'Deadline' },
+  category: 'Category',
+  fields: { householdIncome: 'Household income', age: 'Age', eligibleChildren: 'Eligible children', householdType: 'Household type' },
+  onList: 'Recipient list',
+  required: 'Required',
+  appeal: 'Appeal allowed',
+  step: 'Step',
+  stepValue: (order: number, name: string) => `${order} · ${name}`,
+  channels: 'Channels',
+  channelNames: { app: 'App', counter: 'Counter', phone: 'Phone', agent: 'Helper' },
+  proxy: 'Someone may act for them',
+  late: 'If late',
+  lateOutcome: { excluded: 'Not covered', unknown: 'Unknown' },
+  yesNo: { yes: 'Yes', no: 'No', unknown: 'Unknown' },
+  source: 'Source',
 } as const;
 
 // One plain line per rule the reader found, on Prepare. Amounts use factValueWords.ringgit; household types use
@@ -692,72 +906,131 @@ function populationRows(count: number): string {
   return `${populationCount(count)} ${count === 1 ? 'row' : 'rows'}`;
 }
 
+/** Friendly English names for the OpenDOSM data catalogues behind the population profile. */
+const INDICATOR_SOURCE_NAMES: Record<string, string> = {
+  hies_state: 'DOSM household income & expenditure',
+  hies_state_percentile: 'DOSM household income percentiles',
+  hies_malaysia_percentile: 'DOSM household income percentiles',
+  hh_profile_state: 'DOSM household profile',
+  hh_access_internet: 'DOSM household internet access',
+  hh_poverty_state: 'DOSM household poverty',
+  population_state: 'DOSM population',
+  cpi_state_inflation: 'DOSM consumer price index',
+  lfs_state_sex: 'DOSM labour force survey',
+  completion_school_state: 'DOSM school completion',
+  hospital_beds: 'DOSM hospital beds',
+  healthcare_staff: 'DOSM healthcare staff',
+  gdp_state_real_supply: 'DOSM state GDP',
+};
+
+/** Writes "is" or "are" for a list of places. */
+function placeVerb(count: number): string {
+  return count === 1 ? 'is' : 'are';
+}
+
+/** Joins place names: "Sabah", "Sabah and Sarawak", "Sabah, Sarawak and Labuan". */
+function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 export const populationWords = {
+  /** Step 2's page title; the rail keeps the step name "Population". */
+  pageTitle: 'Define your test population',
+  pageLead: 'Choose who will be affected by your policy.',
   /** The top bar's status line and the locked panel's heading. */
   heading: 'Choose who to test',
   locked: 'Confirm the reading to unlock.',
   goToPrepare: 'Go to Prepare',
-  modeGroup: 'Who to test',
-  publicData: 'Public data',
-  publicDataLine: 'Test against official DOSM statistics for the places you choose.',
-  ownList: 'Our own list',
-  ownListLine: "Upload your organisation's list as a CSV. Rows stay on this computer.",
-  switchToOwnList: 'Switch to Our own list',
-  switchToPublic: 'Switch to Public data',
-  /** Asked before leaving Public data with places chosen, as in "Your 3 chosen places are cleared." */
+  modeGroup: 'Where the population comes from',
+  publicData: 'Official DOSM data',
+  publicDataLine: 'Model households from Department of Statistics Malaysia figures for the places you choose.',
+  ownList: 'Upload custom population',
+  ownListLine: "Test your organisation's own list of households from a CSV file. Its rows are never sent to the AI.",
+  switchToOwnList: 'Switch to a custom population',
+  switchToPublic: 'Switch to official DOSM data',
+  /** Asked before leaving official data with places chosen, as in "Your 3 chosen places are cleared." */
   placesCleared: (count: number) => (count === 1 ? 'Your 1 chosen place is cleared.' : `Your ${populationCount(count)} chosen places are cleared.`),
-  /** Asked before leaving Our own list with a file loaded. The list stays saved until places are saved at Start testing,
-   * and the stored rows stay until another file is uploaded. */
+  /** Asked before leaving the custom list with a file loaded. The list stays saved until places are saved at Start
+   * simulation, and the stored rows stay until another file is uploaded. */
   listSetAside: (fileName: string) =>
-    `The places you choose replace ${fileName} for the next test. The file stays on this computer until you upload another.`,
+    `The places you choose replace ${fileName} for the next test. The file stays saved with this policy check until you upload another.`,
 
-  // Places and their official figures
-  places: 'Places',
-  mapLabel: 'Places in Malaysia',
-  westGroup: 'West: Peninsular Malaysia',
-  eastGroup: 'East: Sabah, Sarawak and Labuan',
+  // The policy's geographical scope
+  scopeTitle: 'Policy-based recommendation',
+  scopeRegional: (places: string) => `The confirmed policy names ${places} as where it applies. Test the population there first.`,
+  scopeNational: 'The confirmed policy applies nationwide, so every state and federal territory is in scope.',
+  scopeNone: "The confirmed policy doesn't name a geographical limit, so every state and federal territory is in scope.",
+  scopeEvidenceLabel: 'Where the policy says this',
+  scopeClause: (clauseId: string) => `Clause ${clauseId}`,
+  selectRecommended: 'Select recommended regions',
+  recommendedSelected: 'Recommended regions selected',
+  outsideTitle: "Outside the policy's stated geographical scope",
+  outsideBody: (names: string[]) => {
+    const list = joinNames(names);
+    return `${list} ${placeVerb(names.length)} outside the policy's stated scope. You can still include ${list} to investigate geographical exclusion and potential unintended consequences.`;
+  },
+  /** Names the scope's places: "Peninsular Malaysia", "East Malaysia", or the places themselves. */
+  scopePlaces: (kind: 'west' | 'east' | 'other', names: string[]) =>
+    kind === 'west' ? 'Peninsular Malaysia' : kind === 'east' ? 'East Malaysia (Sabah, Sarawak and Labuan)' : joinNames(names),
+
+  // Places
+  places: 'Places to test',
+  placesLine: 'Click a state on the map, or pick it from the list. The profile adds up every place you choose.',
+  presetsLabel: 'Quick selection',
+  peninsular: 'Peninsular',
+  eastMalaysia: 'East Malaysia',
   wholeMalaysia: 'Whole Malaysia',
-  west: 'West',
-  east: 'East',
   clear: 'Clear',
-  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected. Citizens: decided automatically.`,
-  noPlaces: 'No places selected. Choose places on the map, or press Whole Malaysia.',
-  officialFigures: 'Official figures',
-  pointAtPlace: 'Point at a place to see its official figures.',
-  loadingFigures: (place: string) => `Loading figures for ${place}`,
-  figuresFailed: (place: string) => `We couldn't load figures for ${place}. Press Try again.`,
-  households: 'Households',
-  householdCount: (count: number) => `${populationCount(count)} households`,
-  incomeLabel: 'Household income',
-  /** The policy's income line, "under RM4,670" for < and "RM4,670 or less" for <=. */
-  incomeLimit: (amount: string, op: '<' | '<=') => (op === '<' ? `under ${amount}` : `${amount} or less`),
-  /** The share under the line in tenths, as in "About 4 in 10 households here earn under RM4,670 a month". */
-  incomeShare: (tenths: number, limit: string) => {
-    if (tenths <= 0) return `Fewer than 1 in 10 households here earn ${limit} a month`;
-    if (tenths >= 10) return `Almost all households here earn ${limit} a month`;
-    return `About ${tenths} in 10 households here earn ${limit} a month`;
-  },
-  /** The estimate's range, as in "41% to 42% of households, or 269,083 to 275,646 households". */
-  shareRange: (lowerPct: number, upperPct: number, households: { lower: number; upper: number } | null) => {
-    const share = lowerPct === upperPct ? `${lowerPct}%` : `${lowerPct}% to ${upperPct}%`;
-    if (!households) return `${share} of households`;
-    const count = households.lower === households.upper ? populationCount(households.lower) : `${populationCount(households.lower)} to ${populationCount(households.upper)}`;
-    return `${share} of households, or ${count} households`;
-  },
-  internetAccess: 'Internet access',
-  internetShare: (percent: number) => `${percent}% of households`,
-  noFigure: 'No figure in the data',
-  /** Heads the evidence's unknown lines, which come with the figures from @civic/core (EVIDENCE_UNKNOWNS). */
-  whatWeDontKnow: "What we don't know",
-  /** DOSM's data catalogues, named in plain words; the link keeps the full address. */
-  sourceNames: {
-    income: 'DOSM household income survey',
-    households: 'DOSM household profile',
-    internet: 'DOSM household internet access',
-  },
+  mapLabel: 'Map of Malaysia',
+  legendLabel: 'Map key',
+  legendSelected: 'Selected',
+  legendUnselected: 'Not selected',
+  legendOutside: 'Outside policy scope',
+  federalTerritories: 'Federal territories',
+  /** A place's accessible name on the map and in the list's tags. */
+  placeName: (name: string, outside: boolean) => (outside ? `${name}, outside policy scope` : name),
+  tooltipSelected: 'Selected',
+  tooltipUnselected: 'Not selected · click to add',
+  listHeading: 'All states and federal territories',
+  searchLabel: 'Search states and territories',
+  searchPlaceholder: 'Search by name, such as Sabah',
+  noMatches: (query: string) => `No state or federal territory matches "${query}".`,
+  peninsularGroup: 'Peninsular Malaysia',
+  eastGroup: 'East Malaysia',
+  outsideTag: 'Outside scope',
+  placesSelected: (count: number) => `${populationCount(count)} ${count === 1 ? 'place' : 'places'} selected`,
+  noPlaces: 'No places selected yet. Choose them on the map or in the list, or use a quick selection.',
 
-  // Our own list
+  // The population profile
+  profileHeading: 'Population profile',
+  profileOf: (places: string) => `Official DOSM statistics for ${places}`,
+  profileEmpty: 'Select places to see their population profile.',
+  loadingFigures: 'Loading DOSM figures',
+  figuresFailed: "We couldn't load the DOSM figures. Press Try again.",
+  prioritised: (domains: string[]) =>
+    domains.length === 0 ? 'Key figures for every policy check.' : `Key figures, with those for ${joinNames(domains.map((d) => d.toLowerCase()))} brought forward for this policy.`,
+  viewAll: 'View all demographic data',
+  sourceLine: 'Source: Department of Statistics Malaysia (DOSM), OpenDOSM data catalogue',
+  referenceYears: (from: number, to: number) => (from === to ? `Reference year ${from}` : `Reference years ${from} to ${to}`),
+  methodHeading: 'How these figures are worked out',
+  methodSingle: 'Each figure is published by DOSM for this place. The year beside it is its reference year.',
+  methodNational: "Each figure is DOSM's own national figure for Malaysia. The year beside it is its reference year.",
+  methodCombined:
+    'Figures for several places are combined from DOSM state figures: counts are added, shares are weighted by the households or people they describe, and medians and price changes show their range across the places.',
+  sourcesHeading: 'Data sources',
+  /** Heads the profile's unknown lines, which come from @civic/core (EVIDENCE_UNKNOWNS). */
+  whatWeDontKnow: "What these figures can't tell",
+
+  // Upload custom population
   yourList: 'Your list',
+  listLead: 'Upload a CSV of the households you want to test, then say what each column holds.',
+  privacyTitle: 'How your list is handled',
+  privacyLines: [
+    'Stored with this policy check on the Civic Zero server (Amazon S3 when deployed).',
+    'Rows are never sent to the AI. The rules engine checks each row against the policy.',
+    'Uploading another file replaces the rows and your column mapping.',
+  ],
   dropPrompt: 'Drop your list here as a CSV, or choose a file',
   notCsv: "We couldn't read this file as a CSV. Save it as CSV and upload it again.",
   uploading: (fileName: string) => `Uploading ${fileName}`,
@@ -765,7 +1038,7 @@ export const populationWords = {
   replaceTitle: (fileName: string) => `Replace ${fileName}?`,
   /** What replacing removes; the row count is known only once the list has been checked. */
   replaceBody: (rows: number | null) =>
-    rows === null ? 'Its rows and your column mapping are removed from this computer.' : `Its ${populationRows(rows)} and your column mapping are removed from this computer.`,
+    rows === null ? 'Its rows and your column mapping are removed from this policy check.' : `Its ${populationRows(rows)} and your column mapping are removed from this policy check.`,
   mappingLabel: 'What each column holds',
   columnHeader: 'Column',
   samplesHeader: 'Sample values',
@@ -773,7 +1046,7 @@ export const populationWords = {
   notUsed: 'Not used',
   /** Shown over a list saved earlier, whose sample rows were not kept. */
   samplesGone: 'Sample values show only right after an upload.',
-  savedRows: (rows: number) => `${populationRows(rows)} saved for this project.`,
+  savedRows: (rows: number) => `${populationRows(rows)} saved for this policy check.`,
 
   // Quality check
   qualityCheck: 'Quality check',
@@ -795,11 +1068,220 @@ export const populationWords = {
   choosePlaceFirst: 'Choose a place first.',
   useListFirst: 'Press Use this list first.',
 
-  // Start testing
-  startTesting: 'Start testing',
-  /** Beside Start testing: a run spends AI credit, and its cost shows in the top bar's spend pill. */
-  usesAi: 'Uses AI credit.',
-  starting: 'Starting the test',
-  /** Asked before a run that replaces the last run's test citizens; the officer's own additions are kept. */
-  replaceSuite: 'This replaces the test citizens from the last run. Citizens you added stay.',
+  // The simulation plan
+  planHeading: 'Simulation plan',
+  planLead: 'Two engines test your policy together. Each answers a different question.',
+  statsTitle: 'Statistical modelling',
+  statsCount: '10,000',
+  statsUnit: 'synthetic households',
+  statsPower: 'Powered by DOSM statistics',
+  statsQuestion: 'How many people are affected?',
+  statsLines: ['Eligibility estimation', 'Population-level impact', 'Income and demographic distributions'],
+  statsWhere: (places: string) => `Drawn in proportion to the households of ${places}.`,
+  statsSkipped: 'Skipped for a custom list',
+  statsSkippedLine: 'The 10,000-household model is built from official DOSM data, so it does not run on an uploaded list. Only your uploaded rows are evaluated.',
+  aiTitle: 'AI citizen simulation',
+  aiCount: '100',
+  aiUnit: 'detailed citizen journeys',
+  aiPower: 'Powered by Amazon Bedrock',
+  aiQuestion: 'What gets in their way?',
+  aiLines: ['Application barriers', 'Human circumstances', 'Unintended consequences'],
+  aiRounds: 'Up to 3 rounds. Rounds 2 and 3 look for edge cases the first round missed.',
+  ownTitle: 'Citizen journeys from your list',
+  ownCount: (rows: number | null) => (rows === null ? 'Your usable rows' : populationCount(rows)),
+  ownUnit: (rows: number | null) => (rows === null ? 'once the quality check has counted them' : rows === 1 ? 'citizen journey' : 'citizen journeys'),
+  ownPower: 'Checked by the rules engine',
+  ownLines: ['Each usable row walks through every step', 'Rows are never sent to the AI', 'Rounds 2 and 3 use Amazon Bedrock to add edge cases'],
+  caveat:
+    'The statistical model estimates scale under modelling assumptions. The AI simulation explores possible barriers. Neither is an observed real-world outcome.',
+  caveatOwn:
+    'Results describe the rows you uploaded under the policy as read. AI-proposed edge cases explore possible barriers. Neither is an observed real-world outcome.',
+  methodologyToggle: 'How the simulation works',
+  methodology: [
+    {
+      title: 'Statistical modelling',
+      body: 'Civic Zero draws 10,000 synthetic household profiles from DOSM income percentiles, household counts, poverty, demographic, labour and internet access figures for the places you chose, in proportion to their households. Each profile goes through the policy rules from your confirmed reading, and the results are weighted to the number of Malaysian households. It runs once, after the first round.',
+    },
+    {
+      title: 'AI citizen simulation',
+      body: 'In round 1, 100 citizens are drawn from the same DOSM figures, spread across the places in proportion to their households. Code works out each journey through the policy first; Amazon Bedrock then writes their circumstances and notes practical barriers, without changing any DOSM fact or any outcome the rules decide. Rounds 2 and 3 ask the AI for edge cases the first round missed.',
+    },
+    {
+      title: 'What the results are, and are not',
+      body: 'Both engines describe the policy as Civic Zero read it. Household counts are estimates conditional on the synthetic population model, and the journeys are simulations. Check findings against real case data before acting on them.',
+    },
+  ],
+  usesAi: usesAiLine(),
+  planTime: 'Usually takes a few minutes. A run stops on its own if it reaches its AI cost limit.',
+
+  // The action bar
+  back: 'Back',
+  startTesting: 'Start simulation',
+  starting: 'Starting the simulation',
+  /** Asked before a run that replaces the last run's test citizens. */
+  replaceSuite: 'This replaces the test citizens from the last run.',
+  /** Joins chosen place names: "Sabah", "Sabah and Sarawak", "Sabah, Sarawak and 3 more places", "all of Malaysia". */
+  placeList: (names: string[]) => {
+    if (names.length >= Object.keys(stateNames).length) return 'all of Malaysia';
+    if (names.length <= 3) return joinNames(names);
+    return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more places`;
+  },
+} as const;
+
+/** The profile's figure labels, method notes and source names. */
+export const profileWords = {
+  labels: {
+    total_population: 'Population',
+    households: 'Households',
+    youth_share: 'Youth, ages 15 to 29',
+    working_age_share: 'Working age, 15 to 59',
+    senior_share: 'Seniors, 60 and over',
+    female_share: 'Female population',
+    citizen_share: 'Malaysian citizens',
+    income_median: 'Median monthly household income',
+    income_mean: 'Mean monthly household income',
+    expenditure_mean: 'Mean monthly household spending',
+    gini: 'Income inequality (Gini)',
+    poverty_absolute: 'Absolute poverty rate',
+    poverty_hardcore: 'Hardcore poverty rate',
+    poverty_relative: 'Relative poverty rate',
+    internet_access: 'Households with internet access',
+    unemployment_rate: 'Unemployment rate',
+    labour_participation: 'Labour force participation',
+    female_participation: 'Female labour force participation',
+    employed_persons: 'Employed people',
+    unemployed_persons: 'Unemployed people',
+    cpi_overall_yoy: 'Headline inflation, year on year',
+    cpi_food_yoy: 'Food and drink inflation',
+    cpi_transport_yoy: 'Transport inflation',
+    cpi_housing_yoy: 'Housing and utilities inflation',
+    cpi_health_yoy: 'Health inflation',
+    primary_completion: 'Primary school completion',
+    lower_secondary_completion: 'Lower secondary completion',
+    upper_secondary_completion: 'Upper secondary completion',
+    hospital_beds_per_10k: 'Hospital beds per 10,000 people',
+    healthcare_staff_per_10k: 'Healthcare staff per 10,000 people',
+    hospital_beds: 'Hospital beds',
+    doctors: 'Doctors',
+    nurses: 'Nurses',
+    real_gdp: 'Real GDP',
+    gdp_services: 'Services share of GDP',
+    gdp_manufacturing: 'Manufacturing share of GDP',
+    gdp_agriculture: 'Agriculture share of GDP',
+    gdp_construction: 'Construction share of GDP',
+    gdp_mining: 'Mining and quarrying share of GDP',
+  } as Record<string, string>,
+  domainLabels: {
+    income_poverty: 'Income and poverty',
+    demographics: 'Demographics',
+    inflation: 'Cost of living',
+    labour: 'Labour and employment',
+    digital: 'Digital access',
+    education: 'Education',
+    healthcare: 'Healthcare capacity',
+    economy: 'State economy',
+  } as Record<PolicyDomain, string>,
+  methods: {
+    sum: (count: number) => `Added across ${populationCount(count)} places`,
+    households: 'Weighted by households',
+    people: 'Weighted by population',
+    gdp: 'Weighted by GDP',
+    range: (count: number) => `Range across ${populationCount(count)} places`,
+    labourTotals: 'Worked out from labour force totals',
+    percentiles: 'Estimated from income percentiles, place by place',
+  },
+  range: (low: string, high: string) => `${low} to ${high}`,
+  incomeShareLabel: (limit: { op: '<' | '<='; value: number }) => {
+    const amount = `${factValueWords.ringgit}${limit.value.toLocaleString('en-GB')}`;
+    return limit.op === '<' ? `Households earning under ${amount} a month` : `Households earning ${amount} or less a month`;
+  },
+  shareRange: (lowerPct: number, upperPct: number) => (lowerPct === upperPct ? `About ${lowerPct}%` : `About ${lowerPct}% to ${upperPct}%`),
+  householdRange: (lower: number, upper: number) =>
+    lower === upper ? `${populationCount(lower)} households` : `${populationCount(lower)} to ${populationCount(upper)} households`,
+  sourceName: (url: string) => {
+    const id = url.split('/').filter(Boolean).at(-1) ?? '';
+    return INDICATOR_SOURCE_NAMES[id] ?? (id ? `DOSM ${id}` : 'OpenDOSM');
+  },
+} as const;
+
+// Tested citizens browser & citizen detail additions (Item 21).
+export const citizenBrowserWords = {
+  heading: 'Tested citizens',
+  outcomeFilterLabel: 'Filter by outcome',
+  allOutcomes: 'All outcomes',
+  stateFilterLabel: 'Filter by state',
+  allStates: 'All states',
+  clearFilters: 'Clear filters',
+  showingRange: (start: number, end: number, total: number) =>
+    `Showing ${start}–${end} of ${total} ${total === 1 ? 'citizen' : 'citizens'}`,
+  pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
+  previous: 'Previous',
+  next: 'Next',
+  noMatch: 'No citizens match these filters.',
+  livedContext: 'Lived context',
+  simulationBarriers: 'Practical & procedural barriers noted by AI',
+  unclearClause: 'Unclear clause note',
+} as const;
+
+/** Formats a signed integer household delta, e.g. "+12,400" or "-8,100" or "0". */
+function signedHouseholds(delta: number): string {
+  const rounded = Math.round(delta);
+  const abs = Math.abs(rounded).toLocaleString('en-GB');
+  if (rounded > 0) return `+${abs}`;
+  if (rounded < 0) return `-${abs}`;
+  return '0';
+}
+
+/** Formats a signed percentage-point delta, e.g. "+4.2 pp" or "-1.5 pp". */
+function signedPp(delta: number): string {
+  const rounded = Number(delta.toFixed(1));
+  const abs = Math.abs(rounded).toFixed(1);
+  if (rounded > 0) return `+${abs} pp`;
+  if (rounded < 0) return `-${abs} pp`;
+  return '0.0 pp';
+}
+
+// Weighted population impact card (Item 21 & Item 22).
+export const populationImpactWords = {
+  heading: 'Weighted population impact',
+  /** The microsimulation's heading: the same statistical-lens name used everywhere, as in "10,000 households (statistical estimate)". */
+  microsimHeading: (sampleSize: number) => `${sampleSize.toLocaleString('en-GB')} households (statistical estimate)`,
+  subtitle: 'Estimated Malaysian households, OpenDOSM weighted',
+  microsimSubtitle: 'How many Malaysian households would be affected, estimated from DOSM data',
+  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
+    `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
+    `${sampleSize.toLocaleString('en-GB')} DOSM-based households · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  microsimCaveat: (sampleSize: number) =>
+    `Population estimates are modelled from ${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles and are conditional on the synthetic population model.`,
+  eligible: 'Eligible (Can claim)',
+  blocked: 'Blocked',
+  notCovered: 'Not covered',
+  unclear: 'Unclear',
+  households: (count: number) => `${Math.round(count).toLocaleString('en-GB')} households`,
+  vulnerableGroups: 'Vulnerable groups',
+  byState: 'By state',
+  beforeAfterTitle: (fromVersion: number, toVersion: number) =>
+    `Change from version ${fromVersion} to version ${toVersion}`,
+  eligibleDelta: (householdsDelta: number, pctDelta: number) =>
+    `${signedHouseholds(householdsDelta)} eligible households (${signedPp(pctDelta)})`,
+  blockedDelta: (householdsDelta: number, pctDelta: number) =>
+    `${signedHouseholds(householdsDelta)} blocked households (${signedPp(pctDelta)})`,
+  groupColumn: 'Group',
+  stateColumn: 'State',
+  projectedHouseholds: 'Projected households',
+} as const;
+
+/** The sign-in page: what Civic Zero does, what signing in does, and the AWS services and data it is built on. */
+export const loginWords = {
+  product: 'Civic Zero',
+  subtitle: 'Read the policy. Test it on citizens. Fix what fails.',
+  loading: 'Checking your sign-in…',
+  redirecting: 'Taking you to the secure sign-in page…',
+  fallback: 'Continue to sign-in',
+  errorTitle: "We couldn't reach the sign-in service.",
+  errorBody: 'Check your connection, then try again.',
+  retry: 'Try again',
+  builtWith: 'Built on AWS',
+  services: ['Amazon Bedrock', 'Amazon Cognito', 'AWS Lambda', 'Amazon API Gateway', 'Amazon DynamoDB', 'Amazon S3', 'Amazon CloudFront'],
 } as const;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue, Run } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
-import { figuresOf, headerOf, latestProgress, latestProgressEvent, ringgitText, roundOf, standingOf, type RunSources } from './runView';
+import { figuresOf, headerOf, latestProgress, latestProgressEvent, roundOf, standingOf, verdictFactsOf, type RunSources } from './runView';
 
 const COVERAGE = { total: 52, covered: 46, noData: 5, uncovered: [] };
 
@@ -109,10 +109,37 @@ describe('figuresOf', () => {
   });
 });
 
-describe('ringgitText', () => {
-  it('converts US dollars to ringgit at 4.7, to the sen', () => {
-    expect(ringgitText(0.12)).toBe('0.56');
-    expect(ringgitText(1)).toBe('4.70');
-    expect(ringgitText(0)).toBe('0.00');
+describe('verdictFactsOf', () => {
+  it('includes blockedPct only for statistical_microsimulation and counts live/wording issues and critical ones', () => {
+    const baseRun = runOf({
+      version: 2,
+      populationImpact: {
+        sampleSize: 10_000,
+        method: 'statistical_microsimulation',
+        totalHouseholds: 500_000,
+        statesIncluded: ['SWK'],
+        dataYear: 2024,
+        overall: {
+          eligible: { pct: 50, households: 250_000, sampleCount: 5000 },
+          blocked: { pct: 18.4, households: 92_000, sampleCount: 1840 },
+          notCovered: { pct: 31.6, households: 158_000, sampleCount: 3160 },
+          unclear: { pct: 0, households: 0, sampleCount: 0 },
+        },
+        byState: [],
+        vulnerableGroups: [],
+      },
+    });
+    const issues: Issue[] = [
+      { ...issueOf('confirmed', ['H1']), severity: 'critical' },
+      { ...issueOf('judgement', []), kind: 'wording', severity: 'medium' },
+      { ...issueOf('confirmed', []), kind: 'no_route', severity: 'critical' }, // no witnesses and not wording -> ignored
+    ];
+    expect(verdictFactsOf(baseRun, issues)).toEqual({ version: 2, blockedPct: 18.4, issues: 2, critical: 1 });
+
+    const nonMicrosimRun = runOf({
+      version: 1,
+      populationImpact: { ...baseRun.populationImpact!, method: 'sample' as never },
+    });
+    expect(verdictFactsOf(nonMicrosimRun, [])).toEqual({ version: 1, blockedPct: undefined, issues: 0, critical: 0 });
   });
 });

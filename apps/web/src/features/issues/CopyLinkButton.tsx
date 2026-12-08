@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react';
+import { Check, Link2 } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { issuesWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 
-// The ghost "Copy link" button in an open issue's header: it puts the issue's own address on the clipboard. It draws
-// as two cells of the header's two-column grid, so nothing it says ever narrows the title. The button's label turns to
-// "Link copied" for a few seconds, and both labels share one cell, so its width never changes. The status line below
-// spans the header: it reads the confirmation out to screen readers, and when the browser refuses, it shows how to copy
-// the link by hand until the next try.
+// The ghost "Copy link" button in an open issue's hero header: puts the issue's own address on the clipboard. The
+// button's label turns to "Link copied" for a few seconds without changing width; a clipboard failure displays a
+// clear fallback instruction spanning both columns below the header controls.
 
 const SAID_FOR_MS = 4000;
-/** ActionWithReason's ghost look: an underlined word with no fill. */
 const GHOST = 'self-start underline underline-offset-3 hover:bg-transparent';
-const LABEL = 'col-start-1 row-start-1';
+const LABEL = 'col-start-1 row-start-1 inline-flex items-center gap-1.5';
 
 type Said = 'copied' | 'failed' | null;
 
@@ -39,8 +37,12 @@ export function CopyLinkButton({ link }: { link: string }) {
     <>
       <Button type="button" variant="ghost" size="sm" className={GHOST} onClick={() => void copy()}>
         <span className="grid justify-items-end">
-          <span className={LABEL}>{copied ? issuesWords.linkCopied : issuesWords.copyLink}</span>
+          <span className={LABEL}>
+            {copied ? <Check aria-hidden="true" className="size-3.5 shrink-0 text-can" /> : <Link2 aria-hidden="true" className="size-3.5 shrink-0" />}
+            {copied ? issuesWords.linkCopied : issuesWords.copyLink}
+          </span>
           <span aria-hidden="true" className={cn(LABEL, 'invisible')}>
+            <Link2 aria-hidden="true" className="size-3.5 shrink-0" />
             {copied ? issuesWords.copyLink : issuesWords.linkCopied}
           </span>
         </span>

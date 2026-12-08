@@ -5,35 +5,39 @@ import { WarningDiamond } from '@components/Banner/WarningDiamond';
 import { BlockedSign } from '@components/OutcomeTag/OutcomeSigns';
 import { retestWords } from '@constants/copy';
 
-// The four counts of a retest in one strip: Fixed, Still blocked, Side effects of your change and New issues. Each is a
-// sign, the number in the number face, and its word. At 1440 they sit on one line; at 1280 they wrap to two by two.
+// The four counts of a retest in a spacious four-card KPI strip: Fixed, Still blocked, Side effects of your change,
+// and New issues. Each card displays a sign, tabular numeral, and clear label, flowing 2x2 on narrow widths and 4-up
+// on standard screens.
 
-interface Count { Icon: ComponentType<SVGProps<SVGSVGElement>>; ink: string; value: number; word: string }
+interface Count { Icon: ComponentType<SVGProps<SVGSVGElement>>; ink: string; surface: string; value: number; word: string }
 
 /** Lists the four counts this retest found, in the strip's order. */
 function countsOf(result: RetestResult): Count[] {
   return [
-    { Icon: SquareCheck, ink: 'text-can', value: result.counts.fixed, word: retestWords.fixed },
-    { Icon: BlockedSign, ink: 'text-blocked', value: result.counts.still_broken, word: retestWords.stillBlocked },
-    { Icon: WarningDiamond, ink: 'text-side-effect', value: result.counts.side_effect, word: retestWords.sideEffects },
-    { Icon: CirclePlus, ink: 'text-ink-muted', value: result.newIssueKeys.length, word: retestWords.newIssues },
+    { Icon: SquareCheck, ink: 'text-can', surface: 'border-can/25 bg-can-tint/45', value: result.counts.fixed, word: retestWords.fixed },
+    { Icon: BlockedSign, ink: 'text-blocked', surface: 'border-blocked/25 bg-blocked-tint/45', value: result.counts.still_broken, word: retestWords.stillBlocked },
+    { Icon: WarningDiamond, ink: 'text-side-effect', surface: 'border-side-effect/25 bg-side-effect-tint/55', value: result.counts.side_effect, word: retestWords.sideEffects },
+    { Icon: CirclePlus, ink: 'text-ink-muted', surface: 'border-hairline bg-subtle', value: result.newIssueKeys.length, word: retestWords.newIssues },
   ];
 }
 
-/** Shows the retest's four counts as sign, number and word. */
+/** Shows the retest's four counts as spacious KPI cards with sign, number and word. */
 export function RetestCounts({ result, className }: { result: RetestResult; className?: string }) {
   return (
     <ul
       aria-label={retestWords.countsLabel}
-      className={['grid grid-cols-2 gap-x-5 gap-y-1.5 border-b border-hairline pb-2.5 design:flex design:flex-wrap', className]
-        .filter(Boolean)
-        .join(' ')}
+      className={['grid grid-cols-2 gap-3 sm:grid-cols-4', className].filter(Boolean).join(' ')}
     >
-      {countsOf(result).map(({ Icon, ink, value, word }) => (
-        <li key={word} className={`inline-flex items-center gap-1.5 text-table whitespace-nowrap ${ink}`}>
-          <Icon aria-hidden="true" className="size-4 shrink-0" />
-          <span className="font-num text-[17px] leading-5 font-semibold tabular-nums">{value}</span>
-          <span className="text-ink">{word}</span>
+      {countsOf(result).map(({ Icon, ink, surface, value, word }) => (
+        <li
+          key={word}
+          className={`flex min-w-0 flex-col gap-1 rounded-control border px-4 py-3 ${surface}`}
+        >
+          <span className={`inline-flex items-center gap-2 ${ink}`}>
+            <Icon aria-hidden="true" className="size-4.5 shrink-0" />
+            <span className="font-num text-count tabular-nums">{value}</span>
+          </span>
+          <span className="text-meta font-semibold text-ink">{word}</span>
         </li>
       ))}
     </ul>

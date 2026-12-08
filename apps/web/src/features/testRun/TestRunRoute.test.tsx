@@ -84,6 +84,14 @@ function projectWith(runs: Run[], id = 'p1'): Project {
   };
 }
 
+/** One confirmed critical issue naming one citizen. */
+function issueFor(citizenId: string) {
+  return {
+    id: 'CZ-001', key: '10:step', kind: 'no_route' as const, severity: 'critical' as const, type: 'confirmed' as const, title: 'No way to acknowledge',
+    clauseId: '10', witnessIds: [citizenId], firstSeenVersion: 1, status: 'new' as const, history: [{ version: 1, status: 'new' as const }],
+  };
+}
+
 /** One round's progress event, as the API's run loop sends it. */
 function progress(round: number, citizensTested = 7) {
   return { type: 'progress', message: `Round ${round} done: ${citizensTested} citizens tested.`, data: { round, citizensTested, issues: { confirmed: 1, judgement: 0 }, coverage: COVERAGE, situationCells: [] } };
@@ -97,6 +105,7 @@ let shellHolds: Project | undefined;
 const reloadSpy = vi.fn();
 const setStatusLine = vi.fn();
 const setRunCostUsd = vi.fn();
+const setScreenTitle = vi.fn();
 
 /** The project the API would give for an id now. */
 function savedFor(id: string): Project {
@@ -120,6 +129,7 @@ function FakeShell({ locked = false }: { locked?: boolean }) {
     steps: { prepare: 'done', population: 'done', test: locked ? 'locked' : 'current', issues: 'ready', refine: 'locked', retest: 'locked', report: 'ready' },
     setStatusLine,
     setRunCostUsd,
+    setScreenTitle,
   }), [project, reload, locked]);
   return <Outlet context={context} />;
 }
@@ -172,12 +182,14 @@ describe('TestRunRoute', () => {
     saved = projectWith([runOf()]);
     openTestStep();
     // The file's first render also warms up React and the map, which can pass the default 1 s on a busy machine.
-    expect(await screen.findByText('Test finished. All situations tested.', undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' }, { timeout: 3000 })).toBeInTheDocument();
     expect(findRunJob).toHaveBeenCalledWith('p1');
-    expect(screen.getByRole('button', { name: /^Under the income line, No app, no counter: 1 citizen, Blocked/ })).toBeInTheDocument();
-    // The top bar is set in an effect, which can run just after the render findBy saw.
-    await waitFor(() => expect(setStatusLine).toHaveBeenLastCalledWith('Testing version 1'));
-    await waitFor(() => expect(setRunCostUsd).toHaveBeenLastCalledWith(0.12));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    // The top bar is set in an effect, which can run just after the render findBy saw. A finished run's cost moves
+    // to Run details, so the top bar's run cost is cleared.
+    await waitFor(() => expect(setStatusLine).toHaveBeenLastCalledWith('SKAS 2026 example · Policy version 1'));
+    await waitFor(() => expect(setScreenTitle).toHaveBeenLastCalledWith('Simulation overview'));
+    expect(setRunCostUsd).toHaveBeenLastCalledWith(null);
     expect(FakeEventSource.instances).toHaveLength(0);
   });
 
@@ -186,8 +198,8 @@ describe('TestRunRoute', () => {
     saved = projectWith([runOf()]);
     openTestStep();
     expect(screen.getByText('Loading')).toBeInTheDocument();
-    expect(screen.queryByText('Test finished. All situations tested.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review issues' })).not.toBeInTheDocument();
   });
 
   it('follows the running job when the officer comes back while the shell still holds the earlier, finished run', async () => {
@@ -196,11 +208,12 @@ describe('TestRunRoute', () => {
     saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', rounds: 1, costUsd: 0.05 })]);
     runningJob('j-7');
     openTestStep();
-    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
     await streamFor('j-7');
-    expect(screen.getByRole('heading', { level: 2, name: 'Round 2 of 3: looking for edge cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Test finished. All situations tested.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Evaluating your policy' })).toBeInTheDocument();
+    expect(screen.getAllByText('Round 2 of up to 3')[0]).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review issues' })).not.toBeInTheDocument();
   });
 
   it("hides the earlier run when the API names a job whose new run isn't saved yet, as when the reload overtakes the save", async () => {
@@ -209,25 +222,26 @@ describe('TestRunRoute', () => {
     saved = projectWith([earlier]);
     runningJob('j-7');
     openTestStep();
-    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
     await streamFor('j-7');
-    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
-    expect(screen.queryByText('Test finished. All situations tested.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Evaluating your policy' })).toBeInTheDocument();
+    expect(screen.getAllByText('Round 1 of up to 3')[0]).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review issues' })).not.toBeInTheDocument();
   });
 
   it('decides from the reloaded project when no test is running, though the shell still says one is', async () => {
     shellHolds = projectWith([runOf({ status: 'running' })]);
     saved = projectWith([runOf({ status: 'done' })]);
     openTestStep();
-    expect(await screen.findByRole('button', { name: 'See issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
     expect(FakeEventSource.instances).toHaveLength(0);
   });
 
-  it('opens the Issues step from See issues', async () => {
-    saved = projectWith([runOf()]);
+  it('opens the Issues step from Review issues', async () => {
+    saved = { ...projectWith([runOf()]), issues: [issueFor(SUITE[0]!.id)] };
     openTestStep();
-    await userEvent.click(await screen.findByRole('button', { name: 'See issues' }));
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Review issues' }))[0]!);
     expect(await screen.findByText('The issues screen')).toBeInTheDocument();
   });
 
@@ -242,28 +256,29 @@ describe('TestRunRoute', () => {
     saved = projectWith([stopped]);
     vi.mocked(startTestRun).mockResolvedValue(ok({ jobId: 'j-9' }));
     openTestStep();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cancelled');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The simulation was stopped before it finished.');
+    expect(screen.getByText(/Reason: Cancelled/)).toBeInTheDocument();
 
     saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running', rounds: 0, journeys: [], costUsd: 0 })]);
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(startTestRun).toHaveBeenCalledWith('p1');
     await streamFor('j-9');
-    expect(screen.queryByText('Cancelled')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop test' })).toHaveFocus());
+    expect(screen.queryByText(/Reason: Cancelled/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Evaluating your policy' })).toBeInTheDocument();
+    expect(screen.getAllByText('Round 1 of up to 3')[0]).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop simulation' })).toHaveFocus());
 
     const calls = reloadSpy.mock.calls.length;
     saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
     latestStream().open();
     latestStream().send(progress(1));
-    expect(await screen.findByText('Kong Ah Seng, Sarawak: Blocked at clause 10.')).toBeInTheDocument();
-    expect(reloadSpy).toHaveBeenCalledTimes(calls + 1);
-    expect(screen.getByText('Round 1 done: 7 citizens tested.')).toBeInTheDocument();
+    await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(calls + 1));
+    expect(screen.getAllByText('Round 2 of up to 3')[0]).toBeInTheDocument();
     await waitFor(() => expect(setRunCostUsd).toHaveBeenLastCalledWith(0.05));
 
     saved = projectWith([stopped, runOf({ id: 'run-2', status: 'done', stopReason: '3 rounds done' })]);
     latestStream().send({ type: 'done', data: { runId: 'run-2' } });
-    expect(await screen.findByRole('button', { name: 'See issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
   });
 
   it('asks before stopping, cancels the job, keeps the question busy, then hands focus to Resume', async () => {
@@ -271,22 +286,22 @@ describe('TestRunRoute', () => {
     runningJob('j-9');
     vi.mocked(cancelJob).mockResolvedValue(ok({ ok: true }));
     openTestStep();
-    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
     await streamFor('j-9');
     latestStream().open();
     latestStream().send(progress(1));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Stop test' }));
-    const question = screen.getByRole('group', { name: 'Stop the test?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Stop simulation' }));
+    const question = screen.getByRole('group', { name: 'Stop the simulation?' });
     expect(cancelJob).not.toHaveBeenCalled();
-    await userEvent.click(within(question).getByRole('button', { name: 'Stop the test' }));
+    await userEvent.click(within(question).getByRole('button', { name: 'Stop simulation' }));
     expect(cancelJob).toHaveBeenCalledWith('j-9');
-    expect(within(screen.getByRole('group', { name: 'Stop the test?' })).getByRole('button', { name: 'Stop the test' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(screen.getByRole('group', { name: 'Stop the simulation?' })).getByRole('button', { name: 'Stop simulation' })).toHaveAttribute('aria-disabled', 'true');
 
     saved = projectWith([runOf({ status: 'incomplete', stopReason: 'Cancelled' })]);
     latestStream().send({ type: 'done', data: { runId: 'run-1' } });
     const resume = await screen.findByRole('button', { name: 'Resume' });
-    expect(screen.queryByRole('group', { name: 'Stop the test?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Stop the simulation?' })).not.toBeInTheDocument();
     await waitFor(() => expect(resume).toHaveFocus());
   });
 
@@ -305,16 +320,17 @@ describe('TestRunRoute', () => {
     const router = openTestStep(false, { jobId: 'j-5' });
     expect(latestStream().url).toBe(eventsUrl('j-5'));
     expect(findRunJob).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { level: 2, name: 'Round 1 of 3: checking every combination' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'See issues' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Evaluating your policy' })).toBeInTheDocument();
+    expect(screen.getAllByText('Round 1 of up to 3')[0]).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review issues' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
     await act(async () => {});
     expect(router.state.location.state).toBeNull();
 
     saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
     latestStream().open();
     latestStream().send(progress(1));
-    expect(await screen.findByText('Kong Ah Seng, Sarawak: Blocked at clause 10.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('Round 2 of up to 3')[0]).toBeInTheDocument());
   });
 
   it('asks again when the officer comes back mid-run, and follows the job the API names', async () => {
@@ -323,7 +339,7 @@ describe('TestRunRoute', () => {
     await act(() => router.navigate('/projects/p1/issues'));
     runningJob('j-5');
     await act(() => router.navigate('/projects/p1/test'));
-    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
     await waitFor(() => expect(FakeEventSource.instances.map((source) => source.url)).toEqual([eventsUrl('j-5'), eventsUrl('j-5')]));
   });
 
@@ -343,7 +359,7 @@ describe('TestRunRoute', () => {
     await act(() => router.navigate('/projects/p1/issues'));
     saved = projectWith([runOf({ status: 'done' })]);
     await act(() => router.navigate('/projects/p1/test'));
-    expect(await screen.findByRole('button', { name: 'See issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
     saved = projectWith([runOf({ status: 'running', rounds: 1 })]);
     vi.mocked(findRunJob).mockResolvedValue(fail('The server could not be reached.', 'network'));
     await act(() => router.navigate('/projects/p1/issues'));
@@ -371,20 +387,19 @@ describe('TestRunRoute', () => {
     saved = projectWith([runOf({ id: 'run-2', status: 'running', rounds: 2 })]);
     runningJob('j-7');
     openTestStep();
-    expect(await screen.findByRole('button', { name: 'Stop test' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
     await streamFor('j-7');
-    const heading = () => screen.getByRole('heading', { level: 2, name: /^Round \d of 3/ });
-    expect(heading()).toHaveTextContent('Round 3 of 3: looking for edge cases');
+    const heading = () => screen.getAllByText(/^Round \d of up to 3$/)[0]!;
+    expect(heading()).toHaveTextContent('Round 3 of up to 3');
     const calls = reloadSpy.mock.calls.length;
     latestStream().open();
     latestStream().send(progress(1, 4));
-    expect(heading()).toHaveTextContent('Round 3 of 3: looking for edge cases');
-    expect(screen.queryByText('Round 1 done: 4 citizens tested.')).not.toBeInTheDocument();
+    expect(heading()).toHaveTextContent('Round 3 of up to 3');
     latestStream().send(progress(2));
     await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(calls + 1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
     expect(reloadSpy).toHaveBeenCalledTimes(calls + 1);
-    expect(heading()).toHaveTextContent('Round 3 of 3: looking for edge cases');
+    expect(heading()).toHaveTextContent('Round 3 of up to 3');
   });
 
   it('starts afresh for another project: nothing followed for the last one carries over', async () => {
@@ -393,7 +408,7 @@ describe('TestRunRoute', () => {
     const router = openTestStep(false, { jobId: 'j-5' });
     expect(latestStream().url).toBe(eventsUrl('j-5'));
     await act(() => router.navigate('/projects/p2/test'));
-    expect(await screen.findByRole('button', { name: 'See issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
     expect(findRunJob).toHaveBeenCalledWith('p2');
     expect(latestStream().close).toHaveBeenCalled();
     expect(FakeEventSource.instances).toHaveLength(1);
@@ -404,15 +419,16 @@ describe('TestRunRoute', () => {
     saved = projectWith([runOf({ status: 'running', rounds: 1 })]);
     openTestStep();
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByRole('heading', { level: 2, name: 'Round 2 of 3: looking for edge cases' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Stop test' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Evaluating your policy' })).toBeInTheDocument();
+    expect(screen.getAllByText('Round 2 of up to 3')[0]).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop simulation' })).not.toBeInTheDocument();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(reloadSpy).toHaveBeenCalledTimes(2);
 
     saved = projectWith([runOf({ status: 'done' })]);
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(screen.getByRole('button', { name: 'See issues' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(9000));
     expect(reloadSpy).toHaveBeenCalledTimes(3);
   });
@@ -424,7 +440,7 @@ describe('TestRunRoute', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     latestStream().open();
     latestStream().fail();
-    expect(screen.getByRole('alert')).toHaveTextContent('Lost touch with the server');
+    expect(screen.getByRole('alert')).toHaveTextContent('Reconnecting');
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(100));
     const calls = reloadSpy.mock.calls.length;
@@ -436,5 +452,33 @@ describe('TestRunRoute', () => {
     await act(() => router.navigate('/projects/p1/test'));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(FakeEventSource.instances.map((source) => source.url)).toEqual([eventsUrl('j-5'), eventsUrl('j-5')]);
+  });
+
+  it('shows the executive summary after a live run finishes without auto-redirecting, and opens Issues on click', async () => {
+    vi.useFakeTimers();
+    saved = projectWith([runOf({ status: 'done' })]);
+    const savedRouter = openTestStep();
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(savedRouter.state.location.pathname).toBe('/projects/p1/test');
+    const headline = 'No potential issues identified in what was tested';
+    expect(screen.getByRole('heading', { level: 2, name: headline }).closest('[role="status"]')).toBeNull();
+
+    const liveRouter = openTestStep(false, { jobId: 'j-live' });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    latestStream().open();
+    saved = projectWith([runOf({ id: 'run-live', status: 'done' })]);
+    latestStream().send({ type: 'done', data: { runId: 'run-live' } });
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(
+      screen.getAllByRole('heading', { level: 2, name: headline }).some((el) => el.closest('[role="status"]') !== null),
+    ).toBe(true);
+
+    // Never redirects automatically so the officer can preview the Test results first.
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(liveRouter.state.location.pathname).toBe('/projects/p1/test');
+
+    vi.useRealTimers();
+    await userEvent.setup().click(screen.getAllByRole('button', { name: 'Go to Report' }).at(-1)!);
+    expect(liveRouter.state.location.pathname).toBe('/projects/p1/report');
   });
 });

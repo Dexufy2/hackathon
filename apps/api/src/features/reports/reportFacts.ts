@@ -1,16 +1,26 @@
 import { createHash } from 'node:crypto';
-import type {
-  ChangeIntent, Issue, IssueStatus, Journey, Outcome, PolicyVersion, Project, RetestResult, Severity, TransitionKind,
+import {
+  MICROSIM_CAVEAT,
+  type ChangeIntent, type ImpactDelta, type Issue, type IssueStatus, type Journey, type Outcome, type PolicyVersion,
+  type PopulationImpact, type Project, type RetestResult, type Severity, type TransitionKind,
 } from '@civic/core';
-import type { ReportFacts } from '../../services/ai/reportWriter.js';
+import type { ReportFacts, ReportStateIndicator } from '../../services/ai/reportWriter.js';
+
+export type { ReportStateIndicator };
 
 // The verified facts of a report, read by code from the project in the UI words. The sections show them, and
 // buildFacts hands the AI the subset it may see: counts, issue titles, clause ids, versions and intents, data source
 // names, sign-off lines and the limits. Never a citizen's name, story or raw facts, a private row, an AI note or the
 // officer's own notes.
 
-// What the data pack adds: the names of the data behind the population, and state names by code.
-export interface ReportContext { dataSources: string[]; stateNames: Record<string, string> }
+// What the data pack adds: the names of the data behind the population, state names by code, and optional state indicators.
+export interface ReportContext {
+  dataSources: string[];
+  stateNames: Record<string, string>;
+  stateIndicators?: ReportStateIndicator[];
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
+}
 export interface SignOff { at: string; what: string }
 // How one citizen moved in a retest. Core's catch-all unchanged_other splits into no_change (the same outcome) and
 // other_change (another move, such as Unknown to Blocked).
@@ -39,6 +49,7 @@ export const INTENT_WORDS: Record<ChangeIntent, string> = {
 const SYNTHETIC_LIMIT = 'Every test citizen is synthetic, with a made-up name. None of them is a real person.';
 const LIST_LIMIT = "People built from your own list carry the figures from its rows under made-up names. Nobody's real claim was checked.";
 const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share of households is approximate.';
+const STRATIFIED_LIMIT = 'Projected Malaysian household figures are OpenDOSM-weighted estimates from synthetic stratified citizens, not individual claim records.';
 const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
 const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
 const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
@@ -68,11 +79,16 @@ export function countOutcomes(journeys: Journey[]): Record<Outcome, number> {
 
 /** Lists the limits that hold for the project: who its test citizens are, whether DOSM data was used, whether the AI
  * proposed anyone, and how unknown facts and outcomes were handled. */
-export function buildLimits(project: Project): string[] {
+export function buildLimits(project: Project, context?: Pick<ReportContext, 'populationImpact'>): string[] {
   const mode = project.population?.mode;
+  const hasStratified = project.suite.some((citizen) => citizen.origin === 'stratified');
   const aiProposed = project.suite.some((citizen) => citizen.origin === 'architect');
+  const impact = context?.populationImpact;
+  const microsimCaveat = impact?.caveat
+    ?? (impact?.method === 'statistical_microsimulation' ? MICROSIM_CAVEAT : undefined);
   return [
     mode === 'private' ? LIST_LIMIT : SYNTHETIC_LIMIT, ...(mode === 'public' ? [DOSM_LIMIT] : []),
+    ...(microsimCaveat ? [microsimCaveat] : hasStratified ? [STRATIFIED_LIMIT] : []),
     ...(aiProposed ? [AI_LIMIT] : []), UNKNOWN_LIMIT, RULES_LIMIT,
   ];
 }
@@ -145,7 +161,10 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     versions, ...runFacts(project), clausesNotTested: untestedClauses(project), issues: sortIssues(project.issues).map(issueFact),
     retests: project.retests.map(retestFact), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
-    limits: buildLimits(project),
+    limits: buildLimits(project, context),
+    ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),
+    ...(context.populationImpact ? { populationImpact: context.populationImpact } : {}),
+    ...(context.impactDelta ? { impactDelta: context.impactDelta } : {}),
   };
 }
 

@@ -12,9 +12,9 @@ const INCOME_ROWS: IncomeLevel[] = ['below', 'at', 'above'];
 const ACCESS_COLUMNS: AccessLevel[] = ['app', 'counter_only', 'none', 'unknown'];
 
 const GRID_CLASS = [
-  'grid gap-2',
-  'grid-cols-[136px_repeat(4,minmax(112px,128px))] grid-rows-[auto_repeat(3,104px)]',
-  'design:grid-cols-[160px_repeat(4,minmax(112px,140px))] design:grid-rows-[auto_repeat(3,128px)]',
+  'grid min-w-[600px] gap-2.5 sm:gap-3',
+  'grid-cols-[minmax(128px,176px)_repeat(4,minmax(112px,1fr))] grid-rows-[auto_repeat(3,minmax(108px,auto))]',
+  'design:grid-rows-[auto_repeat(3,minmax(124px,auto))]',
 ].join(' ');
 
 // How each arrow key moves between cells, as [row, column] steps.
@@ -37,34 +37,36 @@ interface SituationMapProps {
 export function SituationMap({ cells, onSelect, selected, className }: SituationMapProps) {
   const grid = useRef<HTMLDivElement>(null);
   return (
-    <div
-      ref={grid}
-      role="group"
-      aria-label={words.situationsTested}
-      onKeyDown={(event) => moveFocus(event, grid.current)}
-      className={[GRID_CLASS, className].filter(Boolean).join(' ')}
-    >
-      <span aria-hidden="true" />
-      {ACCESS_COLUMNS.map((access) => (
-        <span key={access} className="self-end pb-1 text-meta font-semibold text-ink-muted">
-          {accessWords[access]}
-        </span>
-      ))}
-      {INCOME_ROWS.map((income, row) => (
-        <Fragment key={income}>
-          <span className="self-center pr-2 text-table font-semibold text-ink">{incomeBandWords[income]}</span>
-          {ACCESS_COLUMNS.map((access, column) => (
-            <SituationCellButton
-              key={access}
-              cell={findCell(cells, income, access)}
-              row={row}
-              column={column}
-              isSelected={selected?.income === income && selected.access === access}
-              onSelect={onSelect}
-            />
-          ))}
-        </Fragment>
-      ))}
+    <div className="overflow-x-auto pb-1">
+      <div
+        ref={grid}
+        role="group"
+        aria-label={words.situationsTested}
+        onKeyDown={(event) => moveFocus(event, grid.current)}
+        className={[GRID_CLASS, className].filter(Boolean).join(' ')}
+      >
+        <span aria-hidden="true" />
+        {ACCESS_COLUMNS.map((access) => (
+          <span key={access} className="self-end pb-1.5 text-meta font-semibold text-ink-muted">
+            {accessWords[access]}
+          </span>
+        ))}
+        {INCOME_ROWS.map((income, row) => (
+          <Fragment key={income}>
+            <span className="self-center pr-3 text-table font-semibold text-ink">{incomeBandWords[income]}</span>
+            {ACCESS_COLUMNS.map((access, column) => (
+              <SituationCellButton
+                key={access}
+                cell={findCell(cells, income, access)}
+                row={row}
+                column={column}
+                isSelected={selected?.income === income && selected.access === access}
+                onSelect={onSelect}
+              />
+            ))}
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }

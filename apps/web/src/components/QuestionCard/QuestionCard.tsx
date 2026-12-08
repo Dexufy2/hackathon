@@ -18,8 +18,8 @@ import { cn } from '@utils/cn';
 /** An answer as the API takes it: confirm, clarify with the officer's words, or not_sure. */
 export type QuestionAnswer = NonNullable<Question['answer']>;
 
-/** ClauseRow's columns: a 376 px quote column at 1280 and 400 px at the design width, then the question. */
-const CLAUSE_COLUMNS = 'grid-cols-[376px_minmax(0,1fr)] design:grid-cols-[400px_minmax(0,1fr)]';
+/** Default responsive columns when a clause is quoted beside a question: stacked on narrow screens, split on desktop. */
+const CLAUSE_COLUMNS = 'grid-cols-1 split:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]';
 
 const PRESSED = 'aria-pressed:border-signboard aria-pressed:bg-selected-soft aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-signboard';
 
@@ -85,12 +85,12 @@ export function QuestionCard(props: QuestionCardProps) {
             {question.text}
           </p>
           {question.proposedReading && (
-            <p className="mt-1 text-table text-ink-muted">
+            <p className="mt-1.5 text-table text-ink-muted">
               {`${questionWords.proposedReading}: `}
               <span className="text-ink">{question.proposedReading}</span>
             </p>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3.5 flex flex-wrap gap-2">
             {question.proposedReading && (
               <Choice pressed={kind === 'confirm'} busy={busy} onClick={() => choose({ kind: 'confirm' })}>
                 {questionWords.confirm}
@@ -110,7 +110,7 @@ export function QuestionCard(props: QuestionCardProps) {
             </Choice>
           </div>
           {clarifying && (
-            <div className="mt-3 grid max-w-[60ch] gap-2">
+            <div className="mt-4 grid max-w-[64ch] gap-2.5">
               <label htmlFor={fieldId} className="text-table font-semibold text-ink">
                 {questionWords.clarifyLabel}
               </label>
@@ -118,10 +118,10 @@ export function QuestionCard(props: QuestionCardProps) {
                 id={fieldId}
                 // Focus follows the officer's own press of Clarify, so it lands in the field they asked for.
                 autoFocus
-                rows={2}
+                rows={3}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                className="w-full resize-y rounded-control border border-control bg-panel px-3 py-2 text-body text-ink"
+                className="w-full resize-y rounded-control border border-control bg-panel px-3.5 py-2.5 text-body text-ink"
               />
               <ActionWithReason
                 label={questionWords.saveAnswer}

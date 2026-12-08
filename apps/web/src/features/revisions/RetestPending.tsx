@@ -20,7 +20,6 @@ interface RetestPendingProps {
 
 /** Shows a version still waiting for its retest, with the button that runs it. */
 export function RetestPending({ version, suiteSize, change, running, error, onRetest, onStartNextVersion }: RetestPendingProps) {
-  const columns = change ? 'grid-cols-[482px_minmax(0,1fr)] design:grid-cols-[532px_minmax(0,1fr)]' : 'grid-cols-1';
   const action = (
     <div className="grid gap-2">
       <ActionWithReason label={error ? retestWords.tryAgain : retestWords.retest(version)} busy={running} onClick={onRetest} />
@@ -41,7 +40,7 @@ export function RetestPending({ version, suiteSize, change, running, error, onRe
     </div>
   );
   return (
-    <div className={`grid h-full min-h-0 gap-gutter ${columns}`}>
+    <div className="flex flex-col gap-gutter">
       {change && <RetestChangePanel change={change} onStartNextVersion={onStartNextVersion} />}
       <MessagePane
         heading={retestWords.resultsTitle(version)}

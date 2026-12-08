@@ -1,11 +1,20 @@
 import { z } from 'zod';
-import { fail, ok, type AiCall, type Result } from '@civic/core';
+import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type Result } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
 
 // The AI Report Writer: writes the impact report's summary and recommendations from facts code has already built from
 // the project. It sees counts, issue titles, clause ids, version numbers and intents, data source names, sign-off lines
 // and the limits list: never a citizen's name, story, raw facts or row, and never the officer's own notes. Every other
 // part of the report is built by code, and every number the AI writes must be one of the facts' numbers.
+
+export interface ReportStateIndicator {
+  state: string;
+  domain: string;
+  label: string;
+  value: string;
+  year: number;
+  source: string;
+}
 
 export interface ReportFacts {
   versions: { number: number; confirmed: boolean; changes: string[]; clausesChanged: string[] }[];
@@ -17,6 +26,9 @@ export interface ReportFacts {
   dataSources: string[];
   approvals: string[];
   limits: string[];
+  stateIndicators?: ReportStateIndicator[];
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 export interface ReportText { summary: string; recommendations: string[] }
 type SpendLog = (call: AiCall) => void;
@@ -24,18 +36,26 @@ type SpendLog = (call: AiCall) => void;
 const NO_SUMMARY = "The AI didn't write a summary. Please try again.";
 const DIGITS = /\d+/g;
 
-const SYSTEM = `You write the summary of an impact report on a government household cash-aid policy, for the programme officer who tested it.
+const SYSTEM = `You write the summary and recommendations of an impact report on a government household cash-aid policy, for the programme officer who tested it.
+Write BOTH summary and recommendations in clear, formal Bahasa Melayu using active voice and official Malaysian public-policy terminology.
 
 Hard rules:
-1. Use only the facts given. Every number you write must appear in them. Never invent a number, a person or a clause number.
-2. summary is one paragraph of at most five short sentences: what was tested, the most severe issues still open, what the changes fixed or broke, and what was not tested.
-3. recommendations lists one to five next steps, one sentence each, most important first. Name the clause or issue each one is about.
-4. Write plain English in active voice. Use the words in the facts: Issue, Side effect of your change, Fixed, Can claim, Blocked, Unknown, and "Not covered by this policy" (never "ineligible"). Mention a limit of the evidence where it matters.
+1. Use only the facts given. Every number and digit sequence you write must appear in the facts (write numbers using the exact digit sequences from the facts without adding thousands-separator commas). Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001"). When stateIndicators are present in the facts, you may cite relevant official state context figures and their year, preserving the exact numbers as given. When populationImpact is present in the facts, cite the weighted projected Malaysian household counts (isi rumah), percentages, key state impacts, and vulnerable-group impacts (Miskin Tegar, Warga Emas, Tiada Internet, Penganggur, Bukan Warganegara) using ONLY exact numbers from the facts. When populationImpact.method is "statistical_microsimulation", note that the projection is modelled through mikrosimulasi statistik using populationImpact.sampleSize profil sintetik (write the exact digit sequence from facts without commas) and include the methodological caveat from populationImpact.caveat (anggapan tertakluk kepada model populasi sintetik rasmi). When impactDelta is present, cite the perbandingan sebelum dan selepas perubahan dasar (projected household and percentage changes) using ONLY exact numbers from the facts.
+2. summary must be one paragraph in Bahasa Melayu of at most five concise sentences: what was tested (including projected isi rumah impact and the mikrosimulasi statistik methodological caveat when populationImpact is present), the most severe open issues, what the changes fixed or broke (including perbandingan sebelum dan selepas perubahan dasar when impactDelta is present), and what was not tested together with any key evidence limit.
+3. recommendations must list one to five concrete next steps in Bahasa Melayu, one sentence each, most important first. Name the exact clause (e.g. Fasal 10) or issue ID (e.g. CZ-001) each recommendation relates to.
+4. Translate English status/outcome terms in the facts using these exact official Bahasa Melayu terms:
+   - "Can claim" -> "Boleh menuntut"
+   - "Blocked" -> "Disekat"
+   - "Not covered by this policy" -> "Tidak diliputi dasar ini" (never use "tidak layak")
+   - "Unknown" -> "Tidak diketahui"
+   - "Issue" -> "Isu"
+   - "Side effect of your change" -> "Kesan sampingan perubahan"
+   - "Fixed" -> "Diperbaiki"
 5. You never decide whether anyone gets the aid: a rules engine decided every outcome. Answer only by calling the tool.`;
 
 /** Builds the prompt: the facts as JSON, then the request. */
 function buildPrompt(facts: ReportFacts): string {
-  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\nWrite the summary and the recommendations.`;
+  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\nWrite the summary and recommendations in formal Bahasa Melayu, using only numbers present in the facts.`;
 }
 
 /** Builds the answer schema: a summary and recommendations whose every digit sequence is one of the facts' numbers.

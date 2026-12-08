@@ -4,22 +4,24 @@ import { issueStatusWords, issueTypeWords, issuesWords, severityWords } from '@c
 import {
   NO_FILTERS, SEVERITY_OPTIONS, STATUS_OPTIONS, TYPE_OPTIONS, isFiltering, type IssueFilters as Filters,
 } from './issueFilterRules';
+import { issuesUiWords } from './issuesCopy';
 
-// The pinned filters above the issue list: three native selects on a two-column grid, with Clear filters in the
-// fourth cell while any filter is on. Clearing hides that button, so focus moves to the first select.
+// Compact inline severity, type, and status selects paired with a Clear filters action; clearing hides the button and
+// returns keyboard focus to the first select.
 
-const SELECT = 'h-8 w-full min-w-0 rounded-control border border-control bg-panel px-1.5 text-table text-ink';
+const SELECT =
+  'h-9 min-w-0 flex-1 rounded-control border border-control bg-panel px-2.5 text-meta text-ink transition-colors hover:border-ink/40 sm:flex-initial';
 
 interface IssueFiltersProps {
   filters: Filters;
   onChange: (filters: Filters) => void;
 }
 
-/** Shows the severity, type and status filters, and Clear filters while one is on. */
+/** Shows the severity, type, and status filters inline, plus Clear filters while any filter is active. */
 export function IssueFilters({ filters, onChange }: IssueFiltersProps) {
   const first = useRef<HTMLSelectElement>(null);
   return (
-    <div className="grid grid-cols-2 gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       <select
         ref={first}
         aria-label={issuesWords.filterSeverity}
@@ -50,15 +52,17 @@ export function IssueFilters({ filters, onChange }: IssueFiltersProps) {
         onChange={(event) => onChange({ ...filters, status: event.target.value as Filters['status'] })}
       >
         <option value="all">{issuesWords.anyStatus}</option>
+        <option value="open_all">{issuesUiWords.allOpenOption}</option>
         {STATUS_OPTIONS.map((status) => (
           <option key={status} value={status}>{issueStatusWords[status]}</option>
         ))}
       </select>
       {isFiltering(filters) && (
         <Button
+          type="button"
           variant="ghost"
           size="sm"
-          className="justify-self-start underline underline-offset-3 hover:bg-transparent"
+          className="underline underline-offset-3 hover:bg-transparent"
           onClick={() => {
             onChange(NO_FILTERS);
             first.current?.focus();

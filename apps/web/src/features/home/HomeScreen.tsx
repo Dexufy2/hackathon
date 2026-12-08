@@ -1,53 +1,60 @@
-import { OctagonAlert } from 'lucide-react';
-import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
-import { Pane } from '@components/Pane/Pane';
 import { homeWords } from '@constants/copy';
+import { NewCheckButton } from './NewCheckButton';
 import { TestList } from './TestList';
-import { UploadDropzone } from './UploadDropzone';
 import type { TestListStatus, TestRow } from './useTestList';
 
-// The Home screen, inside the shell whose top bar already says "Test a policy before it reaches people": Start on the
-// left (744 px, 676 at 1280) with the policy PDF drop zone as the main action, the line saying its reading uses AI,
-// and "Open the SKAS 2026 example" under it; "Your tests" on the right (400 px, 360 at 1280). It only draws what it is
-// given; HomeRoute does the work.
+// The Dashboard, inside the global workspace shell whose top bar names it: one orienting line beside the primary
+// New Policy Check action, a quiet line of workspace figures read from the saved policy checks, then the full-width,
+// searchable table of every saved policy check. Pure presentation; HomeRoute loads the list.
 
 export interface HomeScreenProps {
   tests: TestRow[];
   listStatus: TestListStatus;
-  /** The name of the PDF being uploaded, while it is. */
-  uploading?: string;
-  uploadError?: string;
-  openingExample?: boolean;
-  exampleError?: string;
-  onFile: (file: File) => void;
-  onOpenExample: () => void;
   onRetryList: () => void;
 }
 
-/** Lays out Home: the start panel beside the list of past tests. */
-export function HomeScreen(props: HomeScreenProps) {
+/** Lays out the Dashboard: the lead and New Policy Check, the workspace figures, and the saved policy checks. */
+export function HomeScreen({ tests, listStatus, onRetryList }: HomeScreenProps) {
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_360px] gap-gutter design:grid-cols-[minmax(0,1fr)_400px]">
-      <Pane aria-labelledby="home-start" header={<h2 id="home-start" className="text-title text-ink">{homeWords.start}</h2>}>
-        <UploadDropzone onFile={props.onFile} uploading={props.uploading} error={props.uploadError} />
-        <p className="mt-2 text-table text-ink-muted">{homeWords.readingUsesAi}</p>
-        <div className="mt-6 grid justify-items-start gap-1">
-          <ActionWithReason
-            label={homeWords.openExample}
-            variant="secondary"
-            busy={props.openingExample}
-            onClick={props.onOpenExample}
-          />
-          <p className="text-table text-ink-muted">{homeWords.exampleNote}</p>
-          {props.exampleError && (
-            <p role="alert" className="mt-1 flex items-start gap-2 text-table font-semibold text-blocked">
-              <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              {props.exampleError}
-            </p>
-          )}
-        </div>
-      </Pane>
-      <TestList status={props.listStatus} tests={props.tests} onRetry={props.onRetryList} />
+    <div className="flex flex-col gap-6 design:gap-8">
+      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+        <p className="max-w-[64ch] text-body text-ink-muted">{homeWords.lead}</p>
+        <NewCheckButton />
+      </div>
+      {listStatus === 'ready' && tests.length > 0 && <WorkspaceSummary tests={tests} />}
+      <TestList status={listStatus} tests={tests} onRetry={onRetryList} />
     </div>
+  );
+}
+
+/** Adds up the saved policy checks: how many, their open issues, and how many have a written report. */
+function WorkspaceSummary({ tests }: { tests: TestRow[] }) {
+  const counting = tests.some((test) => test.detail === 'loading');
+  const opened = tests.flatMap((test) => (test.facts ? [test.facts] : []));
+  const figures = [
+    { label: homeWords.summary.total, value: tests.length, pending: false },
+    { label: homeWords.summary.openIssues, value: opened.reduce((sum, facts) => sum + facts.openIssues, 0), pending: counting },
+    { label: homeWords.summary.reports, value: opened.filter((facts) => facts.hasReport).length, pending: counting },
+  ];
+  return (
+    <section aria-label={homeWords.summaryLabel} className="rounded-panel border border-hairline bg-panel">
+      <dl className="grid grid-cols-3 divide-x divide-hairline">
+        {figures.map((figure) => (
+          <div key={figure.label} className="min-w-0 px-4 py-3.5 sm:px-5 design:px-6">
+            <dt className="text-meta text-pretty text-ink-muted">{figure.label}</dt>
+            <dd className="mt-1 font-num text-section text-ink tabular-nums">
+              {figure.pending ? (
+                <>
+                  <span aria-hidden="true" className="text-control">{'\u2013'}</span>
+                  <span className="sr-only">{homeWords.summaryPending}</span>
+                </>
+              ) : (
+                figure.value
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

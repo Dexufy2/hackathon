@@ -2,12 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  fail, fixtureCitizens, fixtureModel, groupIssues, ok, runJourney,
+  computeImpactDelta, fail, fixtureCitizens, fixtureModel, generateStratifiedCitizens, groupIssues, ok, runJourney,
+  runStatisticalMicrosimulation,
   type AiCall, type Channel, type ChangeIntent, type Citizen, type Clause, type FixSuggestion, type Issue, type PolicyModel,
   type PolicyVersion, type Project, type ReadingChunk,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rereadClauses } from '../../services/ai/policyReader.js';
+import { loadDataPack } from '../../services/dataPackService.js';
 import { followJob, type JobEvent } from '../../services/jobService.js';
 
 // A plain factory: importing the real reader would load config before CIVIC_DATA_DIR is stubbed.
@@ -24,7 +26,7 @@ let dataDir: string;
 
 const WEB_ORIGIN = 'http://localhost:5173';
 const CONFIRMED_AT = '2026-12-05T00:00:00.000Z';
-const KEY = '10:step:acknowledge:channel';
+const KEY = '10:step:channel';
 const ADD_ROUTE: ChangeIntent[] = ['add_route'];
 const APP_OR_COUNTER = clause10(['app', 'counter']);
 const COUNTER_ONLY = clause10(['counter']);
@@ -202,6 +204,66 @@ describe('createVersion and retest', () => {
     await retest(project.id, 2);
     await retest(project.id, 2);
     expect((await reload(project.id)).retests).toHaveLength(2);
+  });
+
+  it('computes 10,000-profile microsimulation impactDelta for public suites without calling AI, keeps 100-citizen replay intact, and omits impactDelta in private mode', async () => {
+    const pack = await loadDataPack();
+    if (!pack.ok) throw new Error(pack.error);
+    const stratifiedSuite = generateStratifiedCitizens({
+      dataPack: pack.data,
+      states: ['SWK'],
+      seed: 'retest-stratified-seed',
+      version: 1,
+      count: 100,
+      round: 1,
+    });
+    const sent = vi.fn();
+    bedrock.setSendForTests(sent);
+
+    const v1 = version(1, ['app']);
+    const v2 = version(2, ['app', 'counter']);
+    const publicProject = await makeProject(
+      { versions: [v1, v2] },
+      stratifiedSuite,
+    );
+    const pubResult = await retest(publicProject.id, 2);
+    if (!pubResult.ok) throw new Error(pubResult.error);
+    expect(sent).not.toHaveBeenCalled();
+    expect(mockReread).not.toHaveBeenCalled();
+    expect(pubResult.data.transitions).toHaveLength(100);
+    const expectedBefore = runStatisticalMicrosimulation({
+      model: v1.model,
+      dataPack: pack.data,
+      states: ['SWK'],
+      seed: `${publicProject.id}:microsim`,
+      version: 1,
+    })!;
+    const expectedAfter = runStatisticalMicrosimulation({
+      model: v2.model,
+      dataPack: pack.data,
+      states: ['SWK'],
+      seed: `${publicProject.id}:microsim`,
+      version: 2,
+    })!;
+    expect(pubResult.data.impactDelta).toEqual(computeImpactDelta(expectedBefore, expectedAfter, 1, 2));
+    expect(pubResult.data.impactDelta!.eligibleHouseholdsDelta).toBeGreaterThan(0);
+    expect(pubResult.data.impactDelta!.blockedHouseholdsDelta).toBeLessThan(0);
+    expect(pubResult.data.impactDelta!.byStateDelta).toHaveLength(1);
+    expect(pubResult.data.impactDelta!.byStateDelta[0]?.state).toBe('SWK');
+
+    // Private CSV mode must NEVER compute or attach impactDelta
+    const privateSuite = fixtureCitizens().map((citizen) => ({ ...citizen, origin: 'private_row' as const }));
+    const privateProject = await makeProject(
+      {
+        versions: [version(1, ['app']), version(2, ['app', 'counter'])],
+        population: { mode: 'private', fileName: 'list.csv', rowCount: privateSuite.length, mapping: { income: 'householdIncome' } },
+      },
+      privateSuite,
+    );
+    const privResult = await retest(privateProject.id, 2);
+    if (!privResult.ok) throw new Error(privResult.error);
+    expect(privResult.data.impactDelta).toBeUndefined();
+    expect(sent).not.toHaveBeenCalled();
   });
 });
 

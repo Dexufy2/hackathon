@@ -28,7 +28,7 @@ export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, cl
           <span aria-hidden="true" className="absolute top-3 left-3 font-policy text-[2rem] leading-10 text-quote-frame select-none">
             “
           </span>
-          <p className="max-w-policy font-policy text-policy text-ink">
+          <p className="max-w-policy font-policy text-policy break-words text-ink">
             {parts.map((part, index) => (
               <DiffRun key={index} kind={part.kind} text={part.text} first={index === 0} />
             ))}

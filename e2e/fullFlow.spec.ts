@@ -1,65 +1,98 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EXAMPLE_ID, mockApi, type MockApi } from './mockApi.js';
-import { expectNoPageScroll } from './pageChecks.js';
+import { expectNoHorizontalOverflow } from './pageChecks.js';
 
-// Full-flow checks on the SKAS 2026 example at 1440 × 900 and 1280 × 800 (see playwright.config.ts). All project reads
-// and the example creation are answered by mockApi.ts from the committed fixture, with zero writes to the real server
-// and zero AI calls.
+// Full-flow checks on the SKAS 2026 example at 1440 × 900 and 1280 × 800 (see playwright.config.ts), plus responsive
+// reflow checks across narrow tablet and compact laptop sizes. All project reads and example creation are answered by
+// mockApi.ts from the committed fixture, with zero writes to the real server and zero AI calls.
 
-/** Opens Home, clicks the SKAS 2026 example button, and waits until its initial redirect settles. */
+/** Seeds the SKAS 2026 example via mockApi and opens it, waiting until its initial redirect settles. */
 async function openExample(page: Page): Promise<MockApi> {
   const server = await mockApi(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open the SKAS 2026 example' }).click();
+  await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
+  await page.goto(`/projects/${EXAMPLE_ID}`);
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
   return server;
 }
 
-/** Moves to one step via the left rail, checks its h1 and screen h2 are visible, and asserts no page scroll. */
-async function visitStep(page: Page, stepName: string, screenHeading: string | RegExp): Promise<void> {
+/**
+ * Moves to one step via the left rail, checks its h1 (the step name, or the screen's own title when it has one) and
+ * screen h2 are visible, and asserts no horizontal overflow.
+ */
+async function visitStep(page: Page, stepName: string, screenHeading: string | RegExp, title = stepName): Promise<void> {
   await page.locator('aside[data-surface="rail"]').getByRole('link', { name: new RegExp(`^${stepName}\\b`) }).click();
-  await expect(page.getByRole('heading', { level: 1, name: stepName })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: screenHeading })).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 }
 
 test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 retests', async ({ page }) => {
   const server = await openExample(page);
 
-  await visitStep(page, 'Prepare', 'What I understood');
-  await visitStep(page, 'Population', 'Places');
-  await visitStep(page, 'Test', 'Test finished');
+  await visitStep(page, 'Prepare', 'Policy interpretation', 'Review policy interpretation');
+  await visitStep(page, 'Population', 'Places to test', 'Define your test population');
+  await visitStep(page, 'Test', /potential issues? identified/, 'Simulation overview');
 
-  await visitStep(page, 'Issues', 'Who this affects');
+  await visitStep(page, 'Issues', 'Who this affects', 'Policy issues');
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
+  const firstClauseId = server.example?.issues.find((issue) => issue.id === 'CZ-001')?.clauseId ?? '';
+  expect(firstClauseId).not.toBe('');
   const citizenCard = page.getByRole('region', { name: /citizen card/i }).getByRole('article');
   await expect(citizenCard).toBeVisible();
-  await expect(citizenCard.getByText(/clause 10/i).first()).toBeVisible();
-  await expectNoPageScroll(page);
+  await expect(citizenCard.getByText(new RegExp(`clause ${firstClauseId}`, 'i')).first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
-  await visitStep(page, 'Refine', 'Change to clause 10');
+  await visitStep(page, 'Refine', 'No amendments proposed yet', 'Review proposed amendments');
+  await page.goto(`/projects/${EXAMPLE_ID}/refine?issue=CZ-001`);
+  await expect(page.getByRole('heading', { level: 2, name: `Change to clause ${firstClauseId}` })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
-  // Version 2 retest: switching to counter-only removed Siti, so the side-effect banner appears.
+  // Version 2 retest: switching to counter-only removed app-only households, so the side-effect banner appears.
   server.exampleUpTo = 2;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('This change removes 1 household that could claim before.');
-  await expectNoPageScroll(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Policy improvement results' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Version 2 did not resolve the targeted issues' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText(/This change removes \d+ households? that could claim before\./);
+  await expectNoHorizontalOverflow(page);
 
-  // Version 3 retest: allowing app or counter restores Siti, so no side-effect banner is shown.
+  // Version 3 retest: allowing app or counter restores app-only households, so no side-effect banner is shown.
   server.exampleUpTo = undefined;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Retest' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Retest of version 3' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Policy improvement results' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Version 3 did not resolve the targeted issues' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/This change removes/)).toHaveCount(0);
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
   await visitStep(page, 'Report', 'Contents');
   await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
-  await expectNoPageScroll(page);
+  await expectNoHorizontalOverflow(page);
 
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('Issues, Refine, Retest, and Report reflow cleanly on narrow tablet and compact laptop viewports', async ({ page }) => {
+  const server = await openExample(page);
+  const viewports = [
+    { width: 768, height: 900 },
+    { width: 1024, height: 768 },
+  ];
+  const routes = [
+    { path: `/projects/${EXAMPLE_ID}/issues/CZ-001`, heading: 'Who this affects' },
+    { path: `/projects/${EXAMPLE_ID}/refine`, heading: 'No amendments proposed yet' },
+    { path: `/projects/${EXAMPLE_ID}/refine?issue=CZ-001`, heading: /^Change to clause/ },
+    { path: `/projects/${EXAMPLE_ID}/retest`, heading: 'Version 3 did not resolve the targeted issues' },
+    { path: `/projects/${EXAMPLE_ID}/report`, heading: 'Impact report for SKAS 2026 example' },
+  ];
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    for (const route of routes) {
+      await page.goto(route.path);
+      await expect(page.getByRole('heading', { level: 2, name: route.heading })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+  }
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 

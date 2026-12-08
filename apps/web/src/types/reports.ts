@@ -1,3 +1,5 @@
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
+
 // The impact report as GET /report answers it (apps/api/src/features/reports/reportWorkflow.ts and reportSections.ts).
 // The web never imports the API, so the shapes are declared again here and must stay equal to it.
 
@@ -8,4 +10,10 @@ export interface ReportTable { columns: string[]; rows: string[][] }
 export interface ReportSection { title: string; aiWritten: boolean; body: string; list?: string[]; table?: ReportTable }
 
 /** The report built live from the project; writtenAt once the summary exists, stale when the results changed since. */
-export interface Report { sections: ReportSection[]; writtenAt?: string; stale: boolean }
+export interface Report {
+  sections: ReportSection[];
+  writtenAt?: string;
+  stale: boolean;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
+}

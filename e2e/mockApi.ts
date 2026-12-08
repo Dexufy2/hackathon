@@ -3,6 +3,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import type { PolicyVersion, Project, Question } from '@civic/core';
 import { buildExampleIssueDetail, buildExampleReport, sortExampleIssues, trimExample } from './exampleApi.js';
 import { FRESH_ID, freshModel, freshProject } from './freshReading.js';
+import { AMEND_JOB, APPROVE_JOB, approvalEvents, approveDraft, buildDraft } from './remediationApi.js';
 
 // The API as the e2e flows see it, mocked in the browser so no flow writes to the real server or calls the AI. It
 // holds its own projects: the list Home shows, the SKAS 2026 example (made from the committed fixture, as the API's
@@ -34,6 +35,14 @@ export interface MockApi {
   streamOpens: number;
   /** Set, the next policy upload is refused with this message, as the API refuses a scanned PDF. */
   refuseNextUpload?: string;
+  /** The issues the last amendment request asked to fix, until its job's stream saves the draft. */
+  amendAsked?: string[];
+  /** The edits the last approval sent, until its job's stream saves and retests the version. */
+  approveAsked?: { clauseId: string; newText: string }[];
+  /** How many amendment drafts (AI calls on the real API) the flows asked for. */
+  amendRequests: number;
+  /** How long the approval stream waits before it answers, so a flow can see the verification screen. */
+  approveDelayMs: number;
 }
 
 /** Builds non-example past projects with confirmed version 1, so Home loads "Current step: Population" on every row. */
@@ -62,7 +71,9 @@ export function seedPastTests(count = 20): Project[] {
 
 /** Installs the mocked API on a page and returns its live state. */
 export async function mockApi(page: Page): Promise<MockApi> {
-  const state: MockApi = { project: freshProject(), created: false, pastTests: [], examplesMade: 0, refused: [], streamOpens: 0 };
+  const state: MockApi = {
+    project: freshProject(), created: false, pastTests: [], examplesMade: 0, refused: [], streamOpens: 0, amendRequests: 0, approveDelayMs: 1500,
+  };
   await page.route('**/api/**', (route) => answer(route, route.request(), state));
   return state;
 }
@@ -79,6 +90,8 @@ async function answer(route: Route, request: Request, state: MockApi): Promise<v
   if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   if (path === '/api/projects' || path.startsWith('/api/projects/')) return answerProjects(route, request, state);
   if (method === 'GET' && path === `/api/jobs/${FRESH_JOB}/events`) return serveEvents(route, state);
+  if (method === 'GET' && path === `/api/jobs/${AMEND_JOB}/events`) return serveAmendment(route, state);
+  if (method === 'GET' && path === `/api/jobs/${APPROVE_JOB}/events`) return serveApproval(route, state);
   if (method === 'GET') return route.continue();
   return refuse(route, state);
 }
@@ -91,6 +104,8 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   if (method === 'GET' && path === '/api/projects') return json(route, listed(state));
   if (method === 'POST' && path === '/api/projects') return createFresh(route, state);
   if (method === 'POST' && path === '/api/projects/example') return makeExample(route, state);
+  if (method === 'POST' && state.example && path === `/api/projects/${EXAMPLE_ID}/amendments`) return askAmendments(route, request, state);
+  if (method === 'POST' && state.example && path === `/api/projects/${EXAMPLE_ID}/amendments/approve`) return askApproval(route, request, state);
   const example = servedExample(state);
   if (method === 'GET' && example && (path === `/api/projects/${EXAMPLE_ID}` || path.startsWith(`/api/projects/${EXAMPLE_ID}/`))) {
     return answerExample(route, path, example);
@@ -208,4 +223,43 @@ function confirm(route: Route, state: MockApi): Promise<void> {
     approvals: [{ at: confirmed.confirmedAt ?? '', what: 'Confirmed the reading of version 1' }],
   };
   return json(route, confirmed);
+}
+
+/** Writes job events as the API streams them, one `data:` line each, ending the stream. */
+function streamBody(events: unknown[]): string {
+  return ['retry: 1500\n\n', ...events.map((event) => `data: ${JSON.stringify(event)}\n\n`)].join('');
+}
+
+/** Starts the mocked amendment job, as POST /amendments does. */
+function askAmendments(route: Route, request: Request, state: MockApi): Promise<void> {
+  state.amendAsked = (request.postDataJSON() as { issueIds: string[] }).issueIds;
+  state.amendRequests += 1;
+  return json(route, { jobId: AMEND_JOB });
+}
+
+/** Starts the mocked approval job, as POST /amendments/approve does. */
+function askApproval(route: Route, request: Request, state: MockApi): Promise<void> {
+  state.approveAsked = (request.postDataJSON() as { edits: { clauseId: string; newText: string }[] }).edits;
+  return json(route, { jobId: APPROVE_JOB });
+}
+
+/** Serves the amendment job: saves the coordinated draft on the example, then ends with it. */
+function serveAmendment(route: Route, state: MockApi): Promise<void> {
+  if (state.example && state.amendAsked) {
+    state.example = { ...state.example, amendmentDraft: buildDraft(state.example, state.amendAsked) };
+    state.amendAsked = undefined;
+  }
+  const events = [{ type: 'progress', message: 'Drafting amendments.' }, { type: 'done', data: state.example?.amendmentDraft }];
+  return route.fulfill({ status: 200, headers: { ...CORS, 'cache-control': 'no-cache' }, contentType: 'text/event-stream', body: streamBody(events) });
+}
+
+/** Serves the approval job after a short wait: saves and retests the next version, then ends with its stages. */
+async function serveApproval(route: Route, state: MockApi): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, state.approveDelayMs));
+  if (state.example && state.approveAsked) {
+    state.example = approveDraft(state.example, state.approveAsked);
+    state.approveAsked = undefined;
+  }
+  const version = state.example?.versions.at(-1)?.number ?? 0;
+  return route.fulfill({ status: 200, headers: { ...CORS, 'cache-control': 'no-cache' }, contentType: 'text/event-stream', body: streamBody(approvalEvents(version)) });
 }

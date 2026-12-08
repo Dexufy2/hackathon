@@ -29,7 +29,7 @@ export interface BannerProps {
 export function Banner({ tone, title, children, actions, className }: BannerProps) {
   const look = TONES[tone];
   return (
-    <div data-tone={tone} className={cn('flex w-full items-start gap-3 rounded-panel border px-4 py-3', look.box, className)}>
+    <div data-tone={tone} className={cn('flex w-full items-start gap-3.5 rounded-panel border px-5 py-4', look.box, className)}>
       <look.Sign data-sign={tone} aria-hidden="true" className={cn('mt-px size-5 shrink-0', look.ink)} />
       <div className="min-w-0 flex-1">
         <p role={look.role} className={cn('text-body font-semibold', look.ink)}>

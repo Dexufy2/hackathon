@@ -50,10 +50,10 @@ describe('RefineScreen', () => {
     expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
     const editor = screen.getByRole('textbox', { name: 'Your new wording' });
     expect(editor).toHaveValue(CLAUSE.text);
-    const create = screen.getByRole('button', { name: 'Create version 2 and retest' });
+    const create = screen.getByRole('button', { name: 'Save as version 2 and retest' });
     expect(create).toBeDisabled();
     expect(screen.getByText('Change the wording and pick what it should do.')).toBeInTheDocument();
-    expect(screen.getByText('Reading the new wording uses AI credit.')).toBeInTheDocument();
+    expect(screen.getByText('Reading the new wording uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
 
     await userEvent.clear(editor);
     await userEvent.type(editor, NEW_TEXT);
@@ -94,7 +94,7 @@ describe('RefineScreen', () => {
     expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
     expect(screen.getByText('Edited from a suggestion by AI. Not approved yet.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Add another way to complete a step' })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Create version 2 and retest' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save as version 2 and retest' })).toBeEnabled();
     expect(screen.getByText('Bob can claim at a counter.')).toBeInTheDocument();
   });
 
@@ -168,7 +168,7 @@ describe('RefineScreen', () => {
 
   it('runs the retest once every question is answered', async () => {
     const { props } = renderRefine({ phase: { kind: 'read', version: readVersion(true) } });
-    expect(screen.queryByText('Applying your answers uses AI credit.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Applying your answers uses AI · adds to Spent so far (USD).')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(props.onRetest).toHaveBeenCalledOnce();
   });
@@ -177,7 +177,7 @@ describe('RefineScreen', () => {
     const version = readVersion();
     const question = { ...version.model.questions[0]!, answer: { kind: 'not_sure' as const } };
     renderRefine({ phase: { kind: 'read', version: { ...version, model: { ...version.model, questions: [question] } } } });
-    expect(screen.getByText('Applying your answers uses AI credit.')).toBeInTheDocument();
+    expect(screen.getByText('Applying your answers uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
   });
 
   it('offers Try again only when the retest itself stopped', () => {
@@ -208,5 +208,122 @@ describe('RefineScreen', () => {
     expect(question).toHaveTextContent("Your new wording for clause 10 isn't saved.");
     await userEvent.click(within(question).getByRole('button', { name: 'Leave without saving' }));
     expect(leave.onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('lets the officer browse, search, add, edit, reset and remove clauses in the same version', async () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const clause4 = otherClauses.find((candidate) => candidate.id === '4')!;
+    const { props } = renderRefine({ otherClauses });
+
+    const addTrigger = screen.getByRole('button', { name: new RegExp(`Add clause \\(${otherClauses.length} available\\)`) });
+    await userEvent.click(addTrigger);
+
+    const picker = screen.getByRole('region', { name: 'Add clauses to version 2' });
+    const search = within(picker).getByRole('searchbox', { name: 'Search policy clauses' });
+    await userEvent.type(search, '4');
+    await userEvent.click(within(picker).getByRole('button', { name: 'Add clause 4 to this version' }));
+    expect(within(picker).getByRole('button', { name: 'Remove clause 4 from this version' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Change to clauses 10 and 4' })).toBeInTheDocument();
+    const extraEditor = screen.getByRole('textbox', { name: 'Your new wording for clause 4' });
+    expect(extraEditor).toHaveValue(clause4.text);
+
+    await userEvent.clear(extraEditor);
+    await userEvent.type(extraEditor, 'Households under RM5,000 qualify.');
+    expect(screen.getByText('1 clause modified')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Change who qualifies' }));
+    expect(screen.getByText('1 intent chosen')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save as version 2 and retest' }));
+
+    expect(props.onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      primaryChanged: false,
+      intents: ['change_eligibility'],
+      extraEdits: [{ clauseId: '4', original: clause4.text, text: 'Households under RM5,000 qualify.' }],
+    }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset wording for clause 4' }));
+    expect(extraEditor).toHaveValue(clause4.text);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove clause 4' }));
+    expect(screen.queryByRole('textbox', { name: 'Your new wording for clause 4' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Change to clause 10' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Add clause/ })).toHaveFocus());
+  });
+
+  it('supports adding multiple clauses in one sweep without closing the clause picker', async () => {
+    const baseOthers = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const firstExtra = baseOthers[0]!;
+    const secondExtra = { id: '12', text: 'Applicants must report household changes within 14 days.', page: 3 };
+    const otherClauses = [firstExtra, secondExtra];
+    renderRefine({ otherClauses });
+
+    await userEvent.click(screen.getByRole('button', { name: /Add clause/ }));
+    const picker = screen.getByRole('region', { name: 'Add clauses to version 2' });
+
+    await userEvent.click(within(picker).getByRole('button', { name: `Add clause ${firstExtra.id} to this version` }));
+    await userEvent.click(within(picker).getByRole('button', { name: `Add clause ${secondExtra.id} to this version` }));
+
+    expect(screen.getByRole('textbox', { name: `Your new wording for clause ${firstExtra.id}` })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: `Your new wording for clause ${secondExtra.id}` })).toBeInTheDocument();
+    expect(screen.getByText('3 clauses in draft · none modified yet')).toBeInTheDocument();
+  });
+
+  it('does not seed an unrelated clause from a multi-clause draft sent for another clause', () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const clause4 = otherClauses.find((candidate) => candidate.id === '4')!;
+    const sentDraft = {
+      primaryClauseId: '4',
+      text: 'Edited clause 4.',
+      intents: ['change_eligibility' as const],
+      note: '',
+      primaryChanged: true,
+      extraEdits: [{ clauseId: '3', original: 'Old 3.', text: 'Edited 3.' }],
+    };
+    const sent = {
+      edits: [{ clauseId: '4', newText: 'Edited clause 4.' }, { clauseId: '3', newText: 'Edited 3.' }],
+      intents: ['change_eligibility' as const],
+    };
+    const { rerender, props } = renderRefine({
+      otherClauses: [clause4],
+      phase: { kind: 'reading', version: 2, sent },
+      sentDraft,
+    });
+    rerender(<RefineScreen {...props} phase={{ kind: 'draft' }} />);
+    expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(CLAUSE.text);
+  });
+
+  it('shows matching before-and-after quotes and title when reading a multi-clause change', () => {
+    const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
+    const sent = {
+      edits: [
+        { clauseId: '10', newText: NEW_TEXT },
+        { clauseId: '4', newText: 'Households under RM5,000 qualify.' },
+      ],
+      intents: ['add_route' as const],
+    };
+    renderRefine({ otherClauses, phase: { kind: 'reading', version: 2, sent } });
+    expect(screen.getByRole('heading', { level: 2, name: 'Change to clauses 10 and 4' })).toBeInTheDocument();
+    expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
+    expect(screen.getByText(/Clause 4 .* version 1/)).toBeInTheDocument();
+    expect(screen.getByText(NEW_TEXT)).toBeInTheDocument();
+    expect(screen.getByText('Households under RM5,000 qualify.')).toBeInTheDocument();
+  });
+
+  it('shows the inline StageLoader progression while reading, confirming, and retesting a revision', () => {
+    const { rerender, props } = renderRefine({ phase: { kind: 'reading', version: 2 } });
+    expect(screen.getByRole('heading', { name: 'Preparing version 2' })).toBeInTheDocument();
+    expect(screen.getByText('Reading revised clauses with AI')).toBeInTheDocument();
+    expect(screen.getByText('Replaying all 7 test citizens (deterministic)')).toBeInTheDocument();
+
+    rerender(<RefineScreen {...props} phase={{ kind: 'read', version: readVersion(true), step: 'confirming' }} />);
+    expect(screen.getByRole('heading', { name: 'Retesting version 2' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Confirming version 2');
+    expect(screen.getByText('55%')).toBeInTheDocument();
+
+    rerender(<RefineScreen {...props} phase={{ kind: 'read', version: readVersion(true), step: 'retesting' }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Replaying 7 test citizens on version 2');
+    expect(screen.getByText('82%')).toBeInTheDocument();
   });
 });

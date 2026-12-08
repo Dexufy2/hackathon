@@ -36,4 +36,10 @@ describe('ActionWithReason', () => {
     expect(onClick).not.toHaveBeenCalled();
     expect(button).toHaveFocus();
   });
+
+  it('shows a decorative trailing icon without changing the accessible name', () => {
+    render(<ActionWithReason label="Start simulation" onClick={vi.fn()} trailingIcon={<svg aria-hidden="true" data-testid="arrow" />} />);
+    const button = screen.getByRole('button', { name: 'Start simulation' });
+    expect(button).toContainElement(screen.getByTestId('arrow'));
+  });
 });

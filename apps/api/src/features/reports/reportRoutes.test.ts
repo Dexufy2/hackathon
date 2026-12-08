@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
-  type Citizen, type Fact, type Issue, type PolicyModel, type PolicyVersion, type Population, type Project, type Run, type Transition,
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
+  type Citizen, type Fact, type ImpactDelta, type Issue, type PolicyModel, type PolicyVersion, type Population,
+  type PopulationImpact, type Project, type Run, type Transition,
 } from '@civic/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ReportFacts } from '../../services/ai/reportWriter.js';
@@ -35,7 +36,13 @@ const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confir
 const AI_TEXT = { summary: '  Two issues are still open. Clause 10 still blocks one person.  ', recommendations: [' Add a counter route to clause 10. ', '  '] };
 
 interface Section { title: string; aiWritten: boolean; body: string; list?: string[]; table?: { columns: string[]; rows: string[][] } }
-interface ReportBody { sections: Section[]; writtenAt?: string; stale: boolean }
+interface ReportBody {
+  sections: Section[];
+  writtenAt?: string;
+  stale: boolean;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
+}
 
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'civic-report-'));
@@ -216,7 +223,8 @@ describe('GET /api/projects/:id/report', () => {
     expect(section.body).toBe('We tested 7 citizens on version 1. They live in Sarawak.');
     expect(section.list).toEqual([
       'Data source: DOSM table hies_state_percentile (2024)', 'Data source: DOSM table hh_profile_state (2024)',
-      'Data source: DOSM table hh_access_internet (2025)',
+      'Data source: DOSM table hh_access_internet (2025)', 'Data source: DOSM table hies_state (2024)',
+      'Data source: DOSM table hh_poverty_state (2024)', 'Data source: DOSM table population_state (2023)',
     ]);
     expect(section.table).toEqual({
       columns: ['Test citizens', 'Can claim', 'Blocked', 'Not covered by this policy', 'Unknown', 'Total'],
@@ -517,5 +525,262 @@ describe('the report prompt', () => {
       'Marked the change for a person from your list (V1 to V2) as intended', 'Can claim']) {
       expect(everything).toContain(value);
     }
+  });
+
+  it('includes dynamic stateIndicators and deduplicated DOSM dataset citations for public-mode policies without leaking PII', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const suite = fixtureCitizens();
+    const model: PolicyModel = {
+      ...V2_MODEL,
+      clauses: [...V2_MODEL.clauses, { id: '13', page: 3, text: 'Covers hospital and clinic visits amid rising cost of living.' }],
+    };
+    const project = await saveProject({
+      versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: T0 }],
+      population: SWK,
+      suite,
+      runs: [makeRun(suite, model)],
+    });
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const sentFacts = factsSent(sent[0]);
+    expect(sentFacts.stateIndicators).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        state: 'Sarawak',
+        domain: 'income_poverty',
+        label: 'Absolute poverty rate',
+        value: '8.4%',
+        year: 2024,
+        source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+      }),
+      expect.objectContaining({
+        state: 'Sarawak',
+        domain: 'healthcare',
+        label: 'Hospital beds per 10,000 population',
+        year: expect.any(Number),
+        source: 'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+      }),
+    ]));
+    expect(sentFacts.dataSources).toEqual(expect.arrayContaining([
+      'DOSM table hies_state_percentile (2024)',
+      'DOSM table hh_poverty_state (2024)',
+      expect.stringContaining('DOSM table hospital_beds ('),
+    ]));
+    expect(new Set(sentFacts.dataSources).size).toBe(sentFacts.dataSources.length);
+    const everything = JSON.stringify(sent);
+    for (const value of FORBIDDEN) expect(everything).not.toContain(value);
+  });
+});
+
+describe('stratified populationImpact and impactDelta', () => {
+  /** Builds a stratified citizen in Sarawak with a full OpenDOSM profile for populationImpact weighting. */
+  function stratifiedCitizen(id: string, appUsable: boolean, hardcore: boolean): Citizen {
+    const base = fixtureCitizens()[appUsable ? 0 : 2]!;
+    return {
+      ...base,
+      id,
+      name: `Stratified Secret ${id}`,
+      story: `Stratified story ${id} RM 1234`,
+      origin: 'stratified',
+      facts: [
+        { key: 'state', value: 'SWK', source: 'data' },
+        { key: 'householdIncome', value: hardcore ? 900 : 2500, source: 'data' },
+        { key: 'age', value: hardcore ? 68 : 35, source: 'data' },
+        { key: 'onRecipientList', value: true, source: 'data' },
+        { key: 'appAccess', value: appUsable ? 'usable' : 'not_usable', source: 'data' },
+        { key: 'counterReachable', value: false, source: 'data' },
+        { key: 'hasHelper', value: false, source: 'data' },
+        { key: 'actsOnDay', value: 'in_window', source: 'data' },
+      ],
+      profile: {
+        sex: 'female',
+        citizenship: 'citizen',
+        ageBand: hardcore ? 'senior' : 'working_age',
+        employmentStatus: hardcore ? 'outside_labour_force' : 'employed',
+        povertyStatus: hardcore ? 'hardcore' : 'none',
+        belowMeanExpenditure: hardcore,
+        hasInternet: appUsable,
+        incomePercentile: hardcore ? 10 : 50,
+      },
+    };
+  }
+
+  it('computes populationImpact and impactDelta on GET /report, preserves 9 titles, and sends grounded facts on POST /report without PII', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+
+    const suite = [
+      stratifiedCitizen('SWK-S1', true, false),
+      stratifiedCitizen('SWK-S2', false, true),
+    ];
+    const runV1: Run = { ...makeRun(suite, V1_MODEL), id: 'run-v1', version: 1 };
+    const runV2: Run = { ...makeRun(suite, V2_MODEL), id: 'run-v2', version: 2 };
+    const retest = compareVersions({ before: runV1.journeys, after: runV2.journeys, intents: ['add_route'] });
+    const project = await saveProject({
+      pdfName: 'skas-2026.pdf',
+      versions: twoVersions(),
+      population: SWK,
+      suite,
+      runs: [runV1, runV2],
+      retests: [retest],
+      issues: [],
+    });
+
+    const report = await getReport(project.id);
+    expect(report.sections.map((s) => s.title)).toEqual(TITLES);
+    expect(report.populationImpact).toBeDefined();
+    expect(report.populationImpact?.statesIncluded).toEqual(['SWK']);
+    expect(report.populationImpact?.totalHouseholds).toBeGreaterThan(0);
+
+    const tested = sectionOf(report, 'Who was tested');
+    expect(tested.table?.rows.map((row) => row[0])).toContain('OpenDOSM-grounded simulated citizens');
+    expect(tested.list?.some((line) => line.startsWith('Projected Malaysian households ('))).toBe(true);
+    expect(tested.list?.some((line) => line.includes('Hardcore poverty (Miskin Tegar)'))).toBe(true);
+
+    const limits = sectionOf(report, 'Limits of the evidence');
+    expect(limits.list?.some((line) => line.includes('OpenDOSM-weighted estimates from synthetic stratified citizens'))).toBe(true);
+
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(sent).toHaveLength(1);
+    const sentFacts = factsSent(sent[0]);
+    expect(sentFacts.populationImpact).toEqual(report.populationImpact);
+
+    const everything = JSON.stringify(sent);
+    expect(everything).not.toContain('Stratified Secret');
+    expect(everything).not.toContain('Stratified story');
+    expect(everything).not.toContain('1234');
+  });
+
+  it('includes impactDelta across versions on GET /report and POST /report when runs on two versions have populationImpact', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+
+    const suite = [
+      stratifiedCitizen('SWK-S1', true, false),
+      stratifiedCitizen('SWK-S2', false, true),
+    ];
+    const runV1: Run = { ...makeRun(suite, V1_MODEL), id: 'run-v1', version: 1 };
+    const runV2: Run = { ...makeRun(suite, V2_MODEL), id: 'run-v2', version: 2 };
+
+    // First load report for V1-only to capture a real V1 PopulationImpact snapshot.
+    const v1Project = await saveProject({
+      versions: twoVersions(),
+      population: SWK,
+      suite,
+      runs: [runV1],
+    });
+    const v1Impact = (await getReport(v1Project.id)).populationImpact;
+    expect(v1Impact).toBeDefined();
+
+    const project = await saveProject({
+      versions: twoVersions(),
+      population: SWK,
+      suite,
+      runs: [{ ...runV1, populationImpact: v1Impact }, runV2],
+      retests: [compareVersions({ before: runV1.journeys, after: runV2.journeys, intents: ['add_route'] })],
+    });
+
+    const report = await getReport(project.id);
+    expect(report.impactDelta).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    const retests = sectionOf(report, 'Changes and retest results');
+    expect(retests.list?.some((line) => line.startsWith('Projected household delta (V1 to V2):'))).toBe(true);
+
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(factsSent(sent[0]).impactDelta).toEqual(report.impactDelta);
+  });
+
+  it('never computes populationImpact or leaks CSV data for private-mode projects', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+
+    const suite = [stratifiedCitizen('CZ-ROW-0002', false, true)];
+    const project = await saveProject({
+      versions: twoVersions(),
+      suite,
+      runs: [makeRun(suite)],
+      population: { mode: 'private', fileName: 'rahsia.csv', rowCount: 1, mapping: {} },
+    });
+
+    const report = await getReport(project.id);
+    expect(report).not.toHaveProperty('populationImpact');
+    expect(report).not.toHaveProperty('impactDelta');
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const sentFacts = factsSent(sent[0]);
+    expect(sentFacts).not.toHaveProperty('populationImpact');
+    expect(sentFacts).not.toHaveProperty('impactDelta');
+    const everything = JSON.stringify(sent);
+    expect(everything).not.toContain('rahsia.csv');
+    expect(everything).not.toContain('Stratified Secret');
+    expect(everything).not.toContain('1234');
+  });
+
+  it('surfaces 10,000-profile statistical microsimulation count and methodological caveat in GET /report, ReportFacts, and BM summary', async () => {
+    const sent: ConverseCommandInput[] = [];
+    const bmMicrosimText = {
+      summary: 'Mikrosimulasi statistik ke atas 10000 profil sintetik OpenDOSM menganggarkan 400000 isi rumah (60%) Boleh menuntut di Sarawak; anggapan tertakluk kepada model populasi sintetik OpenDOSM.',
+      recommendations: ['Semak Fasal 10 bagi isi rumah yang Disekat.'],
+    };
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(bmMicrosimText); });
+
+    const suite = [
+      stratifiedCitizen('SWK-S1', true, false),
+      stratifiedCitizen('SWK-S2', false, true),
+    ];
+    const microsimImpact: PopulationImpact = {
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      totalHouseholds: 666_667,
+      statesIncluded: ['SWK'],
+      dataYear: 2024,
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+      overall: {
+        eligible: { pct: 60.0, households: 400_000, sampleCount: 6000 },
+        blocked: { pct: 25.0, households: 166_667, sampleCount: 2500 },
+        notCovered: { pct: 15.0, households: 100_000, sampleCount: 1500 },
+        unclear: { pct: 0, households: 0, sampleCount: 0 },
+      },
+      byState: [
+        {
+          state: 'SWK',
+          stateName: 'Sarawak',
+          totalHouseholds: 666_667,
+          sampleSize: DEFAULT_MICROSIM_COUNT,
+          outcomes: {
+            eligible: { pct: 60.0, households: 400_000, sampleCount: 6000 },
+            blocked: { pct: 25.0, households: 166_667, sampleCount: 2500 },
+            notCovered: { pct: 15.0, households: 100_000, sampleCount: 1500 },
+            unclear: { pct: 0, households: 0, sampleCount: 0 },
+          },
+        },
+      ],
+      vulnerableGroups: [],
+    };
+    const runV1: Run = { ...makeRun(suite, V1_MODEL), id: 'run-microsim', version: 1, populationImpact: microsimImpact };
+    const project = await saveProject({
+      pdfName: 'skas-2026.pdf',
+      versions: twoVersions(),
+      population: SWK,
+      suite,
+      runs: [runV1],
+      issues: [makeIssue()],
+    });
+
+    const report = await getReport(project.id);
+    expect(report.sections.map((s) => s.title)).toEqual(TITLES);
+    expect(report.populationImpact).toEqual(microsimImpact);
+
+    const tested = sectionOf(report, 'Who was tested');
+    expect(tested.list?.some((line) => line.includes('10,000 synthetic profiles'))).toBe(true);
+    expect(tested.list).toContain(MICROSIM_CAVEAT);
+
+    const limits = sectionOf(report, 'Limits of the evidence');
+    expect(limits.list).toContain(MICROSIM_CAVEAT);
+
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(sent).toHaveLength(1);
+    const sentFacts = factsSent(sent[0]);
+    expect(sentFacts.populationImpact?.sampleSize).toBe(10_000);
+    expect(sentFacts.populationImpact?.method).toBe('statistical_microsimulation');
+    expect(sentFacts.populationImpact?.caveat).toBe(MICROSIM_CAVEAT);
+    expect(sentFacts.limits).toContain(MICROSIM_CAVEAT);
   });
 });

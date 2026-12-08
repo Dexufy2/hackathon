@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { fixtureModel, type Issue, type IssueOutcome, type Project, type RetestResult } from '@civic/core';
+import { barrierViewOf, headlineOf, outcomesOf, remainingIssueIds, scorecardOf, targetedIssueIds } from './resultsFacts';
+
+const model = fixtureModel(['app']);
+
+function issue(id: string, clauseId: string, severity: Issue['severity'] = 'critical'): Issue {
+  return {
+    id, key: `${clauseId}:step:channel`, kind: 'no_route', severity, type: 'confirmed', title: id, clauseId, witnessIds: ['A'],
+    firstSeenVersion: 1, status: 'open', history: [{ version: 1, status: 'new' }],
+  };
+}
+
+const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+
+function project(change: Partial<Project> = {}): Project {
+  return {
+    id: 'p', name: 'p', createdAt: '', isExample: false, suite: [], runs: [], aiLog: [], approvals: [], retests: [],
+    issues: [issue('CZ-001', '10'), issue('CZ-002', '9'), issue('CZ-003', '4', 'medium')],
+    versions: [
+      { number: 1, model, editedClauseIds: [], confirmedAt: 'x' },
+      { number: 2, model, editedClauseIds: ['10', '9'], confirmedAt: 'y', amendments: [
+        { clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'r', edited: false },
+        { clauseId: '9', addressesIssueIds: ['CZ-002'], rationale: 'r', edited: false },
+      ] },
+    ],
+    ...change,
+  };
+}
+
+const outcome = (issueId: string, verdict: IssueOutcome['verdict'], severity: Issue['severity'] = 'critical'): IssueOutcome =>
+  ({ issueId, severity, verdict, basis: verdict === 'fixed' ? 'barrier_gone' : 'barrier_persists', witnessesBefore: 1, witnessesAfter: verdict === 'fixed' ? 0 : 1 });
+
+const result = (change: Partial<RetestResult> = {}): RetestResult => ({ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts, ...change });
+
+describe('resultsFacts', () => {
+  it('targets the issues the amendments address, else the issues on the changed clauses', () => {
+    expect(targetedIssueIds(project(), result())).toEqual(['CZ-001', 'CZ-002']);
+    const plain = project({ versions: [project().versions[0]!, { number: 2, model, editedClauseIds: ['4'], confirmedAt: 'y' }] });
+    expect(targetedIssueIds(plain, result())).toEqual(['CZ-003']);
+  });
+
+  it('headlines every critical issue resolved with no regressions as a success', () => {
+    const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'fixed'), outcome('CZ-003', 'open', 'medium')];
+    const headline = headlineOf(project(), result({ issueOutcomes: outcomes }), outcomes, { resolved: 2, remaining: 1, newIssues: 0, regressions: 0, remainingBySeverity: { critical: 0, medium: 1, low: 0 } });
+    expect(headline).toEqual({ title: 'Both critical issues resolved', detail: 'No regressions detected in evaluated scenarios.', tone: 'success' });
+  });
+
+  it('headlines a partial fix and a regression as a warning', () => {
+    const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
+    const headline = headlineOf(project(), result(), outcomes, { resolved: 1, remaining: 1, newIssues: 0, regressions: 2, remainingBySeverity: { critical: 1, medium: 0, low: 0 } });
+    expect(headline).toEqual({ title: '1 of 2 targeted issues resolved', detail: '2 regressions detected. Review them below.', tone: 'warning' });
+  });
+
+  it('works verdicts out from the transitions for a retest saved before verdicts existed', () => {
+    const legacy = result({
+      transitions: [{ citizenId: 'A', before: 'blocked', after: 'route_open', kind: 'fixed', issueKeyBefore: '10:step:channel' }],
+    });
+    expect(outcomesOf(project(), legacy).map((o) => [o.issueId, o.verdict])).toEqual([['CZ-001', 'fixed'], ['CZ-002', 'fixed'], ['CZ-003', 'fixed']]);
+    expect(remainingIssueIds([outcome('CZ-001', 'fixed'), outcome('CZ-002', 'regression'), outcome('CZ-003', 'unverified')])).toEqual(['CZ-002', 'CZ-003']);
+  });
+
+  it('compares test citizens against version 1 over the citizens both share', () => {
+    const first = result({ transitions: [
+      { citizenId: 'A', before: 'blocked', after: 'blocked', kind: 'still_broken' },
+      { citizenId: 'B', before: 'blocked', after: 'blocked', kind: 'still_broken' },
+    ] });
+    const latest = result({ fromVersion: 2, toVersion: 3, transitions: [
+      { citizenId: 'A', before: 'blocked', after: 'route_open', kind: 'fixed' },
+      { citizenId: 'B', before: 'blocked', after: 'blocked', kind: 'still_broken' },
+      { citizenId: 'C', before: 'route_open', after: 'route_open', kind: 'still_works' },
+    ] });
+    expect(barrierViewOf(project({ retests: [first, latest] }), latest)).toEqual({
+      kind: 'scenarios', comparison: { baselineVersion: 1, before: 2, after: 1, total: 2 },
+    });
+  });
+
+  it('builds the whole scorecard', () => {
+    const card = scorecardOf(project(), result({ issueOutcomes: [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')] }));
+    expect(card.summary).toMatchObject({ resolved: 1, remaining: 1 });
+    expect(card.remaining).toEqual(['CZ-002']);
+    expect(card.barriers).toBeUndefined();
+  });
+});

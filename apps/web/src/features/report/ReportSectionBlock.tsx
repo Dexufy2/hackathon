@@ -21,8 +21,8 @@ interface ReportSectionBlockProps {
 /** Draws one section: its numbered heading, then its text, list and table, framed when the AI wrote them. */
 export function ReportSectionBlock({ section, number, headingId, stale }: ReportSectionBlockProps) {
   return (
-    <section aria-labelledby={headingId} className="mt-9 snap-start scroll-mt-4 first:mt-0">
-      <h3 id={headingId} tabIndex={-1} className="text-section text-ink">
+    <section aria-labelledby={headingId} className="mt-9 first:mt-0">
+      <h3 id={headingId} tabIndex={-1} className="scroll-mt-[calc(var(--spacing-topbar)+1.5rem)] text-section text-ink">
         <span className="tabular-nums text-ink-muted">{number}</span> {section.title}
       </h3>
       <SectionBody section={section} headingId={headingId} stale={stale} />

@@ -34,7 +34,7 @@ describe('app', () => {
   it('lets the web app post', async () => {
     const res = await postForm('/api/projects/p-missing/policy', WEB_ORIGIN);
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'Please choose a PDF to upload.' });
+    expect(await res.json()).toEqual({ error: 'Please choose a policy file (.pdf, .docx, .txt, or .md) to upload.' });
     const bodyless = await app.request('/api/projects/p-missing/policy/confirm', { method: 'POST', headers: { origin: WEB_ORIGIN } });
     expect(bodyless.status).toBe(404);
   });

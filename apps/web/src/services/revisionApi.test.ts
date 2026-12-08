@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiUrl } from '@config/env';
-import { decideChange, retestVersion, startVersion } from './revisionApi';
+import { approveAmendments, decideChange, retestVersion, startAmendments, startVersion } from './revisionApi';
 
 const fetchMock = vi.fn<typeof fetch>();
 const EDIT = { edits: [{ clauseId: '10', newText: 'Acknowledge in the app or at a counter.' }], intents: ['add_route' as const] };
@@ -22,6 +22,11 @@ describe('revisionApi', () => {
     [
       'decideChange', () => decideChange('p1', 0, { citizenId: 'H5', decision: 'approve' }), '/api/projects/p1/retests/0/decide',
       { citizenId: 'H5', decision: 'approve' },
+    ],
+    ['startAmendments', () => startAmendments('p1', ['CZ-001', 'CZ-002']), '/api/projects/p1/amendments', { issueIds: ['CZ-001', 'CZ-002'] }],
+    [
+      'approveAmendments', () => approveAmendments('p1', { edits: EDIT.edits }), '/api/projects/p1/amendments/approve',
+      { edits: EDIT.edits },
     ],
   ] as const)('%s POSTs to its route', async (_name, call, path, body) => {
     expect(await call()).toEqual({ ok: true, data: { jobId: 'j-1' } });

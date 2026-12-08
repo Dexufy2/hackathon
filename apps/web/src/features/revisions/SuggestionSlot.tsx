@@ -6,6 +6,7 @@ import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { refineWords } from '@constants/copy';
 import { ProblemLine } from './ProblemLine';
+import { useRevealMotion } from './useRefineMotion';
 
 // Where "Suggest a wording" answers: while the AI writes, a quiet line in the Suggested-by-AI frame; when it fails, the
 // reason; when it arrives, the wording with its expected effect and tradeoff, and "Use this wording", "Edit it" and
@@ -34,25 +35,34 @@ interface SuggestionSlotProps {
 
 /** Shows the suggestion job's line, its failure, or the suggestion with its three choices. */
 export function SuggestionSlot({ clauseId, view, replacesTyping, onTake, onDismiss, className }: SuggestionSlotProps) {
+  const slotRef = useRef<HTMLDivElement>(null);
+  useRevealMotion(slotRef, `${view.status}:${view.suggestion?.at ?? ''}`, { fromY: -6, duration: 0.22 });
+
   if (view.status === 'running') {
     return (
-      <AiSuggestion className={className}>
-        <p role="status" className="flex items-start gap-2 text-table text-ink">
-          <Hourglass aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-          {refineWords.suggesting(clauseId)}
-        </p>
-      </AiSuggestion>
+      <div ref={slotRef} className={className}>
+        <AiSuggestion>
+          <p role="status" className="flex items-start gap-2 text-table text-ink">
+            <Hourglass aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-draft-violet animate-pulse" />
+            <span>{refineWords.suggesting(clauseId)}</span>
+          </p>
+        </AiSuggestion>
+      </div>
     );
   }
   if (view.status === 'failed') {
     return (
-      <ProblemLine live className={className}>
-        {view.error}
-      </ProblemLine>
+      <div ref={slotRef} className={className}>
+        <ProblemLine live>{view.error}</ProblemLine>
+      </div>
     );
   }
   if (view.status !== 'shown' || !view.suggestion) return null;
-  return <ShownSuggestion suggestion={view.suggestion} replacesTyping={replacesTyping} onTake={onTake} onDismiss={onDismiss} className={className} />;
+  return (
+    <div ref={slotRef} className={className}>
+      <ShownSuggestion suggestion={view.suggestion} replacesTyping={replacesTyping} onTake={onTake} onDismiss={onDismiss} />
+    </div>
+  );
 }
 
 interface ShownSuggestionProps extends Pick<SuggestionSlotProps, 'replacesTyping' | 'onTake' | 'onDismiss' | 'className'> {

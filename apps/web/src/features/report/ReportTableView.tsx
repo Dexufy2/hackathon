@@ -14,31 +14,33 @@ interface ReportTableViewProps {
   labelledBy: string;
 }
 
-/** Draws a report table with a header row, plain text cells, and outcome signs beside outcome words. */
+/** Draws a report table inside a horizontally safe wrapper on screen, expanding fully in print. */
 export function ReportTableView({ table, labelledBy }: ReportTableViewProps) {
   return (
-    <table aria-labelledby={labelledBy} className="mt-3 w-full border-collapse border border-hairline text-left text-table">
-      <thead>
-        <tr>
-          {table.columns.map((column, index) => (
-            <th key={index} scope="col" className="border-b border-hairline bg-subtle px-2.5 py-2 align-bottom font-semibold text-ink-muted">
-              <ColumnName text={column} />
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {table.rows.map((row, rowIndex) => (
-          <tr key={rowIndex} className="border-b border-hairline last:border-b-0">
-            {row.map((cell, cellIndex) => (
-              <td key={cellIndex} className="px-2.5 py-2 align-top text-ink">
-                <CellText text={cell} />
-              </td>
+    <div className="report-table-wrap mt-3 overflow-x-auto">
+      <table aria-labelledby={labelledBy} className="w-full border-collapse border border-hairline text-left text-table">
+        <thead>
+          <tr>
+            {table.columns.map((column, index) => (
+              <th key={index} scope="col" className="border-b border-hairline bg-subtle px-2.5 py-2 align-bottom font-semibold text-ink-muted">
+                <ColumnName text={column} />
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={rowIndex} className="border-b border-hairline last:border-b-0">
+              {row.map((cell, cellIndex) => (
+                <td key={cellIndex} className="px-2.5 py-2 align-top text-ink">
+                  <CellText text={cell} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

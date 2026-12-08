@@ -76,21 +76,24 @@ afterEach(() => {
 });
 
 describe('PopulationRoute', () => {
-  it('starts from the saved places, shows their figures, and sets the top bar line', async () => {
+  it('starts from the saved places, shows their profile, and leaves the top bar on the policy check\'s name', async () => {
     const { context } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
-    expect(screen.getByRole('button', { name: /Sarawak/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(await screen.findByText('About 5 in 10 households here earn under RM4,670 a month')).toBeInTheDocument();
-    expect(screen.getByText('656,300 households')).toBeInTheDocument();
-    expect(context.setStatusLine).toHaveBeenCalledWith('Choose who to test');
+    expect(screen.getByRole('button', { name: 'Sarawak' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('checkbox', { name: 'Sarawak' })).toBeChecked();
+    const share = await screen.findByText('Households earning under RM4,670 a month');
+    expect(share.closest('[data-figure]')).toHaveTextContent('About 46% to 47%');
+    expect(share.closest('[data-figure]')).toHaveTextContent('301,898 to 308,461 households');
+    expect(screen.getByText('Households').closest('[data-figure]')).toHaveTextContent('656,300');
+    expect(context.setStatusLine).toHaveBeenCalledWith(null);
   });
 
   it('saves the chosen places, starts the run, reloads the project, then opens Test', async () => {
     const { reload } = openPopulation(project());
-    await userEvent.click(screen.getByRole('button', { name: 'East' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'East Malaysia' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
 
     expect(await screen.findByText('Test screen for job-1')).toBeInTheDocument();
-    expect(choosePublicStates).toHaveBeenCalledWith('p1', ['LBN', 'SBH', 'SWK']);
+    expect(choosePublicStates).toHaveBeenCalledWith('p1', ['SBH', 'SWK', 'LBN']);
     expect(startTestRun).toHaveBeenCalledWith('p1');
     const order = [vi.mocked(choosePublicStates), vi.mocked(startTestRun), reload].map((mock) => mock.mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => (a ?? 0) - (b ?? 0)));
@@ -99,19 +102,19 @@ describe('PopulationRoute', () => {
   it('shows the server\'s words when the run can\'t start, stays on Population, and reloads the places it saved', async () => {
     vi.mocked(startTestRun).mockResolvedValue({ ok: false, error: 'The AI budget is used up: USD 1.00 of USD 1.00 spent. Raise the limit to test again.' });
     const { reload } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The AI budget is used up: USD 1.00 of USD 1.00 spent. Raise the limit to test again.');
     expect(choosePublicStates).toHaveBeenCalledWith('p1', ['SWK']);
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(screen.queryByText(/Test screen/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start testing' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toBeEnabled();
   });
 
   it('starts no run when the chosen places can\'t be saved, and shows why', async () => {
     vi.mocked(choosePublicStates).mockResolvedValue({ ok: false, error: 'Choose at least one state.' });
     const { reload } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose at least one state.');
     expect(startTestRun).not.toHaveBeenCalled();
@@ -121,10 +124,10 @@ describe('PopulationRoute', () => {
   it('asks first when the project already has test citizens from a run', async () => {
     const citizen: Citizen = { id: 'CZ-1', name: 'Aminah', story: '', facts: [], origin: 'pairwise', round: 1, createdInVersion: 1 };
     openPopulation(project({ population: { mode: 'public', states: ['SWK'] }, suite: [citizen] }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
     expect(startTestRun).not.toHaveBeenCalled();
-    const question = screen.getByRole('group', { name: 'This replaces the test citizens from the last run. Citizens you added stay.' });
-    await userEvent.click(within(question).getByRole('button', { name: 'Start testing' }));
+    const question = screen.getByRole('group', { name: 'This replaces the test citizens from the last run.' });
+    await userEvent.click(within(question).getByRole('button', { name: 'Start simulation' }));
     expect(await screen.findByText('Test screen for job-1')).toBeInTheDocument();
   });
 
@@ -137,7 +140,7 @@ describe('PopulationRoute', () => {
     vi.mocked(mapPrivateColumns).mockResolvedValue({ ok: true, data: summary });
     const { reload } = openPopulation(project());
 
-    await userEvent.click(screen.getByRole('radio', { name: /Our own list/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Upload custom population/ }));
     const file = new File(['Nama,Pendapatan\nAminah,3900'], 'households.csv', { type: 'text/csv' });
     await userEvent.upload(document.querySelector('input[type="file"]') as HTMLInputElement, file);
 
@@ -146,14 +149,14 @@ describe('PopulationRoute', () => {
     expect(checkPrivateColumns).toHaveBeenLastCalledWith('p1', { Pendapatan: 'householdIncome' });
     expect(mapPrivateColumns).not.toHaveBeenCalled();
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
-    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Press Use this list first.');
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toHaveAccessibleDescription('Press Use this list first.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Use this list' }));
     expect(await screen.findByText('This list is in use.')).toBeInTheDocument();
     expect(mapPrivateColumns).toHaveBeenCalledExactlyOnceWith('p1', { Pendapatan: 'householdIncome' });
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Start testing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
     expect(await screen.findByText('Test screen for job-1')).toBeInTheDocument();
     expect(choosePublicStates).not.toHaveBeenCalled();
   });
@@ -161,19 +164,19 @@ describe('PopulationRoute', () => {
   it('checks a list saved on an earlier visit again on arrival, saving nothing, and only then says it is in use', async () => {
     vi.mocked(checkPrivateColumns).mockResolvedValue({ ok: true, data: { rowCount: 1240, accepted: 1240, rejected: [], missingByColumn: {} } });
     openPopulation(project({ population: SAVED_LIST }));
-    expect(screen.getByRole('radio', { name: /Our own list/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Upload custom population/ })).toBeChecked();
     expect(screen.getByText('Checking 1,240 rows')).toBeInTheDocument();
     expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Wait for the check to finish.');
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toHaveAccessibleDescription('Wait for the check to finish.');
 
     expect(await screen.findByText('1,240 rows. All of them can be used')).toBeInTheDocument();
     expect(screen.getByText('This list is in use.')).toBeInTheDocument();
     expect(checkPrivateColumns).toHaveBeenCalledWith('p1', { pendapatan: 'householdIncome' });
     expect(mapPrivateColumns).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Start testing' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toBeEnabled();
   });
 
-  it('never calls a saved list with no usable rows in use, and holds Start testing back', async () => {
+  it('never calls a saved list with no usable rows in use, and holds Start simulation back', async () => {
     vi.mocked(checkPrivateColumns).mockResolvedValue({
       ok: true, data: { rowCount: 2, accepted: 0, rejected: [{ row: 1, reason: 'Household income is blank.' }, { row: 2, reason: 'Household income is blank.' }], missingByColumn: {} },
     });
@@ -182,8 +185,8 @@ describe('PopulationRoute', () => {
     expect(await screen.findByText("2 rows. 2 rows can't be used")).toBeInTheDocument();
     expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use this list' })).toHaveAccessibleDescription('None of these rows can be used. Check what each column holds.');
-    expect(screen.getByRole('button', { name: 'Start testing' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('None of these rows can be used. Check what each column holds.');
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toHaveAccessibleDescription('None of these rows can be used. Check what each column holds.');
   });
 
   it('keeps a saved list\'s column on show when it is set to Not used', async () => {
@@ -236,14 +239,14 @@ describe('PopulationRoute', () => {
     openPopulation(project({ population: SAVED_LIST }));
     await screen.findByText('This list is in use.');
 
-    await userEvent.click(screen.getByRole('radio', { name: /Public data/ }));
-    await userEvent.click(within(screen.getByRole('group', { name: 'Switch to Public data?' })).getByRole('button', { name: 'Switch to Public data' }));
-    expect(screen.getByRole('radio', { name: /Public data/ })).toHaveFocus();
-    await userEvent.click(screen.getByRole('radio', { name: /Our own list/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Official DOSM data/ }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Switch to official DOSM data?' })).getByRole('button', { name: 'Switch to official DOSM data' }));
+    expect(screen.getByRole('radio', { name: /Official DOSM data/ })).toHaveFocus();
+    await userEvent.click(screen.getByRole('radio', { name: /Upload custom population/ }));
 
     expect(screen.getByText('households.csv')).toBeInTheDocument();
     expect(screen.queryByText('This list is in use.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start testing' })).toHaveAccessibleDescription('Press Use this list first.');
+    expect(screen.getByRole('button', { name: 'Start simulation' })).toHaveAccessibleDescription('Press Use this list first.');
   });
 
   it('shows the locked line, and reads no figures, until the reading is confirmed', async () => {

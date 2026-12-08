@@ -3,7 +3,10 @@ import { fixtureModel, type Clause, type PolicyRule, type Question } from '@civi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../config/env.js';
 import { setSendForTests } from '../bedrockService.js';
+import { proposeFix } from './fixProposer.js';
 import { applyAnswers, readClauses, rereadClauses } from './policyReader.js';
+import { writeReport } from './reportWriter.js';
+import { proposeEdgeCases } from './testArchitect.js';
 
 /** Builds a Converse reply whose only content is one tool call with the given input. */
 function reply(input: unknown): ConverseCommandOutput {
@@ -13,9 +16,17 @@ function reply(input: unknown): ConverseCommandOutput {
   };
 }
 
-/** Reads the system and user prompt text out of a Converse input. */
+/** Reads the system text and combined user content text out of a Converse input. */
 function promptsOf(input: ConverseCommandInput): { system: string; prompt: string } {
-  return { system: input.system?.[0]?.text ?? '', prompt: input.messages?.[0]?.content?.[0]?.text ?? '' };
+  const system = (input.system ?? [])
+    .filter((b) => 'text' in b && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n');
+  const prompt = (input.messages?.[0]?.content ?? [])
+    .filter((b) => 'text' in b && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n\n');
+  return { system, prompt };
 }
 
 const CHUNK: Clause[] = [
@@ -27,22 +38,35 @@ const DEFINITIONS: Clause[] = [{ id: '1', page: 1, text: '1. Interpretation: hou
 describe('readClauses', () => {
   afterEach(() => { setSendForTests(); });
 
-  it('asks the reasoning model with 6000 max tokens, the title, the definitions and every clause', async () => {
+  it('asks the fast Haiku 4.5 model with 8192 max tokens, prompt caching on system/tools/definitions, and bilingual rules', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);
     const r = await readClauses(CHUNK, { title: 'SKAS 2026', definitions: DEFINITIONS });
     expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] } } });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
-    expect(input.modelId).toBe(config.models.reasoning);
-    expect(input.inferenceConfig).toEqual({ maxTokens: 6000 });
-    const { system, prompt } = promptsOf(input);
+    expect(input.modelId).toBe(config.models.fast);
+    expect(input.inferenceConfig).toEqual({ maxTokens: 8192 });
+
+    // Verify Bedrock prompt caching cachePoints on system, tool schema, and static context prefix
+    expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.toolConfig?.tools?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content).toHaveLength(3);
+    expect(input.messages?.[0]?.content?.[0]?.text).toContain('SKAS 2026');
+    expect(input.messages?.[0]?.content?.[0]?.text).toContain('household means people living together');
+    expect(input.messages?.[0]?.content?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content?.[2]?.text).toContain('Clause 4');
+    expect(input.messages?.[0]?.content?.[2]?.text).toContain('RM5,000 or below');
+    expect(input.messages?.[0]?.content?.[2]?.text).toContain('Clause 7');
+
+    // Verify English-output / verbatim-original-quote language contract and hard rules
+    const { system } = promptsOf(input);
     expect(system).toMatch(/every clause ID/i);
     expect(system).toMatch(/word for word/i);
     expect(system).toMatch(/never invent a clause number/i);
     expect(system).toMatch(/ask a question/i);
-    for (const text of ['SKAS 2026', 'household means people living together', 'Clause 4', 'RM5,000 or below', 'Clause 7']) {
-      expect(prompt).toContain(text);
-    }
+    expect(system).toMatch(/Bahasa Melayu/i);
+    expect(system).toMatch(/plain English/i);
+    expect(system).toMatch(/original language/i);
   });
 
   it('reports a failed but billed attempt through onSpend', async () => {
@@ -65,7 +89,7 @@ describe('applyAnswers', () => {
     { id: 'Q2', clauseId: '4', text: 'Is the income limit per household?', answer: { kind: 'confirm' } },
   ];
 
-  it('returns only the answered clauses and marks the rules the answers changed as the officer\'s', async () => {
+  it('returns only the answered clauses, enables system caching, and marks changed rules as officer', async () => {
     const changedStep = { ...stepRule, channels: ['app', 'counter'] };
     const strayRule = { ...incomeRule, id: 'R99', clauseId: '99' };
     const send = vi.fn().mockResolvedValue(reply({
@@ -80,7 +104,14 @@ describe('applyAnswers', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.data.data.rules.map((rule) => [rule.id, rule.source])).toEqual([['R10', 'officer'], ['R4', 'document']]);
     expect(r.data.data.readings.map((reading) => reading.clauseId)).toEqual(['10']);
-    const { prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.modelId).toBe(config.models.fast);
+    expect(input.inferenceConfig).toEqual({ maxTokens: 3500 });
+    expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.toolConfig?.tools?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    const { system, prompt } = promptsOf(input);
+    expect(system).toMatch(/Bahasa Melayu/i);
+    expect(system).toMatch(/plain English/i);
     expect(prompt).toContain('Yes, at any authorised counter too.');
     expect(prompt).toContain('Clause 10');
   });
@@ -106,14 +137,16 @@ describe('rereadClauses', () => {
   const model = fixtureModel(['app']);
   const edited: Clause[] = [{ id: '10', page: 2, text: 'The recipient must acknowledge the SKAS claim request once at an authorised counter.' }];
 
-  it('asks the reasoning model with 6000 max tokens to read only the edited clauses, with the rest of the policy as context', async () => {
+  it('asks the fast Haiku 4.5 model with 8192 max tokens and prompt caching to read only the edited clauses', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);
     const r = await rereadClauses(model, edited);
     expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] }, call: { purpose: 'policy rereading' } } });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
-    expect(input.modelId).toBe(config.models.reasoning);
-    expect(input.inferenceConfig).toEqual({ maxTokens: 6000 });
+    expect(input.modelId).toBe(config.models.fast);
+    expect(input.inferenceConfig).toEqual({ maxTokens: 8192 });
+    expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
+    expect(input.messages?.[0]?.content?.[1]).toEqual({ cachePoint: { type: 'default' } });
     const { system, prompt } = promptsOf(input);
     expect(system).toMatch(/every clause ID/i);
     expect(system).toMatch(/word for word/i);
@@ -132,5 +165,72 @@ describe('rereadClauses', () => {
     const r = await rereadClauses(model, edited, onSpend);
     expect(r).toMatchObject({ ok: false, kind: 'invalid_output' });
     expect(onSpend).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('reasoning tier regression guard', () => {
+  afterEach(() => { setSendForTests(); });
+
+  it('keeps testArchitect, fixProposer, and reportWriter strictly on Sonnet 4.6 (reasoning tier)', async () => {
+    const model = fixtureModel(['app']);
+    const send = vi.fn()
+      .mockResolvedValueOnce(reply({ citizens: [] }))
+      .mockResolvedValueOnce(reply({
+        clauseId: '10',
+        newText: 'The recipient may acknowledge via app or authorised counter.',
+        expectedEffect: 'Helps people without smartphone access.',
+        tradeoff: 'Adds counter verification workload.',
+        suggestedIntents: ['add_route'],
+      }))
+      .mockResolvedValueOnce(reply({
+        summary: 'Ujian dijalankan ke atas 10 warganegara.',
+        recommendations: ['Semak Fasal 10 untuk menambah saluran kaunter.'],
+      }));
+    setSendForTests(send);
+
+    const arch = await proposeEdgeCases({
+      model,
+      factors: [{ key: 'appAccess', levels: ['yes', 'no'], measurable: { yes: true, no: true } }],
+      uncovered: [],
+      issues: [],
+      existing: [],
+    });
+    expect(arch.ok).toBe(true);
+
+    const fix = await proposeFix({
+      model,
+      issue: {
+        id: 'CZ-001',
+        key: '10:no_route',
+        title: 'No counter route',
+        clauseId: '10',
+        severity: 'critical',
+        kind: 'no_route',
+        type: 'confirmed',
+        status: 'open',
+        firstSeenVersion: 1,
+        history: [{ version: 1, status: 'open' }],
+        witnessIds: ['c1'],
+      },
+    });
+    expect(fix.ok).toBe(true);
+
+    const report = await writeReport({
+      versions: [{ number: 1, confirmed: true, changes: [], clausesChanged: [] }],
+      evidence: { version: 1, citizensTested: 10, outcomes: { eligible: 8, blocked: 2 } },
+      coverage: null,
+      clausesNotTested: [],
+      issues: [{ id: 'CZ-001', title: 'No counter route', clauseId: '10', severity: 'high', status: 'open', peopleAffected: 2 }],
+      retests: [],
+      dataSources: ['DOSM'],
+      approvals: [],
+      limits: [],
+    });
+    expect(report.ok).toBe(true);
+
+    expect(send).toHaveBeenCalledTimes(3);
+    for (const [input] of send.mock.calls as [ConverseCommandInput][]) {
+      expect(input.modelId).toBe(config.models.reasoning);
+    }
   });
 });

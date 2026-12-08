@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
@@ -11,16 +12,18 @@ import { jumpToSection, numberSections } from './reportFormat';
 import { ReportPaper, type SummaryJobView } from './ReportPaper';
 import './print.css';
 
-// The Report step: a readable A4 report with a contents rail, an AI-written summary, and Save as PDF through the
-// browser's print. It is presentational: the report, the summary job's state and the callbacks arrive as props, and
-// ReportRoute fetches them. Two columns fill the panel area, Contents 264 and Paper 880 (224 and 812 at 1280); only the
-// contents list and the sheet scroll.
+// The Report step: a readable A4 report with a sticky contents & actions rail, an AI-written summary, and Save as PDF
+// through the browser's print. Presentational: the report, summary job state and callbacks arrive as props from
+// ReportRoute. On wide screens Contents sits sticky beside the naturally scrolling A4 sheet; on narrower screens it
+// stacks cleanly above.
 
 /** The report as the screen needs it; the API's Report also carries stale, which a test may leave out. */
 export interface ReportView {
   sections: ReportSection[];
   writtenAt?: string;
   stale?: boolean;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
 }
 
 export interface ReportScreenProps {
@@ -46,7 +49,7 @@ export interface ReportScreenProps {
 }
 
 const IDLE: SummaryJobView = { status: 'idle' };
-const GRID = 'grid h-full min-h-0 grid-cols-[224px_minmax(0,1fr)] gap-gutter design:grid-cols-[264px_minmax(0,1fr)]';
+const GRID = 'grid grid-cols-1 items-start gap-6 split:grid-cols-[minmax(0,1fr)_224px] split:gap-8 design:grid-cols-[minmax(0,1fr)_248px]';
 
 /** Shows the report screen in its state: locked, loading, failed to load, or the contents beside the A4 sheet. */
 export function ReportScreen(props: ReportScreenProps) {
@@ -83,11 +86,22 @@ function LoadedReport({
   const stale = report.stale ?? false;
   const writing = starting || job.status === 'running';
   const actions = <ReportActions written={report.writtenAt !== undefined} stale={stale} writing={writing} onWrite={() => onWrite?.()} />;
-  const sheet = { sections, projectName, versionNumber, writtenAt: report.writtenAt, stale };
+  const sheet = {
+    sections,
+    projectName,
+    versionNumber,
+    writtenAt: report.writtenAt,
+    stale,
+    populationImpact: report.populationImpact,
+    impactDelta: report.impactDelta,
+  };
   return (
-    <div className={GRID}>
-      <ReportContents sections={sections} actions={actions} />
-      <ReportPaper sheet={sheet} job={job} startError={startError} />
+    <div className="flex flex-col gap-5">
+      {actions}
+      <div className={GRID}>
+        <ReportContents sections={sections} />
+        <ReportPaper sheet={sheet} job={job} startError={startError} />
+      </div>
     </div>
   );
 }
@@ -96,11 +110,11 @@ function LoadedReport({
 function LoadingReport() {
   return (
     <div className={GRID}>
-      <Pane header={<h2 className="text-title text-ink">{reportWords.contents}</h2>}>
-        <LoadingRows rows={5} />
-      </Pane>
       <Pane header={<p className="text-meta text-ink-muted">{reportWords.preview}</p>}>
         <LoadingRows />
+      </Pane>
+      <Pane header={<h2 className="text-title text-ink">{reportWords.contents}</h2>}>
+        <LoadingRows rows={5} />
       </Pane>
     </div>
   );

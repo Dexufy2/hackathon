@@ -19,7 +19,7 @@ async function transact(command: TransactWriteCommand) {
   }
 }
 
-// Integer microdollars avoid floating point comparisons in DynamoDB. A missing reply keeps its reservation.
+// Integer microdollars avoid floating point comparisons in DynamoDB. Settlement refunds unused or failed reservations.
 export async function reserveSpend(micros: number) {
   const operation = identity.getStore()?.operation;
   if (!operation) throw new Error('Missing spend scope');
@@ -43,10 +43,21 @@ export async function reserveSpend(micros: number) {
     throw cause;
   }
   const settlementId = randomUUID();
+  let settled = false;
+  let settling: Promise<void> | undefined;
   return ok(async (actual: number) => {
-    await transact(new TransactWriteCommand({ ClientRequestToken: settlementId, TransactItems: accounts.map(({ Key }) => ({
-      Update: { TableName, Key, UpdateExpression: 'ADD micros :delta', ExpressionAttributeValues: { ':delta': actual - micros } },
-    })) }));
+    if (settled) return;
+    if (settling) return settling;
+    const clampedActual = Math.max(0, Math.ceil(actual));
+    const delta = clampedActual - micros;
+    settling = transact(new TransactWriteCommand({ ClientRequestToken: settlementId, TransactItems: accounts.map(({ Key }) => ({
+      Update: { TableName, Key, UpdateExpression: 'ADD micros :delta', ExpressionAttributeValues: { ':delta': delta } },
+    })) })).then(() => {
+      settled = true;
+    }).finally(() => {
+      settling = undefined;
+    });
+    return settling;
   });
 }
 

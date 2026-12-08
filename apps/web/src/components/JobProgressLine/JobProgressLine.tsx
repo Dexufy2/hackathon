@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { CircleCheck, Hourglass, OctagonAlert } from 'lucide-react';
+import { CircleCheck, LoaderCircle, OctagonAlert } from 'lucide-react';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { jobWords, stopJobWords } from '@constants/copy';
@@ -73,6 +73,11 @@ export function JobProgressLine(props: JobProgressLineProps) {
         )}
         {actions && <div className="flex flex-none flex-wrap items-center gap-2">{actions}</div>}
       </div>
+      {status === 'running' && (
+        <div aria-hidden="true" className="civic-progress-track mt-2">
+          <div className="civic-progress-bar" />
+        </div>
+      )}
       {canStop && (
         <InlineConfirm
           id={confirmId}
@@ -102,8 +107,8 @@ function LineContent({ status, last, runningText, doneText, failedText }: LinePr
   if (status === 'running') {
     return (
       <>
-        <Hourglass aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-        <span className="min-w-0 text-ink">{last?.type === 'progress' ? last.message : runningText}</span>
+        <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin text-signboard" />
+        <span className="min-w-0 font-medium text-ink">{last?.type === 'progress' ? last.message : runningText}</span>
       </>
     );
   }

@@ -3,19 +3,17 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import gsap from 'gsap';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { motionQueries } from '@constants/theme';
 import { InlineConfirm } from './InlineConfirm';
 
-// jsdom has no matchMedia, and GSAP's matchMedia needs one: answer as a browser with full or reduced motion would.
 const realMatchMedia = window.matchMedia;
 
-/** Makes window.matchMedia match only the given motion query. */
-function stubMotion(mode: 'full' | 'reduced'): void {
+/** Simulates a browser reporting prefers-reduced-motion: reduce. */
+function stubOsReducedMotion(): void {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     writable: true,
     value: (query: string) => ({
-      matches: query === motionQueries[mode],
+      matches: query === '(prefers-reduced-motion: reduce)',
       media: query,
       onchange: null,
       addListener: () => {},
@@ -154,7 +152,6 @@ describe('InlineConfirm', () => {
   });
 
   it('slides in over 200 ms when it opens, and not when it first renders open', async () => {
-    stubMotion('full');
     const fromTo = vi.spyOn(gsap, 'fromTo');
     render(<InlineConfirm open title="Stop?" confirmLabel="Stop" tone="default" onConfirm={() => {}} onCancel={() => {}} />);
     expect(fromTo).not.toHaveBeenCalled();
@@ -166,14 +163,13 @@ describe('InlineConfirm', () => {
     expect(fromTo).toHaveBeenCalledWith(panel, { opacity: 0, y: -8 }, expect.objectContaining({ opacity: 1, y: 0, duration: 0.2, ease: 'power2.out' }));
   });
 
-  it('jumps straight to the end state under reduced motion', async () => {
-    stubMotion('reduced');
+  it('always plays full motion even when the browser reports prefers-reduced-motion: reduce', async () => {
+    stubOsReducedMotion();
     const fromTo = vi.spyOn(gsap, 'fromTo');
-    const set = vi.spyOn(gsap, 'set');
     const user = userEvent.setup();
     render(<Harness />);
     await user.click(screen.getByRole('button', { name: 'Mark fixed' }));
-    expect(fromTo).not.toHaveBeenCalled();
-    expect(set).toHaveBeenCalledWith(screen.getByRole('group'), expect.objectContaining({ opacity: 1, y: 0 }));
+    const panel = screen.getByRole('group', { name: 'Mark CZ-001 fixed?' });
+    expect(fromTo).toHaveBeenCalledWith(panel, { opacity: 0, y: -8 }, expect.objectContaining({ opacity: 1, y: 0, duration: 0.2, ease: 'power2.out' }));
   });
 });

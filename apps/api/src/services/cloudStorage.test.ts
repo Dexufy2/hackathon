@@ -131,3 +131,23 @@ it('reserves all three budgets atomically, reconciles reported usage and fails c
   send.mockRejectedValueOnce(new TransactionCanceledException({ $metadata: {}, message: 'conditional', CancellationReasons: [{ Code: 'ConditionalCheckFailed' }] }));
   expect(await as('alice', () => budget.reserveSpend(250_000))).toMatchObject({ ok: false, kind: 'budget' });
 });
+
+it('makes settlement idempotent in JS and refunds 100% when settled to 0', async () => {
+  const send = vi.mocked(cloud.db.send).mockImplementation(async () => ({}));
+  const result = await as('alice', () => budget.reserveSpend(180_000));
+  if (!result.ok) throw new Error(result.error);
+  const callsAfterReserve = send.mock.calls.length;
+
+  await result.data(0);
+  expect(send.mock.calls.length).toBe(callsAfterReserve + 1);
+  const refundTx = send.mock.calls.at(-1)![0] as TransactWriteCommand;
+  expect(refundTx.input.TransactItems).toHaveLength(3);
+  for (const op of refundTx.input.TransactItems!) {
+    expect(op.Update?.ExpressionAttributeValues).toEqual({ ':delta': -180_000 });
+  }
+
+  // Calling settle a second time is a no-op and never double-refunds.
+  await result.data(0);
+  await result.data(50_000);
+  expect(send.mock.calls.length).toBe(callsAfterReserve + 1);
+});

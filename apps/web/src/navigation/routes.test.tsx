@@ -90,32 +90,59 @@ afterEach(() => {
 });
 
 describe('routes', () => {
-  it('opens Home with no project: Prepare ready, the rest locked, and the spend pill', async () => {
+  it('opens Home with no project: Workspace nav with Dashboard current, no Steps nav, no policy pill, and the spend pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeInTheDocument();
-    expect(screen.getByText('No project open')).toBeInTheDocument();
-    expect(screen.getByText('No policy yet')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.queryByText('Step 1 of 7')).not.toBeInTheDocument();
+    expect(screen.queryByText('No policy check open')).not.toBeInTheDocument();
+    expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Steps' })).not.toBeInTheDocument();
+    const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
+    expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('href', '/new');
     // Home's own screen renders inside the shell's main region.
     await screenInMain();
-    expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Locked. Confirm the reading to unlock')).toBeInTheDocument();
-    expect(await within(screen.getByRole('banner')).findByText(/Spent so far/)).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect((await within(screen.getByRole('banner')).findByText(/Spent so far/)).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+  });
+
+  it('opens /new with Workspace nav marking New Policy Check current, and no policy pill', async () => {
+    openAt('/new');
+    expect(await screen.findByRole('heading', { level: 1, name: 'New Policy Check' })).toBeInTheDocument();
+    const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
+    expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('aria-current', 'page');
+    expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Steps' })).not.toBeInTheDocument();
+    await screenInMain();
+  });
+
+  it('renders Back to Workspace link, full policy check name, and StepNav inside /projects/:id/*', async () => {
+    openAt('/projects/p1/prepare');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Review policy interpretation' })).toBeInTheDocument();
+    const rail = screen.getByRole('link', { name: 'Back to Workspace' }).closest('[data-surface="rail"]') as HTMLElement;
+    expect(rail).not.toBeNull();
+    expect(within(rail).getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute('href', '/');
+    expect(within(rail).getByText('Open policy check')).toBeInTheDocument();
+    expect(await within(rail).findByText('SKAS 2026')).toBeInTheDocument();
+    expect(within(rail).getByRole('navigation', { name: 'Steps' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Workspace' })).not.toBeInTheDocument();
+    await screenInMain();
   });
 
   it('sends a bare project URL to the first step left to do, skipping locked ones', async () => {
     const router = openAt('/projects/p1');
     expect(await screen.findByRole('heading', { level: 1, name: 'Report' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/projects/p1/report');
-    expect(screen.getByRole('link', { name: 'Report You are here' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('link', { name: 'Report Active' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 1');
     await screenInMain();
   });
 
   it('opens a chosen issue on the Issues step', async () => {
     openAt('/projects/p1/issues/CZ-001');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Policy issues' })).toBeInTheDocument();
     await screenInMain();
-    expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('href', '/projects/p1/issues');
+    expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(screen.getByText('Locked. Find an issue to unlock')).toBeInTheDocument();
   });
 
@@ -132,16 +159,17 @@ describe('routes', () => {
     expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
     expect(within(main).getByRole('heading', { level: 2, name: 'Issue CZ-002' })).toBeInTheDocument();
     expect(within(main).getByRole('list', { name: '2 issues' })).toBe(list);
-    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Issues You are here' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('heading', { level: 1, name: 'Policy issues' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('aria-current', 'step');
   });
 
   it.each([
-    ['/', 'Test a policy before it reaches people'],
-    ['/projects/p1/prepare', 'Prepare'],
-    ['/projects/p1/population', 'Population'],
-    ['/projects/p1/issues', 'Issues'],
-    ['/projects/p1/issues/CZ-001', 'Issues'],
+    ['/', 'Dashboard'],
+    ['/new', 'New Policy Check'],
+    ['/projects/p1/prepare', 'Review policy interpretation'],
+    ['/projects/p1/population', 'Define your test population'],
+    ['/projects/p1/issues', 'Policy issues'],
+    ['/projects/p1/issues/CZ-001', 'Policy issues'],
     ['/projects/p1/report', 'Report'],
   ])('renders %s inside the shell, under the top bar’s %s', async (url, title) => {
     openAt(url);
@@ -152,21 +180,21 @@ describe('routes', () => {
 
   it('renders the Test screen inside the shell once it has asked for the running test', async () => {
     openAt('/projects/p1/test');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Test' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Simulation overview' })).toBeInTheDocument();
     const main = await screen.findByRole('main');
-    expect(await within(main).findByRole('heading', { level: 2, name: 'Progress' })).toBeInTheDocument();
+    expect(await within(main).findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/api/projects/p1/runs/current'))).toBe(true);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
   it.each([
-    ['/projects/p1/refine', 'Refine', 'Locked. Find an issue to unlock'],
-    ['/projects/p1/retest', 'Retest', 'Locked. Change a clause to unlock'],
-  ])('renders the locked step %s inside the shell, with the rail saying what unlocks it', async (url, title, unlockLine) => {
+    ['/projects/p1/refine', 'Review proposed amendments', 'Locked. Find an issue to unlock'],
+    ['/projects/p1/retest', 'Policy improvement results', 'Locked. Change a clause to unlock'],
+  ])('renders the locked step %s inside the shell, with the rail tooltip saying what unlocks it', async (url, title, unlockLine) => {
     openAt(url);
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
     await screenInMain();
-    expect(within(screen.getByRole('navigation')).getByText(unlockLine)).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation')).getByRole('tooltip', { hidden: true, name: unlockLine })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
@@ -174,13 +202,13 @@ describe('routes', () => {
     projectAnswer = { status: 404, body: { error: 'This project no longer exists.' } };
     openAt('/projects/p1/test');
     expect(await screen.findByText('This project no longer exists.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go back to your tests' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Go back to your policy checks' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('link', { name: /Prepare/ })).not.toBeInTheDocument();
     projectAnswer = { status: 200, body: testedProject() };
     await act(async () => screen.getByRole('button', { name: 'Try again' }).click());
     const main = screen.getByRole('main');
-    expect(await within(main).findByRole('heading', { level: 2, name: 'Progress' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Test' })).toBeInTheDocument();
+    expect(await within(main).findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Simulation overview' })).toBeInTheDocument();
   });
 
   it('sends an unknown URL home', () => {

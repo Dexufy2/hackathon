@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FRESH_ID, QUESTIONS, SAMPLE_PDF } from './freshReading.js';
 import { EXAMPLE_ID, mockApi, seedPastTests } from './mockApi.js';
-import { expectNoPageScroll } from './pageChecks.js';
+import { expectNoHorizontalOverflow } from './pageChecks.js';
 
 // Home and Prepare in a real browser, at 1440 × 900 and 1280 × 800 (see playwright.config.ts). The API is mocked in the
 // browser (mockApi.ts): the example comes from the committed fixture and a fresh upload's reading job is mocked, so
@@ -10,7 +10,7 @@ import { expectNoPageScroll } from './pageChecks.js';
 // to test-results, which git ignores.
 
 const SAMPLE = { name: 'skas-2026.pdf', mimeType: 'application/pdf', buffer: readFileSync(SAMPLE_PDF) };
-const READING_USES_AI = 'Reading the PDF uses AI, so it adds to Spent so far.';
+const READING_USES_AI = 'Reading the PDF uses AI · adds to Spent so far (USD).';
 
 const [ASKED_OPEN, PROPOSED] = QUESTIONS as [(typeof QUESTIONS)[number], (typeof QUESTIONS)[number]];
 
@@ -46,114 +46,169 @@ async function expectVisibleFocusOnEveryControl(page: Page): Promise<number> {
   return reached;
 }
 
-test('Home offers the PDF drop, the example and the list, and refuses a file that is not a PDF', async ({ page }, testInfo) => {
+test('Dashboard links to New Policy Check where upload refuses an unsupported file', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Test a policy before it reaches people' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Drop a policy PDF here, or choose a file' })).toBeVisible();
-  await expect(page.getByText(READING_USES_AI)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open the SKAS 2026 example' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Your tests' })).toBeVisible();
-  await expect(page.getByText('Your tests will appear here.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  const workspaceNav = page.getByRole('navigation', { name: 'Workspace' });
+  await expect(workspaceNav.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Steps' })).toHaveCount(0);
+  await expect(page.getByText('No policy yet')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'Saved policy checks' })).toBeVisible();
+  await expect(page.getByText('No policy checks yet')).toBeVisible();
 
-  await page.locator('input[type="file"]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a policy') });
-  await expect(page.getByRole('alert')).toHaveText('Only PDF files can be tested for now.');
-  await expect(page).toHaveURL(/\/$/);
-
-  await expectNoPageScroll(page);
-  expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
+
+  await page.getByRole('link', { name: 'New Policy Check' }).first().click();
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'New Policy Check' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
+  await expect(page.getByText(READING_USES_AI).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /SKAS/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /BUDI MADANI/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /STR & SARA/ })).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('not a policy') });
+  await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
+  await expect(page).toHaveURL(/\/new$/);
+
+  await expectNoHorizontalOverflow(page);
+  expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
+  await page.screenshot({ path: testInfo.outputPath('new-policy-check.png') });
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('a long Your tests list scrolls inside its panel without scrolling the document', async ({ page }) => {
+test('a long Saved policy checks list renders all 20 past tests cleanly without horizontal overflow', async ({ page }) => {
   const server = await mockApi(page);
   server.pastTests = seedPastTests(20);
   await page.goto('/');
-  await expect(page.getByText('20 tests')).toBeVisible();
-  const list = page.getByRole('region', { name: 'Your tests' });
-  await expect(list.getByRole('link', { name: /Current step: Population/ })).toHaveCount(20);
-  await expectNoPageScroll(page);
+  await expect(page.getByText('20 policy checks')).toBeVisible();
+  const list = page.getByRole('region', { name: 'Saved policy checks' });
+  await expect(list.getByRole('link', { name: /Continue Past welfare policy/ })).toHaveCount(20);
+  await expectNoHorizontalOverflow(page);
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('confirm stays locked until every question is answered', async ({ page }, testInfo) => {
+test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm', async ({ page }, testInfo) => {
   const server = await mockApi(page);
 
-  // The example is made on the first press, and the second press opens that same one instead of another copy.
+  // Seed the example via the API, then open it from the Dashboard table.
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open the SKAS 2026 example' }).click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/`));
-  await page.goto('/');
-  await expect(page.getByRole('link', { name: /SKAS 2026 example/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Open the SKAS 2026 example' }).click();
+  await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
+  await page.reload();
+  await expect(page.getByRole('link', { name: /SKAS 2026 example/ }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Continue SKAS 2026 example' }).click();
   // Wait for IssuesRoute's redirect to its first open issue to settle before clicking Prepare.
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
   expect(server.examplesMade, 'examples made').toBe(1);
 
-  // In the example, version 1 is already confirmed, so every clause is read and nothing is left to answer.
-  await page.getByRole('link', { name: /Prepare/ }).click();
-  const clauses = server.example?.versions[0]?.model.clauses.length ?? 0;
-  await expect(page.getByText(`${clauses} of ${clauses} clauses read`)).toBeVisible();
+  // In the example, version 1 is already confirmed: the review opens on All clauses with nothing left to answer.
+  await page.locator('aside[data-surface="rail"]').getByRole('link', { name: /^Prepare\b/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Review policy interpretation' })).toBeVisible();
+  await expect(page.getByText('Verify how Civic Zero understands your policy.')).toBeVisible();
+  const model = server.example?.versions[0]?.model;
+  const summary = page.getByRole('region', { name: 'Interpretation summary' });
+  await expect(summary.getByText(`${model?.clauses.length ?? 0} identified`)).toBeVisible();
+  await expect(summary.getByText(`${model?.rules.length ?? 0} extracted`)).toBeVisible();
+  await expect(summary.getByText('0 questions')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'All clauses' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Confirmed the reading of version 1')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirm this reading' })).toHaveCount(0);
-  await expectNoPageScroll(page);
+  await expect(page.getByRole('button', { name: 'Confirm & continue' })).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-example.png') });
 
-  // A fresh upload, whose reading job is mocked, to see the questions.
-  await page.goto('/');
+  // A fresh upload on /new, whose reading job is mocked, to see the questions.
+  await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles(SAMPLE);
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
-  const confirm = page.getByRole('button', { name: 'Confirm this reading' });
+  const confirm = page.getByRole('button', { name: 'Confirm & continue' });
 
   // While reading: the count from the job's events (its chunks finish in any order), and Confirm waits.
   await expect(page.getByText('Read 1 of 13 clauses')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await expect(page.getByText('Wait for the reading to finish.')).toBeVisible();
 
-  // Read: every clause is checked, two questions are open, and Confirm stays locked with its reason. The job has left
-  // the address, so a reload would not replay it.
-  await expect(page.getByText('13 of 13 clauses read')).toBeVisible();
+  // Read: the strip counts clauses, rules and open questions; the review opens on Needs attention.
+  await expect(summary.getByText('13 identified')).toBeVisible();
+  await expect(summary.getByText('7 extracted')).toBeVisible();
+  await expect(summary.getByText('2 questions')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));
-  await expect(page.getByText('2 questions left')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Needs attention (2)' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Clarification 1 of 2')).toBeVisible();
+  await expect(page.getByText('0 of 2 questions resolved')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await expect(page.getByText('Answer the 2 questions first.')).toBeVisible();
-  await expectNoPageScroll(page);
-  await page.screenshot({ path: testInfo.outputPath('prepare-questions.png') });
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('prepare-questions.png'), fullPage: true });
 
-  // A chip brings its clause to the top of the reading panel and focuses it; the screen itself never moves.
-  await page.getByRole('button', { name: /^Clause 13: / }).click();
-  const clause13 = page.getByRole('article', { name: /^Clause 13/ });
-  await expect(clause13).toBeFocused();
-  await expect(clause13).toBeInViewport();
-  await expectNoPageScroll(page);
+  // The first clarification: no proposed reading, so no "Accept"; its source words highlight in the document.
+  const first = page.getByRole('article', { name: ASKED_OPEN.text });
+  await expect(first.getByRole('radio', { name: /Accept the proposed reading/ })).toHaveCount(0);
+  await first.getByRole('button', { name: 'View original passage' }).click();
+  const viewer = page.getByRole('region', { name: 'Original document' });
+  await expect(viewer.locator('mark', { hasText: 'without eligible children' })).toBeVisible();
 
-  // What was understood of an uncertain clause shows above its question.
-  await expect(page.getByRole('article', { name: /^Clause 6/ }).getByText(/who counts as one is unclear/)).toBeVisible();
-
-  // The question with no proposed reading offers no "Yes, that's right". Typed words hold Confirm and a careless leave.
-  const open = page.getByRole('article', { name: ASKED_OPEN.text });
-  await expect(open.getByRole('button', { name: "Yes, that's right" })).toHaveCount(0);
-  await open.getByRole('button', { name: 'Clarify' }).click();
-  await open.getByRole('textbox', { name: 'What does this clause mean?' }).fill('Children under 18 only.');
+  // Typed own words hold Confirm and a careless leave.
+  await first.getByRole('radio', { name: /Write my own reading/ }).check();
+  await first.getByRole('textbox', { name: 'What does this clause mean?' }).fill('Children under 18 only.');
   await expect(page.getByText('Save or clear your answer for clause 6 first.')).toBeVisible();
   await page.getByRole('link', { name: 'Civic Zero' }).click();
   await expect(page.getByRole('group', { name: 'Leave without saving?' })).toBeVisible();
   await page.getByRole('group', { name: 'Leave without saving?' }).getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
-  await open.getByRole('button', { name: 'Save answer' }).click();
-  await expect(page.getByText('1 question left')).toBeVisible();
-  await expect(confirm).toBeDisabled();
+
+  // "Not sure" is saved as not_sure, never as a firm reading, and stays marked as uncertain.
+  await first.getByRole('radio', { name: /Not sure/ }).check();
+  await expect(first.getByText(/stays marked as uncertain/)).toBeVisible();
+  await first.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(page.getByText('Clarification 2 of 2')).toBeVisible();
+  expect(server.project.versions[0]?.model.questions.find((q) => q.id === ASKED_OPEN.id)?.answer).toEqual({ kind: 'not_sure' });
+  await expect(page.getByText(/1 of 2 questions resolved/)).toBeVisible();
+  await expect(page.getByText('· 1 marked as uncertain')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'All clarifications' }).getByText('Marked as uncertain')).toBeVisible();
   await expect(page.getByText('Answer the last question first.')).toBeVisible();
 
-  // The last answer unlocks Confirm, which says it uses AI, since one answer is Clarify.
-  await page.getByRole('article', { name: PROPOSED.text }).getByRole('button', { name: "Yes, that's right" }).click();
-  await expect(page.getByText('0 questions left')).toBeVisible();
+  // The last clarification accepts the proposed reading, which unlocks Confirm; it says Confirm uses AI.
+  const second = page.getByRole('article', { name: PROPOSED.text });
+  await expect(second).toBeFocused();
+  await second.getByRole('radio', { name: /Accept the proposed reading/ }).check();
+  await second.getByRole('button', { name: 'Save answer' }).click();
+  await expect(page.getByRole('heading', { name: 'All questions resolved' })).toBeVisible();
+  await expect(page.getByText(/2 of 2 questions resolved/)).toBeVisible();
   await expect(confirm).toBeEnabled();
-  await expect(page.getByText('Confirming uses AI, so it adds to Spent so far.')).toBeVisible();
-  await expectNoPageScroll(page);
+  await expect(page.getByText('Confirming uses AI · adds to Spent so far (USD).')).toBeVisible();
+
+  // All clauses: four-layer cards with the uncertainty kept visible; Extracted rules lists the real rules.
+  await page.getByRole('tab', { name: 'All clauses' }).click();
+  const clause6 = page.getByRole('article', { name: 'Clause 6' });
+  await expect(clause6.getByText('Marked as uncertain', { exact: true })).toBeVisible();
+  await expect(clause6.getByText('Not sure (marked as uncertain)')).toBeVisible();
+  await page.getByRole('article', { name: 'Clause 13' }).getByRole('button', { name: 'View original passage' }).click();
+  await expect(viewer.getByRole('combobox', { name: 'Go to page' })).toHaveValue('2');
+  await page.getByRole('tab', { name: 'Extracted rules' }).click();
+  await expect(page.getByRole('list', { name: 'Extracted rules' }).getByRole('listitem')).toHaveCount(7);
+
+  // The document zooms and hides, giving the review the full width.
+  await viewer.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(viewer.getByRole('button', { name: 'Reset zoom, now 115%' })).toBeVisible();
+  await viewer.getByRole('button', { name: 'Hide document' }).click();
+  await expect(viewer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show document' }).click();
+  await expect(page.getByRole('region', { name: 'Original document' })).toBeVisible();
+  await page.getByRole('tab', { name: /Needs attention/ }).click();
+  await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(10);
-  await page.screenshot({ path: testInfo.outputPath('prepare-answered.png') });
+  await page.screenshot({ path: testInfo.outputPath('prepare-answered.png'), fullPage: true });
+
+  // At a 390 px phone width the review stacks above the document with no sideways scroll.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('prepare-mobile-390.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'All clauses' }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('prepare-mobile-390-clauses.png'), fullPage: true });
+  await page.setViewportSize(testInfo.project.use.viewport ?? { width: 1440, height: 900 });
 
   // Confirm (mocked) opens Population.
   await confirm.click();
@@ -166,7 +221,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   const scanned = 'This PDF looks like a scan. Please upload a PDF with selectable text.';
   const server = await mockApi(page);
   server.refuseNextUpload = scanned;
-  await page.goto('/');
+  await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles({ ...SAMPLE, name: 'scan.pdf' });
 
   // Home hands the refusal to Prepare, which says why and offers another file, saying its reading uses AI.
@@ -175,19 +230,49 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   await expect(page.getByText(READING_USES_AI)).toBeVisible();
   const chooseAnother = page.getByRole('button', { name: 'Choose another file' });
   await expect(chooseAnother).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirm this reading' })).toBeDisabled();
-  await expectNoPageScroll(page);
+  await expect(page.getByRole('button', { name: 'Confirm & continue' })).toBeDisabled();
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('prepare-scanned.png') });
 
-  // A file that is not a PDF is refused on the spot; a text PDF from the picker starts the reading.
+  // An unsupported file is refused on the spot; a text PDF from the picker starts the reading.
   let chooser = page.waitForEvent('filechooser');
   await chooseAnother.click();
-  await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a policy') });
-  await expect(page.getByText('Only PDF files can be tested for now.')).toBeVisible();
+  await (await chooser).setFiles({ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('not a policy') });
+  await expect(page.getByText('Choose a PDF, DOCX, TXT, or Markdown policy file.')).toBeVisible();
   chooser = page.waitForEvent('filechooser');
   await chooseAnother.click();
   await (await chooser).setFiles(SAMPLE);
-  await expect(page.getByText('13 of 13 clauses read')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Interpretation summary' }).getByText('13 identified')).toBeVisible();
   await expect(page.getByText(scanned)).toHaveCount(0);
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});
+
+test('Policy Selection starts a ready-to-use Malaysian policy and Back to Workspace returns to searchable Dashboard', async ({ page }) => {
+  const server = await mockApi(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'New Policy Check' }).first().click();
+  await expect(page).toHaveURL(/\/new$/);
+
+  await page.getByRole('button', { name: /Sarawak Basic Necessities Contribution Policy \(SKAS\)/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
+
+  const rail = page.locator('aside[data-surface="rail"]');
+  await expect(rail.getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute('href', '/');
+  await expect(rail.getByRole('navigation', { name: 'Steps' })).toBeVisible();
+  await expect(rail.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0);
+
+  await rail.getByRole('link', { name: 'Back to Workspace' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+
+  const search = page.getByRole('searchbox', { name: 'Search policy checks' });
+  await search.fill('skas');
+  await expect(page.getByText('Showing 1 of 1 policy check')).toBeVisible();
+
+  await search.fill('zzz');
+  await expect(page.getByText('Showing 0 of 1 policy check')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).last().click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('1 policy check')).toBeVisible();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });

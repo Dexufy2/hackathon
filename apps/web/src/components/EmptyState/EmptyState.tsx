@@ -14,9 +14,9 @@ interface EmptyStateProps {
 /** Shows a panel's empty state: the title, then the body line and the action when given. */
 export function EmptyState({ title, body, action, className }: EmptyStateProps) {
   return (
-    <div className={['flex flex-col items-start px-4 py-6', className].filter(Boolean).join(' ')}>
+    <div className={['flex flex-col items-start px-5 py-8', className].filter(Boolean).join(' ')}>
       <p className="text-title text-ink">{title}</p>
-      {body && <p className="mt-1 max-w-[60ch] text-body text-ink-muted">{body}</p>}
+      {body && <p className="mt-1.5 max-w-[60ch] text-body text-ink-muted">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

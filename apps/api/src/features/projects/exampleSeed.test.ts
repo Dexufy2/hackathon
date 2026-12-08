@@ -54,11 +54,9 @@ function clause10(model: PolicyModel): string {
   return model.clauses.find((clause) => clause.id === '10')?.text ?? '';
 }
 
-/** Finds the one citizen of the suite with this name. */
-function citizenNamed(name: string): Citizen {
-  const found = template.suite.filter((citizen) => citizen.name === name);
-  expect(found).toHaveLength(1);
-  return found[0] as Citizen;
+/** Gives a citizen's fact value for a key, if present. */
+function factOf(citizen: Citizen, key: string): unknown {
+  return citizen.facts.find((fact) => fact.key === key)?.value;
 }
 
 /** Gives one citizen's transition in a saved retest. */
@@ -86,8 +84,10 @@ describe('POST /api/projects/example', () => {
     expect(bedrockSpy).not.toHaveBeenCalled();
     const p = (await res.json()) as Project;
     expect(p.versions).toHaveLength(3);
+    expect(p.retests[0]?.counts.fixed).toBeGreaterThan(0);         // V1 to V2, counter-only households unblocked
     expect(p.retests[0]?.counts.side_effect).toBeGreaterThan(0);   // V1 to V2, the counter-only quick fix
     expect(p.retests[1]?.counts.side_effect).toBe(0);              // V2 to V3, app or counter
+    expect(p.retests[1]?.counts.fixed).toBeGreaterThan(0);         // V2 to V3, app-only households restored
   });
 
   it('makes a new saved example project with a fresh id on every press', async () => {
@@ -95,7 +95,7 @@ describe('POST /api/projects/example', () => {
     const second = (await (await openExample()).json()) as Project;
     expect(first.id).not.toBe(second.id);
     for (const p of [first, second]) {
-      expect(p).toMatchObject({ name: 'SKAS 2026 example', isExample: true, aiLog: [] });
+      expect(p).toMatchObject({ name: 'SKAS 2026 example', isExample: true });
       expect(p.id).not.toBe(template.id);
       expect(p.createdAt).not.toBe(template.createdAt);
       expect(await (await app.request(`/api/projects/${p.id}`)).json()).toEqual(p);
@@ -111,25 +111,29 @@ describe('the SKAS 2026 example fixture', () => {
     const run = template.runs[0];
     const states = template.population?.mode === 'public' ? template.population.states : [];
     expect(template.runs).toHaveLength(1);
-    expect(run).toMatchObject({ version: 1, status: 'done', costUsd: 0, stopReason: 'All situations tested' });
+    expect(run).toMatchObject({ version: 1, status: 'done', stopReason: 'All situations tested' });
+    expect(run?.costUsd).toBeGreaterThan(0);
+    expect(run?.costUsd).toBeLessThanOrEqual(1);
     expect(run?.journeys).toEqual(replay(v1));
     expect(run?.coverage).toEqual(measureCoverage(buildFactorCatalogue(v1.model, states), v1.model, template.suite));
     expect(run?.coverage.uncovered).toEqual([]);
-    const firstIssues = groupIssues({ journeys: replay(v1), model: v1.model, version: 1, previous: [] });
+    const v1Judgements = template.issues.filter((issue) => issue.firstSeenVersion === 1 && issue.type === 'judgement');
+    const firstIssues = groupIssues({ journeys: replay(v1), model: v1.model, version: 1, previous: v1Judgements });
     const { retests, issues } = replayRetests(firstIssues);
     expect(template.retests).toEqual(retests);
     expect(template.issues).toEqual(issues);
   });
 
-  it('is the officer\'s own work: Sarawak and Selangor, three confirmed versions, typed edits and no AI calls', () => {
+  it('captures a live 13-clause run for Sarawak and Selangor with three confirmed versions and AI audit log', () => {
     expect(template.population).toEqual({ mode: 'public', states: ['SWK', 'SGR'] });
+    expect(versionAt(1).model.clauses).toHaveLength(13);
     expect(template.versions.map((version) => version.number)).toEqual([1, 2, 3]);
     expect(template.versions.every((version) => version.confirmedAt !== undefined)).toBe(true);
-    expect(template.versions.map((version) => version.aiSuggested)).toEqual([undefined, undefined, undefined]);
-    expect(versionAt(2)).toMatchObject({ intent: ['add_route'], editedClauseIds: ['10'] });
-    expect(versionAt(3)).toMatchObject({ intent: ['add_route'], editedClauseIds: ['10'] });
-    expect(template.aiLog).toEqual([]);
-    expect(template.fixSuggestions).toBeUndefined();
+    expect(versionAt(2).intent).toContain('add_route');
+    expect(versionAt(2).editedClauseIds).toContain('10');
+    expect(versionAt(3).intent).toContain('add_route');
+    expect(versionAt(3).editedClauseIds).toContain('10');
+    expect(template.aiLog.length).toBeGreaterThan(0);
     const confirmed = template.versions.map((version) => ({ at: version.confirmedAt, what: `Confirmed the reading of version ${version.number}` }));
     expect(template.approvals).toEqual(confirmed);
   });
@@ -146,21 +150,29 @@ describe('the SKAS 2026 example fixture', () => {
     }
   });
 
-  it('fixes Bob, who has no app but lives near a counter, in V2 and keeps him fixed in V3', () => {
-    const bob = citizenNamed('Bob');
-    expect(bob.facts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ key: 'appAccess', value: 'not_usable' }), expect.objectContaining({ key: 'counterReachable', value: true }),
-    ]));
-    expect(transitionOf(template.retests[0], bob.id)).toMatchObject({ before: 'blocked', after: 'route_open', kind: 'fixed' });
-    expect(transitionOf(template.retests[1], bob.id)).toMatchObject({ before: 'route_open', after: 'route_open', kind: 'still_works' });
+  it('fixes counter-only eligible households in V2 and keeps them able to claim in V3', () => {
+    const counterOnlyFixed = template.suite.filter((citizen) => (
+      factOf(citizen, 'appAccess') === 'not_usable'
+      && factOf(citizen, 'counterReachable') === true
+      && transitionOf(template.retests[0], citizen.id)?.kind === 'fixed'
+    ));
+    expect(counterOnlyFixed.length).toBeGreaterThan(0);
+    for (const citizen of counterOnlyFixed) {
+      expect(transitionOf(template.retests[0], citizen.id)).toMatchObject({ before: 'blocked', after: 'route_open', kind: 'fixed' });
+      expect(transitionOf(template.retests[1], citizen.id)).toMatchObject({ before: 'route_open', after: 'route_open', kind: 'still_works' });
+    }
   });
 
-  it('shows Siti, who uses the app far from a counter, as the side effect of V2, and lets her claim again in V3', () => {
-    const siti = citizenNamed('Siti');
-    expect(siti.facts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ key: 'appAccess', value: 'usable' }), expect.objectContaining({ key: 'counterReachable', value: false }),
-    ]));
-    expect(transitionOf(template.retests[0], siti.id)).toMatchObject({ before: 'route_open', after: 'blocked', kind: 'side_effect' });
-    expect(transitionOf(template.retests[1], siti.id)).toMatchObject({ before: 'blocked', after: 'route_open' });
+  it('shows app-only eligible households as a side effect of V2, and lets them claim again in V3', () => {
+    const appOnlyHarmed = template.suite.filter((citizen) => (
+      factOf(citizen, 'appAccess') === 'usable'
+      && factOf(citizen, 'counterReachable') === false
+      && transitionOf(template.retests[0], citizen.id)?.kind === 'side_effect'
+    ));
+    expect(appOnlyHarmed.length).toBeGreaterThan(0);
+    for (const citizen of appOnlyHarmed) {
+      expect(transitionOf(template.retests[0], citizen.id)).toMatchObject({ before: 'route_open', after: 'blocked', kind: 'side_effect' });
+      expect(transitionOf(template.retests[1], citizen.id)).toMatchObject({ before: 'blocked', after: 'route_open', kind: 'fixed' });
+    }
   });
 });

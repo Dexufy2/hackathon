@@ -99,7 +99,7 @@ describe('ReportScreen', () => {
     const user = userEvent.setup();
     render(<ReportScreen report={NOT_WRITTEN} onWrite={onWrite} />);
     const write = screen.getByRole('button', { name: 'Write the summary' });
-    expect(write).toHaveAccessibleDescription('This uses AI (the reasoning model), so it adds to Spent so far.');
+    expect(write).toHaveAccessibleDescription('Uses AI · adds to Spent so far (USD).');
     await user.click(write);
     expect(onWrite).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +112,7 @@ describe('ReportScreen', () => {
     expect(onWrite).not.toHaveBeenCalled();
     const ask = screen.getByRole('group', { name: 'Write the summary again?' });
     expect(ask).toHaveAccessibleDescription(
-      'The current summary and recommendations are replaced, and the AI call adds to Spent so far.',
+      'The current summary and recommendations are replaced. Uses AI · adds to Spent so far (USD).',
     );
     expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(ask).getByRole('button', { name: 'Write it again' }));
@@ -139,9 +139,12 @@ describe('ReportScreen', () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
-  it('holds Save as PDF back while the summary is being written, and says why', () => {
+  it('holds Save as PDF back and shows the inline StageLoader while the summary is being written', () => {
     render(<ReportScreen report={NOT_WRITTEN} job={{ status: 'running', last: { type: 'progress', message: 'Writing the summary.' } }} />);
     expect(screen.getByRole('status')).toHaveTextContent('Writing the summary from the verified results');
+    expect(screen.getByRole('heading', { name: 'Writing executive summary' })).toBeInTheDocument();
+    expect(screen.getByText('Analysing verified test results & microsimulation')).toBeInTheDocument();
+    expect(screen.getByText('Drafting plain-English executive summary')).toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Save as PDF' });
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription('Wait for the summary to finish.');
@@ -208,5 +211,35 @@ describe('ReportScreen', () => {
     expect(screen.getByText("Can't reach the Civic Zero server.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetryLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders PopulationImpactCard above the nine report sections without adding any h3 headings', () => {
+    render(
+      <ReportScreen
+        report={{
+          ...WRITTEN,
+          populationImpact: {
+            sampleSize: 100,
+            totalHouseholds: 1_000_000,
+            statesIncluded: ['SGR'],
+            dataYear: 2024,
+            overall: {
+              eligible: { pct: 55.0, households: 550_000, sampleCount: 55 },
+              blocked: { pct: 25.0, households: 250_000, sampleCount: 25 },
+              notCovered: { pct: 15.0, households: 150_000, sampleCount: 15 },
+              unclear: { pct: 5.0, households: 50_000, sampleCount: 5 },
+            },
+            byState: [],
+            vulnerableGroups: [],
+          },
+        }}
+        projectName="SKAS 2026"
+        versionNumber={2}
+      />,
+    );
+    expect(screen.getByRole('region', { name: 'Weighted population impact' })).toBeInTheDocument();
+    expect(screen.getByText('550,000 households')).toBeInTheDocument();
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(titles).toEqual(NINE.map((section, index) => `${index + 1} ${section.title}`));
   });
 });

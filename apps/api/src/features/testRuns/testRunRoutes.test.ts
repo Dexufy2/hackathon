@@ -1,14 +1,17 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fixtureModel, ok, type AiCall, type PolicyVersion, type Population, type Project, type Run } from '@civic/core';
+import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, fixtureModel, ok, type AiCall, type PolicyVersion, type Population, type Project, type Run } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { simulateCitizens } from '../../services/ai/citizenSimulator.js';
 import { proposeEdgeCases } from '../../services/ai/testArchitect.js';
 import { followJob, type JobEvent } from '../../services/jobService.js';
 
 vi.mock('../../services/ai/testArchitect.js', () => ({ proposeEdgeCases: vi.fn() }));
 vi.mock('../../services/ai/citizenReasoner.js', () => ({ judgeUnknown: vi.fn() }));
+vi.mock('../../services/ai/citizenSimulator.js', () => ({ simulateCitizens: vi.fn() }));
 const mockArchitect = vi.mocked(proposeEdgeCases);
+const mockSim = vi.mocked(simulateCitizens);
 
 // config reads CIVIC_DATA_DIR when first imported, so the app and store are imported after the env is stubbed.
 let app: typeof import('../../app.js')['app'];
@@ -31,6 +34,13 @@ afterAll(async () => {
 beforeEach(() => {
   mockArchitect.mockReset();
   mockArchitect.mockResolvedValue(ok({ data: { citizens: [] }, call: CALL }));
+  mockSim.mockReset();
+  mockSim.mockImplementation(async ({ cases }) => ({
+    cases,
+    calls: [],
+    simulatedCount: cases.length,
+    fallbackCount: 0,
+  }));
 });
 
 /** Builds version 1 of the Appendix A policy, confirmed unless said otherwise. */
@@ -66,7 +76,10 @@ describe('POST /api/projects/:id/runs', () => {
     expect(res.status).toBe(200);
     const { jobId } = (await res.json()) as { jobId: string };
     const events = await eventsOf(jobId);
-    expect(events.filter((e) => e.type === 'progress').map((e) => (e as { data: { round: number } }).data.round)).toEqual([1, 2]);
+    const rounds = events
+      .filter((e) => e.type === 'progress' && typeof (e.data as { round?: unknown } | undefined)?.round === 'number')
+      .map((e) => (e as { data: { round: number } }).data.round);
+    expect(rounds).toEqual([1, 2, 3]);
     expect(events.at(-1)).toEqual({ type: 'done', data: { runId: 'run-1' } });
   });
 
@@ -92,7 +105,7 @@ describe('POST /api/projects/:id/runs', () => {
 
   it('refuses a second run while one is still running', async () => {
     let release = (): void => {};
-    mockArchitect.mockImplementation(() => new Promise((resolve) => { release = () => resolve(ok({ data: { citizens: [] }, call: CALL })); }));
+    mockArchitect.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(ok({ data: { citizens: [] }, call: CALL })); }));
     const project = await makeProject([version()], SWK);
     const first = (await (await postRun(project.id)).json()) as { jobId: string };
     await vi.waitFor(() => expect(mockArchitect).toHaveBeenCalled());
@@ -113,7 +126,7 @@ describe('POST /api/projects/:id/runs', () => {
 describe('GET /api/projects/:id/runs/current', () => {
   it("gives the running test run's job, and 404 with its reason once the run has ended", async () => {
     let release = (): void => {};
-    mockArchitect.mockImplementation(() => new Promise((resolve) => { release = () => resolve(ok({ data: { citizens: [] }, call: CALL })); }));
+    mockArchitect.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(ok({ data: { citizens: [] }, call: CALL })); }));
     const project = await makeProject([version()], SWK);
     const { jobId } = (await (await postRun(project.id)).json()) as { jobId: string };
     await vi.waitFor(() => expect(mockArchitect).toHaveBeenCalled());
@@ -142,7 +155,14 @@ describe('GET /api/projects/:id/runs/:runId', () => {
     await eventsOf(jobId);
     const res = await app.request(`/api/projects/${project.id}/runs/run-1`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ id: 'run-1', status: 'done', stopReason: 'All situations tested' } satisfies Partial<Run>);
+    const savedRun = (await res.json()) as Run;
+    expect(savedRun).toMatchObject({ id: 'run-1', status: 'done', stopReason: '3 rounds done' } satisfies Partial<Run>);
+    expect(savedRun.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      statesIncluded: ['SWK'],
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
   });
 
   it('says when the run does not exist', async () => {

@@ -1,29 +1,31 @@
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ClauseId, PolicyVersion } from '@civic/core';
 import { Banner } from '@components/Banner/Banner';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { isAccepted } from '@components/FileDropzone/fileAccept';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
-import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
-import type { QuestionAnswer } from '@components/QuestionCard/QuestionCard';
+import { StageLoader } from '@components/StageLoader/StageLoader';
 import { Button } from '@components/ui/button';
-import { homeWords, prepareWords } from '@constants/copy';
-import { PdfPagePane } from './PdfPagePane';
-import { ReadingCheckBar, type BarJob } from './ReadingCheckBar';
-import { ReadingPane, type ReadingFilter } from './ReadingPane';
-import { scrollIntoPanel } from './scrollIntoPanel';
+import { homeWords, POLICY_ACCEPT, prepareWords } from '@constants/copy';
+import { cn } from '@utils/cn';
+import { ConfirmFooter } from './ConfirmFooter';
+import { DocumentViewer } from './DocumentViewer';
+import { unsavedOf, type PendingAnswer, type QuestionAnswer } from './pendingAnswers';
+import { ReadingStatus, type BarJob } from './ReadingStatus';
+import { buildReadingStage } from './readingProgress';
+import { ReviewPanel } from './ReviewPanel';
+import { nextOpenQuestion, reviewCounts } from './reviewFacts';
+import { SummaryStrip } from './SummaryStrip';
+import { useReviewView } from './useReviewView';
 
-// The Prepare screen: the reading check bar across the top, then the PDF's page (400 px, 336 at 1280) beside what the
-// reader understood of each clause and its questions. It only draws what it is given and reports what the officer
-// does; PrepareRoute fetches, saves and follows the reading job. Before anything is read, one panel holds the state:
-// the reading under way, a refused file (such as a scan) with "Choose another file", or where to start. A file chosen
-// here that is not a PDF is refused on the spot with Home's line, before anything is sent.
+// Step 1, "Review policy interpretation": review by exception, verify by evidence, confirm before simulation. The
+// summary strip counts clauses, rules and open questions; the review column opens on what needs attention, beside
+// the original document; the footer keeps clarification progress next to Confirm & continue. Pure presentation:
+// PrepareRoute handles fetching, saving, and following the reading job.
 
-const PDF_ACCEPT = '.pdf,application/pdf';
-
-/** Asked when the officer leaves with typed words that aren't saved. */
+/** Asked when the officer leaves with an answer that isn't saved. */
 export interface LeaveQuestion {
   clauseIds: string[];
   onLeave: () => void;
@@ -42,7 +44,7 @@ export interface PrepareScreenProps {
   /** The question whose answer is being saved. */
   saving?: string;
   answerError?: { questionId: string; message: string };
-  /** The clauses whose questions hold Clarify words that aren't saved; Confirm waits for them. */
+  /** The clauses whose clarifications hold an answer that isn't saved; Confirm waits for them. */
   unsavedClauses?: string[];
   confirming?: boolean;
   /** While a Confirm that timed out is checked again. */
@@ -50,6 +52,7 @@ export interface PrepareScreenProps {
   confirmError?: string;
   leave?: LeaveQuestion | null;
   onAnswer: (questionId: string, answer: QuestionAnswer) => void;
+  /** Reports, per question, the answer chosen but not saved ('' when none), for the leave guard and Confirm. */
   onDraftChange: (questionId: string, text: string) => void;
   onConfirm: () => void;
   /** A PDF the officer chose here: after a refused file, to replace the PDF, or to try a failed reading again. */
@@ -62,72 +65,88 @@ export interface PrepareScreenProps {
   onNext: () => void;
 }
 
-/** Lays out Prepare: the check bar, any notice, then the PDF page beside the reading (or the one state panel). */
+/** Lays out the review: lead line, job status, summary strip, notices, review beside document, then the footer. */
 export function PrepareScreen(props: PrepareScreenProps) {
   const { version, job } = props;
   const picker = useRef<HTMLInputElement>(null);
   const [wrongType, setWrongType] = useState(false);
-  const view = useClauseView(version);
+  const view = useReviewView(version);
+  const answers = useClarifications(props, view);
   const confirmed = version?.confirmedAt ? { what: props.confirmedWhat ?? prepareWords.confirmed, at: version.confirmedAt } : undefined;
   const refusal = wrongType ? homeWords.wrongType : props.uploadError;
-  /** Opens the file picker for a new policy PDF. */
+  /** Opens the file picker for a new policy document. */
   const chooseFile = () => picker.current?.click();
-  /** Takes a file from the picker: a PDF goes to onFile, anything else is refused with Home's line. */
+  /** Takes a file from the picker: an accepted policy document goes to onFile, anything else is refused with Home's line. */
   const takeFile = (file: File) => {
-    const accepted = isAccepted(file, PDF_ACCEPT);
+    const accepted = isAccepted(file, POLICY_ACCEPT);
     setWrongType(!accepted);
     if (accepted) props.onFile(file);
   };
   const retry = props.canRetry ? props.onRetry : version ? undefined : chooseFile;
+  const readingStage = job.state === 'running' ? buildReadingStage(job, { pdfName: props.pdfName, replacing: Boolean(version) }) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-gutter">
-      <ReadingCheckBar
+    <div className="flex flex-col gap-gutter">
+      <p className="max-w-policy text-body text-ink-muted">{prepareWords.pageLead}</p>
+      <ReadingStatus job={job} onRetry={retry} />
+      {version && <SummaryStrip counts={reviewCounts(version.model)} confirmed={Boolean(confirmed)} />}
+      <Notices {...props} uploadError={refusal} />
+      {version ? (
+        <>
+          {readingStage && <StageLoader {...readingStage} variant="inline" />}
+          <div
+            className={cn(
+              'grid grid-cols-1 items-start gap-gutter',
+              view.documentShown && 'split:grid-cols-[minmax(0,1.3fr)_minmax(340px,1fr)]',
+            )}
+          >
+            <ReviewPanel
+              version={version}
+              view={view}
+              pending={answers.pending}
+              onPending={answers.setPending}
+              saving={props.saving}
+              confirming={props.confirming}
+              answerError={props.answerError}
+              onSave={answers.save}
+              onEditInterpretation={answers.edit}
+            />
+            {view.documentShown && (
+              <DocumentViewer
+                model={version.model}
+                pdfName={props.pdfName}
+                page={view.page}
+                onPage={view.setPage}
+                focusedClause={view.focused}
+                highlightedClause={view.highlighted}
+                zoom={view.zoom}
+                onZoom={view.setZoom}
+                onHide={() => view.setDocumentShown(false)}
+                registerPassage={view.registerPassage}
+                onReplace={confirmed || job.state === 'running' ? undefined : chooseFile}
+              />
+            )}
+          </div>
+        </>
+      ) : readingStage ? (
+        <StageLoader {...readingStage} variant="stage" />
+      ) : (
+        <NoReadingPane job={job} uploadError={refusal} onChooseFile={chooseFile} />
+      )}
+      <ConfirmFooter
         model={version?.model ?? null}
         confirmed={confirmed}
         job={job}
         unsavedClauses={props.unsavedClauses}
         confirming={props.confirming}
         stillConfirming={props.stillConfirming}
-        onChip={view.goToClause}
         onConfirm={props.onConfirm}
-        onRetry={retry}
         onNext={props.onNext}
       />
-      <Notices {...props} uploadError={refusal} />
-      {version ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[336px_minmax(0,1fr)] gap-gutter design:grid-cols-[400px_minmax(0,1fr)]">
-          <PdfPagePane
-            model={version.model}
-            pdfName={props.pdfName}
-            page={view.page}
-            onPage={view.setPage}
-            focusedClause={view.focused}
-            onReplace={confirmed || job.state === 'running' ? undefined : chooseFile}
-          />
-          <ReadingPane
-            version={version}
-            filter={view.filter}
-            onFilter={view.setFilter}
-            focusedClause={view.focused}
-            onFocusClause={view.focusClause}
-            registerClause={view.registerClause}
-            saving={props.saving}
-            confirming={props.confirming}
-            answerError={props.answerError}
-            onAnswer={props.onAnswer}
-            onDraftChange={props.onDraftChange}
-          />
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1">
-          <NoReadingPane job={job} uploadError={refusal} onChooseFile={chooseFile} />
-        </div>
-      )}
       <input
         ref={picker}
         type="file"
-        accept={PDF_ACCEPT}
+        accept={POLICY_ACCEPT}
         hidden
         tabIndex={-1}
         onChange={(event) => {
@@ -140,10 +159,10 @@ export function PrepareScreen(props: PrepareScreenProps) {
   );
 }
 
-/** Shows the notices between the bar and the panels: the leave question and a failed Confirm. */
+/** Shows the notices between the summary and the panels: the leave question, a failed Confirm, a refused file. */
 function Notices({ leave, confirmError, uploadError, version }: PrepareScreenProps) {
   return (
-    <div className="grid flex-none gap-2 empty:hidden">
+    <div className="grid gap-3 empty:hidden">
       <InlineConfirm
         open={Boolean(leave)}
         title={prepareWords.leaveTitle}
@@ -165,7 +184,7 @@ interface NoReadingPaneProps {
   onChooseFile: () => void;
 }
 
-/** Fills the reading panel before anything is read: the reading under way, a refused file, or where to start. */
+/** Fills the review before anything is read: a refused file, a stopped reading, or where to start. */
 function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
   const chooseAnother = (
     <Button variant="outline" onClick={onChooseFile}>
@@ -173,9 +192,8 @@ function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
     </Button>
   );
   const body = (() => {
-    if (job.state === 'running') return <LoadingRows rows={4} />;
     if (uploadError) return <EmptyState title={uploadError} body={prepareWords.readingUsesAi} action={chooseAnother} />;
-    // Try again in the check bar says reading again uses AI, so this says only that nothing was read.
+    // Try again in the status line says reading again uses AI, so this says only that nothing was read.
     if (job.state === 'failed') return <EmptyState title={prepareWords.nothingRead} />;
     return <EmptyState title={prepareWords.empty} />;
   })();
@@ -186,44 +204,63 @@ function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
   );
 }
 
-/** Holds what the panels show: the filter, the PDF page, and the clause the officer is looking at. */
-function useClauseView(version: PolicyVersion | null) {
-  const [filter, setFilter] = useState<ReadingFilter>('all');
-  const [chosenPage, setPage] = useState<number | null>(null);
-  const [focused, setFocused] = useState<ClauseId | undefined>();
-  const targets = useRef(new Map<ClauseId, HTMLElement>());
-  const firstPage = version?.model.clauses[0]?.page ?? 1;
+/**
+ * Holds the answers chosen on clarifications but not saved, reports them for the leave guard and Confirm, and after
+ * Save and continue moves on to the next open clarification once the saved answer arrives (or stays on a refusal).
+ */
+function useClarifications(props: PrepareScreenProps, view: ReturnType<typeof useReviewView>) {
+  const { version } = props;
+  const questions = useMemo(() => (version && !version.confirmedAt ? version.model.questions : []), [version]);
+  const { focusClarification } = view;
+  const [pending, setPendingMap] = useState<Record<string, PendingAnswer>>({});
+  const [advanceFrom, setAdvanceFrom] = useState<string | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  const onAttention = useRef(false);
+  useEffect(() => {
+    onAttention.current = view.tab === 'attention';
+  });
 
-  /** Looks at one clause: outlines it on its PDF page. */
-  const focusClause = (clauseId: ClauseId) => {
-    setFocused(clauseId);
-    const page = version?.model.clauses.find((clause) => clause.id === clauseId)?.page;
-    if (page !== undefined) setPage(page);
-  };
+  // Once the saved answer is back, move on; a refusal keeps the officer on the same clarification.
+  if (advanceFrom && props.saving !== advanceFrom) {
+    const saved = questions.find((question) => question.id === advanceFrom);
+    if (!saved || props.answerError?.questionId === advanceFrom) setAdvanceFrom(null);
+    else if (saved.answer) {
+      setAdvanceFrom(null);
+      const done = advanceFrom;
+      setPendingMap((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== done)));
+      view.setActiveQuestion(nextOpenQuestion(questions, advanceFrom)?.id ?? null);
+      setFocusTick((tick) => tick + 1);
+    }
+  }
+
+  const report = useEffectEvent((questionId: string, text: string) => props.onDraftChange(questionId, text));
+  useEffect(() => {
+    for (const question of questions) report(question.id, unsavedOf(question, pending[question.id]));
+  }, [questions, pending]);
+
+  useEffect(() => {
+    if (focusTick > 0 && onAttention.current) focusClarification();
+  }, [focusTick, focusClarification]);
+
+  /** Records a chosen answer for one question. */
+  const setPending = (questionId: string, next: PendingAnswer) => setPendingMap((all) => ({ ...all, [questionId]: next }));
 
   return {
-    filter,
-    setFilter,
-    page: chosenPage ?? firstPage,
-    setPage,
-    focused,
-    focusClause,
-    /** Takes the officer to a clause from its chip, switching the filter to All when it hides the clause. */
-    goToClause: (clauseId: ClauseId) => {
-      // Draw the clause first (the filter may hide it), then scroll to it and focus it.
-      flushSync(() => {
-        setFilter('all');
-        focusClause(clauseId);
-      });
-      const target = targets.current.get(clauseId);
-      if (!target) return;
-      scrollIntoPanel(target);
-      target.focus({ preventScroll: true });
+    pending,
+    setPending,
+    /** Saves one answer; from its clarification, the officer moves on once it is saved. */
+    save: (questionId: string, answer: QuestionAnswer) => {
+      setAdvanceFrom(questionId);
+      // Pin the tab in view, so it doesn't switch under the officer when the last open question is answered.
+      view.setTab(view.tab);
+      props.onAnswer(questionId, answer);
     },
-    /** Keeps each clause's row, so its chip can find it; a row that goes is forgotten. */
-    registerClause: (clauseId: ClauseId, element: HTMLElement | null) => {
-      if (element) targets.current.set(clauseId, element);
-      else targets.current.delete(clauseId);
+    /** Opens a clause's clarification with "Write my own reading" chosen, keeping any saved own words. */
+    edit: (questionId: string, clauseId: ClauseId) => {
+      const question = questions.find((q) => q.id === questionId);
+      const saved = question?.answer?.kind === 'clarify' ? (question.answer.text ?? '') : '';
+      flushSync(() => setPending(questionId, { kind: 'clarify', text: pending[questionId]?.text ?? saved }));
+      view.openQuestion(questionId, clauseId);
     },
   };
 }

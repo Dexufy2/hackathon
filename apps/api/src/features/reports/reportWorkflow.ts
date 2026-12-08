@@ -1,6 +1,9 @@
 import { queueWork, runningJob } from '../../services/workQueue.js';
-import { fail, ok, type AiCall, type Population, type Project, type Result, type StateData } from '@civic/core';
-import { writeReport, type ReportFacts, type ReportText } from '../../services/ai/reportWriter.js';
+import {
+  computeImpactDelta, computePopulationImpact, confirmedModel, extractStateIndicators, fail, ok, selectRelevantDomains,
+  type AiCall, type ImpactDelta, type Population, type PopulationImpact, type Project, type Result, type StateData,
+} from '@civic/core';
+import { writeReport, type ReportFacts, type ReportStateIndicator, type ReportText } from '../../services/ai/reportWriter.js';
 import { loadDataPack } from '../../services/dataPackService.js';
 import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
@@ -12,7 +15,13 @@ import { buildSections, type ReportSection } from './reportSections.js';
 // and the limits, never a citizen or the officer's notes. Every write goes through updateProject or appendAiCalls, so
 // every billed AI call reaches the AI log. The saved summary keeps a hash of its facts, so a later change shows it is stale.
 
-export interface Report { sections: ReportSection[]; writtenAt?: string; stale: boolean }
+export interface Report {
+  sections: ReportSection[];
+  writtenAt?: string;
+  stale: boolean;
+  populationImpact?: PopulationImpact;
+  impactDelta?: ImpactDelta;
+}
 interface Written { text: ReportText; calls: AiCall[]; factsHash: string }
 
 const REPORT_JOB = 'report';
@@ -28,6 +37,12 @@ function tableName(source: string): string {
   return `DOSM table ${source.split('/').at(-1) ?? source}`;
 }
 
+/** Names a dynamic indicator's DOSM table with its year, as in "DOSM table hh_poverty_state (2024)". */
+function indicatorTableName(source: string, year: number): string {
+  const base = tableName(source);
+  return /\(\d{4}\)$/.test(base) ? base : `${base} (${year})`;
+}
+
 /** Names the data behind the population: the officer's own list, or the DOSM tables of the picked states. */
 function findDataSources(population: Population | undefined, states: StateData[]): string[] {
   if (population?.mode === 'private') return [`Your own list of ${plural(population.rowCount, 'person', 'people')}`];
@@ -35,11 +50,73 @@ function findDataSources(population: Population | undefined, states: StateData[]
   return [...new Set(picked.flatMap((state) => state.sources.map(tableName)))];
 }
 
+/** Resolves the Before vs. After impact delta from saved retest/run data or two runs on different versions. */
+function resolveImpactDelta(project: Project, latestImpact: PopulationImpact | undefined): ImpactDelta | undefined {
+  const latestRun = project.runs.at(-1);
+  const saved = project.retests.at(-1)?.impactDelta ?? latestRun?.impactDelta;
+  if (saved) return saved;
+  if (!latestRun || !latestImpact) return undefined;
+  const beforeRun = [...project.runs].slice(0, -1).reverse().find(
+    (run) => run.version !== latestRun.version && run.populationImpact !== undefined,
+  );
+  if (!beforeRun?.populationImpact) return undefined;
+  return computeImpactDelta(beforeRun.populationImpact, latestImpact, beforeRun.version, latestRun.version);
+}
+
 /** Reads what the report needs from the data pack; when it can't be read, states keep their codes and no table is named. */
 async function loadContext(project: Project): Promise<ReportContext> {
   const pack = await loadDataPack();
   const states = pack.ok ? pack.data.states : [];
-  return { dataSources: findDataSources(project.population, states), stateNames: Object.fromEntries(states.map((s) => [s.code, s.name])) };
+  const baseSources = findDataSources(project.population, states);
+  const stateNames = Object.fromEntries(states.map((s) => [s.code, s.name]));
+  const population = project.population;
+  if (population?.mode !== 'public') {
+    return { dataSources: baseSources, stateNames };
+  }
+
+  const latestRun = project.runs.at(-1);
+  const hasStratified = project.suite.some((citizen) => citizen.origin === 'stratified');
+  const populationImpact = latestRun?.populationImpact ?? (
+    hasStratified && pack.ok && latestRun
+      ? computePopulationImpact({
+        dataPack: pack.data,
+        citizens: project.suite,
+        journeys: latestRun.journeys,
+        states: population.states,
+      }) ?? undefined
+      : undefined
+  );
+  const impactDelta = resolveImpactDelta(project, populationImpact);
+
+  const model = confirmedModel(project.versions);
+  if (!model) {
+    return {
+      dataSources: baseSources,
+      stateNames,
+      ...(populationImpact ? { populationImpact } : {}),
+      ...(impactDelta ? { impactDelta } : {}),
+    };
+  }
+  const domains = selectRelevantDomains(model);
+  const picked = states.filter((state) => population.states.includes(state.code));
+  const stateIndicators: ReportStateIndicator[] = picked.flatMap((state) =>
+    extractStateIndicators(state, domains).map((ind) => ({
+      state: state.name,
+      domain: ind.domain,
+      label: ind.label,
+      value: ind.formattedValue,
+      year: ind.year,
+      source: ind.source,
+    })),
+  );
+  const indicatorSources = stateIndicators.map((ind) => indicatorTableName(ind.source, ind.year));
+  return {
+    dataSources: stateIndicators.length > 0 ? [...new Set([...baseSources, ...indicatorSources])] : baseSources,
+    stateNames,
+    ...(stateIndicators.length > 0 ? { stateIndicators } : {}),
+    ...(populationImpact ? { populationImpact } : {}),
+    ...(impactDelta ? { impactDelta } : {}),
+  };
 }
 
 /** Builds a project's report as it is now. Once the summary is written it carries writtenAt, and stale says whether the
@@ -51,8 +128,17 @@ export async function loadReport(projectId: string): Promise<Result<Report>> {
   const context = await loadContext(project);
   const sections = buildSections(project, context);
   const report = project.report;
-  if (report?.summary === undefined) return ok({ sections, stale: false });
-  return ok({ sections, writtenAt: report.at, stale: report.factsHash !== hashFacts(buildFacts(project, context)) });
+  const impactFields = {
+    ...(context.populationImpact ? { populationImpact: context.populationImpact } : {}),
+    ...(context.impactDelta ? { impactDelta: context.impactDelta } : {}),
+  };
+  if (report?.summary === undefined) return ok({ sections, stale: false, ...impactFields });
+  return ok({
+    sections,
+    writtenAt: report.at,
+    stale: report.factsHash !== hashFacts(buildFacts(project, context)),
+    ...impactFields,
+  });
 }
 
 /** Keeps the AI summary and recommendations as the project's report, with a plain markdown copy and the hash of the

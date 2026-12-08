@@ -21,6 +21,7 @@ export function QualityCheck({ list }: { list: OwnListView }) {
   return (
     <Pane
       aria-labelledby={headingId}
+      className="split:sticky split:top-[calc(var(--spacing-topbar)+1.5rem)]"
       header={<h2 id={headingId} className="text-title text-ink">{w.qualityCheck}</h2>}
       actions={list.fileName !== null ? <UseList list={list} /> : undefined}
     >
@@ -32,7 +33,7 @@ export function QualityCheck({ list }: { list: OwnListView }) {
 /** Picks what the check says: nothing loaded, pick the income column, checking, a failure, or the summary. */
 function CheckBody({ list }: { list: OwnListView }) {
   const { check } = list;
-  if (list.fileName === null) return <EmptyState className="px-0" title={w.qualityEmpty} />;
+  if (list.fileName === null) return <EmptyState className="px-0 py-4" title={w.qualityEmpty} />;
   if (!hasIncomeColumn(list.mapping)) {
     return (
       <p className="flex items-start gap-2 text-body text-ink">

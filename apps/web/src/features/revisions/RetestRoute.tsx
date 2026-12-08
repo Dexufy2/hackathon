@@ -3,19 +3,19 @@ import { useLocation, useNavigate } from 'react-router';
 import { retestWords, stepNames } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
-import { markIssueFixed } from '@services/issueApi';
 import { decideChange, retestVersion } from '@services/revisionApi';
 import { claimFinish, releaseFinish } from './jobMemory';
 import { MessagePane } from './MessagePane';
 import { RetestPending } from './RetestPending';
-import { RetestScreen } from './RetestScreen';
-import { arrivedFresh, issuesToSettle, latestConfirmed, needsRetest, retestChangeOf } from './retestFacts';
-import type { MarkFixedHandler } from './SettleIssueRow';
+import { ResultsScreen } from './ResultsScreen';
+import { arrivedFresh, latestConfirmed, needsRetest, retestChangeOf } from './retestFacts';
 import type { DecideHandler } from './SideEffectBanner';
 import { useDiscovery } from './useDiscovery';
 
-// The Retest step's route element. It reads the open project from the shell and shows the latest retest: the change,
-// how every test citizen moved, the officer's calls on side effects, Mark fixed and Look for new issues. When the
+// The Results step's route element (step 6, "Policy improvement results", still at /retest so links keep working). It
+// reads the open project from the shell and shows the latest retest as an executive scorecard (ResultsScreen): what
+// improved against version 1, each issue's evidence-based status (no Mark fixed: the retest decides), regressions with
+// the officer's call on each, and the two ways on, Fix remaining issues and Generate report. When the
 // latest confirmed version has no retest yet, it offers the one press that runs it; a retest is never run by itself,
 // since each run adds a record, and never twice at once, even when Refine's retest of it is still on its way. The top
 // bar says which clauses changed and that a retest costs nothing.
@@ -88,15 +88,11 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
     return answer;
   };
 
-  /** Asks the API to mark the issue fixed, then reloads to show it; the API's refusal goes back to the row. */
-  const onMarkFixed: MarkFixedHandler = async (issueId) => {
-    const answer = await markIssueFixed(project.id, issueId);
-    if (answer.ok) await reload();
-    return answer;
-  };
-
-  /** Opens Refine to start the next version. */
-  const startNextVersion = () => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`);
+  const projectPath = `/projects/${encodeURIComponent(project.id)}`;
+  /** Opens Issues with the remaining issues selected, for the next version. */
+  const fixRemaining = (issueIds: string[]) => void navigate(`${projectPath}/issues`, { state: { select: issueIds } });
+  /** Leaves the fix loop for the Report. */
+  const openReport = () => void navigate(`${projectPath}/report`);
 
   if (!result) {
     return (
@@ -112,17 +108,16 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
   }
 
   return (
-    <RetestScreen
+    <ResultsScreen
+      project={project}
       result={result}
-      citizens={project.suite}
-      earlier={project.retests.slice(0, -1)}
       change={retestChangeOf(project, result.fromVersion, result.toVersion)}
-      issues={issuesToSettle(project, result.toVersion)}
       fresh={fresh}
       onDecide={onDecide}
-      onMarkFixed={onMarkFixed}
       discovery={discovery}
-      onStartNextVersion={startNextVersion}
+      onFixRemaining={fixRemaining}
+      onOpenReport={openReport}
+      issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
     />
   );
 }

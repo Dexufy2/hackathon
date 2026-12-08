@@ -1,4 +1,5 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
+import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, type ImpactDelta, type PopulationImpact } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../config/env.js';
 import { setSendForTests } from '../bedrockService.js';
@@ -28,7 +29,10 @@ const facts: ReportFacts = {
   approvals: ['Confirmed the reading of version 1'],
   limits: ['Every test citizen is synthetic and has a made-up name.'],
 };
-const TEXT = { summary: '  Clause 10 blocks 2 people.  ', recommendations: ['  Add a counter route to clause 10.  ', ' '] };
+const TEXT = {
+  summary: '  Fasal 10 menyekat 2 daripada 7 warganegara ujian dalam versi 1 (CZ-001).  ',
+  recommendations: ['  Tambah saluran kaunter bagi Fasal 10 untuk menyelesaikan isu CZ-001.  ', ' '],
+};
 
 describe('writeReport', () => {
   beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
@@ -39,21 +43,40 @@ describe('writeReport', () => {
     setSendForTests(send);
     const r = await writeReport(facts);
     expect(r).toMatchObject({
-      ok: true, data: { data: { summary: 'Clause 10 blocks 2 people.', recommendations: ['Add a counter route to clause 10.'] }, call: { purpose: 'impact report' } },
+      ok: true,
+      data: {
+        data: {
+          summary: 'Fasal 10 menyekat 2 daripada 7 warganegara ujian dalam versi 1 (CZ-001).',
+          recommendations: ['Tambah saluran kaunter bagi Fasal 10 untuk menyelesaikan isu CZ-001.'],
+        },
+        call: { purpose: 'impact report' },
+      },
     });
     const sent = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(sent.modelId).toBe(config.models.reasoning);
     expect(sent.inferenceConfig).toEqual({ maxTokens: 2000 });
   });
 
-  it('sends the facts as JSON and says the AI never decides an outcome', async () => {
+  it('sends the facts as JSON, requires Bahasa Melayu official terminology, and says the AI never decides an outcome', async () => {
     const send = vi.fn().mockResolvedValue(reply(TEXT));
     setSendForTests(send);
     await writeReport(facts);
     const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
     expect(system).toMatch(/never decide/i);
     expect(system).toMatch(/never invent a number/i);
+    expect(system).toContain('Bahasa Melayu');
+    expect(system).toContain('Boleh menuntut');
+    expect(system).toContain('Disekat');
+    expect(system).toContain('Tidak diliputi dasar ini');
+    expect(system).toMatch(/never use "tidak layak"/i);
+    expect(system).toContain('Tidak diketahui');
+    expect(system).toContain('Isu');
+    expect(system).toContain('Kesan sampingan perubahan');
+    expect(system).toContain('Diperbaiki');
+    expect(system).toContain('Fasal 10');
+    expect(system).toContain('CZ-001');
     expect(prompt).toContain(JSON.stringify(facts, null, 2));
+    expect(prompt).toContain('Bahasa Melayu');
   });
 
   it('refuses an empty summary, and still reports the billed call', async () => {
@@ -65,19 +88,25 @@ describe('writeReport', () => {
     expect(onSpend.mock.calls[0]?.[0]).toMatchObject({ purpose: 'impact report', inputTokens: 1000, output: { failed: 'invalid_output' } });
   });
 
-  it('accepts only numbers found in the facts, ids and clause numbers included', async () => {
-    const text = { summary: 'Clause 10 blocks 2 of 7 citizens; CZ-001 is open.', recommendations: ['Reach the 1 situation not tested.'] };
+  it('accepts Bahasa Melayu text with only numbers, issue IDs, and clause numbers found in the facts', async () => {
+    const text = {
+      summary: 'Ujian versi 1 merangkumi 7 warganegara ujian: 2 Boleh menuntut, 2 Disekat, 2 Tidak diliputi dasar ini, dan 1 Tidak diketahui. Isu CZ-001 pada Fasal 10 masih terbuka manakala 1 situasi belum diuji.',
+      recommendations: ['Semak Fasal 10 bagi isu CZ-001 dan capai 1 situasi yang belum diuji.'],
+    };
     setSendForTests(vi.fn().mockResolvedValue(reply(text)));
     expect(await writeReport(facts)).toMatchObject({ ok: true, data: { data: text } });
   });
 
   it('asks again when the AI writes a number that is not in the facts, naming it', async () => {
     const send = vi.fn()
-      .mockResolvedValueOnce(reply({ summary: 'About 40% of 4,670 households are blocked.', recommendations: [] }))
+      .mockResolvedValueOnce(reply({ summary: 'Kira-kira 40% daripada 4,670 isi rumah disekat.', recommendations: [] }))
       .mockResolvedValueOnce(reply(TEXT));
     setSendForTests(send);
     const r = await writeReport(facts);
-    expect(r).toMatchObject({ ok: true, data: { data: { summary: 'Clause 10 blocks 2 people.' }, call: { inputTokens: 2000 } } });
+    expect(r).toMatchObject({
+      ok: true,
+      data: { data: { summary: 'Fasal 10 menyekat 2 daripada 7 warganegara ujian dalam versi 1 (CZ-001).' }, call: { inputTokens: 2000 } },
+    });
     const { prompt } = promptsOf(send.mock.calls[1]?.[0] as ConverseCommandInput);
     expect(prompt).toContain('These numbers are not in the facts: 40, 4, 670.');
   });
@@ -88,6 +117,205 @@ describe('writeReport', () => {
     const r = await writeReport(facts, onSpend);
     expect(r).toEqual({ ok: false, error: 'The AI answer did not match the expected format.', kind: 'invalid_output' });
     expect(onSpend).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts Bahasa Melayu text citing real stateIndicators figures while still rejecting foreign numbers', async () => {
+    const factsWithIndicators: ReportFacts = {
+      ...facts,
+      stateIndicators: [
+        {
+          state: 'Sarawak',
+          domain: 'income_poverty',
+          label: 'Absolute poverty rate',
+          value: '8.4%',
+          year: 2024,
+          source: 'https://open.dosm.gov.my/data-catalogue/hh_poverty_state',
+        },
+        {
+          state: 'Sarawak',
+          domain: 'healthcare',
+          label: 'Hospital beds per 10,000 population',
+          value: '17.6',
+          year: 2023,
+          source: 'https://open.dosm.gov.my/data-catalogue/hospital_beds',
+        },
+      ],
+    };
+    const validText = {
+      summary: 'Ujian versi 1 merangkumi 7 warganegara ujian dengan 2 Disekat oleh Fasal 10 (CZ-001). Di Sarawak, kadar kemiskinan mutlak ialah 8.4% pada tahun 2024 dan katil hospital ialah 17.6 pada tahun 2023.',
+      recommendations: ['Semak Fasal 10 bagi isu CZ-001 untuk isi rumah terjejas.'],
+    };
+    setSendForTests(vi.fn().mockResolvedValue(reply(validText)));
+    expect(await writeReport(factsWithIndicators)).toMatchObject({ ok: true, data: { data: validText } });
+
+    const sendForeign = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'Kadar kemiskinan Sarawak ialah 99.9% pada tahun 2024.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(validText));
+    setSendForTests(sendForeign);
+    const retried = await writeReport(factsWithIndicators);
+    expect(retried).toMatchObject({ ok: true, data: { data: validText } });
+    const { prompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(prompt).toContain('These numbers are not in the facts: 99.');
+  });
+
+  it('accepts Bahasa Melayu text citing populationImpact and impactDelta figures while rejecting fabricated numbers', async () => {
+    const populationImpact: PopulationImpact = {
+      sampleSize: 100,
+      totalHouseholds: 682400,
+      statesIncluded: ['SWK'],
+      overall: {
+        eligible: { pct: 62.5, households: 426500, sampleCount: 62 },
+        blocked: { pct: 25.0, households: 170600, sampleCount: 25 },
+        notCovered: { pct: 10.0, households: 68240, sampleCount: 10 },
+        unclear: { pct: 2.5, households: 17060, sampleCount: 3 },
+      },
+      byState: [
+        {
+          state: 'SWK',
+          stateName: 'Sarawak',
+          totalHouseholds: 682400,
+          sampleSize: 100,
+          outcomes: {
+            eligible: { pct: 62.5, households: 426500, sampleCount: 62 },
+            blocked: { pct: 25.0, households: 170600, sampleCount: 25 },
+            notCovered: { pct: 10.0, households: 68240, sampleCount: 10 },
+            unclear: { pct: 2.5, households: 17060, sampleCount: 3 },
+          },
+        },
+      ],
+      vulnerableGroups: [
+        {
+          key: 'hardcore_poverty',
+          label: 'Hardcore Poverty',
+          labelBm: 'Miskin Tegar',
+          sampleSize: 15,
+          projectedHouseholds: 102360,
+          outcomes: {
+            eligible: { pct: 80.0, households: 81888, sampleCount: 12 },
+            blocked: { pct: 20.0, households: 20472, sampleCount: 3 },
+            notCovered: { pct: 0, households: 0, sampleCount: 0 },
+            unclear: { pct: 0, households: 0, sampleCount: 0 },
+          },
+        },
+        {
+          key: 'senior',
+          label: 'Senior Citizens (60+)',
+          labelBm: 'Warga Emas',
+          sampleSize: 20,
+          projectedHouseholds: 136480,
+          outcomes: {
+            eligible: { pct: 70.0, households: 95536, sampleCount: 14 },
+            blocked: { pct: 30.0, households: 40944, sampleCount: 6 },
+            notCovered: { pct: 0, households: 0, sampleCount: 0 },
+            unclear: { pct: 0, households: 0, sampleCount: 0 },
+          },
+        },
+      ],
+      dataYear: 2024,
+    };
+    const impactDelta: ImpactDelta = {
+      fromVersion: 1,
+      toVersion: 2,
+      eligibleHouseholdsDelta: 68240,
+      eligiblePctDelta: 10.0,
+      blockedHouseholdsDelta: -68240,
+      blockedPctDelta: -10.0,
+      notCoveredHouseholdsDelta: 0,
+      notCoveredPctDelta: 0,
+      unclearHouseholdsDelta: 0,
+      unclearPctDelta: 0,
+      byStateDelta: [
+        { state: 'SWK', stateName: 'Sarawak', eligibleHouseholdsDelta: 68240, blockedHouseholdsDelta: -68240 },
+      ],
+    };
+    const factsWithImpact: ReportFacts = { ...facts, populationImpact, impactDelta };
+
+    const validText = {
+      summary: 'Di Sarawak, 426500 isi rumah (62.5%) Boleh menuntut manakala 170600 isi rumah (25%) Disekat oleh Fasal 10 (CZ-001). Bagi kumpulan Miskin Tegar, 81888 isi rumah (80%) Boleh menuntut dan bagi Warga Emas, 40944 isi rumah (30%) Disekat. Perubahan versi 1 ke versi 2 meningkatkan isi rumah Boleh menuntut sebanyak 68240 (10%).',
+      recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 untuk membantu 40944 isi rumah Warga Emas yang Disekat.'],
+    };
+    const sendValid = vi.fn().mockResolvedValue(reply(validText));
+    setSendForTests(sendValid);
+    const res = await writeReport(factsWithImpact);
+    expect(res).toMatchObject({ ok: true, data: { data: validText } });
+
+    const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toContain('Miskin Tegar');
+    expect(system).toContain('Warga Emas');
+    expect(system).toContain('perbandingan sebelum dan selepas perubahan dasar');
+    expect(prompt).toContain('"totalHouseholds": 682400');
+    expect(prompt).toContain('"labelBm": "Miskin Tegar"');
+    expect(prompt).toContain('"eligibleHouseholdsDelta": 68240');
+
+    const sendForeign = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'Sebanyak 999888 isi rumah di Sarawak terjejas.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(validText));
+    setSendForTests(sendForeign);
+    const retried = await writeReport(factsWithImpact);
+    expect(retried).toMatchObject({ ok: true, data: { data: validText } });
+    const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(retryPrompt).toContain('These numbers are not in the facts: 999888.');
+  });
+
+  it('accepts Bahasa Melayu text citing 10000-profile statistical microsimulation and methodological caveat while rejecting foreign numbers', async () => {
+    const microsimImpact: PopulationImpact = {
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      totalHouseholds: 682400,
+      statesIncluded: ['SWK'],
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+      overall: {
+        eligible: { pct: 62.5, households: 426500, sampleCount: 6250 },
+        blocked: { pct: 25.0, households: 170600, sampleCount: 2500 },
+        notCovered: { pct: 10.0, households: 68240, sampleCount: 1000 },
+        unclear: { pct: 2.5, households: 17060, sampleCount: 250 },
+      },
+      byState: [
+        {
+          state: 'SWK',
+          stateName: 'Sarawak',
+          totalHouseholds: 682400,
+          sampleSize: DEFAULT_MICROSIM_COUNT,
+          outcomes: {
+            eligible: { pct: 62.5, households: 426500, sampleCount: 6250 },
+            blocked: { pct: 25.0, households: 170600, sampleCount: 2500 },
+            notCovered: { pct: 10.0, households: 68240, sampleCount: 1000 },
+            unclear: { pct: 2.5, households: 17060, sampleCount: 250 },
+          },
+        },
+      ],
+      vulnerableGroups: [],
+      dataYear: 2024,
+    };
+    const microsimFacts: ReportFacts = {
+      ...facts,
+      populationImpact: microsimImpact,
+      limits: [...facts.limits, MICROSIM_CAVEAT],
+    };
+    const validMicrosimText = {
+      summary: 'Melalui mikrosimulasi statistik ke atas 10000 profil sintetik OpenDOSM, dianggarkan 426500 isi rumah (62.5%) Boleh menuntut manakala 170600 isi rumah (25%) Disekat pada Fasal 10 (CZ-001); anggapan tertakluk kepada model populasi sintetik OpenDOSM.',
+      recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 bagi membantu 170600 isi rumah yang Disekat.'],
+    };
+    const sendValid = vi.fn().mockResolvedValue(reply(validMicrosimText));
+    setSendForTests(sendValid);
+    const res = await writeReport(microsimFacts);
+    expect(res).toMatchObject({ ok: true, data: { data: validMicrosimText } });
+
+    const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toContain('mikrosimulasi statistik');
+    expect(system).toContain('anggapan tertakluk kepada model populasi sintetik');
+    expect(prompt).toContain('"sampleSize": 10000');
+    expect(prompt).toContain('"method": "statistical_microsimulation"');
+    expect(prompt).toContain(MICROSIM_CAVEAT);
+
+    const sendForeign = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'Mikrosimulasi ke atas 25000 profil menunjukkan kesan besar.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(validMicrosimText));
+    setSendForTests(sendForeign);
+    const retried = await writeReport(microsimFacts);
+    expect(retried).toMatchObject({ ok: true, data: { data: validMicrosimText } });
+    const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
+    expect(retryPrompt).toContain('These numbers are not in the facts: 25000.');
   });
 
   it('fails with the error kind when the call fails', async () => {

@@ -28,14 +28,48 @@ export const FactSchema = z.object({
 });
 export type Fact = z.infer<typeof FactSchema>;
 
+export const AgeBandSchema = z.enum(['youth', 'working_age', 'senior']);
+export type AgeBand = z.infer<typeof AgeBandSchema>;
+
+export const EmploymentStatusSchema = z.enum(['employed', 'unemployed', 'outside_labour_force']);
+export type EmploymentStatus = z.infer<typeof EmploymentStatusSchema>;
+
+export const PovertyStatusSchema = z.enum(['hardcore', 'absolute', 'none']);
+export type PovertyStatus = z.infer<typeof PovertyStatusSchema>;
+
+export const CitizenStateContextSchema = z.object({
+  inflationYoyPct: z.number().optional(),
+  foodInflationYoyPct: z.number().optional(),
+  upperSecondaryCompletionPct: z.number().optional(),
+  hospitalBedsPer10k: z.number().optional(),
+  healthcareStaffPer10k: z.number().optional(),
+  dominantSector: z.string().optional(),
+});
+export type CitizenStateContext = z.infer<typeof CitizenStateContextSchema>;
+
+export const CitizenProfileSchema = z.object({
+  sex: z.enum(['female', 'male']),
+  citizenship: z.enum(['citizen', 'non_citizen']),
+  ageBand: AgeBandSchema,
+  employmentStatus: EmploymentStatusSchema,
+  povertyStatus: PovertyStatusSchema,
+  belowMeanExpenditure: z.boolean(),
+  hasInternet: z.boolean(),
+  incomePercentile: z.number().int().min(1).max(100),
+  stateContext: CitizenStateContextSchema.optional(),
+  provenance: z.record(z.string(), z.enum(['data', 'assumed'])).optional(),
+});
+export type CitizenProfile = z.infer<typeof CitizenProfileSchema>;
+
 export const CitizenSchema = z.object({
   id: z.string(),                                    // "CZ-SWK-0042"
   name: z.string(),                                  // human face, never used by the engine
   story: z.string(),
   facts: z.array(FactSchema),
-  origin: z.enum(['pairwise', 'architect', 'private_row']),
+  origin: z.enum(['pairwise', 'stratified', 'architect', 'private_row']),
   round: z.number(),
   createdInVersion: z.number(),
+  profile: CitizenProfileSchema.optional(),
 });
 export type Citizen = z.infer<typeof CitizenSchema>;
 

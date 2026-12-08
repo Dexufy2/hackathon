@@ -33,6 +33,7 @@
   --color-violet-tint: #F3F0FA;      /* behind an AI suggestion */
   --color-violet-frame: #7C66C2;     /* an AI suggestion's dashed frame */
   --color-rail-soft: #C9D8EC;        /* secondary text on the blue rail */
+  --color-rail-hover: #145AA5;       /* subtle hover highlight on the blue rail */
   --color-rail-line: #3A6BA6;        /* the line joining the step stops */
   --color-rail-focus: #FFD34D;       /* focus ring on the blue rail */
   --color-signboard-hover: #093C72;  /* primary button hover */
@@ -108,13 +109,14 @@
   --breakpoint-design: 85.0625rem;
 }
 
-/* Shell sizes that change at the 1280 x 800 size: rail, issue list, side panel and the gutter between panels. */
+/* Shell sizes: fluid rail and gutters that scale cleanly from compact laptops to ultrawide monitors. */
 @theme inline {
   --container-rail: var(--rail-width);
   --container-issue-list: var(--issue-list-width);
   --container-side-panel: var(--side-panel-width);
+  --container-workspace: var(--workspace-max-width);
   --spacing-gutter: var(--gutter);
-  --spacing-topbar: 3.5rem;
+  --spacing-topbar: 5.25rem;
 }
 
 /* shadcn's variable names, kept so components/ui still works, mapped onto Signboard. */
@@ -164,10 +166,11 @@
 }
 
 :root {
-  --rail-width: 248px;
-  --issue-list-width: 288px;
-  --side-panel-width: 336px;
-  --gutter: 16px;
+  --rail-width: clamp(212px, 17vw, 248px);
+  --issue-list-width: clamp(260px, 24vw, 320px);
+  --side-panel-width: clamp(304px, 26vw, 380px);
+  --workspace-max-width: 90rem;
+  --gutter: clamp(16px, 1.5vw, 24px);
 
   --radius: 0.375rem;
   --background: var(--color-paper);
@@ -203,13 +206,12 @@
   --sidebar-ring: var(--color-rail-focus);
 }
 
-/* 1280 x 800 must still work: narrower columns, tighter gutters. Matches the design: breakpoint. */
+/* Compact desktop refinements below the design breakpoint. */
 @media (width < 85.0625rem) {
   :root {
-    --rail-width: 208px;
-    --issue-list-width: 248px;
-    --side-panel-width: 304px;
-    --gutter: 12px;
+    --rail-width: clamp(200px, 17vw, 224px);
+    --issue-list-width: clamp(248px, 24vw, 288px);
+    --side-panel-width: clamp(296px, 27vw, 336px);
   }
 }
 
@@ -221,9 +223,10 @@
   }
   html {
     @apply font-sans;
+    scroll-padding-top: calc(var(--spacing-topbar) + 1.5rem);
   }
   body {
-    @apply bg-background text-foreground text-body;
+    @apply bg-background text-foreground text-body antialiased;
   }
   ::selection {
     background-color: var(--color-selection);
@@ -244,14 +247,74 @@
   table {
     font-variant-numeric: tabular-nums;
   }
-  /* Reduced motion: every CSS transition and keyframe jumps to its end state. GSAP does the same through
-     gsap.matchMedia() with the queries in constants/theme.ts. */
-  @media (prefers-reduced-motion: reduce) {
-    *, ::before, ::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
+}
+
+@keyframes civic-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes civic-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.civic-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-disabled);
+}
+
+.civic-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.55) 50%,
+    transparent 100%
+  );
+  animation: civic-shimmer 1.6s ease-in-out infinite;
+}
+
+.civic-progress-track {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--color-selected);
+}
+
+.civic-progress-bar {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 9999px;
+  background-color: var(--color-signboard);
+  animation: civic-progress-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Population map: the diagonal stripes that mark places outside the policy's stated scope, on the map key and on the
+   federal territory callouts (the map itself draws them with an SVG pattern). */
+@layer components {
+  .legend-stripes {
+    background-color: #DCE1E8;
+    background-image: repeating-linear-gradient(45deg, transparent 0 2px, #5A6474 2px 3.5px);
+  }
+  .callout-outside {
+    background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(90 100 116 / 0.18) 5px 7px);
+  }
+  .callout-outside-on {
+    background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgb(255 255 255 / 0.22) 5px 7px);
   }
 }

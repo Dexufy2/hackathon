@@ -10,7 +10,7 @@ import { cn } from '@utils/cn';
 // `selected` marks the one whose card is open (aria-current). The row's own buttons, such as Retest's "This is
 // intended", sit beside it, never inside the button. The data has no town, so the place is the citizen's state.
 
-const ROW = 'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-control border px-2.5 py-1.5 text-left';
+const ROW = 'flex min-h-11 w-full min-w-0 items-start justify-between gap-2.5 rounded-control border px-3 py-2 text-left transition-colors';
 const BUTTON = 'cursor-pointer border-control bg-panel hover:bg-panel-hover';
 const SELECTED = 'border-signboard bg-selected-soft ring-1 ring-inset ring-signboard hover:bg-selected-soft';
 
@@ -24,7 +24,7 @@ export interface CitizenRowProps {
   onOpen?: () => void;
   /** Marks the open citizen: aria-current on a button, the selected look on either. */
   selected?: boolean;
-  /** Buttons at the end of the row, outside the open button, such as "This is intended" and "Undo this change". */
+  /** Buttons at the end of the row, outside the open button, such as "This is intended" and "Fix this in the next version". */
   actions?: ReactNode;
   /** Classes for the row, or for the line holding the row and its actions when actions are given. */
   className?: string;
@@ -34,9 +34,11 @@ export interface CitizenRowProps {
 export function CitizenRow({ citizen, outcome, previous, onOpen, selected = false, actions, className }: CitizenRowProps) {
   const content = (
     <>
-      <span className="min-w-0 shrink truncate text-table font-semibold text-ink">{citizen.name}</span>{' '}
-      <HomeLine citizen={citizen} />{' '}
-      <span className="ml-auto flex flex-none items-center gap-1.5">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-table font-semibold leading-snug text-ink">{citizen.name}</span>{' '}
+        <HomeLine citizen={citizen} />
+      </span>{' '}
+      <span className="flex flex-none items-center gap-1.5 pt-0.5">
         {previous && (
           <>
             <OutcomeTag outcome={previous} />{' '}
@@ -75,7 +77,7 @@ function HomeLine({ citizen }: { citizen: Citizen }) {
     state === undefined ? undefined : stateNames[state as keyof typeof stateNames] ?? String(state),
   ].filter((word): word is string => word !== undefined);
   return (
-    <span className="min-w-0 shrink-[100] truncate text-meta text-ink-muted">
+    <span className="block min-w-0 truncate text-caption text-ink-muted">
       <span className="font-num tabular-nums">{citizen.id}</span>
       {age !== undefined && (
         <>

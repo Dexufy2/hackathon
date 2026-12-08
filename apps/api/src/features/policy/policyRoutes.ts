@@ -4,9 +4,9 @@ import { QuestionSchema, fail, ok, type Result } from '@civic/core';
 import { answerQuestion, confirmReading, type Answer } from './confirmWorkflow.js';
 import { startReading } from './readingWorkflow.js';
 
-// Policy routes: upload a PDF to read, answer the reader's questions, and confirm the reading.
+// Policy routes: upload a policy file (.pdf, .docx, .txt, .md) to read, answer questions, and confirm the reading.
 
-const NO_FILE = 'Please choose a PDF to upload.';
+const NO_FILE = 'Please choose a policy file (.pdf, .docx, .txt, or .md) to upload.';
 const PICK_ANSWER = 'Choose an answer: confirm, clarify or not sure.';
 const WRITE_CLARIFY = 'Write what this clause means, then save your answer.';
 const AnswerSchema = QuestionSchema.shape.answer.unwrap();
@@ -14,9 +14,27 @@ const AnswerSchema = QuestionSchema.shape.answer.unwrap();
 // Kinds a workflow can fail with. AI and AWS problems are 503: nothing is wrong with the request, so try again.
 // A used-up AI budget is 429: no AI call runs until the limit is raised.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
-  invalid_input: 400, not_pdf: 400, too_large: 400, scanned_pdf: 400, invalid_pdf: 400,
-  not_found: 404, conflict: 409, unapplied: 422, budget: 429, damaged: 500,
-  auth_expired: 503, throttled: 503, model_denied: 503, timeout: 503, invalid_output: 503,
+  invalid_input: 400,
+  unsupported_file: 400,
+  not_pdf: 400,
+  too_large: 400,
+  scanned_pdf: 400,
+  invalid_pdf: 400,
+  invalid_docx: 400,
+  invalid_text: 400,
+  empty_document: 400,
+  too_many_pages: 400,
+  not_found: 404,
+  conflict: 409,
+  unapplied: 422,
+  budget: 429,
+  damaged: 500,
+  auth_expired: 503,
+  throttled: 503,
+  model_denied: 503,
+  timeout: 503,
+  invalid_output: 503,
+  max_tokens: 503,
 };
 
 export const policyRoutes = new Hono();

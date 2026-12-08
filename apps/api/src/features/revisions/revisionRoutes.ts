@@ -1,14 +1,19 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { startAmendments, startApproval } from './amendmentWorkflow.js';
 import { decideChange, readDecision, retest } from './retestWorkflow.js';
 import { startVersion } from './revisionWorkflow.js';
 
-// Revision routes: read an edit into a new version, retest a version against the one before it, and record the
-// officer's decision on a side effect or an intended change.
+// Revision routes: read an edit into a new version, retest a version against the one before it, record the officer's
+// decision on a side effect or an intended change, and the batch loop: draft coordinated amendments for several issues,
+// then approve them into a version that is retested at once.
 
 // Kinds a workflow can fail with. An unconfirmed reading, an empty suite or a version already being read is a step to
 // wait for: 409.
-const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = { invalid_input: 400, not_found: 404, conflict: 409, damaged: 500 };
+const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
+  invalid_input: 400, not_found: 404, conflict: 409, budget: 429, damaged: 500,
+  auth_expired: 503, throttled: 503, model_denied: 503, timeout: 503, invalid_output: 503,
+};
 
 export const revisionRoutes = new Hono();
 
@@ -32,4 +37,14 @@ revisionRoutes.post('/:id/retests/:index/decide', async (c) => {
   if (!input.ok) return c.json({ error: input.error }, 400);
   const decided = await decideChange(c.req.param('id'), Number(c.req.param('index')), input.data);
   return decided.ok ? c.json(decided.data) : c.json({ error: decided.error }, statusFor(decided.kind));
+});
+
+revisionRoutes.post('/:id/amendments', async (c) => {
+  const started = await startAmendments(c.req.param('id'), await c.req.json().catch(() => null));
+  return started.ok ? c.json({ jobId: started.data }) : c.json({ error: started.error }, statusFor(started.kind));
+});
+
+revisionRoutes.post('/:id/amendments/approve', async (c) => {
+  const started = await startApproval(c.req.param('id'), await c.req.json().catch(() => null));
+  return started.ok ? c.json({ jobId: started.data }) : c.json({ error: started.error }, statusFor(started.kind));
 });

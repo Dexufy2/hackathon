@@ -18,9 +18,16 @@ export function severityFor(kind: IssueKind): Severity {
   return SEVERITY[kind];
 }
 
+/** Normalises a blocked requirement so AI-chosen step names do not split one clause's channel issue. */
+function requirementKeyOf(requirement: string): string {
+  return /^step:.+:channel$/.test(requirement) ? 'step:channel' : requirement;
+}
+
 /** Builds the issue key a journey adds a witness to, or undefined when it adds none. */
 export function issueKeyOf(journey: Journey): string | undefined {
-  if (journey.outcome === 'blocked' && journey.blockedBy) return `${journey.blockedBy.clauseId}:${journey.blockedBy.requirement}`;
+  if (journey.outcome === 'blocked' && journey.blockedBy) {
+    return `${journey.blockedBy.clauseId}:${requirementKeyOf(journey.blockedBy.requirement)}`;
+  }
   const cause = journey.unknownCause;
   if (journey.outcome !== 'unknown' || cause?.kind !== 'policy_unclear') return undefined;
   if (!cause.clauseId || !cause.ruleId) return undefined;
@@ -73,6 +80,7 @@ function titleFor(candidate: Candidate, model: PolicyModel): string {
     return proxy ? `Clause ${clauseId} doesn't say whether someone can act for the recipient` : `Clause ${clauseId} leaves this rule unclear`;
   }
   if (requirement === 'on_recipient_list') return 'People not on the recipient list have no way to appeal';
+  if (requirement === 'procedural_barrier') return `Clause ${clauseId} creates a practical or procedural barrier`;
   if (rule?.kind === 'step' && requirement.endsWith(':channel')) {
     return `No way to complete ${rule.stepName} without ${rule.channels.map(c => CHANNEL_WORDS[c]).join(' or ')}`;
   }

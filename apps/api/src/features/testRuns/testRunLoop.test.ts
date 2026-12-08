@@ -3,18 +3,21 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  fail, fixtureModel, ok,
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, fail, fixtureModel, ok,
   type AiCall, type Citizen, type Journey, type PolicyModel, type Population, type Project, type Run,
 } from '@civic/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobEvent } from '../../services/jobService.js';
 import { judgeUnknown } from '../../services/ai/citizenReasoner.js';
+import { simulateCitizens } from '../../services/ai/citizenSimulator.js';
 import { proposeEdgeCases, type ProposedCitizen } from '../../services/ai/testArchitect.js';
 
 vi.mock('../../services/ai/testArchitect.js', () => ({ proposeEdgeCases: vi.fn() }));
 vi.mock('../../services/ai/citizenReasoner.js', () => ({ judgeUnknown: vi.fn() }));
+vi.mock('../../services/ai/citizenSimulator.js', () => ({ simulateCitizens: vi.fn() }));
 const mockArchitect = vi.mocked(proposeEdgeCases);
 const mockJudge = vi.mocked(judgeUnknown);
+const mockSim = vi.mocked(simulateCitizens);
 
 // config reads CIVIC_DATA_DIR when first imported, so the loop and stores are imported after the env is stubbed.
 let runTest: typeof import('./testRunLoop.js')['runTest'];
@@ -36,6 +39,13 @@ afterAll(async () => {
 beforeEach(() => {
   mockArchitect.mockReset();
   mockJudge.mockReset();
+  mockSim.mockReset();
+  mockSim.mockImplementation(async ({ cases }) => ({
+    cases,
+    calls: [],
+    simulatedCount: cases.length,
+    fallbackCount: 0,
+  }));
 });
 
 const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
@@ -92,7 +102,11 @@ async function play(project: Project, signal = new AbortController().signal, onE
   const events: JobEvent[] = [];
   const result = await runTest(project, (e) => { events.push(e); onEvent?.(e); }, signal);
   if (!result.ok) throw new Error(result.error);
-  return { run: result.data, events, progress: events.filter((e) => e.type === 'progress').map((e) => (e as { data: ProgressData }).data) };
+  const progress = events
+    .filter((e) => e.type === 'progress' && typeof (e.data as { round?: unknown } | undefined)?.round === 'number')
+    .map((e) => (e as { data: ProgressData }).data);
+  const simProgress = events.filter((e) => e.type === 'progress' && (e.data as { stage?: unknown } | undefined)?.stage === 'simulating');
+  return { run: result.data, events, progress, simProgress };
 }
 
 interface ProgressData { round: number; citizensTested: number; issues: { confirmed: number; judgement: number }; coverage: Run['coverage']; situationCells: unknown[] }
@@ -116,28 +130,103 @@ async function reload(id: string): Promise<Project> {
 }
 
 describe('runTest', () => {
-  it('round 1 runs without any AI call and covers every measurable pair', async () => {
+  it('round 1 builds 100 seeded OpenDOSM stratified citizens, runs simulation, and computes 10,000-profile statistical microsimulation', async () => {
     mockArchitect.mockResolvedValue(proposals([]));
     const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
     let architectCallsAtRound1 = -1;
     const { run, progress, events } = await play(project, undefined, (e) => {
-      if (e.type === 'progress' && (e.data as ProgressData).round === 1) architectCallsAtRound1 = mockArchitect.mock.calls.length;
+      if (e.type === 'progress' && (e.data as { round?: number } | undefined)?.round === 1) {
+        architectCallsAtRound1 = mockArchitect.mock.calls.length;
+      }
     });
     expect(architectCallsAtRound1).toBe(0);
-    expect(progress[0]?.coverage.uncovered).toHaveLength(0);
-    expect(progress[0]).toMatchObject({ round: 1, issues: { confirmed: 1, judgement: 0 } });
-    expect(progress[0]?.citizensTested).toBeGreaterThan(0);
+    expect(mockSim).toHaveBeenCalledTimes(1);
+    expect(mockSim.mock.calls[0]?.[0].cases).toHaveLength(100);
+    expect(progress[0]).toMatchObject({ round: 1, citizensTested: 100, issues: { confirmed: 1, judgement: 0 } });
     expect(progress[0]?.situationCells).toHaveLength(12);
     expect(events.every((e) => e.type !== 'progress' || typeof e.message === 'string')).toBe(true);
-    expect(mockArchitect).toHaveBeenCalledTimes(1);
+    expect(mockArchitect).toHaveBeenCalledTimes(2);
     expect(mockJudge).not.toHaveBeenCalled();
-    expect(run).toMatchObject({ id: 'run-1', version: 1, status: 'done', rounds: 2, stopReason: 'All situations tested', costUsd: 0.01 });
+    expect(run).toMatchObject({ id: 'run-1', version: 1, status: 'done', rounds: 3, stopReason: '3 rounds done', costUsd: 0.02 });
+    expect(run.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      statesIncluded: ['SWK'],
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
+    expect(run.populationImpact?.totalHouseholds).toBeGreaterThan(0);
+    expect(JSON.stringify(run.populationImpact).length).toBeLessThan(10_000);
     const saved = await reload(project.id);
     expect(saved.runs).toEqual([run]);
+    expect(saved.suite).toHaveLength(100);
     expect(saved.suite.length).toBe(run.journeys.length);
-    expect(saved.suite.every((c) => c.round === 1 && c.id.startsWith('CZ-SWK-') && c.createdInVersion === 1)).toBe(true);
-    expect(saved.issues.map((i) => i.key)).toEqual(['10:step:acknowledge:channel']);
-    expect(saved.aiLog).toHaveLength(1);
+    expect(saved.suite.every((c) => c.origin === 'stratified' && c.round === 1 && c.id.startsWith('CZ-SWK-') && c.createdInVersion === 1)).toBe(true);
+    expect(saved.issues.map((i) => i.key)).toEqual(['10:step:channel']);
+    expect(saved.aiLog).toHaveLength(2);
+  });
+
+  it('emits live simulation progress events, keeps 10,000-profile microsimulation unaffected by architect rounds, and computes impactDelta across versions', async () => {
+    const simCall = fakeCall(0.0434, 'citizen simulation');
+    mockSim.mockImplementation(async ({ cases, onProgress }) => {
+      onProgress?.(50, cases.length);
+      onProgress?.(100, cases.length);
+      return { cases, calls: [simCall], simulatedCount: cases.length, fallbackCount: 0 };
+    });
+    // Round 2 architect proposes boundary incomeBand='at' citizens so coverage finishes in Round 2.
+    mockArchitect.mockResolvedValue(proposals([
+      proposed(1, { incomeBand: 'at', appAccess: 'usable', counterReachable: 'true' }),
+      proposed(2, { incomeBand: 'at', appAccess: 'not_usable', counterReachable: 'false' }),
+    ]));
+
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    const firstRun = await play(project);
+    expect(firstRun.simProgress).toEqual([
+      { type: 'progress', message: 'Simulating 50 of 100 citizens…', data: { stage: 'simulating', completed: 50, total: 100 } },
+      { type: 'progress', message: 'Simulating 100 of 100 citizens…', data: { stage: 'simulating', completed: 100, total: 100 } },
+    ]);
+    expect(firstRun.run).toMatchObject({ id: 'run-1', version: 1, status: 'done', rounds: 2, stopReason: 'All situations tested' });
+    expect(firstRun.run.costUsd).toBeCloseTo(0.0534, 6);
+    // Round 2 added 2 architect citizens (suite = 102, journeys = 102), while populationImpact runs 10,000 profiles in memory and never stores them!
+    const savedV1 = await reload(project.id);
+    expect(savedV1.suite).toHaveLength(102);
+    expect(firstRun.run.journeys).toHaveLength(102);
+    expect(firstRun.run.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
+    expect(firstRun.run.impactDelta).toBeUndefined();
+
+    // Add confirmed Version 2 allowing counter in addition to app, and run again.
+    const v2Project: Project = {
+      ...savedV1,
+      versions: [
+        ...savedV1.versions,
+        { number: 2, model: fixtureModel(['app', 'counter']), editedClauseIds: ['10'], intent: ['add_route'], confirmedAt: '2026-12-06T00:00:00.000Z' },
+      ],
+    };
+    await store.saveProject(v2Project);
+    const secondRun = await play(v2Project);
+    expect(secondRun.run.version).toBe(2);
+    expect(secondRun.run.journeys).toHaveLength(102);
+    expect(secondRun.run.populationImpact).toMatchObject({
+      sampleSize: DEFAULT_MICROSIM_COUNT,
+      method: 'statistical_microsimulation',
+      caveat: MICROSIM_CAVEAT,
+    });
+    expect(secondRun.run.impactDelta).toBeDefined();
+    expect(secondRun.run.impactDelta).toMatchObject({ fromVersion: 1, toVersion: 2 });
+    expect(secondRun.run.impactDelta!.eligibleHouseholdsDelta).toBeGreaterThan(0);
+    expect(secondRun.run.impactDelta!.blockedHouseholdsDelta).toBeLessThan(0);
+  });
+
+  it('never calls simulateCitizens or attaches populationImpact in private CSV mode', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    const project = await makePrivateProject(fixtureModel(['app']), [['3000', 'ya', 'ya', 'tidak'], ['4100', 'tidak', 'ya', 'tidak']]);
+    const { run } = await play(project);
+    expect(mockSim).not.toHaveBeenCalled();
+    expect(run.populationImpact).toBeUndefined();
+    expect(run.impactDelta).toBeUndefined();
   });
 
   it('never lets the AI mark a fact as from data', async () => {
@@ -299,7 +388,7 @@ describe('runTest', () => {
     const second = await reload(project.id);
     expect(second.runs.map((r) => r.id)).toEqual(['run-1', 'run-2']);
     expect(first.issues.map((i) => i.id)).toEqual(['CZ-001']);
-    expect(second.issues.map((i) => [i.id, i.key])).toEqual([['CZ-001', '10:step:acknowledge:channel']]);
+    expect(second.issues.map((i) => [i.id, i.key])).toEqual([['CZ-001', '10:step:channel']]);
     expect(second.suite.filter((c) => c.id === 'CZ-OFF-001')).toHaveLength(1);
     expect(second.suite.some((c) => c.id === 'OLD-0001')).toBe(false);
     expect(second.suite).toHaveLength(first.suite.length);

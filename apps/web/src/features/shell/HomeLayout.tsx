@@ -1,24 +1,32 @@
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { AppShell } from '@components/AppShell/AppShell';
-import { StepNav } from '@components/StepNav/StepNav';
-import { shellWords } from '@constants/copy';
+import { WorkspaceNav, type WorkspacePage } from '@components/WorkspaceNav/WorkspaceNav';
+import { homeWords, newCheckWords } from '@constants/copy';
 import { useSpend } from '@hooks/useSpend';
-import { deriveStepStates } from '@utils/stepStates';
+import { railAccount } from './railAccount';
 import { spendPillOf } from './topBarFacts';
 
-// The frame of Home: the shell with no project open, so the rail shows Prepare ready and the rest locked. Home's own
-// screen (Task 17) renders inside it through the router's Outlet.
+// The frame of the global workspace: the Dashboard at "/" and Policy Selection at "/new". No policy check is open
+// here, so the rail holds the workspace's own navigation instead of the seven steps, and the top bar carries only the
+// page title and the spend; there is no policy version to show. Each page renders inside it through the Outlet.
 
-/** Renders the shell with no project open, the spend pill and "No policy yet", with Home's screen inside it. */
+/** Picks the workspace page from the address: "/new" is Policy Selection, everything else the Dashboard. */
+function pageOf(pathname: string): WorkspacePage {
+  return pathname.replace(/\/+$/, '') === '/new' ? 'new' : 'dashboard';
+}
+
+/** Renders the shell in global workspace mode, with the Dashboard or Policy Selection inside it. */
 export function HomeLayout() {
   const spend = useSpend();
+  const page = pageOf(useLocation().pathname);
   return (
     <AppShell
       projectName={null}
-      title={shellWords.homeTitle}
-      policy={null}
+      title={page === 'new' ? newCheckWords.title : homeWords.title}
       spend={spendPillOf(spend)}
-      rail={<StepNav projectId={null} current="prepare" states={deriveStepStates(null, 'prepare')} />}
+      account={railAccount()}
+      revealKey={page}
+      rail={<WorkspaceNav current={page} />}
     >
       <Outlet />
     </AppShell>

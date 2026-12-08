@@ -122,15 +122,15 @@ describe('QuestionCard', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Under 21 in full-time study.');
   });
 
-  it('lays the clause and the question out on the grid’s columns, the screen’s own when given', () => {
+  it('lays the clause and the question out on responsive columns, or the screen’s own when given', () => {
     const { rerender } = render(<QuestionCard question={question} clause={clause} onAnswer={() => {}} />);
     const article = screen.getByRole('article');
     const grid = article.firstElementChild;
-    expect(grid).toHaveClass('grid', 'grid-cols-[376px_minmax(0,1fr)]', 'design:grid-cols-[400px_minmax(0,1fr)]');
+    expect(grid).toHaveClass('grid', 'grid-cols-1', 'split:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]');
     expect(article.className).not.toMatch(/grid-cols/);
     rerender(<QuestionCard question={question} clause={clause} columns="grid-cols-1" onAnswer={() => {}} />);
     expect(screen.getByRole('article').firstElementChild).toHaveClass('grid-cols-1');
-    expect(screen.getByRole('article').firstElementChild).not.toHaveClass('grid-cols-[376px_minmax(0,1fr)]');
+    expect(screen.getByRole('article').firstElementChild).not.toHaveClass('split:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]');
   });
 
   it('can take focus itself, so a screen can move the officer to the first question', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PolicyModel, Project } from '@civic/core';
-import { clausesOnPage, confirmUsesAi, countRead, isReadingConfirmed, markOf, openQuestions, pagesOf, readingVersion } from './readingFacts';
+import { clausesOnPage, confirmUsesAi, isReadingConfirmed, isUnread, openQuestions, pagesOf, readingVersion } from './readingFacts';
 
 const MODEL: PolicyModel = {
   family: 'household_cash_aid',
@@ -24,12 +24,8 @@ const MODEL: PolicyModel = {
 };
 
 describe('readingFacts', () => {
-  it('counts a clause the reader never managed to read as unread', () => {
-    expect(countRead(MODEL)).toBe(3);
-  });
-
-  it('marks a clause ? while its question is open, ○ for no rule, and ✓ otherwise, even once answered', () => {
-    expect(['1', '2', '3', '4'].map((id) => markOf(MODEL, id))).toEqual(['no_rule', 'rule', 'rule', 'ask']);
+  it('tells a clause the reader never managed to read from one it read as unclear', () => {
+    expect(MODEL.readings.map(isUnread)).toEqual([false, false, false, true]);
   });
 
   it('lists only the questions without an answer, as Confirm checks them', () => {
