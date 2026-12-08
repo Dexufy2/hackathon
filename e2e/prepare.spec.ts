@@ -62,9 +62,9 @@ test('Dashboard links to New Policy Check where upload refuses an unsupported fi
 
   await page.getByRole('link', { name: 'New policy', exact: true }).click();
   await expect(page).toHaveURL(/\/new$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'New Policy Check' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
-  await expect(page.getByText(READING_GUIDANCE).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'New policy' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose document' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore existing policies' })).toBeVisible();
   await expect(page.getByRole('button', { name: /SKAS/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /BUDI MADANI/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /STR & SARA/ })).toBeVisible();
@@ -73,6 +73,32 @@ test('Dashboard links to New Policy Check where upload refuses an unsupported fi
   await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
   await expect(page).toHaveURL(/\/new$/);
 
+  for (const width of [1440, 1366]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 768 });
+    await expectNoHorizontalOverflow(page);
+    await expect(page.locator('img[src^="/samples/"]')).toHaveCount(3);
+    expect(await page.locator('img[src^="/samples/"]').evaluateAll((images) =>
+      images.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`new-policy-${width}.png`) });
+  }
+  const sampleUrl = await page.getByRole('link', { name: 'View document for SKAS' }).getAttribute('href');
+  expect((await page.request.get(sampleUrl!)).headers()['content-type']).toContain('application/pdf');
+
+  const drop = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['draft policy'], 'draft.txt', { type: 'text/plain' }));
+    return transfer;
+  });
+  await page.getByRole('region', { name: 'Upload your policy' }).dispatchEvent('drop', { dataTransfer: drop });
+  await expect(page.getByText('Document ready')).toBeVisible();
+  const preview = await page.getByRole('link', { name: 'Preview document' }).getAttribute('href');
+  expect(await page.evaluate((url) => fetch(url!).then((response) => response.text()), preview)).toBe('draft policy');
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Change document' }).click();
+  await (await picker).setFiles(SAMPLE);
+  await expect(page.getByRole('heading', { name: SAMPLE.name })).toBeVisible();
+  expect(server.created).toBe(false);
+  await expect(page).toHaveURL(/\/new$/);
   await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
   await page.screenshot({ path: testInfo.outputPath('new-policy-check.png') });
@@ -139,6 +165,7 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   // A fresh upload on /new, whose reading job is mocked, to see the questions.
   await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+  await page.getByRole('button', { name: 'Prepare policy' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
   const confirm = page.getByRole('button', { name: 'Confirm & continue' });
 
@@ -241,6 +268,8 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   server.refuseNextUpload = scanned;
   await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles({ ...SAMPLE, name: 'scan.pdf' });
+
+  await page.getByRole('button', { name: 'Prepare policy' }).click();
 
   // Home hands the refusal to Prepare, which says why and offers another file, saying its reading uses AI.
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));

@@ -3,7 +3,6 @@ import { AppShell } from '@components/AppShell/AppShell';
 import { WorkspaceNav, type WorkspacePage } from '@components/WorkspaceNav/WorkspaceNav';
 import { NewCheckButton } from './NewCheckButton';
 import { useTestList } from './useTestList';
-import { newCheckWords } from '@constants/copy';
 import { railAccount } from '@hooks/railAccount';
 
 // The frame of the global workspace: the Dashboard at "/" and Policy Selection at "/new". No policy check is open
@@ -24,7 +23,7 @@ export function HomeLayout() {
   return (
     <AppShell
       projectName={null}
-      title={page === 'new' ? newCheckWords.title : dashboard ? 'Workspace' : 'All policies'}
+      title={page === 'new' ? 'New policy' : dashboard ? 'Workspace' : 'All policies'}
       headerAction={dashboard && <NewCheckButton dashboard secondary={list.tests.some((row) => row.facts && !row.facts.hasReport)} />}
       account={railAccount()}
       revealKey={page}

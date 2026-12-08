@@ -107,7 +107,7 @@ describe('routes', () => {
 
   it('opens /new with Workspace nav marking New Policy Check current, and no policy pill', async () => {
     openAt('/new');
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Policy Check' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'New policy' })).toBeInTheDocument();
     const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
     expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('aria-current', 'page');
     expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
@@ -165,7 +165,7 @@ describe('routes', () => {
 
   it.each([
     ['/', 'Workspace'],
-    ['/new', 'New Policy Check'],
+    ['/new', 'New policy'],
     ['/projects/p1/prepare', 'Review policy interpretation'],
     ['/projects/p1/population', 'Define your test population'],
     ['/projects/p1/issues', 'Policy issues'],
