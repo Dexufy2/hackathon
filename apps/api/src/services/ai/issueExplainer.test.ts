@@ -59,6 +59,16 @@ describe('answerAboutIssue', () => {
     expect(system).toMatch(/never decide/i);
   });
 
+  it('suggests a change to the clause when asked how to fix it, and says when the clause and a journey disagree', async () => {
+    const send = vi.fn().mockResolvedValue(reply(ANSWER));
+    setSendForTests(send);
+    await answerAboutIssue(input);
+    const { system } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toMatch(/how to fix the issue, suggest one or two changes to the clause's wording/i);
+    expect(system).toMatch(/retest/i);
+    expect(system).toMatch(/clause text and a journey step disagree, say so/i);
+  });
+
   it('describes a private-row witness by levels, labels and journey steps, never raw income, name, story or row id', async () => {
     const send = vi.fn().mockResolvedValue(reply(ANSWER));
     setSendForTests(send);
