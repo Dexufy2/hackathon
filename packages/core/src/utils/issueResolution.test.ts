@@ -73,6 +73,21 @@ describe('resolveIssueOutcomes', () => {
     expect(outcome).toMatchObject({ verdict: 'unverified', basis: 'not_replayed' });
   });
 
+  it('keeps an issue the retest cannot re-check unverified, never fixed: its barrier never occurs in the rules-only replay', () => {
+    const citizens = fixtureCitizens();
+    const before = citizens.map((c) => runJourney(model, 1, c));
+    const after = citizens.map((c) => runJourney(model, 2, c));
+    const claimant = before.find((journey) => journey.outcome === 'route_open')?.citizenId ?? '';
+    // Found in the test run on a citizen the rules let claim (as a simulated barrier is), so the replay never shows it.
+    const unseen = issue('CZ-099', '10:procedural_barrier', { witnessIds: [claimant] });
+    const previous = [...groupIssues({ journeys: before, model, version: 1, previous: [] }), unseen];
+    const compared = compareVersions({ before, after, intents: [] });
+    const issues = groupIssues({ journeys: after, model, version: 2, previous });
+    const outcomes = resolveIssueOutcomes({ issues, previous, result: compared, model });
+    expect(outcomes.find((o) => o.issueId === 'CZ-099')).toMatchObject({ verdict: 'unverified', basis: 'not_reproduced', witnessesBefore: 0, witnessesAfter: 0 });
+    expect(applyIssueOutcomes(issues, outcomes, 2).find((i) => i.id === 'CZ-099')).toMatchObject({ status: 'open', history: [{ version: 1, status: 'new' }] });
+  });
+
   it('reads a wording issue from the new version: fixed once its clause reads clearly', () => {
     const wording = issue('CZ-007', '10:wording', { kind: 'wording', severity: 'low' });
     const clear = resolveIssueOutcomes({ issues: [wording], previous: [wording], model, result: result([]) });
@@ -154,7 +169,8 @@ describe('summarizeOutcomes and countRegressions', () => {
     const summary = summarizeOutcomes(skasRun.issueOutcomes, result([]));
     expect(skasRun.issueOutcomes.find((o) => o.issueId === 'CZ-002')).toMatchObject({ verdict: 'open', witnessesBefore: 5, witnessesAfter: 9 });
     expect(summary.regressions).toBe(0);
-    expect(summary.worseIssueIds).toEqual(['CZ-002']);
+    // CZ-012 is a new issue in that retest, which counts as worse too.
+    expect(summary.worseIssueIds).toEqual(['CZ-002', 'CZ-012']);
     expect(summary.gotWorse).toBe(true);
   });
 
@@ -165,6 +181,15 @@ describe('summarizeOutcomes and countRegressions', () => {
     const outcomes = resolveIssueOutcomes({ issues: [fresh], previous: [], model, result: retest });
     expect(outcomes[0]?.verdict).toBe('regression');
     expect(summarizeOutcomes(outcomes, retest)).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-005'], gotWorse: true });
+  });
+
+  it('counts a new issue as worse even when no test citizen lost a claim and no household moved', () => {
+    const fresh = issue('CZ-006', '10:step:channel', { status: 'new', firstSeenVersion: 2, history: [{ version: 2, status: 'new' }] });
+    const unclearToBlocked: Transition = { citizenId: 'F', before: 'unknown', after: 'blocked', kind: 'unchanged_other', issueKeyAfter: fresh.key };
+    const retest = result([unclearToBlocked]);
+    const outcomes = resolveIssueOutcomes({ issues: [fresh], previous: [], model, result: retest });
+    expect(outcomes[0]?.verdict).toBe('new');
+    expect(summarizeOutcomes(outcomes, retest)).toMatchObject({ regressions: 0, newIssues: 1, worseIssueIds: ['CZ-006'], gotWorse: true });
   });
 
   it('counts more blocked modelled households as worse even when no test citizen lost a claim: STR & SARA, Unclear to Blocked', () => {

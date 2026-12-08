@@ -220,7 +220,8 @@ describe('ReportRoute', () => {
       vi.mocked(getReport).mockResolvedValue(ok(report));
       renderRoute(makeContext(), '/?section=what-we-did-not-test');
       const heading = await screen.findByRole('heading', { level: 3, name: '7 What we did not test' });
-      expect(heading).toHaveFocus();
+      // Focus moves in an effect after the heading renders, so wait for it rather than racing it.
+      await waitFor(() => expect(heading).toHaveFocus());
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
     } finally {
       if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);

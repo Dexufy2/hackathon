@@ -200,3 +200,22 @@ describe('the SKAS sample run, replayed through the channel guard', () => {
     expect(confirmed.data.model.rules.find((rule) => rule.id === 'R4b')).toMatchObject({ channels: ['app'] });
   });
 });
+
+describe('a Clarify answer whose step the AI renamed', () => {
+  it('still counts for the renamed step of the question\'s clause, so the step is kept, not silently dropped', async () => {
+    const clause: Clause = { id: '6', page: 1, text: '6. Credits may only be used for basic food at registered shops.' };
+    const asked: Question = {
+      id: 'Q1', clauseId: '6',
+      text: "Clause 6 doesn't say how people can use credits. Which ways does it allow: the app, a counter, phone, or someone acting for them?",
+      answer: { kind: 'clarify', text: 'Credits are spent only through the mobile app.' },
+    };
+    const model: PolicyModel = { family: 'household_cash_aid', clauses: [clause], readings: [readingOf('6', [])], rules: [], questions: [asked] };
+    const project = await saveProject(model);
+    const spend: PolicyRule = { id: 'R6', clauseId: '6', quote: 'Credits may only be used for basic food at registered shops', source: 'document', kind: 'step', stepName: 'spend credits', order: 1, channels: ['app'], proxyAllowed: 'unknown' };
+    const reading: ClauseReading = { clauseId: '6', status: 'rule', plainSummary: 'Spend credits in the app.', quotes: [], ruleIds: [] };
+    mockApplyAnswers.mockResolvedValue(ok({ data: { rules: [spend], readings: [reading] }, call: fakeCall('policy answers') }));
+    const confirmed = await confirmReading(project.id);
+    if (!confirmed.ok) throw new Error(confirmed.error);
+    expect(confirmed.data.model.rules.find((rule) => rule.id === 'R6')).toMatchObject({ channels: ['app'] });
+  });
+});

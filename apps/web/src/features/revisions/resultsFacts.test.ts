@@ -56,8 +56,9 @@ describe('resultsFacts', () => {
     const skasIssues = skasRun.issues.map(({ witnessCount, ...rest }) => ({ ...rest, witnessIds: Array.from({ length: witnessCount }, (_, i) => `W${i}`) }));
     const skas = project({ issues: skasIssues });
     const card = scorecardOf(skas, result({ issueOutcomes: skasRun.issueOutcomes }));
-    expect(card.summary).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-002'], gotWorse: true });
-    expect(card.headline.detail).toBe('CZ-002 got worse.');
+    // CZ-012 is a new issue in that retest, which counts as worse too.
+    expect(card.summary).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-002', 'CZ-012'], gotWorse: true });
+    expect(card.headline.detail).toBe('CZ-002 and CZ-012 got worse.');
     expect(card.headline.detail).not.toMatch(/No regressions/);
     expect(card.headline.tone).toBe('mixed');
   });
@@ -96,11 +97,22 @@ describe('resultsFacts', () => {
     });
   });
 
+  it('never says no regressions when the retest found new issues, though nobody lost a claim', () => {
+    const fresh = { ...issue('CZ-004', '7'), status: 'new' as const, firstSeenVersion: 2, history: [{ version: 2, status: 'new' as const }] };
+    const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'fixed'), { ...outcome('CZ-004', 'new'), basis: 'new_barrier' as const, witnessesBefore: 0 }];
+    const card = scorecardOf(project({ issues: [...project().issues, fresh] }), result({ issueOutcomes: outcomes }));
+    expect(card.summary).toMatchObject({ regressions: 0, newIssues: 1, gotWorse: true });
+    expect(card.headline.detail).not.toMatch(/No regressions/);
+    expect(card.headline.detail).toBe('CZ-004 got worse.');
+    expect(card.headline.tone).toBe('mixed');
+  });
+
   it('works verdicts out from the transitions for a retest saved before verdicts existed', () => {
     const legacy = result({
       transitions: [{ citizenId: 'A', before: 'blocked', after: 'route_open', kind: 'fixed', issueKeyBefore: '10:step:channel' }],
     });
-    expect(retestOutcomes(project(), legacy).map((o) => [o.issueId, o.verdict])).toEqual([['CZ-001', 'fixed'], ['CZ-002', 'fixed'], ['CZ-003', 'fixed']]);
+    // Only CZ-001's barrier was seen before the change; the others were never re-checked, so they stay unverified.
+    expect(retestOutcomes(project(), legacy).map((o) => [o.issueId, o.verdict])).toEqual([['CZ-001', 'fixed'], ['CZ-002', 'unverified'], ['CZ-003', 'unverified']]);
     expect(remainingIssueIds([outcome('CZ-001', 'fixed'), outcome('CZ-002', 'regression'), outcome('CZ-003', 'unverified')])).toEqual(['CZ-002', 'CZ-003']);
   });
 

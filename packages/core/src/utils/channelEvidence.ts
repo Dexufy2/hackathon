@@ -1,4 +1,5 @@
-import type { Channel, PolicyRule } from '../types/policy.js';
+import type { Channel, Clause, PolicyRule } from '../types/policy.js';
+import { verifyQuote } from './readingCheck.js';
 import type { RuleOfKind } from './rulesEngine.js';
 
 // The channel-evidence guard. A step rule the AI read may list only the ways its own words name, so a misread
@@ -6,7 +7,8 @@ import type { RuleOfKind } from './rulesEngine.js';
 // in-person visit, "app" an app, mobile or online service or wallet ("application" is the claim form, not an app). A
 // quote that only sets a deadline is never a step: it is dropped when its clause already has a deadline rule, and
 // otherwise asked about. Words are matched whole, in English and Bahasa Melayu. Phone is not in the guard's list, so a
-// phone channel is kept as read.
+// phone channel is kept as read. When the clause text is given, the numbered item that holds the quote counts too, so
+// a route an amendment adds in a later sentence of that item is kept, while a channel named only in another item is not.
 
 type Step = RuleOfKind<'step'>;
 type CheckedChannel = Exclude<Channel, 'phone'>;
@@ -36,6 +38,24 @@ export function isDeadlineOnly(text: string): boolean {
   return DEADLINE_WORDS.test(text) && ![...Object.values(CHANNEL_WORDS), PHONE_WORDS].some((words) => words.test(text));
 }
 
+// A numbered item starts a line: "1.", "1)", "4.1", "4.1." or "(1)". Indented and lettered lines stay in their item.
+const ITEM_START = /^(?:\d{1,2}(?:\.\d{1,2})*[.)]|\d{1,2}(?:\.\d{1,2})+|\(\d{1,2}\))\s/;
+
+/** Splits a clause's text into its numbered items, each with the wrapped, indented and lettered lines under it. */
+function clauseItems(text: string): string[] {
+  const items: string[] = [];
+  for (const line of text.split('\n')) {
+    if (items.length === 0 || ITEM_START.test(line)) items.push(line);
+    else items[items.length - 1] += `\n${line}`;
+  }
+  return items;
+}
+
+/** The numbered item of a clause's text that holds a quote, or the whole text when the quote sits in no single item. */
+export function quotedItem(quote: string, clauseText: string): string {
+  return clauseItems(clauseText).find((item) => verifyQuote(quote, item)) ?? clauseText;
+}
+
 /** Keeps the channels the evidence names; "someone may act for them" also needs words about acting for someone. */
 function keepNamed(step: Step, evidence: string): Step {
   const channels = step.channels.filter((channel) => namesChannel(channel, evidence));
@@ -49,12 +69,13 @@ function timedClauses(rules: PolicyRule[]): Set<string> {
 }
 
 /** Checks every step against its quote and any extra evidence: a deadline-only step is dropped when its clause has a
- * deadline rule, unnamed channels are removed, and a step left with no channel is listed so its clause can be asked
- * about. */
-export function guardStepChannels(rules: PolicyRule[], extra: (step: Step) => string = () => ''): GuardedSteps {
+ * deadline rule, channels named neither there nor in the quote's item of the given clauses are removed, and a step left
+ * with no channel is listed so its clause can be asked about. */
+export function guardStepChannels(rules: PolicyRule[], extra: (step: Step) => string = () => '', clauses: Clause[] = []): GuardedSteps {
   const kept: PolicyRule[] = [];
   const unrouted: Step[] = [];
   const timed = timedClauses(rules);
+  const texts = new Map(clauses.map((clause) => [clause.id, clause.text]));
   for (const rule of rules) {
     if (rule.kind !== 'step') {
       kept.push(rule);
@@ -62,7 +83,7 @@ export function guardStepChannels(rules: PolicyRule[], extra: (step: Step) => st
     }
     const evidence = `${rule.quote}\n${extra(rule)}`;
     if (isDeadlineOnly(evidence) && timed.has(rule.clauseId) && !rule.channels.includes('phone')) continue;
-    const step = keepNamed(rule, evidence);
+    const step = keepNamed(rule, `${evidence}\n${quotedItem(rule.quote, texts.get(rule.clauseId) ?? '')}`);
     if (step.channels.length > 0) kept.push(step);
     else unrouted.push(rule);
   }

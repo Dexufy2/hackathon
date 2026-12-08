@@ -140,6 +140,24 @@ describe('runJourney details', () => {
     expect(j.unknownCause).toEqual({ kind: 'citizen_fact', factKey: 'appAccess', ruleId: 'R10', clauseId: '10' });
     expect(j).not.toHaveProperty('blockedBy');
   });
+  it('leaves a category with a fact the app cannot check Unclear, naming the fact as a data limit, not a policy fault', () => {
+    const m = fixtureModel(['app']);
+    const income = m.rules.find(r => r.id === 'R4');
+    if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
+    const j = runJourney(m, 1, citizen('H1'));
+    expect(j.outcome).toBe('unknown');
+    expect(j.unknownCause).toEqual({ kind: 'not_checkable', ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership'] });
+    expect(j.steps).toEqual([expect.objectContaining({ result: 'unknown', detail: "The app can't check: Vehicle ownership" })]);
+    expect(runJourney(m, 1, citizen('H5')).outcome).toBe('excluded');
+  });
+  it('names a category with no condition as what the app cannot check', () => {
+    const m = fixtureModel(['app']);
+    const income = m.rules.find(r => r.id === 'R4');
+    if (income?.kind === 'eligibility') income.conditions = [];
+    const j = runJourney(m, 1, citizen('H1'));
+    expect(j.unknownCause).toEqual({ kind: 'not_checkable', ruleId: 'R4', clauseId: '4', unchecked: ['Household'] });
+    expect(j.steps[0]?.detail).toBe("The app can't check: Household");
+  });
   it('records the missing fact behind unknown eligibility', () => {
     const j = runJourney(fixtureModel(['app']), 1, withFacts(citizen('H1'), { householdIncome: undefined }));
     expect(j.outcome).toBe('unknown');

@@ -63,6 +63,14 @@ function resolveImpactDelta(project: Project, latestImpact: PopulationImpact | u
   return computeImpactDelta(beforeRun.populationImpact, latestImpact, beforeRun.version, latestRun.version);
 }
 
+/** The retest's version-2 population figures, when that retest is newer than the last run (as Results reads them). */
+function retestImpactAfterLastRun(project: Project): PopulationImpact | undefined {
+  const retest = project.retests.at(-1);
+  const latestRun = project.runs.at(-1);
+  if (!retest?.impacts || !latestRun || retest.toVersion <= latestRun.version) return undefined;
+  return retest.impacts.after.impact;
+}
+
 /** Reads what the report needs from the data pack; when it can't be read, states keep their codes and no table is named. */
 async function loadContext(project: Project): Promise<ReportContext> {
   const pack = await loadDataPack();
@@ -76,7 +84,7 @@ async function loadContext(project: Project): Promise<ReportContext> {
 
   const latestRun = project.runs.at(-1);
   const hasStratified = project.suite.some((citizen) => citizen.origin === 'stratified');
-  const populationImpact = latestRun?.populationImpact ?? (
+  const populationImpact = retestImpactAfterLastRun(project) ?? latestRun?.populationImpact ?? (
     hasStratified && pack.ok && latestRun
       ? computePopulationImpact({
         dataPack: pack.data,

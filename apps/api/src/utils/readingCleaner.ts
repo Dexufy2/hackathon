@@ -82,25 +82,33 @@ function routeQuestion(step: Step): Question {
   return { id: '', clauseId: step.clauseId, text };
 }
 
-/** The officer's Clarify answers to questions that name a step, as extra evidence for that step's channels. */
-function officerWords(answers: Question[], step: Step): string {
-  const verb = step.stepName.trim().toLowerCase().split(/\s+/)[0] ?? '';
-  if (verb === '') return '';
+/** Tells whether a question names a step: it holds the start of one of the step name's words. */
+function namesStep(question: Question, step: Step): boolean {
+  const words = step.stepName.toLowerCase().split(/\W+/).filter((word) => word.length >= 3);
+  return words.some((word) => new RegExp(`\\b${word.slice(0, 6)}`).test(question.text.toLowerCase()));
+}
+
+/** The officer's Clarify answers on a step's clause, as extra evidence for its channels: those whose question names
+ * the step, and those whose question names none of the clause's steps (the AI renamed the step it asked about). */
+function officerWords(answers: Question[], steps: Step[], step: Step): string {
+  const siblings = steps.filter((other) => other.clauseId === step.clauseId);
   return answers
     .filter((question) => question.clauseId === step.clauseId && question.answer?.kind === 'clarify')
-    .filter((question) => question.text.toLowerCase().includes(verb))
+    .filter((question) => namesStep(question, step) || !siblings.some((other) => namesStep(question, other)))
     .map((question) => question.answer?.text ?? '')
     .join('\n');
 }
 
 /** Keeps only what the AI said about these clauses: one reading each, exact quotes, sound rules, steps whose channels
- * their words name, no answers; asks about doubts. A rule that checks nothing goes to its reading's not-modelled list,
- * never to a question. On Prepare, a Clarify answer that names a step counts as its words. */
+ * their words (the quote's numbered item of the clause as it now stands) name, no answers; asks about doubts. A rule
+ * that checks nothing goes to its reading's not-modelled list, never to a question. On Prepare, a Clarify answer that
+ * names a step counts as its words. */
 export function cleanChunk(chunk: Clause[], raw: ReadingChunk, answers: Question[] = []): CleanedChunk {
   const check = checkReading(chunk, raw.readings);
   const rules = checkRules(chunk, inChunk(chunk, raw.rules));
   const modelled = splitUnmodelled(rules.kept);
-  const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, step));
+  const steps = modelled.rules.filter((rule): rule is Step => rule.kind === 'step');
+  const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, steps, step), chunk);
   const kept = guarded.rules.map(markUnchecked);
   const misread = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
   const doubtful = new Set([...misread, ...guarded.unrouted.map((step) => step.clauseId)]);

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, OctagonAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, OctagonAlert, TriangleAlert } from 'lucide-react';
 import type { AiCallResponse as AiCall, Citizen, Issue, PolicyModel, Population, RunResponse as Run } from '@civic/core';
 import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBar/ActionBar';
 import { Banner } from '@components/Banner/Banner';
@@ -293,12 +293,14 @@ interface SummaryProps {
 }
 
 /** The executive summary: how many potential issues, how many critical, the run's status and, when a later version
- * exists, which version this test ran on. Announced once when a watched run has just finished. */
+ * exists, which version this test ran on. A run that stopped early with no issues never reads as clear. Announced once when a watched run has just finished. */
 function ExecutiveSummary({ run, issues, fresh, versionNote }: SummaryProps) {
   const headingId = useId();
   const has = issues.found > 0;
-  const Sign = has ? ClipboardList : CheckCircle2;
   const complete = run.status === 'done';
+  const stoppedClear = !has && run.status === 'incomplete';
+  const Sign = has ? ClipboardList : stoppedClear ? TriangleAlert : CheckCircle2;
+  const signTone = has ? 'text-signboard' : stoppedClear ? 'text-side-effect' : 'text-can';
   return (
     <section
       aria-labelledby={headingId}
@@ -306,11 +308,11 @@ function ExecutiveSummary({ run, issues, fresh, versionNote }: SummaryProps) {
       className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-4 rounded-panel border border-hairline bg-panel px-4 py-5 sm:px-5 design:px-6"
     >
       <div className="flex min-w-0 flex-1 basis-[28rem] items-start gap-3.5">
-        <Sign aria-hidden="true" className={has ? 'mt-1 size-6 shrink-0 text-signboard' : 'mt-1 size-6 shrink-0 text-can'} />
+        <Sign aria-hidden="true" className={`mt-1 size-6 shrink-0 ${signTone}`} />
         <div className="grid min-w-0 gap-1">
-          <h2 id={headingId} className="text-section text-ink">{overviewWords.issuesHeadline(issues.found, run.version)}</h2>
+          <h2 id={headingId} className="text-section text-ink">{stoppedClear ? overviewWords.stoppedHeadline : overviewWords.issuesHeadline(issues.found, run.version)}</h2>
           <p className={has && issues.critical > 0 ? 'text-body font-semibold text-blocked' : 'text-body text-ink'}>
-            {has ? overviewWords.criticalLine(issues.critical) : overviewWords.clearLine}
+            {has ? overviewWords.criticalLine(issues.critical) : stoppedClear ? overviewWords.stoppedLine : overviewWords.clearLine}
           </p>
           {issues.fixed > 0 && <p className="text-table text-ink">{overviewWords.fixedSince(issues.fixed)}</p>}
           {versionNote && <p className="text-table text-ink-muted">{versionNote}</p>}

@@ -22,7 +22,7 @@ export {
   CitizenSchema, CitizenProposalSchema,
 } from './types/citizen.js';
 
-export type { Outcome, JourneyStep, SimulationNote, Journey } from './types/journey.js';
+export type { Outcome, JourneyStep, SimulationNote, Journey, UnknownCauseKind } from './types/journey.js';
 
 export type {
   ImpactMethod, OutcomeCount, OutcomeBreakdown, StateImpact, VulnerableGroupKey, VulnerableGroupImpact,
@@ -64,6 +64,7 @@ export type { ReadingCheck } from './utils/readingCheck.js';
 export { verifyQuote, checkReading } from './utils/readingCheck.js';
 export { evaluateEligibility, findRoute, isUncheckable, splitEligibility } from './utils/rulesEngine.js';
 export { runJourney } from './utils/journeyRunner.js';
+export { uncheckedDetail } from './utils/journeyDetails.js';
 export { fixtureModel, fixtureCitizens } from './utils/testFixtures.js';
 export type { SkasRun, SkasRunAnswer, SkasRunIssue } from './utils/skasRunFixture.js';
 export { skasRun } from './utils/skasRunFixture.js';

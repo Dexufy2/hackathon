@@ -1,4 +1,4 @@
-import { FACT_LABELS, describeCitizen, type Citizen, type FactKey, type Issue, type Journey, type Outcome, type PolicyModel, type StateCode } from '@civic/core';
+import { FACT_LABELS, describeCitizen, uncheckedDetail, type Citizen, type FactKey, type Issue, type Journey, type Outcome, type PolicyModel, type StateCode } from '@civic/core';
 import { stateNames } from '@constants/copy';
 import { journeyWords } from './testRunCopy';
 
@@ -44,6 +44,7 @@ export function circumstanceOf(citizen: Citizen, journey: Journey): string {
   if (journey.outcome === 'unknown') {
     const cause = journey.unknownCause;
     if (cause?.kind === 'citizen_fact' && cause.factKey) return `${FACT_LABELS[cause.factKey as FactKey]} not known`;
+    if (cause?.kind === 'not_checkable' && cause.unchecked?.length) return uncheckedDetail(cause.unchecked);
     return cause?.clauseId ? `Unclear wording in clause ${cause.clauseId}` : 'Outcome unclear';
   }
   if (journey.outcome === 'excluded') {

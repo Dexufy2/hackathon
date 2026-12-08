@@ -27,7 +27,8 @@ export interface OutcomeSummary {
   newIssues: number;
   /** Test citizens who could claim before and can't now, less the ones the officer recorded as intended. */
   regressions: number;
-  /** Issues that got worse: a regression, a reopened issue, or an open one that more test citizens hit than before. */
+  /** Issues that got worse: a new issue, a regression, a reopened issue, or an open one that more test citizens hit
+   * than before. */
   worseIssueIds: string[];
   /** Modelled households facing a barrier now that didn't in the version before (such as Unclear to Blocked); 0 when
    * fewer do or the retest has no population model. */
@@ -42,7 +43,7 @@ export interface OutcomeSummary {
 }
 
 const OPEN_VERDICTS: readonly IssueVerdict[] = ['open', 'reopened', 'unverified', 'new', 'regression'];
-const WORSE_VERDICTS: readonly IssueVerdict[] = ['regression', 'reopened'];
+const WORSE_VERDICTS: readonly IssueVerdict[] = ['new', 'regression', 'reopened'];
 
 /** Says whether every test citizen the issue was found with was replayed in the retest. */
 function allReplayed(witnessIds: string[], replayed: Set<string>): boolean {
@@ -58,9 +59,11 @@ function keyVerdict(before: Transition[], after: Transition[], replayed: Set<str
     return before.length === 0 && newlyBroken ? ['regression', 'newly_broken'] : ['open', 'barrier_persists'];
   }
   if (previous.status === 'fixed') return ['fixed', 'still_fixed'];
-  // A barrier nobody hits counts as fixed only when it was seen in the version before, or every citizen it was found
-  // with was replayed; otherwise there isn't enough evidence.
-  return before.length > 0 || allReplayed(previous.witnessIds, replayed) ? ['fixed', 'barrier_gone'] : ['unverified', 'not_replayed'];
+  // A barrier nobody hits counts as fixed only when the replay saw it in the version before. When it didn't (its
+  // citizens weren't replayed, or the barrier came from the AI simulation, which the replay leaves out), the retest
+  // cannot re-check it, so it stays unverified.
+  if (before.length > 0) return ['fixed', 'barrier_gone'];
+  return allReplayed(previous.witnessIds, replayed) ? ['unverified', 'not_reproduced'] : ['unverified', 'not_replayed'];
 }
 
 /** Works out one issue's verdict. */
@@ -116,7 +119,8 @@ export function countRegressions(result: RetestResult): number {
   return result.transitions.filter((t) => t.kind === 'side_effect' && !intended.has(t.citizenId)).length;
 }
 
-/** Says whether an issue got worse: someone who could claim now hits it, it came back, or more test citizens hit it. */
+/** Says whether an issue got worse: it is new, someone who could claim now hits it, it came back, or more test
+ * citizens hit it. */
 export function isWorse(outcome: IssueOutcome): boolean {
   if (WORSE_VERDICTS.includes(outcome.verdict)) return true;
   return outcome.verdict === 'open' && outcome.witnessesAfter > outcome.witnessesBefore;

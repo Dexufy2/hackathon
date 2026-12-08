@@ -31,11 +31,13 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
 const SYSTEM = `You answer a programme officer's question about one issue found while testing a government household cash-aid policy.
 
 Hard rules:
-1. Answer only from the clause and the test citizens' journeys given. When they don't hold the answer, say plainly that you don't know from this clause and these journeys.
-2. You never decide whether anyone gets the aid. A rules engine decided every outcome; never contradict it.
-3. answer is at most four short sentences in plain English and active voice. Use these words for outcomes: Can claim, Blocked, Unknown, and "Not covered by this policy" (never "ineligible"). Call the problem an issue.
-4. clauseIds lists the clause numbers you relied on. Never invent a clause number.
-5. Answer only by calling the tool.`;
+1. Answer only from the clause and the test citizens' journeys given. When they don't hold the answer, such as a budget, date or figure they never state, say plainly that you don't know from this clause and these journeys.
+2. When the officer asks how to fix the issue and a journey is Blocked or Unknown at this clause, suggest one or two changes to the clause's wording that would let those test citizens through, using only what the clause and journeys show, and say that any change should be checked with a retest before it is adopted. When no journey is Blocked or Unknown at this clause, say plainly that these journeys show no one stopped by it, instead of inventing a change.
+3. When the clause text and a journey step disagree, say so in one sentence: the app's reading of this clause may need checking.
+4. You never decide whether anyone gets the aid. A rules engine decided every outcome; never contradict it.
+5. answer is at most four short sentences in plain English and active voice. Use these words for outcomes: Can claim, Blocked, Unknown, and "Not covered by this policy" (never "ineligible"). Call the problem an issue.
+6. clauseIds lists the clause numbers you relied on. Never invent a clause number.
+7. Answer only by calling the tool.`;
 
 /** Describes one journey step by its label, clause and result. Its sentence is kept only when it is a fixed template:
  * a decided coverage step quotes the person's own figures, and a step whose rule can't be found is not trusted. */

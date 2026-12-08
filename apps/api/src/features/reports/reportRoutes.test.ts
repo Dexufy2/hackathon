@@ -32,7 +32,7 @@ const LIST_LIMIT = "People built from your own list carry the figures from its r
 const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share of households is approximate.';
 const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
 const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
-const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
+const RULES_LIMIT = 'Eligibility outcomes come from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
 const AI_TEXT = { summary: '  Two issues are still open. Clause 10 still blocks one person.  ', recommendations: [' Add a counter route to clause 10. ', '  '] };
 
 interface Section { title: string; aiWritten: boolean; body: string; list?: string[]; table?: { columns: string[]; rows: string[][] } }
@@ -729,6 +729,26 @@ describe('stratified populationImpact and impactDelta', () => {
 
     expect(await runReport(project.id)).toMatchObject({ type: 'done' });
     expect(factsSent(sent[0]).impactDelta).toEqual(report.impactDelta);
+  });
+
+  it('reports the latest retest version 2 population figures, the same as Results, not the last run', async () => {
+    const suite = [stratifiedCitizen('SWK-S1', true, false), stratifiedCitizen('SWK-S2', false, true)];
+    const runV1: Run = { ...makeRun(suite, V1_MODEL), id: 'run-v1', version: 1 };
+    const v1Project = await saveProject({ versions: twoVersions(), population: SWK, suite, runs: [runV1] });
+    const v1Impact = (await getReport(v1Project.id)).populationImpact as PopulationImpact;
+    const v2Impact: PopulationImpact = { ...v1Impact, overall: { ...v1Impact.overall, blocked: { households: 1234, pct: 12.3, sampleCount: 1 } } };
+    const retest = {
+      ...compareVersions({ before: runV1.journeys, after: runV1.journeys, intents: ['add_route'] }),
+      toVersion: 2,
+      impacts: {
+        baseline: { version: 1, impact: v1Impact }, before: { version: 1, impact: v1Impact }, after: { version: 2, impact: v2Impact },
+      },
+    };
+    const project = await saveProject({
+      versions: twoVersions(), population: SWK, suite, runs: [{ ...runV1, populationImpact: v1Impact }], retests: [retest],
+    });
+    const report = await getReport(project.id);
+    expect(report.populationImpact).toEqual(v2Impact);
   });
 
   it('never computes populationImpact or leaks CSV data for private-mode projects', async () => {

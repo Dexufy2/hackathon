@@ -65,6 +65,10 @@ describe('writeReport', () => {
     const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
     expect(system).toMatch(/never decide/i);
     expect(system).toMatch(/never invent a number/i);
+    expect(system).toContain('an impact report on a government aid policy');
+    expect(system).not.toContain('household cash-aid');
+    expect(system).toContain('An exclusion the policy itself states');
+    expect(system).toMatch(/never recommend investigating, confirming or justifying it/);
     expect(system).toContain('formal English');
     expect(system).toContain('"Not covered by this policy" (never "ineligible")');
     expect(system).not.toContain('Bahasa Melayu');

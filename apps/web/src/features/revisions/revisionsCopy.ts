@@ -100,6 +100,7 @@ export const basisWords: Record<VerdictBasis, (version: number) => string> = {
   still_unclear: (v) => `Version ${v} still reads the clause as unclear.`,
   needs_judgement: () => 'Rules cannot decide this. It needs your judgement.',
   not_replayed: () => 'Not enough evidence: its test citizens were not replayed.',
+  not_reproduced: () => 'Not enough evidence: the rules alone did not show this barrier before the change, so the retest cannot check it.',
 };
 
 /** Step 6: the executive scorecard. */

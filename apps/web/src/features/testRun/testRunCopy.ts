@@ -208,6 +208,8 @@ export const overviewWords = {
     return critical === 1 ? '1 critical finding requires attention.' : `${formatCount(critical)} critical findings require attention.`;
   },
   clearLine: 'Check the scenario coverage and limitations before relying on this.',
+  stoppedHeadline: 'Testing stopped before it finished',
+  stoppedLine: 'No potential issues were found in the part that ran. Resume the run before relying on these results.',
   blockedSentence: (households: number, pct: number) =>
     `An estimated ${formatCount(households)} households (${formatPct(pct)}) could face barriers under the current simulation assumptions.`,
   reviewIssues: 'Review issues',
