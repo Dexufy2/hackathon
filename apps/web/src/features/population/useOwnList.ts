@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FactKey, Population, Project, Result } from '@civic/core';
+import type { FactKey, Population, ProjectResponse as Project, Result } from '@civic/core';
 import { checkPrivateColumns, mapPrivateColumns, uploadPopulationCsv } from '@services/populationApi';
 import type { ListCheck, OwnListView } from './populationTypes';
 

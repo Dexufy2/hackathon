@@ -1,4 +1,4 @@
-import type { Citizen, Fact, FactKey, FactValue, HouseholdType, StateCode } from '../types/citizen.js';
+import type { Citizen, Citizenship, Fact, FactKey, FactValue, HouseholdType, StateCode } from '../types/citizen.js';
 import { FactKeySchema, StateCodeSchema } from '../types/citizen.js';
 import { FACT_LABELS } from './factLabels.js';
 import { pickName } from './malaysianNames.js';
@@ -6,7 +6,7 @@ import { pickName } from './malaysianNames.js';
 // Turns rows from an officer's own CSV into citizens. Headers are matched to facts by Malay and English
 // keywords; a header that names a person, number, place, category or source, or that names two facts,
 // is left for the officer to map. Cells are read leniently: RM amounts, ya/tidak, state names, Malay
-// household words. Every citizen has all ten facts: a mapped, readable cell is from data; a blank cell, an
+// household words. Every citizen has every fact: a mapped, readable cell is from data; a blank cell, an
 // unmapped fact, or a word that reads as unknown (such as janda) is unknown. A blank household income, or
 // any non-blank cell that can't be read, rejects the whole row. A row with every cell blank is skipped: no
 // citizen and no rejection, and the rows after it keep their own row numbers.
@@ -37,6 +37,10 @@ const HOUSEHOLD_WORDS: Record<HouseholdType | 'unknown', string[]> = {
   single: ['single', 'bujang'],
   unknown: ['duda', 'janda'],
 };
+const CITIZENSHIP_WORDS: Record<Citizenship, string[]> = {
+  citizen: ['citizen', 'malaysian', 'warganegara', 'warganegara malaysia', ...YES_WORDS],
+  non_citizen: ['non citizen', 'not a citizen', 'bukan warganegara', 'foreigner', 'foreign', ...NO_WORDS],
+};
 const APP_WORDS: Record<'usable' | 'not_usable', string[]> = { usable: ['usable', ...YES_WORDS], not_usable: ['not usable', ...NO_WORDS] };
 const DAY_WORDS: Record<'in_window' | 'after_deadline', string[]> = { in_window: ['in window'], after_deadline: ['after deadline'] };
 
@@ -53,6 +57,7 @@ const HEADER_WORDS: Record<FactKey, string[]> = {
   counterReachable: ['counter', 'kaunter'],
   hasHelper: ['has helper', 'has a helper', 'has someone', 'ada pembantu', 'ada penjaga'],
   actsOnDay: ['acts on day', 'when they act', 'bertindak'],
+  citizenship: ['citizenship', 'kewarganegaraan', 'warganegara', 'nationality'],
 };
 // A header with one of these words holds a name, number, place, category or source, not the fact itself,
 // as in "Nama Penerima", "No. KP", "Lokasi Kaunter", "Kategori Pendapatan" or "Sumber Pendapatan".
@@ -124,6 +129,7 @@ const PARSERS: Record<FactKey, Parser> = {
   counterReachable: readYesNo,
   hasHelper: readYesNo,
   actsOnDay: lookUpIn(DAY_WORDS),
+  citizenship: lookUpIn(CITIZENSHIP_WORDS),
 };
 
 /** Reads one raw cell as the value of a fact, or gives a plain reason, naming the fact, why it can't. */
@@ -184,7 +190,7 @@ function readCell(key: FactKey, raw: string): CellOutcome {
   return { ok: true, fact: read.value === 'unknown' ? unknownFact(key) : { key, value: read.value, source: 'data' } };
 }
 
-/** Reads all ten facts of one row in the fixed fact order, or the reason the row is rejected; missing cells are blank. */
+/** Reads every fact of one row in the fixed fact order, or the reason the row is rejected; missing cells are blank. */
 function readRow(cells: string[], columns: Map<FactKey, number>): RowOutcome {
   const facts: Fact[] = [];
   for (const key of FactKeySchema.options) {

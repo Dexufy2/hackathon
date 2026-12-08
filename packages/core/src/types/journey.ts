@@ -14,10 +14,15 @@ export interface SimulationNote {
   flag: 'none' | 'procedural_barrier' | 'unclear_clause';
 }
 
+// Why an outcome is unknown: the citizen lacks a fact (citizen_fact), the rule's own wording leaves it open
+// (policy_unclear, the only cause that is a fault in the policy), or the rule needs a fact no field can hold
+// (not_checkable, a limit of what the app can check, naming those facts in unchecked).
+export type UnknownCauseKind = 'citizen_fact' | 'policy_unclear' | 'not_checkable';
+
 export interface Journey {
   citizenId: string; version: number; outcome: Outcome; steps: JourneyStep[];
   blockedBy?: { ruleId: string; clauseId: ClauseId; requirement: string };
-  unknownCause?: { kind: 'citizen_fact' | 'policy_unclear'; factKey?: FactKey; ruleId?: string; clauseId?: ClauseId };
+  unknownCause?: { kind: UnknownCauseKind; factKey?: FactKey; ruleId?: string; clauseId?: ClauseId; unchecked?: string[] };
   routeVia?: Channel;
   simulation?: SimulationNote;
 }

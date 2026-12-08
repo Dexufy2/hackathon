@@ -1,0 +1,464 @@
+/* Page 03, the human transformation, composed to the owner's reference. Every rule is scoped under .ht so nothing
+   here reaches another page. Institutional blue #123F69 is the world after refinement, grey the world before; white
+   frames both, as on Pages 01 and 02. */
+
+.ht {
+  --pad-x: clamp(1.25rem, 2.2vw, 1.75rem);
+  --ht-ease: cubic-bezier(.16, 1, .3, 1);
+  --ht-blue: #123f69;
+  --ht-slate: #475569;
+  --ht-red: #b42318;
+  --ht-green: #a7e5d1;
+  gap: clamp(.625rem, 1.6vh, .875rem);
+  padding-bottom: clamp(.875rem, 2.2vh, 1.25rem);
+}
+
+/* Header, centred as the reference sets it. */
+
+.ht-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(1rem, 2.8vh, 1.75rem) var(--pad-x) clamp(.25rem, .8vh, .5rem);
+  text-align: center;
+}
+
+.ht-eyebrow {
+  color: var(--color-signboard);
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .22em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.ht-title {
+  margin-top: clamp(.375rem, 1.1vh, .625rem);
+  font-size: clamp(2rem, min(3.4vw, 5.4vh), 3.25rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.ht-subtitle {
+  margin-top: clamp(.375rem, 1vh, .625rem);
+  color: var(--color-ink-muted);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  text-wrap: balance;
+}
+
+/* Stage: two drawings of one row of people, cut by the divider. After on the left, before on the right. */
+
+.ht-stage {
+  position: relative;
+  isolation: isolate;
+  min-height: 14rem;
+  flex: 1 1 0;
+  margin-inline: var(--pad-x);
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: var(--radius-control);
+  background: var(--ht-blue);
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ht-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.ht-layer-after {
+  clip-path: inset(0 calc(100% - var(--split)) 0 0);
+}
+
+.ht-layer-before {
+  clip-path: inset(0 0 0 var(--split));
+}
+
+/* Words that belong to one drawing. */
+
+.ht-side-label {
+  position: absolute;
+  top: clamp(.75rem, 2.2vh, 1.125rem);
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .12em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.ht-side-note {
+  display: block;
+  margin-top: .125rem;
+  font-size: var(--text-caption);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1rem;
+  text-transform: none;
+}
+
+.ht-side-statement {
+  position: absolute;
+  bottom: clamp(.625rem, 2vh, 1.125rem);
+  font-size: clamp(1.25rem, min(2vw, 3.4vh), 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.ht-layer-after .ht-side-label,
+.ht-layer-after .ht-side-statement {
+  left: clamp(1rem, 1.8vw, 1.375rem);
+  color: #fff;
+}
+
+.ht-layer-after .ht-side-note {
+  color: var(--color-rail-soft);
+}
+
+.ht-layer-before .ht-side-label,
+.ht-layer-before .ht-side-statement {
+  right: clamp(1rem, 1.8vw, 1.375rem);
+  color: var(--ht-slate);
+  text-align: right;
+}
+
+.ht-layer-before .ht-side-note {
+  color: var(--color-ink-muted);
+}
+
+/* What each barrier marker says, beside the marker's end. */
+.ht-mark-label {
+  position: absolute;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1rem;
+  translate: 0 -50%;
+  white-space: nowrap;
+  /* A thin knock-out in the sky's colour, so faint network links never run through the words. */
+  text-shadow: 0 0 1px var(--halo), 0 0 2px var(--halo), 1px 0 2px var(--halo), -1px 0 2px var(--halo);
+}
+
+.ht-mark-label[data-toward='left'] {
+  translate: -100% -50%;
+}
+
+.ht-layer-after .ht-mark-label {
+  --halo: #123f69;
+  color: var(--ht-green);
+}
+
+.ht-layer-before .ht-mark-label {
+  --halo: #e4e7ec;
+  color: var(--ht-red);
+}
+
+/* Landscape strokes that CSS draws in */
+
+.ht-link,
+.ht-spoke {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.ht-link {
+  stroke-opacity: .55;
+  stroke-width: 1;
+}
+
+.ht-spoke {
+  opacity: 0;
+  stroke-width: 1;
+}
+
+.ht-emerge,
+.ht-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Divider */
+
+.ht-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--split);
+  z-index: 3;
+  width: 0;
+  pointer-events: none;
+}
+
+.ht-divider-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(18 63 105 / .12);
+}
+
+/* The handle stays fully inside the stage even when the divider reaches an edge. */
+.ht-grip {
+  --edge: 1.5rem;
+  position: absolute;
+  top: 50%;
+  left: clamp(calc(var(--edge) - var(--split-n) * 1cqw), 0px, calc(100cqw - var(--edge) - var(--split-n) * 1cqw));
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid var(--color-hairline);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(21 32 46 / .1), 0 6px 16px -6px rgb(21 32 46 / .32);
+  color: var(--color-signboard);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  translate: -50% -50%;
+  transition: box-shadow 160ms ease;
+}
+
+.ht-grip:hover {
+  box-shadow: 0 1px 2px rgb(21 32 46 / .12), 0 8px 20px -6px rgb(21 32 46 / .38);
+}
+
+.ht-grip:active {
+  cursor: grabbing;
+}
+
+/* A ring that reads on both worlds: Signboard blue against the grey, white against the blue. */
+.ht-grip:focus-visible {
+  outline: 3px solid var(--color-signboard);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px #fff, 0 6px 16px -6px rgb(21 32 46 / .3);
+}
+
+.ht-stage[data-glide] .ht-layer,
+.ht-stage[data-glide] .ht-divider,
+.ht-stage[data-glide] .ht-grip {
+  transition: clip-path 260ms var(--ht-ease), left 260ms var(--ht-ease), box-shadow 160ms ease;
+}
+
+/* The changes as text: read out with the divider, and shown under the stage on narrow screens. */
+
+.ht-changes {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Equation: three typographic terms on a light band, no cards. */
+
+.ht-equation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.1fr);
+  align-items: center;
+  column-gap: clamp(1rem, 2.6vw, 2.25rem);
+  margin-inline: var(--pad-x);
+  padding: clamp(.625rem, 1.7vh, .9375rem) clamp(1rem, 1.8vw, 1.375rem);
+  border-radius: var(--radius-control);
+  background: #f4f7fa;
+}
+
+.ht-term {
+  min-width: 0;
+}
+
+.ht-term-name {
+  display: flex;
+  align-items: center;
+  gap: .4375rem;
+  color: var(--color-ink-muted);
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .1em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.ht-term-mark {
+  width: .75rem;
+  height: .75rem;
+  flex: none;
+  fill: var(--color-signboard);
+  stroke: var(--color-signboard);
+}
+
+.ht-term-line {
+  display: block;
+  margin-top: .125rem;
+  color: var(--color-signboard);
+  font-size: clamp(1rem, min(1.35vw, 2.4vh), 1.1875rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.ht-operator {
+  display: block;
+  width: 1.375rem;
+  height: 1.375rem;
+  color: #8491a3;
+}
+
+.ht-operator path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+/* Narrow screens: the landscape keeps its proportions and the page scrolls; marker words give way to a list. */
+
+@media (max-width: 899px) {
+  .ht-stage {
+    flex: none;
+    aspect-ratio: 780 / 330;
+    min-height: 0;
+  }
+
+  .ht-mark-label,
+  .ht-side-note {
+    display: none;
+  }
+
+  .ht-changes {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    padding-inline: var(--pad-x);
+    color: var(--color-ink-muted);
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    white-space: normal;
+  }
+
+  .ht-changes ul {
+    display: grid;
+    gap: .5rem;
+  }
+
+  .ht-changes-note {
+    margin-top: .5rem;
+    font-weight: 600;
+  }
+
+  .ht-equation {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: .375rem;
+  }
+}
+
+/* Phones: each side's name and statement stack in its own half of the sky, so the two sides never meet. */
+@media (max-width: 599px) {
+  .ht-stage {
+    aspect-ratio: 780 / 440;
+  }
+
+  .ht-side-label,
+  .ht-side-statement {
+    max-width: calc(50% - 1.75rem);
+  }
+
+  .ht-side-label {
+    top: .625rem;
+    font-size: .625rem;
+    letter-spacing: .08em;
+    line-height: .875rem;
+  }
+
+  .ht-side-statement {
+    top: 2.75rem;
+    bottom: auto;
+    font-size: 1rem;
+  }
+}
+
+@media (min-width: 900px) {
+  .ht-changes-note {
+    display: none;
+  }
+}
+
+/* Motion. Everything above is the settled state. The entrance runs once, 0 to 2.8 s, only when motion is welcome:
+   particles emerge (0-600), nodes emerge (600-1200), both converge (1200-1800), they become the land and the people
+   rise into it (1800-2400), then the divider and the equation arrive (2400-2800). */
+
+@keyframes ht-travel {
+  0%, 43% { transform: translate(var(--ax), var(--ay)); animation-timing-function: cubic-bezier(.45, 0, .3, 1); }
+  64% { transform: translate(var(--bx), var(--by)); animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+  86%, 100% { transform: translate(0, 0); }
+}
+
+@keyframes ht-emerge {
+  from { opacity: 0; transform: scale(0); }
+}
+
+@keyframes ht-spoke {
+  0% { opacity: .85; stroke-dashoffset: 1; }
+  55% { opacity: .85; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@keyframes ht-rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes ht-fade {
+  from { opacity: 0; }
+}
+
+@keyframes ht-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ht-pop {
+  from { opacity: 0; transform: scale(.4); }
+}
+
+@keyframes ht-line {
+  from { transform: scaleY(0); }
+}
+
+@keyframes ht-grip {
+  from { opacity: 0; transform: scale(.6); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ht[data-entering] .ht-travel { animation: ht-travel 2800ms both; }
+  .ht[data-entering] .ht-emerge { animation: ht-emerge 420ms var(--ht-ease) var(--d, 0ms) both; }
+  .ht[data-entering] .ht-spoke { stroke-dasharray: 1; animation: ht-spoke 600ms ease var(--d, 0ms) both; }
+  .ht[data-entering] .ht-reveal { animation: ht-rise 560ms var(--ht-ease) var(--d, 0ms) both; }
+  .ht[data-entering] .ht-reveal-fade { animation: ht-fade 480ms ease var(--d, 0ms) both; }
+  .ht[data-entering] .ht-draw { stroke-dasharray: 1; animation: ht-draw 420ms var(--ht-ease) var(--d, 0ms) both; }
+  .ht[data-entering] .ht-pop { animation: ht-pop 360ms var(--ht-ease) var(--d, 0ms) both; }
+  .ht[data-entering] .ht-mark-label { animation: ht-fade 360ms ease 2420ms both; }
+  .ht[data-entering] .ht-side-label,
+  .ht[data-entering] .ht-side-statement { animation: ht-fade 420ms ease 2400ms both; }
+  .ht[data-entering] .ht-divider-line { animation: ht-line 420ms var(--ht-ease) 2400ms both; }
+  .ht[data-entering] .ht-grip { animation: ht-grip 360ms var(--ht-ease) 2540ms both; }
+  .ht[data-entering] .ht-term { animation: ht-rise 440ms var(--ht-ease) var(--d, 2400ms) both; }
+  .ht[data-entering] .ht-operator { animation: ht-fade 400ms ease 2460ms both; }
+}
+
+/* Reduced motion: no entrance, and the divider jumps rather than glides. */
+@media (prefers-reduced-motion: reduce) {
+  .ht-stage[data-glide] .ht-layer,
+  .ht-stage[data-glide] .ht-divider,
+  .ht-stage[data-glide] .ht-grip { transition: none; }
+}

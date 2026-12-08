@@ -1,20 +1,23 @@
-import { ArrowLeft, FilePlus2, LayoutDashboard, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Files, FilePlus2, LayoutDashboard, Network, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { shellWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { readableName } from '@utils/readableName';
 
 // The rail's two modes. In the global workspace (the Dashboard and Policy Selection) the rail holds the workspace's own
-// navigation, never the seven steps: Dashboard and New Policy Check, with the page on screen marked. Inside an open
+// navigation, never the seven steps: Dashboard, New Policy and All Policy, with the page on screen marked. Inside an open
 // policy check the rail holds the seven steps, and BackToWorkspaceLink sits above them as the one way back out.
 // Both run down the blue rail on desktop and as a wrapping row on the compact top band.
 
-export type WorkspacePage = 'dashboard' | 'new';
+export type WorkspacePage = 'dashboard' | 'new' | 'policies' | 'showcase';
 
 interface NavItem { page: WorkspacePage; to: string; label: string; icon: LucideIcon }
 
 const ITEMS: readonly NavItem[] = [
   { page: 'dashboard', to: '/', label: shellWords.dashboard, icon: LayoutDashboard },
-  { page: 'new', to: '/new', label: shellWords.newCheck, icon: FilePlus2 },
+  { page: 'new', to: '/new', label: 'New Policy', icon: FilePlus2 },
+  { page: 'policies', to: '/policies', label: 'All Policy', icon: Files },
+  { page: 'showcase', to: '/how-it-works', label: 'How it works', icon: Network },
 ];
 
 /** Shows the workspace's navigation, with the page on screen marked as current. */
@@ -67,7 +70,7 @@ export function OpenCheckName({ name }: { name: string | null }) {
       {name === null ? (
         <span aria-hidden="true" className="mt-1.5 block h-4 w-4/5 rounded-tag bg-white/15" />
       ) : (
-        <p className="mt-0.5 text-table leading-5 font-semibold text-pretty break-words text-white">{name}</p>
+        <p className="mt-0.5 text-table leading-5 font-semibold text-pretty break-words text-white">{readableName(name)}</p>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Issue, IssueStatus, PolicyModel, PolicyVersion, Project, RetestResult, Run } from '@civic/core';
+import type { Issue, IssueStatus, PolicyModel, PolicyVersion, ProjectResponse as Project, RetestResult, RunResponse as Run } from '@civic/core';
 import { deriveStepStates, firstOpenStep } from './stepStates';
 
 const AT = '2026-12-06T09:00:00.000Z';
@@ -23,7 +23,7 @@ function run(status: Run['status'], journeyCount: number): Run {
   return {
     id: 'r1', version: 1, status, rounds: 1, journeys: Array.from({ length: journeyCount }, () => journey),
     coverage: { total: 0, covered: 0, noData: 0, uncovered: [] },
-    stopReason: '', startedAt: AT, costUsd: 0,
+    stopReason: '', startedAt: AT,
   };
 }
 
@@ -87,6 +87,14 @@ describe('deriveStepStates', () => {
       expect(deriveStepStates(makeProject({ ...TESTED, issues: [issue(status)] }), 'prepare').issues).toBe('ready');
     }
     expect(deriveStepStates(makeProject({ ...TESTED, issues: [issue('fixed')] }), 'prepare').issues).toBe('done');
+  });
+
+  it('marks Issues done once the fix round is retested, even with an issue still open, as fixing ends there', () => {
+    const base = { ...TESTED, issues: [issue('open')] };
+    expect(deriveStepStates(makeProject({ ...base, versions: [version(1), version(2)] }), 'prepare').issues).toBe('ready');
+    const retested = makeProject({ ...base, versions: [version(1), version(2)], retests: [retest(2)] });
+    expect(deriveStepStates(retested, 'prepare').issues).toBe('done');
+    expect(firstOpenStep(retested)).toBe('report');
   });
 
   it('locks Refine until an issue exists, and marks it done once a version above 1 is confirmed', () => {

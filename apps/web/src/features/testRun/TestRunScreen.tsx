@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowRight, CheckCircle2, ClipboardList, OctagonAlert } from 'lucide-react';
-import type { AiCall, Citizen, Issue, PolicyModel, Population, Run } from '@civic/core';
+import type { AiCallResponse as AiCall, Citizen, Issue, PolicyModel, Population, RunResponse as Run } from '@civic/core';
 import { Banner } from '@components/Banner/Banner';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { Pane } from '@components/Pane/Pane';
@@ -30,7 +30,7 @@ import { useAutoRouteToIssues } from './useAutoRouteToIssues';
 // The Test screen (Step 3). While a simulation runs it shows the structured progress panel, built only from the job's
 // events and the saved run. Once the run is saved finished or stopped it turns, on its own, into the simulation
 // overview: the executive summary with the critical findings and Review issues first, then five tabs with Overview
-// selected. Execution details, models, logs and cost live in Run details, off the policymaker's first view.
+// selected. Execution details, models and logs live in Run details, off the policymaker's first view.
 
 export interface TestRunScreenProps {
   /** The followed job's events; empty when the screen shows a saved run. */
@@ -204,10 +204,8 @@ function CompletedView(props: CompletedProps) {
               coverage={facts.coverage}
               mix={facts.mix}
               places={facts.places}
-              privateList={privateList}
               unmodelled={facts.unmodelled}
               onViewMethodology={viewMethodology}
-              onReviewIssues={props.onSeeIssues}
             />
           )}
           {tab === 'population' && (
@@ -291,7 +289,7 @@ function ExecutiveSummary({ run, issues, fresh, onReviewIssues, onOpenReport }: 
   );
 }
 
-/** Explains a partially completed run: why it stopped, what is kept, and Resume with its cost. */
+/** Explains a partially completed run: why it stopped, what is kept, and how to resume. */
 function PartialNotice({ run, standing, onResume, resuming, resumeError }: TestRunScreenProps & { run: Run; standing: RunStanding }) {
   const reason = standing.stopReason || run.stopReason;
   const kind = stopKind(reason);

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   computeImpactDelta, fail, fixtureCitizens, fixtureModel, generateStratifiedCitizens, groupIssues, ok, runJourney,
-  runStatisticalMicrosimulation,
+  runStatisticalMicrosimulation, skasRun,
   type AiCall, type Channel, type ChangeIntent, type Citizen, type Clause, type FixSuggestion, type Issue, type PolicyModel,
   type PolicyVersion, type Project, type ReadingChunk,
 } from '@civic/core';
@@ -376,6 +376,66 @@ describe('the new version', () => {
     expect(await second.json()).toEqual({ error: 'A new version is already being read. Wait for it to finish.' });
     release();
     expect((await eventsOf(first.jobId)).at(-1)).toEqual({ type: 'done', data: { version: 2 } });
+  });
+});
+
+describe('the SKAS sample run, reread after its amendment', () => {
+  /** Saves a project whose confirmed version 1 is the run's first reading. */
+  async function skasProject(): Promise<Project> {
+    const created = await store.createProject('SKAS sample run');
+    if (!created.ok) throw new Error(created.error);
+    const readings = skasRun.clausesV1.map((clause) => {
+      const ruleIds = skasRun.rulesV1.filter((rule) => rule.clauseId === clause.id).map((rule) => rule.id);
+      return { clauseId: clause.id, status: ruleIds.length > 0 ? 'rule' as const : 'no_rule' as const, plainSummary: `Clause ${clause.id}.`, quotes: [], ruleIds };
+    });
+    const model: PolicyModel = { family: 'household_cash_aid', clauses: skasRun.clausesV1, readings, rules: skasRun.rulesV1, questions: [] };
+    const project: Project = { ...created.data, versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: CONFIRMED_AT }] };
+    await store.saveProject(project);
+    return project;
+  }
+
+  it('drops the counter-only redeem step and the agent channel no words support, and asks how people redeem', async () => {
+    mockReread.mockImplementation(async () => ok({ data: skasRun.rereadV2, call: fakeCall() }));
+    const project = await skasProject();
+    const edits = skasRun.clausesV2.filter((clause) => clause.id === '4' || clause.id === '5').map((clause) => ({ clauseId: clause.id, newText: clause.text }));
+    const made = await createVersion(project.id, { edits, intents: ADD_ROUTE }, noop);
+    if (!made.ok) throw new Error(made.error);
+    const { rules, readings, questions } = made.data.model;
+    expect(rules.filter((rule) => rule.clauseId === '4').map((rule) => rule.id)).toEqual(['R4a', 'R4c']);
+    expect(rules.find((rule) => rule.id === 'R4a')).toMatchObject({ channels: ['app', 'counter'], proxyAllowed: 'unknown' });
+    expect(readings.find((reading) => reading.clauseId === '4')?.status).toBe('unclear');
+    expect(questions.map((question) => question.text)).toContain(
+      "Clause 4 doesn't say how people can redeem. Which ways does it allow: the app, a counter, phone, or someone acting for them?",
+    );
+  });
+});
+
+describe('the reread of an amendment that adds a route in a later sentence', () => {
+  // The amended clause keeps its first sentence word for word and adds the counter and the proxy after it, in the same
+  // item; a second item names a different step with no way to do it.
+  const firstSentence = 'Recipients must acknowledge the claim once in the mobile app';
+  const amended = `10. HOW TO ACKNOWLEDGE\n1. Acknowledgement: ${firstSentence}. Recipients who cannot use the app may acknowledge\n`
+    + 'in person at a service counter. A family member may act on the recipient\'s behalf as a proxy.\n'
+    + '2. Spending: Credits may only be spent at registered shops.';
+
+  /** The AI's reread: it quotes only the unchanged first sentence, yet reads the added counter and proxy. */
+  function rereadOf(edited: Clause[]): ReadingChunk {
+    const rules: ReadingChunk['rules'] = [
+      { id: 'R10', clauseId: '10', quote: firstSentence, source: 'document', kind: 'step', stepName: 'acknowledge', order: 1, channels: ['app', 'counter', 'agent'], proxyAllowed: true },
+      { id: 'R10b', clauseId: '10', quote: 'Credits may only be spent at registered shops', source: 'document', kind: 'step', stepName: 'spend', order: 2, channels: ['counter'], proxyAllowed: 'unknown' },
+    ];
+    const readings = edited.map((clause) => ({ clauseId: clause.id, status: 'rule' as const, plainSummary: 'Acknowledge in the app or at a counter.', quotes: [firstSentence], ruleIds: ['R10', 'R10b'] }));
+    return { readings, rules, questions: [] };
+  }
+
+  it('keeps the counter and the proxy the amendment added, and still strips a counter only another item names', async () => {
+    mockReread.mockImplementation(async (_model, edited) => ok({ data: rereadOf(edited), call: fakeCall() }));
+    const project = await makeProject();
+    const made = await createVersion(project.id, { edits: [{ clauseId: '10', newText: amended }], intents: ADD_ROUTE }, noop);
+    if (!made.ok) throw new Error(made.error);
+    const rules = made.data.model.rules.filter((rule) => rule.clauseId === '10');
+    expect(rules.find((rule) => rule.id === 'R10')).toMatchObject({ channels: ['app', 'counter', 'agent'], proxyAllowed: true });
+    expect(rules.map((rule) => rule.id)).toEqual(['R10']);
   });
 });
 

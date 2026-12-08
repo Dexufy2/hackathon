@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fail, type Project, type Result } from '@civic/core';
+import { fail, type ProjectResponse as Project, type Result } from '@civic/core';
 import { shellWords } from '@constants/copy';
 import { getProject } from '@services/projectApi';
 

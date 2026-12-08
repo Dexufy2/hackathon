@@ -14,10 +14,8 @@ export interface RememberedJob {
   jobId: string;
   /** The issue the job was started for: the one a suggestion or a new version is for. */
   about?: string;
-  /** The ids that existed when the job started, to tell what it added: AI calls, or issues for a search. */
+  /** The ids that existed when the job started, to tell what it added: issues for a search. */
   known?: string[];
-  /** The AI call ids logged when a search started, to tell what it cost when it ends without a run. */
-  knownCalls?: string[];
   /** What a version job was sent, so its wording still shows if the officer comes back while it is read. */
   sent?: VersionInput;
   /** The draft a version job was made from, so a reading that fails after the officer came back keeps their words. */

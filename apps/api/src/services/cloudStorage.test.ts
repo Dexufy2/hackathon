@@ -78,6 +78,22 @@ it('scopes reads, updates, lists and raw CSV objects to the authenticated owner'
   });
 });
 
+it('keeps a deleted cloud policy out of its owner’s list and rejects later updates', async () => {
+  const project = await as('alice', () => projects.createProject('Policy'));
+  if (!project.ok) throw new Error(project.error);
+  const id = project.data.id;
+  const remove = (entry: Project) => ok({ ...entry, deletedAt: '2026-12-08T00:00:00Z' });
+  await as('bob', async () => expect(await projects.updateProject(id, remove)).toMatchObject({ ok: false, kind: 'not_found' }));
+  await as('alice', async () => {
+    expect(await projects.loadProject(id)).toEqual(project);
+    expect((await projects.updateProject(id, remove)).ok).toBe(true);
+    expect(await projects.listProjects()).toEqual(ok([]));
+    expect(await projects.loadProject(id)).toMatchObject({ ok: false, kind: 'not_found' });
+    expect(await projects.updateProject(id, ok)).toMatchObject({ ok: false, kind: 'not_found' });
+    expect(await projects.saveProject(project.data)).toMatchObject({ ok: false, kind: 'not_found' });
+  });
+});
+
 it('claims and finishes a dispatched job once, keeping input out of the invocation and events owner-scoped', async () => {
   const invoked = vi.spyOn(LambdaClient.prototype, 'send').mockImplementation(async () => ({ StatusCode: 202 }));
   const db = vi.mocked(cloud.db.send);

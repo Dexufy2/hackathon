@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ok, type Project, type Result } from '@civic/core';
+import { ok, type ProjectResponse as Project, type Result } from '@civic/core';
 import type { JobEventsState } from '@hooks/useJobEvents';
 import { uploadPolicy } from '@services/policyApi';
 import { useReadingJob } from './useReadingJob';

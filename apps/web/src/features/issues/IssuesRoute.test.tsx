@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fail, ok, type Citizen, type Journey, type PolicyVersion, type Project, type Result } from '@civic/core';
+import { fail, ok, type Citizen, type Journey, type PolicyVersion, type ProjectResponse as Project, type Result } from '@civic/core';
 import type { IssueAnswer, IssueDetail, ListedIssue } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
 import { askAboutIssue, getIssue, listIssues } from '@services/issueApi';
@@ -14,7 +14,7 @@ const AT = '2026-12-06T09:00:00.000Z';
 const CLAUSE_10 = { id: '10', text: 'Recipients must acknowledge receipt through the S Pay Global app.', page: 1 };
 const CLAUSE_12 = { id: '12', text: 'Recipients who cannot travel may be visited at home.', page: 2 };
 const IMPACT = 'About 40% of Sarawak households qualify on income. This issue blocks those who also can\'t use the app. How many that is hasn\'t been measured.';
-const BUDGET = "You've reached the AI spending limit for Civic Zero. The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.";
+const BUDGET = "You've reached the AI spending limit for Civic Zero. The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.";
 
 /** A test citizen in Sarawak who can't use the app. */
 function citizen(id: string, name: string): Citizen {
@@ -108,7 +108,6 @@ beforeEach(() => {
     reload: vi.fn(async () => ok(project)),
     steps: { prepare: 'done', population: 'done', test: 'done', issues: 'current', refine: 'ready', retest: 'locked', report: 'ready' },
     setStatusLine: vi.fn(),
-    setRunCostUsd: vi.fn(),
   };
   vi.mocked(listIssues).mockResolvedValue(ok({ issues: [CRITICAL, JUDGEMENT] }));
   vi.mocked(getIssue).mockImplementation(async (_projectId, issueId) => {
@@ -128,6 +127,20 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001');
     expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/projects/p1/issues/CZ-001');
     expect(context.setStatusLine).toHaveBeenCalledWith('2 open issues in version 1');
+  });
+
+  it('opens the first issue the list shows, never a fixed one the list hides', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, JUDGEMENT] }));
+    const router = openAt('/projects/p1/issues');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002'));
+  });
+
+  it('opens no issue when every issue is fixed, leaving the list empty on its own', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, { ...JUDGEMENT, status: 'fixed' }] }));
+    const router = openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: /0 of 0|issues/i })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/projects/p1/issues');
+    expect(getIssue).not.toHaveBeenCalled();
   });
 
   it('loads the list once, and opens the issue with its impact line already in place', async () => {
@@ -173,27 +186,32 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.queryByText('Affects 3 test citizens')).not.toBeInTheDocument();
   });
 
-  it('reads the issue in the layout order: impact, the limit of the evidence, then the clause', async () => {
+  it('reads the issue in the layout order: impact, then the clause, with no extra explanation lines', async () => {
     openAt('/projects/p1/issues/CZ-001');
     const impact = await screen.findByText(/About 40% of Sarawak households/);
     expect(impact).toHaveTextContent('From data');
-    const limit = screen.getByText("This shows the problem can happen to people like these. It doesn't show how many Sarawak households it affects.");
+    expect(screen.queryByText(/This shows the problem can happen/)).not.toBeInTheDocument();
     const tab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
-    expect(impact.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(limit.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(impact.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText('Affects 2 test citizens').length).toBeGreaterThan(0);
     expect(screen.queryByText("This is the AI's view. Rules couldn't decide this case.")).not.toBeInTheDocument();
   });
 
-  it('promotes Suggest a fix into the hero header and places Who this affects ahead of Ask about this issue', async () => {
+  it('puts Ask AI in the hero header, with no Suggest a fix, and places Who this affects ahead of Ask about this issue', async () => {
+    const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
-    const suggestFix = await screen.findByRole('link', { name: 'Suggest a fix' });
+    const suggestFix = await screen.findByRole('button', { name: 'Ask AI' });
+    expect(screen.queryByRole('link', { name: 'Suggest a fix' })).not.toBeInTheDocument();
     const clauseTab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
     const whoHeading = screen.getByRole('heading', { level: 2, name: 'Who this affects' });
     const askButton = screen.getByRole('button', { name: 'Ask about this issue' });
     expect(suggestFix.compareDocumentPosition(clauseTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(clauseTab.compareDocumentPosition(whoHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(whoHeading.compareDocumentPosition(askButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Ask AI opens the card below with the cursor in its question box.
+    await user.click(suggestFix);
+    expect(screen.getByRole('button', { name: 'Ask about this issue' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('textbox')).toHaveFocus();
   });
 
   it('lists who the issue affects and shows the chosen citizen’s card', async () => {
@@ -214,7 +232,6 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const router = openAt('/projects/p1/issues/CZ-001');
     await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
     const list = screen.getByRole('list', { name: '2 issues' });
-    await user.click(screen.getByRole('button', { name: /More filters/ }));
     const typeFilter = screen.getByRole('combobox', { name: 'Filter by type' });
     await user.selectOptions(typeFilter, 'Needs your judgement');
     await user.click(screen.getByRole('link', { name: /CZ-002/ }));
@@ -232,15 +249,14 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const frame = note.closest('[role="group"]');
     expect(frame).toHaveAccessibleName('Suggested by AI');
     expect(within(frame as HTMLElement).getByText("This is the AI's view. Rules couldn't decide this case.")).toBeInTheDocument();
-    expect(screen.getByText('The policy wording is unclear, so the AI made a call for you to review.')).toBeInTheDocument();
     expect(screen.getByText('1 test citizen')).toBeInTheDocument();
   });
 
-  it('sends Suggest a fix to Refine with this issue preloaded, and copies the issue’s own link', async () => {
+  it('copies the issue’s own link', async () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
-    expect(await screen.findByRole('link', { name: 'Suggest a fix' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
-    expect(screen.getByText('Your confirmed reading of clause 10 in Prepare blocks these citizens.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    expect(screen.queryByText('Your confirmed reading of clause 10 in Prepare blocks these citizens.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mark/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
@@ -383,27 +399,22 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.getByText('Report page')).toBeInTheDocument();
   });
 
-  it('opens Refine with the critical issues to fix from the batch button, without opening Refine per issue', async () => {
+  it('opens Refine with every open issue from the one batch button, without opening Refine per issue', async () => {
     const router = openAt('/projects/p1/issues');
-    await userEvent.click(await screen.findByRole('button', { name: 'Fix all critical issues (1)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Fix all open issues (2)' }));
     expect(router.state.location.pathname).toBe('/projects/p1/refine');
-    expect(router.state.location.state).toEqual({ amend: ['CZ-001'] });
+    expect(router.state.location.state).toEqual({ amend: ['CZ-001', 'CZ-002'] });
     expect(screen.getByText('Refine page')).toBeInTheDocument();
   });
 
-  it('starts with the issues Results sent selected, across the redirect to the first issue', async () => {
-    const router = createMemoryRouter(
-      [{
-        path: '/projects/:id',
-        element: <Outlet context={context} />,
-        children: [{ path: 'issues', element: <IssuesRoute />, children: [{ path: ':issueId', element: <IssueDetailRoute /> }] }],
-      }],
-      { initialEntries: [{ pathname: '/projects/p1/issues', state: { select: ['CZ-002'] } }] },
-    );
-    render(<RouterProvider router={router} />);
-    expect(await screen.findByRole('button', { name: 'Fix selected issues (1)' })).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001'));
-    expect(screen.getByRole('checkbox', { name: 'Include CZ-002 in the fix' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Include CZ-001 in the fix' })).not.toBeChecked();
+  it('hides the fix panel once a fix has been retested, since the next step is Report', async () => {
+    const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+    const project = context.project;
+    const v2 = { ...project.versions[0]!, number: 2 };
+    context = { ...context, project: { ...project, versions: [...project.versions, v2], retests: [{ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts }] } };
+    openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: CRITICAL.title })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Decide what to fix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Fix all/ })).not.toBeInTheDocument();
   });
 });

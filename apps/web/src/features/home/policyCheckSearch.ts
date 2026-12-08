@@ -21,3 +21,7 @@ export function filterPolicyChecks(rows: TestRow[], query: string): TestRow[] {
     return words.every((word) => text.includes(word));
   });
 }
+
+export function policiesByModified(rows: TestRow[]) {
+  return [...rows].sort((a, b) => Date.parse(b.facts?.dashboard?.modified ?? b.createdAt) - Date.parse(a.facts?.dashboard?.modified ?? a.createdAt));
+}

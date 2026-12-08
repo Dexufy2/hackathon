@@ -8,9 +8,12 @@ export type StateCode = z.infer<typeof StateCodeSchema>;
 export const HouseholdTypeSchema = z.enum(['married', 'single_parent', 'widowed', 'divorced', 'single']);
 export type HouseholdType = z.infer<typeof HouseholdTypeSchema>;
 
+export const CitizenshipSchema = z.enum(['citizen', 'non_citizen']);
+export type Citizenship = z.infer<typeof CitizenshipSchema>;
+
 export const FactKeySchema = z.enum([
   'state', 'householdIncome', 'age', 'householdType', 'eligibleChildren',
-  'onRecipientList', 'appAccess', 'counterReachable', 'hasHelper', 'actsOnDay',
+  'onRecipientList', 'appAccess', 'counterReachable', 'hasHelper', 'actsOnDay', 'citizenship',
 ]);
 export type FactKey = z.infer<typeof FactKeySchema>;
 
@@ -18,7 +21,8 @@ export const FactValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 export type FactValue = z.infer<typeof FactValueSchema>;
 
 // value may also be the string 'unknown'; FactValueSchema already accepts it.
-// appAccess: 'usable' | 'not_usable'; counterReachable, hasHelper, onRecipientList: boolean; actsOnDay: 'in_window' | 'after_deadline'
+// appAccess: 'usable' | 'not_usable'; counterReachable, hasHelper, onRecipientList: boolean; actsOnDay: 'in_window' | 'after_deadline';
+// citizenship: 'citizen' | 'non_citizen'
 export const FactSchema = z.object({
   key: FactKeySchema,
   value: FactValueSchema,
@@ -49,7 +53,7 @@ export type CitizenStateContext = z.infer<typeof CitizenStateContextSchema>;
 
 export const CitizenProfileSchema = z.object({
   sex: z.enum(['female', 'male']),
-  citizenship: z.enum(['citizen', 'non_citizen']),
+  citizenship: CitizenshipSchema,
   ageBand: AgeBandSchema,
   employmentStatus: EmploymentStatusSchema,
   povertyStatus: PovertyStatusSchema,

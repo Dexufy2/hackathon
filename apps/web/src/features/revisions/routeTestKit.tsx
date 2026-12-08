@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react';
 import { StrictMode, type ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
-import type { Project } from '@civic/core';
+import type { ProjectResponse as Project } from '@civic/core';
 import type { ShellStepStates } from '@domain/steps';
 import { FakeShell, type FakeShellState } from './FakeShell';
 
@@ -47,7 +47,6 @@ export const shell: FakeShellState = {
   saved: undefined as unknown as Project,
   reload: vi.fn<() => void>(),
   setStatusLine: vi.fn<(text: string | null) => void>(),
-  setRunCostUsd: vi.fn<(usd: number | null, label?: string) => void>(),
 };
 
 const OPEN_STEPS: ShellStepStates = { prepare: 'done', population: 'done', test: 'done', issues: 'done', refine: 'ready', retest: 'ready', report: 'ready' };

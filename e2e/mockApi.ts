@@ -7,7 +7,7 @@ import { AMEND_JOB, APPROVE_JOB, approvalEvents, approveDraft, buildDraft } from
 
 // The API as the e2e flows see it, mocked in the browser so no flow writes to the real server or calls the AI. It
 // holds its own projects: the list Home shows, the SKAS 2026 example (made from the committed fixture, as the API's
-// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Other GETs, such as the spend, reach the
+// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Unmocked GETs reach the
 // real API; any other write is refused and recorded, so a slip can never spend AI credit or leave a project behind.
 
 export const EXAMPLE_ID = 'p-e2e-example';
@@ -33,6 +33,8 @@ export interface MockApi {
   refused: string[];
   /** How many times the browser opened the reading job's event stream. */
   streamOpens: number;
+  /** Set, the reading job never finishes, so a flow can look at the reading loader for as long as it needs. */
+  holdReading?: boolean;
   /** Set, the next policy upload is refused with this message, as the API refuses a scanned PDF. */
   refuseNextUpload?: string;
   /** The issues the last amendment request asked to fix, until its job's stream saves the draft. */
@@ -109,6 +111,10 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   const example = servedExample(state);
   if (method === 'GET' && example && (path === `/api/projects/${EXAMPLE_ID}` || path.startsWith(`/api/projects/${EXAMPLE_ID}/`))) {
     return answerExample(route, path, example);
+  }
+  if (method === 'POST' && path.endsWith('/delete')) {
+    state.pastTests = state.pastTests.filter((project) => path !== `/api/projects/${project.id}/delete`);
+    return json(route, true);
   }
   const past = method === 'GET' ? state.pastTests.find((project) => path === `/api/projects/${project.id}`) : undefined;
   if (past) return json(route, past);
@@ -189,10 +195,11 @@ function eventStream(finished: boolean): string {
   return ['retry: 1500\n\n', ...lines, ...done].join('');
 }
 
-/** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1. */
+/** Serves the job: the first connection ends mid-reading, the reconnect replays it to the end and saves version 1;
+ * with holdReading set, every connection ends mid-reading. */
 function serveEvents(route: Route, state: MockApi): Promise<void> {
   state.streamOpens += 1;
-  const finished = state.streamOpens > 1;
+  const finished = !state.holdReading && state.streamOpens > 1;
   if (finished && state.project.versions.length === 0) {
     state.project = { ...state.project, pdfName: 'skas-2026.pdf', versions: [{ number: 1, model: freshModel(), editedClauseIds: [] }] };
   }

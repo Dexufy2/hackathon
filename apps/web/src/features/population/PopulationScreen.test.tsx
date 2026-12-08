@@ -77,7 +77,7 @@ describe('PopulationScreen', () => {
 
   it('leads with who the test is for, and offers official DOSM data or a custom population', () => {
     render(<PopulationScreen {...props()} />);
-    expect(screen.getByText('Choose who will be affected by your policy.')).toBeInTheDocument();
+    expect(screen.queryByText('Choose who will be affected by your policy.')).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Official DOSM data/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Upload custom population/ })).not.toBeChecked();
   });
@@ -127,7 +127,7 @@ describe('PopulationScreen', () => {
       expect(within(profile()).getByText('Population').closest('[data-figure]')).toHaveTextContent('11,500,000');
       expect(within(profile()).getByText('Households').closest('[data-figure]')).toHaveTextContent('3,329,499');
       expect(within(profile()).getByText('Households with internet access')).toBeVisible();
-      expect(within(profile()).getByText('Key figures, with those for digital access brought forward for this policy.')).toBeInTheDocument();
+      expect(within(profile()).queryByText(/Key figures/)).not.toBeInTheDocument();
       // No repeated "From data" badges.
       expect(within(profile()).queryByText('From data')).not.toBeInTheDocument();
     });
@@ -159,7 +159,7 @@ describe('PopulationScreen', () => {
   });
 
   describe('simulation plan', () => {
-    it('shows the two engines side by side for official data, with the honest caveat and cost note', () => {
+    it('shows the two engines side by side for official data, with the honest caveat and usage note', () => {
       render(<PopulationScreen {...props()} />);
       const stats = plan().querySelector('[data-engine="Statistical modelling"]') as HTMLElement;
       const ai = plan().querySelector('[data-engine="AI citizen simulation"]') as HTMLElement;
@@ -171,7 +171,7 @@ describe('PopulationScreen', () => {
       expect(ai).toHaveTextContent('Powered by Amazon Bedrock');
       expect(ai).toHaveTextContent('Unintended consequences');
       expect(within(plan()).getByText(/Neither is an observed real-world outcome\./)).toBeInTheDocument();
-      expect(within(plan()).getByText(/Uses AI · adds to Spent so far \(USD\)\./)).toBeInTheDocument();
+      expect(within(plan()).getByText(/Uses AI\./)).toBeInTheDocument();
     });
 
     it('opens the methodology for both engines on request', async () => {
@@ -199,7 +199,7 @@ describe('PopulationScreen', () => {
     it('describes Start simulation by the plan, and starts at once when nothing would be replaced', async () => {
       const view = props();
       render(<PopulationScreen {...view} />);
-      expect(startButton()).toHaveAccessibleDescription(/Simulation plan.*10,000 synthetic households.*Uses AI · adds to Spent so far \(USD\)\./);
+      expect(startButton()).toHaveAccessibleDescription(/Simulation plan.*10,000 synthetic households.*Uses AI\./);
       await userEvent.click(startButton());
       expect(view.start.onStart).toHaveBeenCalledOnce();
     });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import type { QuestionAnswer } from '@components/QuestionCard/QuestionCard';
 import { refineWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
@@ -8,7 +8,7 @@ import { useJobEvents } from '@hooks/useJobEvents';
 import { answerQuestion, confirmReading } from '@services/policyApi';
 import { retestVersion, startVersion } from '@services/revisionApi';
 import { claimFinish, forgetJob, recallJob, releaseFinish, rememberJob, type RememberedJob } from './jobMemory';
-import { appliesAnswersWithAi, newCallsCost, versionAwaitingRetest, versionInputOf, type MadeVersion } from './refineFacts';
+import { appliesAnswersWithAi, versionAwaitingRetest, versionInputOf, type MadeVersion } from './refineFacts';
 import type { VersionPhase, VersionStep } from './RefineScreen';
 import { latestConfirmed } from './retestFacts';
 import type { RefineDraft } from './useRefineDraft';
@@ -18,16 +18,13 @@ import type { RefineDraft } from './useRefineDraft';
 // no questions, since the API retests only a confirmed version, and confirming may itself ask the AI to apply a
 // Clarify answer) and the version is retested, with no AI call. A retest adds a record each time it runs, so it runs
 // only from the officer's press or straight after the reading they asked for, once, and never from opening the screen.
-// The top bar shows what the reading cost, and what applying Clarify or Not sure answers cost when confirming asked
-// the AI. The draft that was sent is kept with the job, so coming back while it is read still shows the officer's words.
+// The draft that was sent is kept with the job, so coming back while it is read still shows the officer's words.
 
 interface VersionFlowOptions {
   project: Project;
   /** The issue the change is for, kept with the reading job so coming back opens the same issue. */
   issueId: string;
   reload: () => Promise<Result<Project>>;
-  /** Called with what an AI step cost and its label, for the top bar: the reading, or applying the answers. */
-  onCost: (usd: number, label: string) => void;
   /** Called once the new version is retested, to open Retest. */
   onRetested: () => void;
 }
@@ -44,7 +41,7 @@ export interface VersionFlow {
 }
 
 /** Follows a new version from the draft through its reading, questions, confirmation and retest. */
-export function useVersionFlow({ project, issueId, reload, onCost, onRetested }: VersionFlowOptions): VersionFlow {
+export function useVersionFlow({ project, issueId, reload, onRetested }: VersionFlowOptions): VersionFlow {
   const projectId = project.id;
   const [job, setJob] = useState<RememberedJob | null>(() => recallJob('version', projectId) ?? null);
   const [starting, setStarting] = useState(false);
@@ -61,21 +58,16 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
   const endedJobId = useRef<string | null>(null);
   const nextNumber = (latestConfirmed(project)?.number ?? 0) + 1;
 
-  /** Confirms the reading unless it already is, then retests the version once and opens Retest. known holds the AI
-   * call ids logged before the press, so what confirming cost can be told apart. */
+  /** Confirms the reading unless it already is, then retests the version once and opens Retest. */
   const finish = useCallback(
-    async (made: MadeVersion, known: string[]) => {
+    async (made: MadeVersion) => {
       if (!claimFinish(projectId)) return;
       const number = made.version.number;
       setStepError(undefined);
-      const showCost = (after: Result<Project>) => {
-        const usd = after.ok ? newCallsCost(after.data, known) : 0;
-        if (usd > 0) onCost(usd, refineWords.thisConfirm);
-      };
       const usesAi = appliesAnswersWithAi(made.version);
       const ready = made.version.confirmedAt
         ? true
-        : await confirm({ projectId, number, usesAi, reload, setStep, onReloaded: showCost });
+        : await confirm({ projectId, number, usesAi, reload, setStep });
       if (ready !== true) {
         setStep(undefined);
         setStepError({ step: 'confirming', message: ready });
@@ -85,13 +77,13 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
       setStep('retesting');
       const retested = await retestVersion(projectId, number);
       if (retested.ok) setHandedOff(made);
-      showCost(await reload());
+      await reload();
       setStep(undefined);
       releaseFinish(projectId);
       if (retested.ok) onRetested();
       else setStepError({ step: 'retesting', message: refineWords.retestFailed(retested.error) });
     },
-    [projectId, reload, onCost, onRetested],
+    [projectId, reload, onRetested],
   );
 
   // Once the reading ends, reload the project to show the new version. With no questions, go straight on to confirm
@@ -103,12 +95,10 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
     void reload().then((answer) => {
       setReloadedJobId(job.jobId);
       if (!answer.ok) return;
-      onCost(newCallsCost(answer.data, job.known ?? []), refineWords.thisReading);
       const made = status === 'done' ? versionAwaitingRetest(answer.data) : undefined;
-      const known = answer.data.aiLog.map((call) => call.id);
-      if (made && !made.version.confirmedAt && made.version.model.questions.length === 0) void finish(made, known);
+      if (made && !made.version.confirmedAt && made.version.model.questions.length === 0) void finish(made);
     });
-  }, [job, status, projectId, reload, onCost, finish]);
+  }, [job, status, projectId, reload, finish]);
 
   /** Sends the draft of one clause to become the next version, and follows the job that has the AI read it. */
   const create = useCallback(
@@ -122,11 +112,11 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
         setStartError(started.error);
         return;
       }
-      const next = { jobId: started.data.jobId, about: issueId, known: project.aiLog.map((call) => call.id), sent: input, draft };
+      const next = { jobId: started.data.jobId, about: issueId, sent: input, draft };
       rememberJob('version', projectId, next);
       setJob(next);
     },
-    [projectId, issueId, project.aiLog],
+    [projectId, issueId],
   );
 
   /** Saves the officer's answer to one of the reading's questions, then reloads to show it. */
@@ -155,7 +145,7 @@ export function useVersionFlow({ project, issueId, reload, onCost, onRetested }:
     answeringId,
     answerError,
     retest: () => {
-      if (made && !handedOff) void finish(made, project.aiLog.map((call) => call.id));
+      if (made && !handedOff) void finish(made);
     },
   };
 }
@@ -166,18 +156,15 @@ interface ConfirmFacts {
   usesAi: boolean;
   reload: () => Promise<Result<Project>>;
   setStep: (step: 'confirming') => void;
-  /** Called with the project reloaded after a refusal, which logs any AI calls the attempt made. */
-  onReloaded: (after: Result<Project>) => void;
 }
 
 /** Confirms the version's reading. Gives true once it is confirmed, or the API's refusal; a confirmation that answered
  * with an error but went through anyway (checked by reloading) counts as confirmed. */
-async function confirm({ projectId, number, usesAi, reload, setStep, onReloaded }: ConfirmFacts): Promise<true | string> {
+async function confirm({ projectId, number, usesAi, reload, setStep }: ConfirmFacts): Promise<true | string> {
   setStep('confirming');
   const confirmed = await confirmReading(projectId, usesAi ? { usesAi: true } : undefined);
   if (confirmed.ok) return true;
   const after = await reload();
-  onReloaded(after);
   const went = after.ok && Boolean(after.data.versions.find((version) => version.number === number)?.confirmedAt);
   return went ? true : confirmed.error;
 }

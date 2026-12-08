@@ -45,7 +45,7 @@ describe('groupIssues', () => {
     const issues = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [] });
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ id: 'CZ-001', key: '10:step:channel', severity: 'critical', type: 'confirmed', witnessIds: ['H2', 'H3'], status: 'new' });
-    expect(issues[0]?.title).toBe('No way to complete acknowledge without the app');
+    expect(issues[0]?.title).toBe('“Acknowledge” can only be done through the app');
   });
   it('keeps the same issue id across versions', () => {
     const v1 = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [] });
@@ -68,12 +68,12 @@ describe('groupIssues', () => {
       id: 'CZ-001',
       key: '10:step:channel',
       status: 'open',
-      title: 'No way to complete activate without the app',
+      title: '“Activate” can only be done through the app',
     });
   });
   it('titles a two-channel step', () => {
     const issues = groupIssues({ journeys: run(['app', 'counter'], 2), model: fixtureModel(['app', 'counter']), version: 2, previous: [] });
-    expect(issues[0]?.title).toBe('No way to complete acknowledge without the app or a counter');
+    expect(issues[0]?.title).toBe('“Acknowledge” can only be done through the app or a counter');
   });
   it('turns a policy_unclear journey into a medium unclear_rule issue', () => {
     const model = fixtureModel(['app']);
@@ -82,6 +82,15 @@ describe('groupIssues', () => {
     const issues = groupIssues({ journeys: [unclearJourney('A'), unclearJourney('B')], model, version: 1, previous: [] });
     expect(issues[0]).toMatchObject({ key: '10:unclear:R10', kind: 'unclear_rule', severity: 'medium', witnessIds: ['A', 'B'] });
     expect(issues[0]?.title).toBe("Clause 10 doesn't say whether someone can act for the recipient");
+  });
+  it('raises no issue for Unclear outcomes the app just cannot check', () => {
+    const model = fixtureModel(['app']);
+    const income = model.rules.find(r => r.id === 'R4');
+    if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
+    const journeys = fixtureCitizens().map(c => runJourney(model, 1, c));
+    expect(journeys.filter(j => j.unknownCause?.kind === 'not_checkable').length).toBeGreaterThan(0);
+    expect(journeys.map(issueKeyOf).filter(Boolean)).toEqual([]);
+    expect(groupIssues({ journeys, model, version: 1, previous: [] })).toEqual([]);
   });
   it('raises a low wording issue for a not_sure unclear clause', () => {
     const issues = groupIssues({ journeys: [], model: wordingModel('not_sure'), version: 1, previous: [] });

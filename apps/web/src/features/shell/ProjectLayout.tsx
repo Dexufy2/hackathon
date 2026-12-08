@@ -1,6 +1,5 @@
-import { useCallback, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Outlet, useParams } from 'react-router';
-import type { Project, Result } from '@civic/core';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
 import { BackToWorkspaceLink, OpenCheckName } from '@components/WorkspaceNav/WorkspaceNav';
@@ -9,13 +8,15 @@ import {
 } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
-import { useSpend } from '@hooks/useSpend';
+import { accountEmail } from '@services/auth';
+import { recordProjectAccess } from '@utils/projectAccess';
 import { deriveStepStates } from '@utils/stepStates';
 import { ProjectMessage } from './ProjectMessage';
-import { railAccount } from './railAccount';
-import { policyPillOf, spendPillOf } from './topBarFacts';
+import { railAccount } from '@hooks/railAccount';
+import { policyPillOf } from './topBarFacts';
 import { useCurrentStep } from './useCurrentStep';
 import { useTopBarSlots } from './useTopBarSlots';
+import { readableName } from '@utils/readableName';
 
 // The frame of an open project (assessment mode): loads it, works out the rail (Back to Workspace, the policy check's
 // name and its seven steps), and hands the screen the project, the step states and
@@ -36,18 +37,16 @@ export function ProjectLayout() {
   const projectId = useParams().id ?? null;
   const current = useCurrentStep();
   const { project, error, reload } = useProject(projectId);
-  const spend = useSpend();
-  const reloadSpend = spend.reload;
-  const { statusLine, runCost, setStatusLine, setRunCostUsd, title: screenTitle, setScreenTitle } = useTopBarSlots(`${projectId ?? ''}/${current}`);
+  const loadedId = project?.id;
+  useEffect(() => {
+    if (loadedId && loadedId === projectId) recordProjectAccess(accountEmail(), loadedId);
+  }, [loadedId, projectId]);
+  const { statusLine, setStatusLine, title: screenTitle, setScreenTitle } = useTopBarSlots(`${projectId ?? ''}/${current}`);
   const steps = useMemo(() => deriveStepStates(project, current), [project, current]);
 
-  const reloadAll = useCallback(async (): Promise<Result<Project>> => {
-    const [answer] = await Promise.all([reload(), reloadSpend()]);
-    return answer;
-  }, [reload, reloadSpend]);
   const context = useMemo<ProjectOutletContext | null>(
-    () => (project ? { project, reload: reloadAll, steps, setStatusLine, setRunCostUsd, setScreenTitle } : null),
-    [project, reloadAll, steps, setStatusLine, setRunCostUsd, setScreenTitle],
+    () => (project ? { project, reload, steps, setStatusLine, setScreenTitle } : null),
+    [project, reload, steps, setStatusLine, setScreenTitle],
   );
 
   return (
@@ -56,11 +55,9 @@ export function ProjectLayout() {
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
       // Steps 1 and 2 are titled by their job, and Step 3 by what its simulation is doing; the rail keeps the step names.
       title={screenTitle ?? PAGE_TITLES[current] ?? stepNames[current]}
-      status={statusLine ?? project?.name}
+      status={statusLine ?? (project ? readableName(project.name) : undefined)}
       policy={policyPillOf(project)}
-      spend={spendPillOf(spend)}
       account={railAccount()}
-      runCost={runCost}
       revealKey={`${projectId ?? ''}/${current}`}
       // Until the project arrives the rail shows plain names, not six "Locked" lines. A new key once it arrives, so
       // the steps it unlocks on load don't play the unlock motion.

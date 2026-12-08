@@ -1,4 +1,4 @@
-import type { Outcome, Project } from '@civic/core';
+import type { Outcome, ProjectResponse as Project } from '@civic/core';
 import { outcomeWords, words } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
 
@@ -72,10 +72,4 @@ export function latestConfirmedNumber(project: Project): number | undefined {
 export function statusLineOf(project: Project): string {
   const number = latestConfirmedNumber(project);
   return number === undefined ? project.name : `${project.name}, ${words.version} ${number}`;
-}
-
-/** Adds up what the AI calls made since a job started cost, in USD: the calls whose ids weren't known at its start. */
-export function newCallsCostUsd(project: Project, knownCallIds: readonly string[]): number {
-  const known = new Set(knownCallIds);
-  return project.aiLog.filter((call) => !known.has(call.id)).reduce((total, call) => total + call.costUsd, 0);
 }

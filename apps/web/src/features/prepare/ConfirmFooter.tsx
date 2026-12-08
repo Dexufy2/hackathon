@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { PolicyModel } from '@civic/core';
+import { ActionBar } from '@components/ActionBar/ActionBar';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { ApprovalLine } from '@components/ApprovalLine/ApprovalLine';
 import { Button } from '@components/ui/button';
@@ -12,7 +13,7 @@ import { reviewCounts } from './reviewFacts';
 
 // The bar that stays at the foot of the review: how many clarifications are resolved (and how many stay marked as
 // uncertain) on the left, and Confirm & continue on the right, held back with its reason until it can run. When
-// confirming will call the AI (an answer is "Write my own reading" or "Not sure") it says so, with the cost line.
+// confirming will call the AI (an answer is "Write my own reading" or "Not sure") it says so.
 // Once confirmed it shows the confirmation record and the way on to Population.
 
 export interface ConfirmFooterProps {
@@ -30,12 +31,9 @@ export interface ConfirmFooterProps {
 /** Shows the sticky confirmation footer. */
 export function ConfirmFooter(props: ConfirmFooterProps) {
   return (
-    <section
-      aria-label={prepareWords.footerLabel}
-      className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 rounded-panel border border-hairline bg-panel px-4 py-3 sm:px-5 sm:py-3.5 shadow-[0_-4px_16px_rgb(21_32_46/0.08)] design:px-6"
-    >
+    <ActionBar aria-label={prepareWords.footerLabel}>
       {props.confirmed ? <ConfirmedRecord confirmed={props.confirmed} onNext={props.onNext} /> : <ConfirmAction {...props} />}
-    </section>
+    </ActionBar>
   );
 }
 

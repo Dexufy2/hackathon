@@ -27,7 +27,6 @@ export function ReportContents({ sections }: ReportContentsProps) {
         <h2 id={headingId} className="text-table font-semibold text-ink">
           {reportWords.contents}
         </h2>
-        <p className="text-caption tabular-nums text-ink-muted">{reportWords.sectionCount(sections.length)}</p>
       </div>
       <nav aria-label={reportWords.contentsLabel}>
         <ol className="grid grid-cols-1 gap-x-3 gap-y-0.5 sm:grid-cols-2 md:grid-cols-3 split:grid-cols-1">

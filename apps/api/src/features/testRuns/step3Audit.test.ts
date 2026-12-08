@@ -103,12 +103,13 @@ describe('BUG-06: coverage categories partition the situations', () => {
   });
 });
 
-describe('BUG-02 and BUG-04: citizenship and residence cannot be written as checkable rules', () => {
-  // Characterisation: the rule format has no citizenship or place field, so a policy's citizenship or region clause is
-  // read as "unclear" with no rule, and the engine cannot exclude anyone for it. Step 3 discloses this as a modelling
-  // limitation. If this test starts failing, the rule format has gained the fields: revisit that disclosure.
-  it.each(['citizenship', 'state'])('rejects an eligibility condition on %s', (field) => {
-    expect(ConditionSchema.safeParse({ field, op: 'in', values: ['citizen'] }).success).toBe(false);
-    expect(ConditionSchema.safeParse({ field, op: '==', value: 1 }).success).toBe(false);
+describe('BUG-02 and BUG-04: citizenship and residence are checkable rules', () => {
+  // The rule format has citizenship and state conditions, so a policy's citizenship or region clause excludes the
+  // people it leaves out (Not covered). Step 3 no longer discloses them as a modelling limitation.
+  it('accepts citizenship and state conditions as a listed set, and nothing else', () => {
+    expect(ConditionSchema.safeParse({ field: 'citizenship', op: 'in', values: ['citizen'] }).success).toBe(true);
+    expect(ConditionSchema.safeParse({ field: 'state', op: 'in', values: ['SWK', 'SBH'] }).success).toBe(true);
+    expect(ConditionSchema.safeParse({ field: 'state', op: 'in', values: ['citizen'] }).success).toBe(false);
+    expect(ConditionSchema.safeParse({ field: 'citizenship', op: '==', value: 1 }).success).toBe(false);
   });
 });

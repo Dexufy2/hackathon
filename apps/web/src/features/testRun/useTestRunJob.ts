@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import type { Project, Result, Run } from '@civic/core';
+import type { ProjectResponse as Project, Result, RunResponse as Run } from '@civic/core';
 import type { JobEvent, JobStarted } from '@domain/jobs';
 import { useJobEvents } from '@hooks/useJobEvents';
 import { cancelJob } from '@services/jobApi';

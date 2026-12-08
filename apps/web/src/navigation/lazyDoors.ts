@@ -5,13 +5,14 @@ import { lazy } from 'react';
 // the shell exports its two layouts, the redirect into an opened project, and RouteError for a screen that fails.
 // IssueDetailRoute is the child of IssuesRoute (issues/:issueId), drawn in the list's own Outlet.
 
-export const HomeLayout = lazy(() => import('@features/shell').then((door) => ({ default: door.HomeLayout })));
+export const HomeLayout = lazy(() => import('@features/home').then((door) => ({ default: door.HomeLayout })));
 export const ProjectLayout = lazy(() => import('@features/shell').then((door) => ({ default: door.ProjectLayout })));
 export const FirstStepRedirect = lazy(() =>
   import('@features/shell').then((door) => ({ default: door.FirstStepRedirect })),
 );
 export const RouteError = lazy(() => import('@features/shell').then((door) => ({ default: door.RouteError })));
 
+export const ShowcaseRoute = lazy(() => import('@features/home').then((door) => ({ default: door.ShowcaseRoute })));
 export const HomeRoute = lazy(() => import('@features/home').then((door) => ({ default: door.HomeRoute })));
 export const NewPolicyCheckRoute = lazy(() =>
   import('@features/home').then((door) => ({ default: door.NewPolicyCheckRoute })),

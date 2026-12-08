@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Issue, Run } from '@civic/core';
+import type { Issue, RunResponse as Run } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
 import { figuresOf, headerOf, latestProgress, latestProgressEvent, roundOf, standingOf, verdictFactsOf, type RunSources } from './runView';
 
@@ -7,7 +7,7 @@ const COVERAGE = { total: 52, covered: 46, noData: 5, uncovered: [] };
 
 /** A saved run with no journeys unless given. */
 function runOf(change: Partial<Run> = {}): Run {
-  return { id: 'run-1', version: 1, status: 'done', rounds: 2, journeys: [], coverage: COVERAGE, stopReason: '', startedAt: '', costUsd: 0, ...change };
+  return { id: 'run-1', version: 1, status: 'done', rounds: 2, journeys: [], coverage: COVERAGE, stopReason: '', startedAt: '', ...change };
 }
 
 /** One issue of the given type, with or without test citizens. */
@@ -92,9 +92,9 @@ describe('headerOf', () => {
 });
 
 describe('figuresOf', () => {
-  it("takes the latest round's figures and the saved run's cost", () => {
-    const figures = figuresOf(sources({ events: [progress(1)], run: runOf({ costUsd: 0.2 }) }), latestProgress([progress(1)]));
-    expect(figures).toEqual({ coverage: COVERAGE, citizensTested: 10, issues: { confirmed: 2, judgement: 1 }, costUsd: 0.2 });
+  it("takes the latest round's figures", () => {
+    const figures = figuresOf(sources({ events: [progress(1)], run: runOf() }), latestProgress([progress(1)]));
+    expect(figures).toEqual({ coverage: COVERAGE, citizensTested: 10, issues: { confirmed: 2, judgement: 1 } });
   });
 
   it('counts the issues a saved run still sees: those with test citizens, and wording issues', () => {

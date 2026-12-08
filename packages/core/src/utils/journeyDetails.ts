@@ -1,9 +1,11 @@
-import type { Citizen, FactKey } from '../types/citizen.js';
+import type { Citizen, Citizenship, FactKey, StateCode } from '../types/citizen.js';
 import type { JourneyStep } from '../types/journey.js';
-import type { Channel, ClauseId, PolicyRule } from '../types/policy.js';
+import type { Channel, ChoiceCondition, ClauseId, PolicyRule } from '../types/policy.js';
+import { CITIZENSHIP_NAMES, STATE_NAMES } from './factLabels.js';
 import type { Unknown } from './factReader.js';
 import { readFlag } from './factReader.js';
 import type { CategoryCheck, ConditionCheck, RuleOfKind, RuleVerdict } from './rulesEngine.js';
+import { isUncheckable, uncheckedFacts } from './rulesEngine.js';
 
 // Plain-English journey steps, one per rule check. Sentences name the clause and use only the
 // app's UI words. The verdicts come from the rules engine; nothing here decides an outcome.
@@ -21,6 +23,7 @@ const FACT_WORDS: Record<FactKey, string> = {
   counterReachable: 'Whether they can reach a counter',
   hasHelper: 'Whether they have a helper',
   actsOnDay: 'Whether they act before the deadline',
+  citizenship: 'Citizenship',
 };
 
 const LIMIT_WORDS: Record<NumOp, { pass: string; fail: string }> = {
@@ -54,18 +57,37 @@ function missingFactDetail(factKey: FactKey | undefined, clauseId: ClauseId): st
   return `${FACT_WORDS[factKey]} is not known, so clause ${clauseId} can't be checked`;
 }
 
+/** Says what the app can't check, as a limit of the app and not a fault in the policy. */
+export function uncheckedDetail(facts: string[]): string {
+  return `The app can't check: ${facts.join(', ')}`;
+}
+
+/** Picks the sentence for an unknown category: a missing citizen fact first, else what the app can't check. */
+function unknownCategoryDetail(rule: RuleOfKind<'eligibility'>, check: CategoryCheck): string {
+  if (check.unknownFact || !isUncheckable(rule)) return missingFactDetail(check.unknownFact, rule.clauseId);
+  return uncheckedDetail(uncheckedFacts(rule));
+}
+
 /** Picks the sentence for an unknown verdict: a missing fact, or the clause's own unclear wording. */
 function unknownDetail(verdict: RuleVerdict, clauseId: ClauseId, unclearWords: string): string {
   const cause = verdict.unknownCause;
   return cause?.kind === 'citizen_fact' ? missingFactDetail(cause.factKey, clauseId) : unclearWords;
 }
 
+/** Writes the value a choice condition read, such as "single parent", "Sabah" or "not a Malaysian citizen". */
+function choiceWords(field: ChoiceCondition['field'], actual: string): string {
+  if (field === 'state') return STATE_NAMES[actual as StateCode] ?? actual;
+  if (field === 'citizenship') return CITIZENSHIP_NAMES[actual as Citizenship] ?? actual;
+  return actual.replaceAll('_', ' ');
+}
+
 /** Describes one decided condition, e.g. "Household income RM3,900 is under the RM4,670 limit". */
 function describeCondition(check: ConditionCheck): string {
   const { condition, actual } = check;
   const passed = check.result === 'pass';
-  if (condition.field === 'householdType') {
-    return `Household type "${String(actual).replaceAll('_', ' ')}" is ${passed ? '' : 'not '}one of those listed`;
+  if (condition.op === 'in') {
+    const name = condition.field === 'householdType' ? 'Household type' : FACT_WORDS[condition.field];
+    return `${name} "${choiceWords(condition.field, String(actual))}" is ${passed ? '' : 'not '}one of those listed`;
   }
   const words = LIMIT_WORDS[condition.op][passed ? 'pass' : 'fail'];
   const value = typeof actual === 'number' ? formatValue(condition.field, actual) : String(actual);
@@ -80,7 +102,7 @@ function joinConditions(parts: string[]): string {
 /** Builds the step for one eligibility category. */
 export function coverageStep(rule: RuleOfKind<'eligibility'>, check: CategoryCheck): JourneyStep {
   const label = `Who is covered: ${rule.category}`;
-  if (check.result === 'unknown') return stepFor(rule, { label, result: 'unknown', detail: missingFactDetail(check.unknownFact, rule.clauseId) });
+  if (check.result === 'unknown') return stepFor(rule, { label, result: 'unknown', detail: unknownCategoryDetail(rule, check) });
   const deciding = check.result === 'pass' ? check.checks : check.checks.filter(c => c.result === 'fail').slice(0, 1);
   const detail = deciding.length === 0
     ? `Clause ${rule.clauseId} sets no limits for this group`

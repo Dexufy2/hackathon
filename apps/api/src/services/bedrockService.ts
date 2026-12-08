@@ -7,6 +7,7 @@ import {
   type ConverseCommandOutput,
   type SystemContentBlock,
   type Tool,
+  type ToolChoice,
   type ToolInputSchema,
 } from '@aws-sdk/client-bedrock-runtime';
 import { fromIni } from '@aws-sdk/credential-providers';
@@ -18,10 +19,10 @@ import { reserveSpend } from './cloudSpend.js';
 import { identity } from './identity.js';
 import { recordSpend, spentSoFar } from './spendLedger.js';
 
-// Bedrock JSON calls: one forced tool call per request, checked with Zod, priced, and returned as an AiCall.
+// Bedrock JSON calls: one tool call per request (forced, unless the model refuses that), checked with Zod, priced, and returned as an AiCall.
 // Every send first checks the app-wide AI budget, and every billed attempt is added to its running total.
 
-export type ModelTier = 'reasoning' | 'fast' | 'sim';
+export type ModelTier = 'reasoning' | 'reading' | 'fast' | 'sim';
 export type ConverseSend = (input: ConverseCommandInput) => Promise<ConverseCommandOutput>;
 
 export interface BedrockDocument {
@@ -113,7 +114,12 @@ function supportsPromptCaching(tier: ModelTier): boolean {
   return tier !== 'sim' && !config.models[tier].toLowerCase().includes('nova');
 }
 
-/** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, and one forced tool. */
+/** Forces the one tool, except for models that refuse a forced call; those choose, and the prompt says to call it. */
+export function toolChoiceFor(modelId: string, toolName: string): ToolChoice {
+  return config.autoToolChoiceModels.includes(modelId) ? { auto: {} } : { tool: { name: toolName } };
+}
+
+/** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, and the answer tool. */
 function buildInput<T>(
   req: JsonRequest<T>,
   prompt: string,
@@ -152,7 +158,7 @@ function buildInput<T>(
     inferenceConfig: { maxTokens: req.maxTokens },
     toolConfig: {
       tools,
-      toolChoice: { tool: { name: req.toolName } },
+      toolChoice: toolChoiceFor(config.models[req.tier], req.toolName),
     },
   };
 }
@@ -204,8 +210,7 @@ async function checkBudget(): Promise<Result<true>> {
   const spent = await spentSoFar();
   if (!spent.ok) return spent;
   if (spent.data < config.spendLimitUsd) return ok(true);
-  const limit = config.spendLimitUsd.toFixed(2);
-  return fail(`The AI budget for this app is used up (USD ${limit}). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.`, 'budget');
+  return fail('The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.', 'budget');
 }
 
 /** Computes USD cost for one Bedrock TokenUsage block, including cache read/write rates. */

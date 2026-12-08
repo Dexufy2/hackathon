@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Issue, PolicyModel, Project } from '@civic/core';
+import type { Issue, PolicyModel, ProjectResponse as Project } from '@civic/core';
 import { policyCheckFactsOf, stepBadgeText } from './policyCheckFacts';
 
 const AT = '2026-12-06T09:00:00.000Z';
@@ -46,16 +46,25 @@ function completedRun() {
     rounds: 1,
     stopReason: '',
     startedAt: AT,
-    costUsd: 0.1,
     journeys: [{ citizenId: 'H1', version: 1, outcome: 'route_open' as const, steps: [] }],
     coverage: { total: 0, covered: 0, noData: 0, uncovered: [] },
   };
 }
 
 describe('policyCheckFactsOf', () => {
+  it.each([
+    { states: ['SBH', 'SWK', 'LBN'], scope: 'East Malaysia' },
+    { states: ['JHR', 'KDH', 'SGR'], scope: 'Peninsular Malaysia' },
+    { states: ['JHR', 'KDH', 'SBH'], scope: 'National · Whole Malaysia' },
+    { states: ['SBH', 'SWK'], scope: 'Sabah, Sarawak' },
+  ] as const)('summarises the saved population as $scope', ({ states, scope }) => {
+    const project = baseProject({ population: { mode: 'public', states: [...states] } });
+    expect(policyCheckFactsOf(project).dashboard?.scope).toBe(scope);
+  });
+
   it('returns notRead and neutral tone when no policy version exists', () => {
     const facts = policyCheckFactsOf(baseProject({ pdfName: 'skas.pdf' }));
-    expect(facts).toEqual({
+    expect(facts).toMatchObject({
       step: 'prepare',
       status: 'Policy not read yet',
       pdfName: 'skas.pdf',

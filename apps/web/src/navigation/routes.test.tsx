@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Issue, PolicyModel, Project } from '@civic/core';
+import type { Issue, PolicyModel, ProjectResponse as Project } from '@civic/core';
 import { routes } from './routes';
 
 // The route table, drawn with the real shell and the real screens. Each case anchors on what the shell owns: the top
@@ -23,7 +23,7 @@ function testedProject(): Project {
     versions: [{ number: 1, model: EMPTY_MODEL, editedClauseIds: [], confirmedAt: AT }],
     population: { mode: 'public', states: ['SWK'] },
     runs: [{
-      id: 'r1', version: 1, status: 'done', rounds: 2, stopReason: '', startedAt: AT, costUsd: 0.12,
+      id: 'r1', version: 1, status: 'done', rounds: 2, stopReason: '', startedAt: AT,
       journeys: [{ citizenId: 'H1', version: 1, outcome: 'route_open', steps: [] }],
       coverage: { total: 0, covered: 0, noData: 0, uncovered: [] },
     }],
@@ -43,10 +43,9 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-/** Answers the shell's calls (the project and the spend) and the calls each screen makes when it opens. */
+/** Answers the shell's project request and the calls each screen makes when it opens. */
 async function fakeApi(input: RequestInfo | URL): Promise<Response> {
   const path = new URL(String(input)).pathname;
-  if (path === '/api/spend') return json({ spentUsd: 0.35, limitUsd: 10 });
   if (path === '/api/projects') return json([]);
   if (path === '/api/projects/p1') return json(projectAnswer.body, projectAnswer.status);
   if (path === '/api/projects/p1/runs/current') return json({ error: 'No test is running for this project.' }, 404);
@@ -90,26 +89,27 @@ afterEach(() => {
 });
 
 describe('routes', () => {
-  it('opens Home with no project: Workspace nav with Dashboard current, no Steps nav, no policy pill, and the spend pill', async () => {
+  it('opens Home with no project: Workspace nav with Dashboard current, no Steps nav, no policy pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
     expect(screen.queryByText('Step 1 of 7')).not.toBeInTheDocument();
     expect(screen.queryByText('No policy check open')).not.toBeInTheDocument();
     expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Steps' })).not.toBeInTheDocument();
     const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
     expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
-    expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('href', '/new');
+    expect(within(workspaceNav).getByRole('link', { name: 'New Policy' })).toHaveAttribute('href', '/new');
     // Home's own screen renders inside the shell's main region.
     await screenInMain();
-    expect((await within(screen.getByRole('banner')).findByText(/Spent so far/)).closest('p')).toHaveTextContent('Spent so far USD 0.35 of USD 10.00');
+    expect(screen.getByRole('banner')).not.toHaveTextContent(/Spent so far|USD/);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toContainEqual(expect.stringContaining('/api/spend'));
   });
 
-  it('opens /new with Workspace nav marking New Policy Check current, and no policy pill', async () => {
+  it('opens /new with Workspace nav marking New Policy current, and no policy pill', async () => {
     openAt('/new');
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Policy Check' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'New policy' })).toBeInTheDocument();
     const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
-    expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('aria-current', 'page');
+    expect(within(workspaceNav).getByRole('link', { name: 'New Policy' })).toHaveAttribute('aria-current', 'page');
     expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Steps' })).not.toBeInTheDocument();
@@ -164,8 +164,8 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/', 'Dashboard'],
-    ['/new', 'New Policy Check'],
+    ['/', 'Workspace'],
+    ['/new', 'New policy'],
     ['/projects/p1/prepare', 'Review policy interpretation'],
     ['/projects/p1/population', 'Define your test population'],
     ['/projects/p1/issues', 'Policy issues'],

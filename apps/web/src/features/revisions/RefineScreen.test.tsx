@@ -53,7 +53,7 @@ describe('RefineScreen', () => {
     const create = screen.getByRole('button', { name: 'Save as version 2 and retest' });
     expect(create).toBeDisabled();
     expect(screen.getByText('Change the wording and pick what it should do.')).toBeInTheDocument();
-    expect(screen.getByText('Reading the new wording uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
+    expect(screen.getByText('Reading the new wording uses AI.')).toBeInTheDocument();
 
     await userEvent.clear(editor);
     await userEvent.type(editor, NEW_TEXT);
@@ -120,8 +120,8 @@ describe('RefineScreen', () => {
   });
 
   it('shows a failed suggestion in the words it was given', () => {
-    renderRefine({ suggestion: { status: 'failed', error: 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.' } });
-    expect(screen.getByRole('status')).toHaveTextContent('The AI budget for this app is used up (USD 20.00).');
+    renderRefine({ suggestion: { status: 'failed', error: 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.' } });
+    expect(screen.getByRole('status')).toHaveTextContent('The AI budget for this app is used up.');
   });
 
   it('asks before discarding the draft, and puts the clause back', async () => {
@@ -168,16 +168,16 @@ describe('RefineScreen', () => {
 
   it('runs the retest once every question is answered', async () => {
     const { props } = renderRefine({ phase: { kind: 'read', version: readVersion(true) } });
-    expect(screen.queryByText('Applying your answers uses AI · adds to Spent so far (USD).')).not.toBeInTheDocument();
+    expect(screen.queryByText('Applying your answers uses AI.')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(props.onRetest).toHaveBeenCalledOnce();
   });
 
-  it('says a Clarify or Not sure answer means the retest uses AI credit', () => {
+  it('says a Clarify or Not sure answer means the retest uses AI', () => {
     const version = readVersion();
     const question = { ...version.model.questions[0]!, answer: { kind: 'not_sure' as const } };
     renderRefine({ phase: { kind: 'read', version: { ...version, model: { ...version.model, questions: [question] } } } });
-    expect(screen.getByText('Applying your answers uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
+    expect(screen.getByText('Applying your answers uses AI.')).toBeInTheDocument();
   });
 
   it('offers Try again only when the retest itself stopped', () => {

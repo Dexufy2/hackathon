@@ -1,9 +1,10 @@
-import type { IssueStatus, Project } from '@civic/core';
+import { fixRetested, type IssueStatus, type ProjectResponse as Project } from '@civic/core';
 import { stepOrder, type StepKey, type StepState } from '@constants/copy';
 import type { ShellStepKey, ShellStepState } from '@domain/steps';
 
 // The rail's step states, worked out from the saved project alone. A step is locked until the work before it exists,
-// done once its own work exists, and otherwise ready; the step on screen shows as current unless it is locked.
+// done once its own work exists, and otherwise ready; the step on screen shows as current unless it is locked. Issues
+// is done when none is left open, or once the one fix round is retested, since fixing ends there.
 
 interface StepRule { locked: boolean; done: boolean }
 
@@ -39,7 +40,7 @@ function stepRules(project: Project): Record<StepKey, StepRule> {
     prepare: { locked: false, done: highest > 0 },
     population: { locked: highest === 0, done: hasPopulation },
     test: { locked: !hasPopulation, done: ran },
-    issues: { locked: !ran, done: ran && allSettled },
+    issues: { locked: !ran, done: ran && (allSettled || fixRetested(project)) },
     refine: { locked: project.issues.length === 0, done: highest > 1 },
     retest: { locked: highest <= 1, done: project.retests.at(-1)?.toVersion === highest },
     report: { locked: !ran, done: Boolean(project.report?.summary) },

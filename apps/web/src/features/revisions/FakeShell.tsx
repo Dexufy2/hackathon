@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Outlet } from 'react-router';
 import type { Mock } from 'vitest';
-import { ok, type Project } from '@civic/core';
+import { ok, type ProjectResponse as Project } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
 import type { ShellStepStates } from '@domain/steps';
 
@@ -13,7 +13,6 @@ export interface FakeShellState {
   saved: Project;
   reload: Mock<() => void>;
   setStatusLine: Mock<(text: string | null) => void>;
-  setRunCostUsd: Mock<(usd: number | null, label?: string) => void>;
 }
 
 /** Hands a step screen the saved project, the step states and the spies through its <Outlet>. */
@@ -27,7 +26,7 @@ export function FakeShell({ state, steps }: { state: FakeShellState; steps: Shel
     return ok(state.saved);
   }, [state]);
   const context = useMemo<ProjectOutletContext>(
-    () => ({ project, reload, steps, setStatusLine: state.setStatusLine, setRunCostUsd: state.setRunCostUsd }),
+    () => ({ project, reload, steps, setStatusLine: state.setStatusLine }),
     [project, reload, steps, state],
   );
   return <Outlet context={context} />;

@@ -1,13 +1,13 @@
-import type { AiCall, Population, PopulationImpact, Run } from '@civic/core';
+import type { AiCallResponse as AiCall, Population, PopulationImpact, RunResponse as Run } from '@civic/core';
 import { RoundStepper } from './SimulationProgressPanel';
 import { savedRoundStatuses } from './runProgress';
 import type { CitizenMix, UnmodelledClause } from './overviewFacts';
 import { EvidenceLabel, Facts, Section } from './Step3Parts';
-import { formatCount, formatTime, formatTimestamp, formatUsd, overviewWords, plural, runDetailWords as w } from './testRunCopy';
+import { formatCount, formatTime, formatTimestamp, overviewWords, plural, runDetailWords as w } from './testRunCopy';
 
 // The Run details tab: everything technical, moved off the policymaker's overview. Run metadata, the population and
 // datasets, each engine's configuration, a timestamped log of what the backend recorded (the run's start and every AI
-// call it billed), the actual recorded cost, and the run's limitations.
+// call it billed) and the run's limitations.
 
 export interface RunDetailsTabProps {
   run: Run;
@@ -29,7 +29,6 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
     ...(impact ? [w.limits.caveat] : []),
     w.limits.assumed,
     ...unmodelled.map((clause) => overviewWords.clauseLimit(clause.clauseId, clause.summary)),
-    overviewWords.schemaLimit,
     ...(run.status === 'incomplete' ? [w.limits.incomplete] : []),
   ];
 
@@ -93,7 +92,6 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
                 <th scope="col" className="px-3 py-2 font-semibold">{w.logTime}</th>
                 <th scope="col" className="px-3 py-2 font-semibold">{w.logEvent}</th>
                 <th scope="col" className="px-3 py-2 font-semibold">{w.logModel}</th>
-                <th scope="col" className="px-3 py-2 text-right font-semibold">{w.logCost}</th>
               </tr>
             </thead>
             <tbody>
@@ -101,24 +99,18 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
                 <td className="px-3 py-2 font-num tabular-nums text-ink-muted">{formatTime(run.startedAt)}</td>
                 <td className="px-3 py-2 text-ink">{w.logStarted}</td>
                 <td className="px-3 py-2 text-ink-muted">—</td>
-                <td className="px-3 py-2 text-right text-ink-muted">—</td>
               </tr>
               {calls.map((call) => (
                 <tr key={call.id} className="border-b border-hairline/70 last:border-b-0">
                   <td className="px-3 py-2 font-num tabular-nums text-ink-muted">{formatTime(call.at)}</td>
                   <td className="px-3 py-2 text-ink">{w.purposes[call.purpose] ?? call.purpose}</td>
                   <td className="px-3 py-2 text-ink-muted">{w.modelNames(call.modelId)}</td>
-                  <td className="px-3 py-2 text-right font-num tabular-nums text-ink">{formatUsd(call.costUsd)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         {calls.length === 0 && <p className="text-meta text-ink-muted">{w.noCalls}</p>}
-      </Section>
-
-      <Section title={w.costHeading}>
-        <p className="font-num text-table tabular-nums text-ink">{w.costValue(run.costUsd)}</p>
       </Section>
 
       <Section title={w.limitsHeading}>

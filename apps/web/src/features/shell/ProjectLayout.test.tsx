@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
 import { ProjectLayout } from './ProjectLayout';
 
@@ -20,9 +20,8 @@ function readyToTest(): Project {
   };
 }
 
-/** Answers the shell's two calls: the spend, and the project from projectAnswer. */
-async function fakeApi(input: RequestInfo | URL): Promise<Response> {
-  if (String(input).endsWith('/api/spend')) return new Response(JSON.stringify({ spentUsd: 0.35, limitUsd: 10 }), { status: 200 });
+/** Answers the shell's project request using projectAnswer. */
+async function fakeApi(_input: RequestInfo | URL): Promise<Response> {
   return projectAnswer();
 }
 
@@ -85,36 +84,31 @@ describe('ProjectLayout', () => {
     expect(within(rail).queryAllByRole('link')).toHaveLength(0);
   });
 
-  it("puts a screen's status line and run cost in the top bar, with the project name as the default status", async () => {
+  it("puts a screen's status line in the top bar, with the project name as the default status", async () => {
     openAt('/projects/p1/test');
     await screen.findByRole('heading', { level: 2, name: 'Test screen' });
     expect(within(topBar()).getByText('SKAS 2026')).toBeInTheDocument();
     act(() => {
       context().setStatusLine('Testing version 1');
-      context().setRunCostUsd(0.12);
     });
     expect(within(topBar()).getByText('Testing version 1')).toBeInTheDocument();
-    expect(within(topBar()).getByText(/This run/)).toHaveTextContent('This run USD 0.12');
     act(() => {
       context().setStatusLine(null);
-      context().setRunCostUsd(0.03, 'This retest');
     });
     expect(within(topBar()).getByText('SKAS 2026')).toBeInTheDocument();
-    expect(within(topBar()).getByText(/This retest/)).toHaveTextContent('This retest USD 0.03');
   });
 
-  it('clears both when the step changes, and ignores a late call from the screen that has gone', async () => {
+  it('clears the status when the step changes, and ignores a late call from the screen that has gone', async () => {
     const router = openAt('/projects/p1/test');
     await screen.findByRole('heading', { level: 2, name: 'Test screen' });
     const testScreen = context();
     act(() => {
       testScreen.setStatusLine('Testing version 1');
-      testScreen.setRunCostUsd(0.12);
     });
     await act(() => router.navigate('/projects/p1/report'));
     await screen.findByRole('heading', { level: 2, name: 'Report screen' });
     expect(within(topBar()).getByText('SKAS 2026')).toBeInTheDocument();
-    expect(within(topBar()).queryByText(/This run/)).not.toBeInTheDocument();
+    expect(within(topBar()).queryByText('Testing version 1')).not.toBeInTheDocument();
     act(() => context().setStatusLine('Summary not written yet'));
     act(() => testScreen.setStatusLine('Round 3 of 3'));
     expect(within(topBar()).queryByText('Round 3 of 3')).not.toBeInTheDocument();

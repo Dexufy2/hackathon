@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useCallback, useMemo, useState } from 'react';
 import { createMemoryRouter, Outlet, RouterProvider, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fail, fixtureCitizens, fixtureModel, ok, runJourney, type Project, type Result, type Run } from '@civic/core';
+import { fail, fixtureCitizens, fixtureModel, ok, runJourney, type ProjectResponse as Project, type Result, type RunResponse as Run } from '@civic/core';
 import type { JobStarted } from '@domain/jobs';
 import type { ProjectOutletContext } from '@domain/projects';
 import { cancelJob, eventsUrl } from '@services/jobApi';
@@ -71,7 +71,7 @@ const COVERAGE = { total: 52, covered: 46, noData: 5, uncovered: [] };
 function runOf(change: Partial<Run> = {}): Run {
   return {
     id: 'run-1', version: 1, status: 'done', rounds: 1, journeys: SUITE.map((citizen) => runJourney(MODEL, 1, citizen)),
-    coverage: COVERAGE, stopReason: 'All situations tested', startedAt: '2026-12-06T09:00:00.000Z', costUsd: 0.12, ...change,
+    coverage: COVERAGE, stopReason: 'All situations tested', startedAt: '2026-12-06T09:00:00.000Z', ...change,
   };
 }
 
@@ -104,7 +104,6 @@ let savedOther: Project | undefined;
 let shellHolds: Project | undefined;
 const reloadSpy = vi.fn();
 const setStatusLine = vi.fn();
-const setRunCostUsd = vi.fn();
 const setScreenTitle = vi.fn();
 
 /** The project the API would give for an id now. */
@@ -128,7 +127,6 @@ function FakeShell({ locked = false }: { locked?: boolean }) {
     reload,
     steps: { prepare: 'done', population: 'done', test: locked ? 'locked' : 'current', issues: 'ready', refine: 'locked', retest: 'locked', report: 'ready' },
     setStatusLine,
-    setRunCostUsd,
     setScreenTitle,
   }), [project, reload, locked]);
   return <Outlet context={context} />;
@@ -178,18 +176,15 @@ afterEach(() => {
 });
 
 describe('TestRunRoute', () => {
-  it("asks which test is running, then shows the latest saved run and puts its version and cost in the top bar", async () => {
+  it("asks which test is running, then shows the latest saved run and puts its version in the top bar", async () => {
     saved = projectWith([runOf()]);
     openTestStep();
     // The file's first render also warms up React and the map, which can pass the default 1 s on a busy machine.
     expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' }, { timeout: 3000 })).toBeInTheDocument();
     expect(findRunJob).toHaveBeenCalledWith('p1');
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    // The top bar is set in an effect, which can run just after the render findBy saw. A finished run's cost moves
-    // to Run details, so the top bar's run cost is cleared.
     await waitFor(() => expect(setStatusLine).toHaveBeenLastCalledWith('SKAS 2026 example · Policy version 1'));
     await waitFor(() => expect(setScreenTitle).toHaveBeenLastCalledWith('Simulation overview'));
-    expect(setRunCostUsd).toHaveBeenLastCalledWith(null);
     expect(FakeEventSource.instances).toHaveLength(0);
   });
 
@@ -205,7 +200,7 @@ describe('TestRunRoute', () => {
   it('follows the running job when the officer comes back while the shell still holds the earlier, finished run', async () => {
     const earlier = runOf({ status: 'done', rounds: 3 });
     shellHolds = projectWith([earlier]);
-    saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', rounds: 1, costUsd: 0.05 })]);
+    saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', rounds: 1 })]);
     runningJob('j-7');
     openTestStep();
     expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
@@ -259,7 +254,7 @@ describe('TestRunRoute', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The simulation was stopped before it finished.');
     expect(screen.getByText(/Reason: Cancelled/)).toBeInTheDocument();
 
-    saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running', rounds: 0, journeys: [], costUsd: 0 })]);
+    saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running', rounds: 0, journeys: [] })]);
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(startTestRun).toHaveBeenCalledWith('p1');
     await streamFor('j-9');
@@ -269,12 +264,11 @@ describe('TestRunRoute', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Stop simulation' })).toHaveFocus());
 
     const calls = reloadSpy.mock.calls.length;
-    saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
+    saved = projectWith([stopped, runOf({ id: 'run-2', status: 'running' })]);
     latestStream().open();
     latestStream().send(progress(1));
     await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(calls + 1));
     expect(screen.getAllByText('Round 2 of up to 3')[0]).toBeInTheDocument();
-    await waitFor(() => expect(setRunCostUsd).toHaveBeenLastCalledWith(0.05));
 
     saved = projectWith([stopped, runOf({ id: 'run-2', status: 'done', stopReason: '3 rounds done' })]);
     latestStream().send({ type: 'done', data: { runId: 'run-2' } });
@@ -327,7 +321,7 @@ describe('TestRunRoute', () => {
     await act(async () => {});
     expect(router.state.location.state).toBeNull();
 
-    saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running', costUsd: 0.05 })]);
+    saved = projectWith([earlier, runOf({ id: 'run-2', status: 'running' })]);
     latestStream().open();
     latestStream().send(progress(1));
     await waitFor(() => expect(screen.getAllByText('Round 2 of up to 3')[0]).toBeInTheDocument());

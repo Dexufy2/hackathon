@@ -68,7 +68,7 @@ describe('ReportScreen', () => {
   it('shows the nine sections in order, with the bodies, lists and tables the API gave', () => {
     render(<ReportScreen report={WRITTEN} projectName="SKAS 2026" versionNumber={2} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026' })).toBeInTheDocument();
-    expect(screen.getByText('9 sections')).toBeInTheDocument();
+    expect(screen.queryByText('9 sections')).not.toBeInTheDocument();
     const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(titles).toEqual(NINE.map((section, index) => `${index + 1} ${section.title}`));
     expect(screen.getByText('Add a counter route to clause 10.')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('ReportScreen', () => {
     const user = userEvent.setup();
     render(<ReportScreen report={NOT_WRITTEN} onWrite={onWrite} />);
     const write = screen.getByRole('button', { name: 'Write the summary' });
-    expect(write).toHaveAccessibleDescription('Uses AI · adds to Spent so far (USD).');
+    expect(write).toHaveAccessibleDescription('Uses AI.');
     await user.click(write);
     expect(onWrite).toHaveBeenCalledTimes(1);
   });
@@ -112,7 +112,7 @@ describe('ReportScreen', () => {
     expect(onWrite).not.toHaveBeenCalled();
     const ask = screen.getByRole('group', { name: 'Write the summary again?' });
     expect(ask).toHaveAccessibleDescription(
-      'The current summary and recommendations are replaced. Uses AI · adds to Spent so far (USD).',
+      'The current summary and recommendations are replaced. Uses AI.',
     );
     expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(ask).getByRole('button', { name: 'Write it again' }));
@@ -151,10 +151,10 @@ describe('ReportScreen', () => {
   });
 
   it('words a failed summary in one sentence, and keeps the report ready to save', () => {
-    const message = 'The AI budget for this app is used up (USD 1.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+    const message = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     render(<ReportScreen report={NOT_WRITTEN} job={{ status: 'failed', last: { type: 'failed', message, kind: 'budget' } }} />);
     expect(screen.getByRole('status')).toHaveTextContent(
-      "We couldn't write the summary: The AI budget for this app is used up (USD 1.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue. The rest of the report is ready to save.",
+      "We couldn't write the summary: The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue. The rest of the report is ready to save.",
     );
     expect(screen.getByRole('button', { name: 'Save as PDF' })).toBeEnabled();
   });

@@ -1,5 +1,7 @@
+import type { ImpactDelta } from '../types/impact.js';
 import type { Issue, Severity } from '../types/issue.js';
 import type { PolicyModel } from '../types/policy.js';
+import type { Project } from '../types/project.js';
 import type { RetestResult, Transition } from '../types/retest.js';
 import type { IssueOutcome, IssueVerdict, VerdictBasis } from '../types/remediation.js';
 
@@ -24,11 +26,23 @@ export interface OutcomeSummary {
   newIssues: number;
   /** Test citizens who could claim before and can't now, less the ones the officer recorded as intended. */
   regressions: number;
+  /** Issues that got worse: a new issue, a regression, a reopened issue, or an open one that more test citizens hit
+   * than before. */
+  worseIssueIds: string[];
+  /** Modelled households facing a barrier now that didn't in the version before (such as Unclear to Blocked); 0 when
+   * fewer do or the retest has no population model. */
+  moreBlockedHouseholds: number;
+  /** Modelled households that could claim in the version before and can't now; 0 when none or not modelled. */
+  fewerEligibleHouseholds: number;
+  /** Something got worse in this retest: a test citizen's claim, an issue, or the modelled households. The headline,
+   * the regression section and the report all read this one fact. */
+  gotWorse: boolean;
   /** Remaining issues by severity. */
   remainingBySeverity: Record<Severity, number>;
 }
 
 const OPEN_VERDICTS: readonly IssueVerdict[] = ['open', 'reopened', 'unverified', 'new', 'regression'];
+const WORSE_VERDICTS: readonly IssueVerdict[] = ['new', 'regression', 'reopened'];
 
 /** Says whether every test citizen the issue was found with was replayed in the retest. */
 function allReplayed(witnessIds: string[], replayed: Set<string>): boolean {
@@ -44,9 +58,11 @@ function keyVerdict(before: Transition[], after: Transition[], replayed: Set<str
     return before.length === 0 && newlyBroken ? ['regression', 'newly_broken'] : ['open', 'barrier_persists'];
   }
   if (previous.status === 'fixed') return ['fixed', 'still_fixed'];
-  // A barrier nobody hits counts as fixed only when it was seen in the version before, or every citizen it was found
-  // with was replayed; otherwise there isn't enough evidence.
-  return before.length > 0 || allReplayed(previous.witnessIds, replayed) ? ['fixed', 'barrier_gone'] : ['unverified', 'not_replayed'];
+  // A barrier nobody hits counts as fixed only when the replay saw it in the version before. When it didn't (its
+  // citizens weren't replayed, or the barrier came from the AI simulation, which the replay leaves out), the retest
+  // cannot re-check it, so it stays unverified.
+  if (before.length > 0) return ['fixed', 'barrier_gone'];
+  return allReplayed(previous.witnessIds, replayed) ? ['unverified', 'not_reproduced'] : ['unverified', 'not_replayed'];
 }
 
 /** Works out one issue's verdict. */
@@ -91,6 +107,22 @@ export function countRegressions(result: RetestResult): number {
   return result.transitions.filter((t) => t.kind === 'side_effect' && !intended.has(t.citizenId)).length;
 }
 
+/** Says whether an issue got worse: it is new, someone who could claim now hits it, it came back, or more test
+ * citizens hit it. */
+export function isWorse(outcome: IssueOutcome): boolean {
+  if (WORSE_VERDICTS.includes(outcome.verdict)) return true;
+  return outcome.verdict === 'open' && outcome.witnessesAfter > outcome.witnessesBefore;
+}
+
+/** Reads how the modelled households moved against the version before, in whole households as the screens show them. */
+function populationWorse(delta: ImpactDelta | undefined): Pick<OutcomeSummary, 'moreBlockedHouseholds' | 'fewerEligibleHouseholds'> {
+  if (!delta) return { moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0 };
+  return {
+    moreBlockedHouseholds: Math.max(0, Math.round(delta.blockedHouseholdsDelta)),
+    fewerEligibleHouseholds: Math.max(0, -Math.round(delta.eligibleHouseholdsDelta)),
+  };
+}
+
 /** Sums the verdicts into what the results scorecard shows. */
 export function summarizeOutcomes(outcomes: IssueOutcome[], result: RetestResult): OutcomeSummary {
   const remainingBySeverity: Record<Severity, number> = { critical: 0, medium: 0, low: 0 };
@@ -102,5 +134,30 @@ export function summarizeOutcomes(outcomes: IssueOutcome[], result: RetestResult
     if (OPEN_VERDICTS.includes(outcome.verdict)) remainingBySeverity[outcome.severity] += 1;
   }
   const remaining = remainingBySeverity.critical + remainingBySeverity.medium + remainingBySeverity.low;
-  return { resolved, remaining, newIssues, regressions: countRegressions(result), remainingBySeverity };
+  const regressions = countRegressions(result);
+  const worseIssueIds = outcomes.filter(isWorse).map((outcome) => outcome.issueId);
+  const population = populationWorse(result.impactDelta);
+  const gotWorse = regressions > 0 || worseIssueIds.length > 0 || population.moreBlockedHouseholds > 0 || population.fewerEligibleHouseholds > 0;
+  return { resolved, remaining, newIssues, regressions, worseIssueIds, ...population, gotWorse, remainingBySeverity };
+}
+
+/** Gives each issue's verdict for a retest: as saved, or worked out from its transitions for a retest saved before
+ * verdicts were. */
+export function retestOutcomes(project: Pick<Project, 'versions' | 'issues'>, result: RetestResult): IssueOutcome[] {
+  if (result.issueOutcomes) return result.issueOutcomes;
+  const model = project.versions.find((version) => version.number === result.toVersion)?.model;
+  if (!model) return [];
+  return resolveIssueOutcomes({ issues: project.issues, previous: project.issues, result, model });
+}
+
+/** The one summary of a retest that every screen and the report read. */
+export function retestSummary(project: Pick<Project, 'versions' | 'issues'>, result: RetestResult): OutcomeSummary {
+  return summarizeOutcomes(retestOutcomes(project, result), result);
+}
+
+/** Says whether the latest confirmed version came from a fix (version 2 or later) and has been retested: the fix loop
+ * then goes on to the report instead of round again. */
+export function fixRetested(project: Pick<Project, 'versions' | 'retests'>): boolean {
+  const latest = project.versions.filter((version) => version.confirmedAt).at(-1)?.number ?? 0;
+  return latest >= 2 && project.retests.some((retest) => retest.toVersion === latest);
 }

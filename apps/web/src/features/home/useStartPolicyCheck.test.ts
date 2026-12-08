@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fail, ok, type Project } from '@civic/core';
+import { fail, ok, type ProjectResponse as Project } from '@civic/core';
 import { uploadPolicy } from '@services/policyApi';
 import { createProject } from '@services/projectApi';
 import { fetchBundledFile } from '@services/sampleFileApi';
@@ -59,6 +59,17 @@ describe('useStartPolicyCheck upload', () => {
     });
   });
 
+  it('reuses an existing draft after a failed send', async () => {
+    vi.mocked(createProject).mockResolvedValue(ok(project('p1')));
+    vi.mocked(uploadPolicy).mockResolvedValueOnce(fail('Try again', 'network')).mockResolvedValueOnce(ok({ jobId: 'j1' }));
+    const { result } = renderHook(() => useStartPolicyCheck());
+    await act(() => result.current.upload(PDF));
+    await act(() => result.current.upload(PDF));
+    expect(createProject).toHaveBeenCalledTimes(1);
+    expect(uploadPolicy).toHaveBeenNthCalledWith(2, 'p1', PDF);
+    expect(navigate).toHaveBeenCalledWith('/projects/p1/prepare?job=j1');
+  });
+
   it.each(['network', 'timeout', 'server_error'])('stays on Policy Selection when the upload fails with %s', async (kind) => {
     vi.mocked(createProject).mockResolvedValue(ok(project('p1')));
     vi.mocked(uploadPolicy).mockResolvedValue(fail('The app is not answering.', kind));
@@ -66,7 +77,7 @@ describe('useStartPolicyCheck upload', () => {
     await act(() => result.current.upload(PDF));
     expect(navigate).not.toHaveBeenCalled();
     expect(result.current.starting).toBeNull();
-    expect(result.current.uploadError).toBe("We couldn't upload this file. Check the app is running, then try again.");
+    expect(result.current.uploadError).toBe('The app is not answering.');
   });
 });
 

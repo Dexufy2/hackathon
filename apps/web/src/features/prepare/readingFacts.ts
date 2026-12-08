@@ -1,4 +1,4 @@
-import type { Clause, ClauseId, ClauseReading, PolicyModel, PolicyVersion, Project, Question } from '@civic/core';
+import type { Clause, ClauseId, ClauseReading, PolicyModel, PolicyVersion, ProjectResponse as Project, Question } from '@civic/core';
 
 // What Prepare reads off one policy version: which clauses were never really read, the questions still open, and
 // the PDF's pages. Pure, so the screen and its tests share one answer.

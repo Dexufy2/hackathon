@@ -1,7 +1,7 @@
 import { Suspense, type ComponentType } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import {
-  FirstStepRedirect, HomeLayout, HomeRoute, IssueDetailRoute, IssuesRoute, NewPolicyCheckRoute, PopulationRoute,
+  FirstStepRedirect, HomeLayout, HomeRoute, ShowcaseRoute, IssueDetailRoute, IssuesRoute, NewPolicyCheckRoute, PopulationRoute,
   PrepareRoute, ProjectLayout, RefineRoute, ReportRoute, RetestRoute, RouteError, TestRunRoute,
 } from './lazyDoors';
 import { RouteLoading } from './RouteLoading';
@@ -43,6 +43,8 @@ export const routes: RouteObject[] = [
     errorElement: shellFailed,
     children: [
       { index: true, element: screen(HomeRoute), errorElement: screenFailed },
+      { path: 'how-it-works', element: screen(ShowcaseRoute), errorElement: screenFailed },
+      { path: 'policies', element: screen(HomeRoute), errorElement: screenFailed },
       { path: 'new', element: screen(NewPolicyCheckRoute), errorElement: screenFailed },
     ],
   },

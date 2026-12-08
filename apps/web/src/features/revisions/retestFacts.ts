@@ -1,4 +1,4 @@
-import type { ChangeIntent, Issue, PolicyVersion, Project } from '@civic/core';
+import type { ChangeIntent, Issue, PolicyVersion, ProjectResponse as Project } from '@civic/core';
 
 // What the Results screen reads from the project: the latest confirmed version, whether it still needs its retest, and
 // the change between it and the version before.

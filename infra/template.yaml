@@ -14,8 +14,14 @@ Parameters:
     Type: Number
     Default: 2
     MinValue: 0.01
+  ExtraAllowedOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(https://[a-z0-9.-]+)?$'
+    Description: Optional extra web origin (no trailing slash) allowed for sign-in and API writes. Empty in production.
 Conditions:
   WithWaf: !Equals [!Ref EnableWaf, 'true']
+  WithExtraOrigin: !Not [!Equals [!Ref ExtraAllowedOrigin, '']]
 Globals:
   Function:
     Runtime: nodejs22.x
@@ -34,6 +40,7 @@ Globals:
         COGNITO_CLIENT_ID: !Ref WebClient
         COGNITO_DOMAIN: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'
         WEB_ORIGIN: !Sub 'https://${Frontend.DomainName}'
+        ALLOWED_ORIGINS: !If [WithExtraOrigin, !Sub 'https://${Frontend.DomainName},${ExtraAllowedOrigin}', !Ref AWS::NoValue]
 Resources:
   Assets:
     Type: AWS::S3::Bucket
@@ -182,8 +189,14 @@ Resources:
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid, email]
       SupportedIdentityProviders: [COGNITO]
-      CallbackURLs: [!Sub 'https://${Frontend.DomainName}/']
-      LogoutURLs: [!Sub 'https://${Frontend.DomainName}/']
+      CallbackURLs: !If
+        - WithExtraOrigin
+        - [!Sub 'https://${Frontend.DomainName}/', !Sub '${ExtraAllowedOrigin}/']
+        - [!Sub 'https://${Frontend.DomainName}/']
+      LogoutURLs: !If
+        - WithExtraOrigin
+        - [!Sub 'https://${Frontend.DomainName}/', !Sub '${ExtraAllowedOrigin}/']
+        - [!Sub 'https://${Frontend.DomainName}/']
       ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
       PreventUserExistenceErrors: ENABLED
       IdTokenValidity: 15
@@ -244,21 +257,25 @@ Resources:
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
               Condition:
                 StringEquals:
                   bedrock:InferenceProfileArn:
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
       Events:
@@ -291,21 +308,25 @@ Resources:
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
+                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
               Condition:
                 StringEquals:
                   bedrock:InferenceProfileArn:
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
   Firewall:

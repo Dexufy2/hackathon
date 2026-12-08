@@ -37,7 +37,7 @@ export function statusInVersion(issue: Issue, version: number): IssueStatus | un
 }
 
 /** Lists each confirmed version with its open issues by severity and its retest's regressions, oldest first. */
-export function versionHistory(project: Project): VersionRow[] {
+export function versionHistory(project: Pick<Project, 'versions' | 'issues' | 'retests'>): VersionRow[] {
   const confirmed = project.versions.filter((version) => version.confirmedAt).map((version) => version.number);
   return confirmed.map((version) => {
     const open: Record<Severity, number> = { critical: 0, medium: 0, low: 0 };

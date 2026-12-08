@@ -51,7 +51,7 @@ export function IssueFilters({ filters, onChange }: IssueFiltersProps) {
         value={filters.status}
         onChange={(event) => onChange({ ...filters, status: event.target.value as Filters['status'] })}
       >
-        <option value="all">{issuesWords.anyStatus}</option>
+        <option value="all">{issuesUiWords.anyButFixedOption}</option>
         <option value="open_all">{issuesUiWords.allOpenOption}</option>
         {STATUS_OPTIONS.map((status) => (
           <option key={status} value={status}>{issueStatusWords[status]}</option>

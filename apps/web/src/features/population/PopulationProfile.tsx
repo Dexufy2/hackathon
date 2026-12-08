@@ -5,8 +5,8 @@ import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
-import { populationWords, profileWords, shellWords, stateNames } from '@constants/copy';
-import { buildPopulationProfile, type PopulationProfile as Profile, type ProfileFigure } from './populationProfile';
+import { populationWords, shellWords, stateNames } from '@constants/copy';
+import { buildPopulationProfile, type PopulationProfile as Profile, type ProfileFigure } from './populationProfileFacts';
 import type { PlaceFigures } from './populationTypes';
 
 // The population profile beside the map: DOSM's figures for every chosen place added up, the ones that matter most for
@@ -76,14 +76,10 @@ function ProfileBody({ selected, figures, profile, onRetry }: ProfileBodyProps) 
 
 /** Lists the prioritised figures, the rest behind a disclosure, and the credibility footer. */
 function ProfileFigures({ profile, hasLimit }: { profile: Profile; hasLimit: boolean }) {
-  const focusLabels = profile.focus.map((domain) => profileWords.domainLabels[domain]);
   const unknowns = hasLimit ? [EVIDENCE_UNKNOWNS.appUse, EVIDENCE_UNKNOWNS.counterDistance] : Object.values(EVIDENCE_UNKNOWNS);
   return (
     <div className="grid gap-5">
-      <div>
-        <p className="text-meta text-ink-muted">{w.prioritised(focusLabels)}</p>
-        <FigureList figures={profile.priority} prominent />
-      </div>
+      <FigureList figures={profile.priority} prominent />
 
       {profile.more.length > 0 && (
         <details className="group rounded-control border border-hairline">
@@ -122,7 +118,7 @@ function ProfileFigures({ profile, hasLimit }: { profile: Profile; hasLimit: boo
 /** Lists figures as label and value rows, the value right-aligned in tabular numerals, with any method note below. */
 function FigureList({ figures, prominent = false }: { figures: readonly ProfileFigure[]; prominent?: boolean }) {
   return (
-    <dl className="mt-2 divide-y divide-hairline">
+    <dl className={`${prominent ? '-mt-2.5' : 'mt-2'} divide-y divide-hairline`}>
       {figures.map((figure) => (
         <div key={figure.key} data-figure={figure.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2.5">
           <dt className={prominent ? 'text-table text-ink' : 'text-table text-ink-muted'}>{figure.label}</dt>

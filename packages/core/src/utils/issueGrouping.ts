@@ -70,6 +70,12 @@ function addWordingCandidates(candidates: Candidate[], model: PolicyModel, previ
   return [...candidates, ...wording.map(clauseId => ({ key: `${clauseId}:wording`, kind: 'wording' as const, clauseId, requirement: 'wording', witnessIds: [] }))];
 }
 
+/** A step's name as a title reads it: any leading number such as "1 - " dropped, and the first letter capitalised. */
+function stepLabel(stepName: string): string {
+  const name = stepName.replace(/^\s*\d+\s*[-.:)]\s*/, '').trim() || stepName.trim();
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** Writes the plain-English title for an issue from a code template. */
 function titleFor(candidate: Candidate, model: PolicyModel): string {
   const { clauseId, requirement } = candidate;
@@ -82,7 +88,7 @@ function titleFor(candidate: Candidate, model: PolicyModel): string {
   if (requirement === 'on_recipient_list') return 'People not on the recipient list have no way to appeal';
   if (requirement === 'procedural_barrier') return `Clause ${clauseId} creates a practical or procedural barrier`;
   if (rule?.kind === 'step' && requirement.endsWith(':channel')) {
-    return `No way to complete ${rule.stepName} without ${rule.channels.map(c => CHANNEL_WORDS[c]).join(' or ')}`;
+    return `“${stepLabel(rule.stepName)}” can only be done through ${rule.channels.map(c => CHANNEL_WORDS[c]).join(' or ')}`;
   }
   return `Some people are blocked by clause ${clauseId}`;
 }

@@ -17,7 +17,7 @@ export interface ApiCallOptions {
 
 type ParsedBody = { readable: true; value: unknown } | { readable: false };
 
-/** Gets JSON from an API path such as '/api/spend'. */
+/** Gets JSON from an API path such as '/api/projects/p1'. */
 export function apiGet<T>(path: string, options?: ApiCallOptions): Promise<Result<T>> {
   return request<T>(path, { method: 'GET' }, options?.timeoutMs ?? TIMEOUT_MS);
 }

@@ -1,4 +1,4 @@
-import { situationCells, type Citizen, type CoverageReport, type Issue, type PolicyModel, type Run } from '@civic/core';
+import { situationCells, type Citizen, type CoverageReport, type Issue, type PolicyModel, type RunResponse as Run } from '@civic/core';
 import { testRunWords } from '@constants/copy';
 import type { JobEvent } from '@domain/jobs';
 import type { SituationCell } from '@domain/situation';
@@ -37,7 +37,7 @@ export interface RoundProgress {
 export interface RunStanding { phase: RunPhase; stopReason?: string; jobRunning: boolean; notice?: string }
 
 /** The counters' figures. Coverage is missing only when a job reports nothing yet and no run is saved. */
-export interface RunFigures { coverage?: CoverageReport; citizensTested: number; issues: IssueCounts; costUsd: number }
+export interface RunFigures { coverage?: CoverageReport; citizensTested: number; issues: IssueCounts }
 
 /** What the screen has to go on: the followed job's events, whether one is followed, and the project's saved state. */
 export interface RunSources {
@@ -121,12 +121,11 @@ export function hasTestedCell(cells: SituationCell[]): boolean {
 export function figuresOf(sources: RunSources, progress: RoundProgress | undefined): RunFigures | null {
   const { run } = sources;
   if (!progress && !run) return null;
-  const costUsd = run?.costUsd ?? 0;
-  if (progress) return { coverage: progress.coverage, citizensTested: progress.citizensTested, issues: progress.issues, costUsd };
+  if (progress) return { coverage: progress.coverage, citizensTested: progress.citizensTested, issues: progress.issues };
   const tested = run?.journeys.length ?? 0;
   // A run that has tested no one yet sees no issues; the register still holds the previous run's until round 1 ends.
   const issues = tested > 0 ? countIssues(sources.issues) : { confirmed: 0, judgement: 0 };
-  return { coverage: run?.coverage, citizensTested: tested, issues, costUsd };
+  return { coverage: run?.coverage, citizensTested: tested, issues };
 }
 
 /** Counts the issues a run still sees, by type: those with test citizens, and wording issues, which never have any. */

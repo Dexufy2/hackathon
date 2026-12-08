@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import {
-  MICROSIM_CAVEAT,
+  MICROSIM_CAVEAT, retestSummary,
   type ChangeIntent, type ImpactDelta, type Issue, type IssueStatus, type Journey, type Outcome, type PolicyVersion,
   type PopulationImpact, type Project, type RetestResult, type Severity, type TransitionKind,
 } from '@civic/core';
-import type { ReportFacts, ReportStateIndicator } from '../../services/ai/reportWriter.js';
+import type { ReportFacts, ReportStateIndicator, RetestWorse } from '../../services/ai/reportWriter.js';
 
 export type { ReportStateIndicator };
 
@@ -52,7 +52,7 @@ const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share 
 const STRATIFIED_LIMIT = 'Projected Malaysian household figures are OpenDOSM-weighted estimates from synthetic stratified citizens, not individual claim records.';
 const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
 const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
-const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
+const RULES_LIMIT = 'Eligibility outcomes come from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
 
 /** Writes a count with its noun, as in "1 issue" or "2 issues". */
 export function plural(count: number, one: string, many = `${one}s`): string {
@@ -105,11 +105,13 @@ export function changeName(result: RetestResult): string {
   return `V${result.fromVersion} to V${result.toVersion}`;
 }
 
-/** Lists the clauses the latest confirmed reading couldn't test: those with no rule, and those still unclear. */
+/** Lists what the latest confirmed reading couldn't test: each requirement no rule can check, clauses with no rule, and
+ * those still unclear. */
 export function untestedClauses(project: Project): string[] {
   return (latestConfirmed(project)?.model.readings ?? []).flatMap((reading) => {
-    if (reading.status === 'no_rule') return [`Clause ${reading.clauseId} has no rule a computer can check.`];
-    return reading.status === 'unclear' ? [`Clause ${reading.clauseId} is still unclear.`] : [];
+    const unmodelled = (reading.notModelled ?? []).map((item) => `Clause ${reading.clauseId} requires something the data can't check, so it was not tested: ${item}`);
+    if (reading.status === 'no_rule') return unmodelled.length > 0 ? unmodelled : [`Clause ${reading.clauseId} has no rule a computer can check.`];
+    return [...(reading.status === 'unclear' ? [`Clause ${reading.clauseId} is still unclear.`] : []), ...unmodelled];
   });
 }
 
@@ -123,19 +125,39 @@ export function signOffs(project: Project): SignOff[] {
   return [...project.approvals, ...confirmations].sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** Words an issue's status: "New" only when it was first seen in the current version, else "Open". */
+export function statusFact(issue: Issue, currentVersion: number | undefined): string {
+  return issue.status === 'new' && issue.firstSeenVersion !== currentVersion ? STATUS_WORDS.open : STATUS_WORDS[issue.status];
+}
+
 /** Gives the facts of one issue: its title, clause, severity, status and how many test citizens it affects. */
-function issueFact(issue: Issue): ReportFacts['issues'][number] {
+function issueFact(issue: Issue, currentVersion: number | undefined): ReportFacts['issues'][number] {
   return {
     id: issue.id, title: issue.title, clauseId: issue.clauseId, severity: SEVERITY_WORDS[issue.severity],
-    status: STATUS_WORDS[issue.status], peopleAffected: issue.witnessIds.length,
+    status: statusFact(issue, currentVersion), peopleAffected: issue.witnessIds.length,
   };
 }
 
-/** Gives the facts of one retest: its change and the count of each kind of move, in the UI words. */
-function retestFact(result: RetestResult): ReportFacts['retests'][number] {
+/** Gives the retest its modelled change: its own, else the report's delta when that covers the same two versions. */
+function withDelta(result: RetestResult, delta?: ImpactDelta): RetestResult {
+  if (result.impactDelta || !delta) return result;
+  return delta.fromVersion === result.fromVersion && delta.toVersion === result.toVersion ? { ...result, impactDelta: delta } : result;
+}
+
+/** Says what one retest made worse, from core's shared summary that the Results screen also reads. */
+export function retestWorse(project: Project, result: RetestResult, delta?: ImpactDelta): RetestWorse {
+  const summary = retestSummary(project, withDelta(result, delta));
+  return {
+    issues: summary.worseIssueIds, citizensWhoLostTheirClaim: summary.regressions,
+    moreBlockedHouseholds: summary.moreBlockedHouseholds, fewerEligibleHouseholds: summary.fewerEligibleHouseholds,
+  };
+}
+
+/** Gives the facts of one retest: its change, the count of each kind of move in the UI words, and what got worse. */
+function retestFact(project: Project, result: RetestResult, delta?: ImpactDelta): ReportFacts['retests'][number] {
   const moves = countMoves(result);
   const counts = Object.fromEntries(MOVES.map((move) => [MOVE_WORDS[move], moves[move]]));
-  return { change: changeName(result), counts, newIssues: result.newIssueKeys.length };
+  return { change: changeName(result), counts, newIssues: result.newIssueKeys.length, gotWorse: retestWorse(project, result, delta) };
 }
 
 /** Gives the facts of the latest run: how many citizens it tested on which version, by outcome, and its coverage. */
@@ -157,9 +179,11 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     number: version.number, confirmed: Boolean(version.confirmedAt),
     changes: (version.intent ?? []).map((intent) => INTENT_WORDS[intent]), clausesChanged: version.editedClauseIds,
   }));
+  const current = latestConfirmed(project);
   return {
-    versions, ...runFacts(project), clausesNotTested: untestedClauses(project), issues: sortIssues(project.issues).map(issueFact),
-    retests: project.retests.map(retestFact), dataSources: context.dataSources,
+    versions, ...runFacts(project), clausesNotTested: untestedClauses(project),
+    issues: sortIssues(project.issues).map((issue) => issueFact(issue, current?.number)),
+    retests: project.retests.map((result) => retestFact(project, result, context.impactDelta)), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
     limits: buildLimits(project, context),
     ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),

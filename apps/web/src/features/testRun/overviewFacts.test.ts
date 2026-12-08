@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureCitizens, fixtureModel, runJourney, type AiCall, type Citizen, type Issue, type Journey, type PopulationImpact, type Run } from '@civic/core';
+import { fixtureCitizens, fixtureModel, runJourney, type AiCallResponse as AiCall, type Citizen, type Issue, type Journey, type PopulationImpact, type RunResponse as Run } from '@civic/core';
 import { circumstanceOf, filterRows, journeyRows, NO_FILTERS } from './citizenJourneys';
 import { citizenMix, issueSummary, mostAffected, placesText, runCalls, runStates, stopKind, unmodelledClauses } from './overviewFacts';
 
@@ -7,12 +7,12 @@ const MODEL = fixtureModel(['app']);
 
 /** A saved run starting at the given time. */
 function run(id: string, startedAt: string): Run {
-  return { id, version: 1, status: 'done', rounds: 1, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] }, stopReason: '', startedAt, costUsd: 0 };
+  return { id, version: 1, status: 'done', rounds: 1, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] }, stopReason: '', startedAt };
 }
 
 /** An AI call of the given purpose at the given time. */
 function call(id: string, purpose: string, at: string): AiCall {
-  return { id, purpose, modelId: 'global.amazon.nova-2-lite-v1:0', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.001, output: null, at };
+  return { id, purpose, modelId: 'global.amazon.nova-2-lite-v1:0', inputTokens: 1, outputTokens: 1, latencyMs: 1, output: null, at };
 }
 
 /** An issue with the given witnesses. */
@@ -68,6 +68,13 @@ describe('overview facts', () => {
     expect(unmodelledClauses(model)).toContainEqual({ clauseId: '2', summary: 'Must be a citizen.' });
   });
 
+  it('lists each requirement a reading marked not modelled, even beside a rule', () => {
+    const reading = { clauseId: '2', status: 'rule' as const, plainSummary: 'Sarawakians.', quotes: [], ruleIds: ['R2'], notModelled: ['K-status MyKad', 'STR proof'] };
+    expect(unmodelledClauses({ ...MODEL, readings: [reading] })).toEqual([
+      { clauseId: '2', summary: 'K-status MyKad' }, { clauseId: '2', summary: 'STR proof' },
+    ]);
+  });
+
   it('names places and the run’s regions from the estimate first', () => {
     expect(placesText(['SBH', 'SWK', 'LBN'])).toBe('Sabah, Sarawak and Labuan');
     expect(runStates(undefined, [], { population: { mode: 'public', states: ['SBH'] } })).toEqual(['SBH']);
@@ -98,5 +105,12 @@ describe('citizen journey rows', () => {
     const citizen = fixtureCitizens()[0]!;
     const journey: Journey = { citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause: { kind: 'citizen_fact', factKey: 'age' } };
     expect(circumstanceOf(citizen, journey)).toBe('Age not known');
+  });
+
+  it('names what the app cannot check, not unclear wording, for an Unclear journey behind an uncheckable fact', () => {
+    const citizen = fixtureCitizens()[0]!;
+    const unknownCause = { kind: 'not_checkable' as const, ruleId: 'R3', clauseId: '3', unchecked: ['Vehicle ownership'] };
+    const journey: Journey = { citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause };
+    expect(circumstanceOf(citizen, journey)).toBe("The app can't check: Vehicle ownership");
   });
 });

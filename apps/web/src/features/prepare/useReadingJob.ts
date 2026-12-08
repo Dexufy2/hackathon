@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import { homeWords } from '@constants/copy';
 import { useJobEvents, type JobEventsState } from '@hooks/useJobEvents';
 import { uploadPolicy } from '@services/policyApi';

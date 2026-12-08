@@ -1,4 +1,4 @@
-import type { ClauseId, Issue, IssueStatus, PolicyVersion, Project } from '@civic/core';
+import type { ClauseId, Issue, IssueStatus, PolicyVersion, ProjectResponse as Project } from '@civic/core';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { stateNames } from '@constants/copy';
 import type { Witness } from '@domain/issues';

@@ -2,10 +2,12 @@ import { useId } from 'react';
 import { Link } from 'react-router';
 import type { Issue, IssueOutcome, IssueVerdict, OutcomeSummary } from '@civic/core';
 import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
+import { Pager } from '@components/Pager/Pager';
+import { usePaged } from '@hooks/usePaged';
 import { cn } from '@utils/cn';
 import { basisWords, resultsWords, verdictWords } from './revisionsCopy';
 
-// The second executive answer on Step 6: the four counts (Resolved, Remaining, New issues, Regressions detected), then
+// The second executive answer on Step 6: the four counts (Fixed, Remaining, New issues, Regressions detected), then
 // every issue with its evidence-based status and the evidence behind it. No Mark fixed button: the status comes from
 // the retest itself.
 
@@ -27,6 +29,9 @@ export function VerdictTag({ verdict }: { verdict: IssueVerdict }) {
   );
 }
 
+/** Issues per page of the status table, so a long run of issues never turns into a long scroll. */
+const ISSUES_PER_PAGE = 8;
+
 interface ResolutionSummaryProps {
   summary: OutcomeSummary;
   outcomes: IssueOutcome[];
@@ -46,7 +51,8 @@ export function ResolutionSummary({ summary, outcomes, issues, version, issueHre
   ];
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   // Issues the version touched come first: everything but one already fixed in an earlier version.
-  const shown = [...outcomes].sort((a, b) => Number(a.basis === 'still_fixed') - Number(b.basis === 'still_fixed'));
+  const sorted = [...outcomes].sort((a, b) => Number(a.basis === 'still_fixed') - Number(b.basis === 'still_fixed'));
+  const paged = usePaged(sorted, ISSUES_PER_PAGE);
 
   return (
     <section aria-labelledby={headingId} className="rounded-panel border border-hairline bg-panel">
@@ -71,7 +77,7 @@ export function ResolutionSummary({ summary, outcomes, issues, version, issueHre
             </tr>
           </thead>
           <tbody>
-            {shown.map((outcome) => {
+            {paged.items.map((outcome) => {
               const issue = byId.get(outcome.issueId);
               return (
                 <tr key={outcome.issueId} className="border-b border-hairline last:border-b-0 align-top">
@@ -86,7 +92,7 @@ export function ResolutionSummary({ summary, outcomes, issues, version, issueHre
                   </td>
                   <td className="px-3 py-3"><VerdictTag verdict={outcome.verdict} /></td>
                   <td className="px-5 py-3 text-table text-ink design:px-6">
-                    {basisWords[outcome.basis](version)}
+                    {outcome.basis !== 'barrier_persists' && outcome.basis !== 'barrier_gone' && basisWords[outcome.basis](version)}
                     {(outcome.witnessesBefore > 0 || outcome.witnessesAfter > 0) && (
                       <span className="mt-0.5 block font-num text-meta text-ink-muted tabular-nums">
                         {resultsWords.witnessMove(outcome.witnessesBefore, outcome.witnessesAfter)}
@@ -99,6 +105,7 @@ export function ResolutionSummary({ summary, outcomes, issues, version, issueHre
           </tbody>
         </table>
       </div>
+      <Pager {...paged} onPage={paged.setPage} label={resultsWords.issueColumn} className="border-t border-hairline px-5 py-3 design:px-6" />
     </section>
   );
 }

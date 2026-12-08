@@ -1,7 +1,8 @@
 import type { Issue, IssueStatus, Severity } from '@civic/core';
 
 // The issue list's three filters: severity, type ("Confirmed by rules", "Needs your judgement") and status (including
-// 'open_all' for every still-open issue: new, open or reopened). 'all' means the filter is off.
+// 'open_all' for every still-open issue: new, open or reopened). 'all' means the filter is off, except that a status of
+// 'all' leaves out fixed issues: once a refine fixes them they leave the list, and the Fixed filter brings them back.
 
 export type IssueType = Issue['type'];
 export type StatusFilter = IssueStatus | 'open_all' | 'all';
@@ -31,7 +32,7 @@ const OPEN_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
 /** Says whether an issue passes every filter that is on. */
 export function matchesFilters(issue: Issue, filters: IssueFilters): boolean {
   const statusMatches =
-    filters.status === 'all' ||
+    (filters.status === 'all' && issue.status !== 'fixed') ||
     (filters.status === 'open_all' ? OPEN_STATUSES.includes(issue.status) : issue.status === filters.status);
   return (
     (filters.severity === 'all' || issue.severity === filters.severity) &&

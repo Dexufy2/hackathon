@@ -16,6 +16,8 @@ export interface ProposedAmendment {
   addressesIssueIds: string[];
   /** The AI's plain-English reason for the change. */
   rationale: string;
+  /** The AI's one-line trade-off: what the change costs or risks. Drafts made before it existed have none. */
+  tradeoff?: string;
 }
 
 /** A coordinated set of amendments for several issues, proposed against one confirmed version; never a version itself. */
@@ -49,7 +51,7 @@ export type IssueVerdict = 'fixed' | 'open' | 'reopened' | 'new' | 'regression' 
 /** Why the verdict was given, for the screen to word. */
 export type VerdictBasis =
   | 'barrier_gone' | 'still_fixed' | 'barrier_persists' | 'barrier_returned' | 'new_barrier' | 'newly_broken'
-  | 'reads_clearly' | 'still_unclear' | 'needs_judgement' | 'not_replayed';
+  | 'reads_clearly' | 'still_unclear' | 'needs_judgement' | 'not_replayed' | 'not_reproduced';
 
 export interface IssueOutcome {
   issueId: string;

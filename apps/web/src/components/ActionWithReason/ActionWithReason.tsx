@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 
@@ -49,8 +50,9 @@ export function ActionWithReason(props: ActionWithReasonProps) {
           if (!busy) onClick();
         }}
       >
+        {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
         {label}
-        {trailingIcon}
+        {!busy && trailingIcon}
       </Button>
       {held && (
         <span id={reasonId} className="text-table text-ink-muted">

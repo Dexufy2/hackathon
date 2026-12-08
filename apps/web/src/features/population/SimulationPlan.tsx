@@ -6,7 +6,7 @@ import type { PopulationMode } from './populationTypes';
 
 // What Start simulation will run, said before the officer commits: two engines side by side, the statistical model
 // (how many) and the AI citizen simulation (what gets in the way), with the honest caveat that neither is an observed
-// outcome, the cost and time notes, and a methodology disclosure. For a custom list it says plainly that the
+// outcome, the AI usage and time notes, and a methodology disclosure. For a custom list it says plainly that the
 // 10,000-household DOSM model is skipped and only the uploaded rows are evaluated. Start simulation's description
 // points here, so a screen reader hears the plan with the button.
 
@@ -22,7 +22,7 @@ export interface SimulationPlanProps {
   summaryId: string;
 }
 
-/** Shows the simulation plan: the two engine cards, the caveat, the cost and time notes, and the methodology. */
+/** Shows the simulation plan: the two engine cards, the caveat, the AI usage and time notes, and the methodology. */
 export function SimulationPlan({ mode, places, rows, summaryId }: SimulationPlanProps) {
   const headingId = useId();
   const own = mode === 'private';
@@ -30,7 +30,6 @@ export function SimulationPlan({ mode, places, rows, summaryId }: SimulationPlan
     <section aria-labelledby={headingId} data-simulation-plan className="rounded-panel border border-hairline bg-panel px-5 py-5 design:px-6">
       <div id={summaryId}>
         <h2 id={headingId} className="text-section text-ink">{w.planHeading}</h2>
-        <p className="mt-1 text-body text-ink-muted">{w.planLead}</p>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           {own ? (

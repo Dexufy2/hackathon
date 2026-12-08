@@ -23,7 +23,6 @@ const outsideNote = (page: Page) => page.locator('[data-outside-note]');
 
 test('recommends the policy scope, warns without blocking, and selects on the map, callouts and list', async ({ page }) => {
   const server = await openPopulation(page);
-  await expect(page.getByText('Choose who will be affected by your policy.')).toBeVisible();
   await expect(page.locator('aside[data-surface="rail"]').getByRole('link', { name: /^Population\b/ })).toBeVisible();
 
   // Policy-based recommendation, with the clause that says so.
@@ -104,13 +103,16 @@ test('profiles the chosen places from DOSM data, prioritised for the policy, wit
 
 test('shows the two-engine simulation plan, its methodology, the custom-list plan, and the action bar', async ({ page }) => {
   const server = await openPopulation(page);
+  // The action bar stays pinned to the foot of the window, as on Prepare, so Back and Start simulation are always in reach.
+  await expect(page.getByRole('button', { name: 'Start simulation' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeInViewport();
   const plan = page.getByRole('region', { name: 'Simulation plan' });
   await expect(plan.locator('[data-engine="Statistical modelling"]')).toContainText('10,000 synthetic households');
   await expect(plan.locator('[data-engine="Statistical modelling"]')).toContainText('Powered by DOSM statistics');
   await expect(plan.locator('[data-engine="AI citizen simulation"]')).toContainText('100 detailed citizen journeys');
   await expect(plan.locator('[data-engine="AI citizen simulation"]')).toContainText('Powered by Amazon Bedrock');
   await expect(plan.getByText(/Neither is an observed real-world outcome\./)).toBeVisible();
-  await expect(plan.getByText(/Uses AI · adds to Spent so far \(USD\)\./)).toBeVisible();
+  await expect(plan.getByText(/Uses AI\./)).toBeVisible();
 
   await plan.getByText('How the simulation works').click();
   await expect(plan.getByText(/draws 10,000 synthetic household profiles from DOSM/)).toBeVisible();

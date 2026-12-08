@@ -1,13 +1,15 @@
 import { useId, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, OctagonAlert } from 'lucide-react';
+import { ActionBar } from '@components/ActionBar/ActionBar';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { populationWords } from '@constants/copy';
 import type { StartView } from './populationTypes';
 
-// The screen's action bar: Back to Prepare on the left, and the one primary action, Start simulation, on the right.
-// Start simulation is described by the simulation plan above it (which carries the AI cost and time notes), so a
+// The screen's action bar, pinned to the foot of the window as on Prepare: Back to Prepare on the left, and the one
+// primary action, Start simulation, on the right.
+// Start simulation is described by the simulation plan above it (which carries the AI usage and time notes), so a
 // screen reader hears what the run will do with the button. When a run would replace the last run's test citizens it
 // asks first, and a failure to start, such as the AI budget being used up, shows the server's words as they are.
 
@@ -37,7 +39,7 @@ export function StartTesting({ disabledReason, planId, onBack, replacesSuite, bu
   const describedBy = [planId, busy ? noteId : null].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div data-slot="population-actions" className="flex flex-wrap items-center gap-3 rounded-panel border border-hairline bg-panel px-5 py-4 design:px-6">
+    <ActionBar data-slot="population-actions">
       {onBack && (
         <Button variant="outline" onClick={onBack}>
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -82,6 +84,6 @@ export function StartTesting({ disabledReason, planId, onBack, replacesSuite, bu
           {error}
         </p>
       )}
-    </div>
+    </ActionBar>
   );
 }

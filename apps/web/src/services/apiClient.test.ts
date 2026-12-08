@@ -42,10 +42,10 @@ describe('apiClient', () => {
   });
 
   it('gets JSON from the API base URL', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ spentUsd: 0.42, limitUsd: 10 }));
-    const result = await apiGet<{ spentUsd: number; limitUsd: number }>('/api/spend');
-    expect(result).toEqual({ ok: true, data: { spentUsd: 0.42, limitUsd: 10 } });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${apiUrl}/api/spend`);
+    fetchMock.mockResolvedValue(jsonResponse({ name: 'Policy check' }));
+    const result = await apiGet<{ name: string }>('/api/projects/p1');
+    expect(result).toEqual({ ok: true, data: { name: 'Policy check' } });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${apiUrl}/api/projects/p1`);
     expect(sentInit().method).toBe('GET');
   });
 
@@ -127,7 +127,7 @@ describe('apiClient', () => {
 
   it('turns HTTP 429 with no error field into kind budget with the plain line alone', async () => {
     fetchMock.mockResolvedValue(jsonResponse({}, 429));
-    const result = await apiGet('/api/spend');
+    const result = await apiGet('/api/projects/p1');
     expect(result).toEqual({
       ok: false,
       kind: 'budget',

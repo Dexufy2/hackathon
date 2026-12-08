@@ -1,19 +1,16 @@
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { FileText, LogOut, Receipt, Wallet, type LucideIcon } from 'lucide-react';
+import { FileText, LogOut, type LucideIcon } from 'lucide-react';
 import { BrandMark, RING_CENTRE_X, RING_CENTRE_Y, RING_INNER_RATIO } from '@components/BrandMark/BrandMark';
 import { useScreenReveal } from '@components/Motion/useScreenReveal';
 import { shellWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 
 // The frame every screen sits in: a sticky blue rail (workspace navigation or the seven steps) on desktop (or compact top band on narrower viewports),
-// a sticky context bar with the screen title and status/spend pills, and a natural-scrolling workspace container.
+// a sticky context bar with the screen title and policy status, and a natural-scrolling workspace container.
 // Pure presentation: everything it shows arrives as props.
 
 export interface PolicyPill { number: number; confirmed: boolean }
-export interface SpendPill { spentUsd: number; limitUsd: number }
-/** The current job's cost, shown beside the spend; label defaults to "This run", and Retest passes "This retest". */
-export interface RunCostPill { usd: number; label?: string }
 /** Who is signed in on the hosted site; the local app has no sign-in, so its rail has no account card. */
 export interface RailAccount { email: string | null; onSignOut: () => void }
 
@@ -27,11 +24,11 @@ export interface AppShellProps {
   /** The policy version pill inside a policy check; null says "No policy yet", and left out there is no pill at all,
    * as on the global workspace screens. */
   policy?: PolicyPill | null;
-  spend: SpendPill | null;
-  runCost?: RunCostPill | null;
   /** Optional key that plays a subtle workspace reveal when switching steps. */
   revealKey?: string;
   rail: ReactNode;
+  headerAction?: ReactNode;
+  headerCenter?: ReactNode;
   account?: RailAccount | null;
   children?: ReactNode;
 }
@@ -44,7 +41,7 @@ const BANDS = [0.09, 0.07, 0.055, 0.045, 0.035, 0.028, 0.022].map((opacity, inde
 }));
 
 /** Lays out the sticky step rail, sticky context top bar, and naturally scrolling workspace container. */
-export function AppShell({ projectName, eyebrow, title, status, policy, spend, runCost, revealKey, rail, account = null, children }: AppShellProps) {
+export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, headerAction, headerCenter, account = null, children }: AppShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   useScreenReveal(contentRef, revealKey ?? title);
 
@@ -80,23 +77,21 @@ export function AppShell({ projectName, eyebrow, title, status, policy, spend, r
               {status && <p className="min-w-0 truncate text-table text-ink-muted" title={status}>{status}</p>}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rail:shrink-0 rail:flex-nowrap">
-            {policy !== undefined && (
+          {headerCenter && <div className="absolute left-1/2 -translate-x-1/2">{headerCenter}</div>}
+          {headerAction}
+          {policy !== undefined && (
+            <div className="rail:shrink-0">
               <Pill icon={FileText}>
                 {policy && <StatusDot ok={policy.confirmed} />}
                 {policyText(policy)}
               </Pill>
-            )}
-            {runCost && <Pill icon={Receipt}><RunCostText runCost={runCost} /></Pill>}
-            <Pill icon={Wallet}>
-              {spend ? <SpendText spend={spend} /> : shellWords.spendNotKnown}
-              {spend && <SpendMeter spend={spend} />}
-            </Pill>
-          </div>
+            </div>
+          )}
         </header>
 
-        <main className="relative flex-1 px-4 py-5 sm:px-6 sm:py-6 design:px-8 design:py-8">
-          <div ref={contentRef} className="mx-auto w-full max-w-[var(--workspace-max-width)]">
+        {/* A column down to the window's foot, so a screen (or a loading stage) can fill the height that is left. */}
+        <main className="relative flex flex-1 flex-col px-4 py-5 sm:px-6 sm:py-6 design:px-8 design:py-8">
+          <div ref={contentRef} className="mx-auto flex w-full max-w-[var(--workspace-max-width)] flex-1 flex-col">
             {children}
           </div>
         </main>
@@ -165,17 +160,6 @@ function StatusDot({ ok }: { ok: boolean }) {
   return <span aria-hidden="true" className={cn('-mr-0.5 size-2 shrink-0 rounded-full', ok ? 'bg-can' : 'bg-side-effect')} />;
 }
 
-/** A thin meter of the spend against the limit; it turns amber from 80% and red at the limit. The text says the same. */
-function SpendMeter({ spend }: { spend: SpendPill }) {
-  const share = spend.limitUsd > 0 ? Math.min(spend.spentUsd / spend.limitUsd, 1) : 1;
-  const tone = share >= 1 ? 'bg-blocked' : share >= 0.8 ? 'bg-side-effect' : 'bg-signboard';
-  return (
-    <span aria-hidden="true" className="ml-0.5 h-1.5 w-10 shrink-0 overflow-hidden rounded-full bg-hairline max-sm:hidden">
-      <span className={cn('block h-full rounded-full', tone)} style={{ width: `${Math.max(share * 100, share > 0 ? 6 : 0)}%` }} />
-    </span>
-  );
-}
-
 /** Names the policy version the project is on, as in "Policy version 2" or "Policy version 1, not confirmed". */
 function policyText(policy: PolicyPill | null): ReactNode {
   if (!policy) return shellWords.noPolicyYet;
@@ -183,27 +167,6 @@ function policyText(policy: PolicyPill | null): ReactNode {
     <span>
       {shellWords.policyVersion} <strong className="font-semibold text-ink">{policy.number}</strong>
       {!policy.confirmed && `, ${shellWords.notConfirmed}`}
-    </span>
-  );
-}
-
-/** Writes the current job's cost in dollars, as in "This run USD 0.12". */
-function RunCostText({ runCost }: { runCost: RunCostPill }) {
-  return (
-    <span>
-      {runCost.label ?? shellWords.thisRun}{' '}
-      <strong className="font-num font-semibold text-ink tabular-nums">{shellWords.usd} {runCost.usd.toFixed(2)}</strong>
-    </span>
-  );
-}
-
-/** Writes the spend so far against the limit in dollars, as in "Spent so far USD 0.35 of USD 10.00". */
-function SpendText({ spend }: { spend: SpendPill }) {
-  return (
-    <span>
-      <span className="max-sm:sr-only">{shellWords.spentSoFar} </span>
-      <strong className="font-num font-semibold text-ink tabular-nums">{shellWords.usd} {spend.spentUsd.toFixed(2)}</strong>{' '}
-      {shellWords.of} <span className="font-num tabular-nums">{shellWords.usd} {spend.limitUsd.toFixed(2)}</span>
     </span>
   );
 }

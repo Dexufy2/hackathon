@@ -196,15 +196,17 @@ describe('POST /api/projects/:id/amendments/approve', () => {
     expect(saved.versions[1]?.amendments?.[0]?.edited).toBe(true);
   });
 
-  it('stops before the retest when the amended reading raises a question', async () => {
+  it('goes straight on to the retest when the amended reading raises a question, recording the AI reading', async () => {
     const project = await makeProject();
     mockPropose.mockImplementation(async () => ok({ data: plan(`${APP_OR_COUNTER} unclear counters`), call: fakeCall('amendment proposal') }));
     await runJob(`${project.id}/amendments`, { issueIds: ['CZ-001'] });
     const events = await runJob(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: `${APP_OR_COUNTER} unclear counters` }] });
-    expect(events.at(-1)).toEqual({ type: 'done', data: { version: 2, needsAnswers: true } });
+    expect(events.at(-1)).toEqual({ type: 'done', data: { version: 2, needsAnswers: false } });
     const saved = await reload(project.id);
-    expect(saved.versions[1]?.confirmedAt).toBeUndefined();
-    expect(saved.retests).toEqual([]);
+    expect(saved.versions[1]?.confirmedAt).toBeDefined();
+    expect(saved.versions[1]?.model.questions.every((question) => question.answer?.kind === 'confirm')).toBe(true);
+    expect(saved.approvals.some((line) => line.what.startsWith('Read as (clause 10): '))).toBe(true);
+    expect(saved.retests).toHaveLength(1);
   });
 
   it('refuses a clause that is not in the draft, no amendment at all, and no draft', async () => {

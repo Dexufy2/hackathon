@@ -50,7 +50,7 @@ beforeEach(() => {
 
 const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
 const BEDROCK_BUSY = 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.';
-const BUDGET_USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+const BUDGET_USED_UP = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
 const ONLY_SWK: Population = { mode: 'public', states: ['SWK'] };
 const STUCK = { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false', hasHelper: 'true' };
 // Eight rows the rules leave unclear (no app, a helper), each with its own counter, recipient-list and deadline answers.
@@ -316,6 +316,20 @@ describe('runTest', () => {
     const judgements = (await reload(project.id)).issues.filter((i) => i.type === 'judgement');
     expect(judgements).toHaveLength(1);
     expect(judgements[0]?.witnessIds).toEqual(Array.from({ length: 8 }, (_, n) => `CZ-ROW-000${n + 1}`));
+  });
+
+  it('leaves people Unclear behind a fact the app cannot check, with no issue and no judgement', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    judgeAnswers();
+    const model = proxyUnclearModel();
+    const vehicle = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
+    const rows = Array.from({ length: 8 }, (_, n) => [String(3000 + n * 10), 'tidak', 'tidak', 'ya']);
+    const project = await makePrivateProject(vehicle, rows);
+    const { run } = await play(project);
+    expect(run.journeys.length).toBeGreaterThan(0);
+    expect(run.journeys.every((j: Journey) => j.outcome === 'unknown' && j.unknownCause?.kind === 'not_checkable')).toBe(true);
+    expect(mockJudge).not.toHaveBeenCalled();
+    expect((await reload(project.id)).issues).toEqual([]);
   });
 
   it('keeps every issue id meaning the same issue when a later round finds a new confirmed issue', async () => {

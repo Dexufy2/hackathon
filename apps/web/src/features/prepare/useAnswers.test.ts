@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fail, ok, type PolicyModel, type Project, type Result } from '@civic/core';
+import { fail, ok, type PolicyModel, type ProjectResponse as Project, type Result } from '@civic/core';
 import { confirmReading } from '@services/policyApi';
 import { useAnswers } from './useAnswers';
 

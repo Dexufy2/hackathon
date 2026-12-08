@@ -2,10 +2,9 @@
 // the Report screen is showing, so the screen notes the job here when it starts it and picks its stream up again when
 // the officer comes back. A page reload forgets it; the API has no route that finds a running summary job.
 
-/** A summary job the Report screen started: its id, and the AI calls already logged then, to cost the job afterwards. */
+/** A summary job the Report screen started: its id. */
 export interface SummaryJob {
   jobId: string;
-  knownCallIds: string[];
 }
 
 const running = new Map<string, SummaryJob>();

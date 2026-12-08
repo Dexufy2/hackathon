@@ -95,13 +95,15 @@ function guardUnsure(model: PolicyModel, clauseId: ClauseId, update: AnswerUpdat
   return { rules, readings: before ? [keepReading(before, after)] : [] };
 }
 
-/** Checks the AI's rewrite: a clarified clause must come back clear or the confirm stops with 422; a not_sure clause is rebuilt. */
+/** Checks the AI's rewrite: a clarified clause must come back clear or the confirm stops with 422; a not_sure clause is rebuilt.
+ * A clarified clause whose only doubt is a step that neither its words nor the answers give a way to do ends unclear,
+ * like a not_sure clause: the step is dropped rather than given an invented route, and the clause is reported later. */
 function checkUpdate(model: PolicyModel, update: AnswerUpdate, answered: Question[]): Result<AnswerUpdate> {
   const clarified = clarifiedClauses(answered);
   const clauses = rewritable(model, answered, clarified);
   const strict = clauses.filter((clause) => clarified.has(clause.id));
-  const checked = cleanChunk(strict, { ...update, questions: [] });
-  const unclear = strict.find((clause) => !isClear(clause.id, checked));
+  const checked = cleanChunk(strict, { ...update, questions: [] }, answered);
+  const unclear = strict.find((clause) => !isClear(clause.id, checked) && !checked.unrouted.includes(clause.id));
   if (unclear) return fail(`We couldn't apply your answer for clause ${unclear.id}. Please reword it and try again.`, 'unapplied');
   // A not_sure clause may end unclear: its question is answered, and an unclear reading is reported later.
   const unsure = clauses.filter((clause) => !clarified.has(clause.id)).map((clause) => guardUnsure(model, clause.id, update));

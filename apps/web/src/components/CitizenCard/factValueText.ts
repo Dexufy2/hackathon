@@ -1,5 +1,5 @@
 import type { Fact, FactKey } from '@civic/core';
-import { factValueWords, householdTypeWords, stateNames } from '@constants/copy';
+import { citizenshipWords, factValueWords, householdTypeWords, stateNames } from '@constants/copy';
 
 // Turns a fact's stored value into the plain words a card shows, so a raw key such as SWK or not_usable never reaches the screen.
 
@@ -7,6 +7,7 @@ import { factValueWords, householdTypeWords, stateNames } from '@constants/copy'
 const CHOICE_WORDS: Partial<Record<FactKey, Record<string, string>>> = {
   state: stateNames,
   householdType: householdTypeWords,
+  citizenship: citizenshipWords,
   appAccess: { usable: factValueWords.yes, not_usable: factValueWords.no },
   actsOnDay: { in_window: factValueWords.beforeDeadline, after_deadline: factValueWords.afterDeadline },
 };

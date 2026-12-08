@@ -29,17 +29,19 @@ interface AskAboutIssueProps {
   errorKind?: string;
   /** Why no question can be asked about this issue at all, such as its clause being gone; Ask is held back with it. */
   heldReason?: string;
+  /** Opens the card with the cursor in the question box, as the header's Ask button does. */
+  startOpen?: boolean;
 }
 
 /** Shows the soft-violet Ask AI helper card: toggle header, question box, Ask action, and grounded answer thread. */
 export function AskAboutIssue(props: AskAboutIssueProps) {
-  const { draft, onDraftChange, onAsk, asking, question, answer, error, errorKind, heldReason } = props;
-  const [open, setOpen] = useState(() => Boolean(draft || answer || asking || error));
+  const { draft, onDraftChange, onAsk, asking, question, answer, error, errorKind, heldReason, startOpen = false } = props;
+  const [open, setOpen] = useState(() => startOpen || Boolean(draft || answer || asking || error));
   const panelId = useId();
   const fieldId = useId();
   const hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const openedByHand = useRef(false);
+  const openedByHand = useRef(startOpen);
   const answerBlock = useRef<HTMLDivElement>(null);
   const answerSeen = useRef(answer);
 

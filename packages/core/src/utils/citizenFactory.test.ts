@@ -82,7 +82,7 @@ describe('casesToCitizens', () => {
     const c = oneCitizen({ incomeBand: 'below', appAccess: 'unknown', counterReachable: 'true' }, fixtureModel(['app']), { ...OPTS, states: ['SWK'] });
     expect(c.facts.map(f => f.key)).toEqual([
       'state', 'householdIncome', 'age', 'householdType', 'eligibleChildren',
-      'onRecipientList', 'appAccess', 'counterReachable', 'hasHelper', 'actsOnDay',
+      'onRecipientList', 'appAccess', 'counterReachable', 'hasHelper', 'actsOnDay', 'citizenship',
     ]);
     expect(factOf(c, 'state')).toEqual({ key: 'state', value: 'SWK', source: 'data' });
     expect(factOf(c, 'appAccess')).toEqual({ key: 'appAccess', value: 'unknown', source: 'unknown' });

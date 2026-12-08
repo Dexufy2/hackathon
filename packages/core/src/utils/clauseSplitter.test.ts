@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { splitClauses } from './clauseSplitter.js';
+import { budiMadani } from './budiMadaniFixture.js';
+import { skasRun } from './skasRunFixture.js';
+import { strSara } from './strSaraFixture.js';
 
 describe('splitClauses', () => {
   it('splits numbered clauses and keeps page numbers', () => {
@@ -123,5 +126,160 @@ describe('splitClauses', () => {
     const pages = ['Bahagian ini menerangkan skop dasar.\n\nPart of the aid is paid monthly.'];
     const clauses = splitClauses(pages);
     expect(clauses.map(c => c.id)).toEqual(['P1', 'P2']);
+  });
+});
+
+/** Gives the first line of a clause's text: its number and heading. */
+function firstLine(text: string): string {
+  return text.split('\n')[0] ?? '';
+}
+
+describe('splitClauses on the three in-app samples', () => {
+  const samples = [
+    {
+      name: 'SKAS', pages: skasRun.pages, lastWords: 'are ineligible to claim benefits under this policy.',
+      clauses: [
+        ['1', 1, '1. POLICY OBJECTIVE'], ['2', 2, '2. ELIGIBILITY CRITERIA'], ['3', 2, '3. ASSISTANCE RATES AND DISBURSEMENT SCHEDULE'],
+        ['4', 3, '4. DELIVERY MECHANISM AND REDEMPTION RULES'], ['5', 3, '5. EXCLUSIONS, EXPIRY, AND GOVERNANCE'],
+      ],
+    },
+    {
+      name: 'BUDI MADANI', pages: budiMadani.pages, lastWords: 'with no automatic rollover of unused monthly quotas.',
+      clauses: [
+        ['1', 1, '1. POLICY OBJECTIVE'], ['2', 2, '2. GEOGRAPHICAL SCOPE'], ['3', 2, '3. TARGETED ASSISTANCE TIERS AND ELIGIBILITY CRITERIA'],
+        ['4', 2, '4. APPLICATION, VERIFICATION, AND DELIVERY'], ['5', 3, '5. EXCLUSIONS AND OPERATIONAL RESTRICTIONS'],
+      ],
+    },
+    {
+      name: 'STR & SARA', pages: strSara.pages, lastWords: 'into cash.',
+      clauses: [
+        ['1', 1, '1. POLICY OBJECTIVE'], ['2', 1, '2. ELIGIBILITY CRITERIA'], ['3', 2, '3. BENEFIT STRUCTURE AND ANNUAL PAYOUTS'],
+        ['4', 2, '4. APPLICATION, VERIFICATION, AND DELIVERY'], ['5', 3, '5. COMPLIANCE AND DISQUALIFICATION'],
+      ],
+    },
+  ];
+
+  for (const sample of samples) {
+    const clauses = splitClauses(sample.pages);
+
+    it(`${sample.name}: splits into the five numbered sections of the PDF, with their pages and headings`, () => {
+      expect(clauses.map(c => [c.id, c.page, firstLine(c.text)])).toEqual(sample.clauses);
+    });
+
+    it(`${sample.name}: leaves the page footers and the references list out of every clause`, () => {
+      expect(clauses.filter(c => /Page \d+ of 3/.test(c.text)).map(c => c.id)).toEqual([]);
+      const last = clauses.at(-1)?.text ?? '';
+      expect(last.endsWith(sample.lastWords)).toBe(true);
+      expect(last).not.toMatch(/REFERENCES|Official Portal|https:/);
+    });
+  }
+
+  it('keeps the last item of a numbered list inside its section, even when its number follows the section number', () => {
+    expect(splitClauses(skasRun.pages).find(c => c.id === '2')?.text).toMatch(/\n3\. Category and Gross Monthly Income Thresholds:/);
+    const eligibility = splitClauses(strSara.pages).find(c => c.id === '2')?.text ?? '';
+    expect(eligibility).toMatch(/\n3\. Single Individuals: Aged 21 to 59 years/);
+    expect(splitClauses(strSara.pages).find(c => c.id === '3')?.text).not.toMatch(/Single Individuals: Aged 21 to 59 years \(or/);
+  });
+
+  it('reads the same clause words as the SKAS run for a clause it split right, without the footer and references', () => {
+    const stored = skasRun.clausesV1.find(c => c.id === '4')?.text;
+    expect(splitClauses(skasRun.pages).find(c => c.id === '4')?.text).toBe(stored);
+  });
+
+  it('tells a list item from a heading when the headings are in sentence case', () => {
+    const pages = [[
+      '1. Purpose of the scheme', 'Cash aid for families.', '2. Who qualifies', 'The following people qualify:',
+      '1. Households: income RM2,500 and below.', '2. Seniors: aged 60 and above.', '3. Singles: aged 21 to 59.',
+      '3. Payments', 'Paid monthly.', '4. How to apply', 'Apply online.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => [c.id, firstLine(c.text)])).toEqual([
+      ['1', '1. Purpose of the scheme'], ['2', '2. Who qualifies'], ['3', '3. Payments'], ['4', '4. How to apply'],
+    ]);
+    expect(clauses[1]?.text).toMatch(/3\. Singles: aged 21 to 59\.$/);
+  });
+
+  it('starts a clause at a short-title heading after a list in a document whose other headings are in capitals', () => {
+    const pages = [[
+      '1. PURPOSE', 'Cash aid for families.', '2. ELIGIBILITY', 'The following may apply:',
+      '1. Households earning RM2,500 and below.', '2. Seniors aged 60 and above.',
+      '3. Application process', 'Apply in the app.', '4. PAYMENT', 'Paid monthly.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => [c.id, firstLine(c.text)])).toEqual([
+      ['1', '1. PURPOSE'], ['2', '2. ELIGIBILITY'], ['3', '3. Application process'], ['4', '4. PAYMENT'],
+    ]);
+    expect(clauses[1]?.text).toMatch(/2\. Seniors aged 60 and above\.$/);
+  });
+
+  it('reads the heading style from more than the first clause, so a run-on first clause swallows no heading', () => {
+    const pages = [[
+      '1. PURPOSE This policy sets out cash aid for families.', '2. ELIGIBILITY', 'The following may apply:',
+      '1. Households: income RM2,500 and below.', '2. Seniors: aged 60 and above.', '3. Singles: aged 21 to 59.',
+      '3. PAYMENT', 'Paid monthly.', '4. APPEALS', 'Appeal within 30 days.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => [c.id, firstLine(c.text)])).toEqual([
+      ['1', '1. PURPOSE This policy sets out cash aid for families.'], ['2', '2. ELIGIBILITY'], ['3', '3. PAYMENT'],
+      ['4', '4. APPEALS'],
+    ]);
+    expect(clauses[1]?.text).toMatch(/3\. Singles: aged 21 to 59\.$/);
+  });
+});
+
+describe('page footers and back matter', () => {
+  it('drops Malay footers and a bare page number, but keeps body text that ends with a page', () => {
+    const pages = ['1. Tujuan\nBantuan tunai.\nHalaman 1 daripada 2', '2. Syarat\nSee the form on page 4\nPage 2'];
+    expect(splitClauses(pages).map(c => c.text)).toEqual(['1. Tujuan\nBantuan tunai.', '2. Syarat\nSee the form on page 4']);
+  });
+
+  it('drops a Rujukan list, then keeps an appendix that follows it', () => {
+    const pages = ['1. Tujuan\nBantuan tunai.\nRujukan:\n1. Laman rasmi.\n2. Garis panduan.', 'Lampiran A\nBorang permohonan.'];
+    expect(splitClauses(pages).map(c => [c.id, c.text])).toEqual([['1', '1. Tujuan\nBantuan tunai.'], ['Lampiran A', 'Lampiran A\nBorang permohonan.']]);
+  });
+
+  it('ends the back matter at the line that starts the next clause', () => {
+    const pages = [[
+      '1. PURPOSE', 'Cash aid for families.', '2. WHO QUALIFIES', 'Households.', '3. PAYMENT', 'Paid monthly.',
+      'Sources', 'Household Income Survey 2022', '4. APPEALS', 'Appeal within 30 days.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3', '4']);
+    expect(clauses[2]?.text).toBe('3. PAYMENT\nPaid monthly.');
+    expect(clauses[3]?.text).toBe('4. APPEALS\nAppeal within 30 days.');
+  });
+
+  it('keeps a numbered references list out even when its numbers run past the next clause number', () => {
+    const pages = [[
+      '1. PURPOSE', 'Cash aid.', '2. WHO QUALIFIES', 'Households.', '3. PAYMENT', 'Paid monthly.', 'References',
+      '1. Ministry of Finance (2025). Budget 2026.', '2. DOSM (2023). Household Income Survey.',
+      '3. LHDN (2026). STR portal.', '4. BSN (2026). Branch list.', '5. JPN (2026). Civil registry.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3']);
+    expect(clauses[2]?.text).toBe('3. PAYMENT\nPaid monthly.');
+  });
+
+  it('keeps a numbered references list out when the clauses are sentences like the references', () => {
+    const pages = [[
+      '1. The applicant must be a Malaysian citizen.', '2. Household income must not exceed RM5,000.',
+      '3. Aid is paid monthly.', 'References', '1. Ministry of Finance (2025). Budget 2026.',
+      '2. DOSM (2023). Household Income Survey.', '3. LHDN (2026). STR portal.', '4. BSN (2026). Branch list.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3']);
+    expect(clauses[2]?.text).toBe('3. Aid is paid monthly.');
+  });
+
+  it('reads a Rujukan letterhead field before the first clause as heading text, not back matter', () => {
+    const pages = ['Rujukan:\nMOF.600-2/1/3\n1. TUJUAN\nBantuan tunai.\n2. SYARAT\nWarganegara Malaysia.'];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2']);
+    expect(clauses[0]?.heading).toBe('Rujukan: MOF.600-2/1/3');
+  });
+
+  it('never treats a references heading inside a sentence as back matter', () => {
+    const pages = ['1. Purpose\nReferences to the STR list mean the 2026 list.\n2. Who qualifies'];
+    expect(splitClauses(pages).map(c => c.id)).toEqual(['1', '2']);
   });
 });

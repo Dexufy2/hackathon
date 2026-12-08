@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Circle, CircleCheck, CircleMinus, LoaderCircle, OctagonAlert, type LucideIcon } from 'lucide-react';
-import { DEFAULT_MICROSIM_COUNT, type Population, type Run } from '@civic/core';
+import { DEFAULT_MICROSIM_COUNT, type Population, type RunResponse as Run } from '@civic/core';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import { EvidenceLabel, Facts } from './Step3Parts';
 import { STAGE_ORDER, elapsedSeconds, type EngineStatus, type RoundStatus, type SimulationProgress, type StageStatus } from './runProgress';
-import { formatCount, formatElapsed, formatUsd, plural, progressWords as w } from './testRunCopy';
+import { formatCount, formatElapsed, plural, progressWords as w } from './testRunCopy';
 
 // Part A: the simulation in progress. One wide panel says what Civic Zero is doing right now: the run's state, a
 // progress bar that is determinate only while the backend reports a fraction (round 1's simulated journeys) and
@@ -305,7 +305,6 @@ function PanelFooter(props: SimulationProgressPanelProps & { elapsed?: number })
     { term: w.details.round, value: w.roundOf(progress.round) },
     { term: w.details.evaluations, value: progress.ai.simulating ? w.stageMeasure(progress.ai.simulating.completed, progress.ai.simulating.total) : plural(progress.ai.evaluated, 'citizen') },
     { term: w.details.elapsed, value: elapsed === undefined ? w.details.notSaved : formatElapsed(elapsed) },
-    { term: w.details.cost, value: run?.status === 'running' ? formatUsd(run.costUsd) : w.details.notSaved },
   ];
 
   return (

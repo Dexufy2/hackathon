@@ -43,11 +43,6 @@ export function formatTime(iso: string): string {
   return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-/** Writes a USD amount as "USD 0.04"; amounts under a cent keep four places so a real spend never reads as zero. */
-export function formatUsd(usd: number): string {
-  return `USD ${usd > 0 && usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
-}
-
 /** The five kinds of evidence Step 3 tells apart (Part D). */
 export type EvidenceKind = 'official' | 'modelled' | 'simulated' | 'potential' | 'reviewed';
 
@@ -187,7 +182,6 @@ export const progressWords = {
     round: 'Current round',
     evaluations: 'Citizen evaluations',
     elapsed: 'Elapsed time',
-    cost: 'Current run cost',
     notSaved: 'Not saved yet',
     notRecorded: 'Recorded after each round',
   },
@@ -246,7 +240,6 @@ export const overviewWords = {
   limitsHeading: 'Not modelled in this run',
   limitsLead: 'These requirements could not be written as checkable rules, so no outcome above applies them.',
   clauseLimit: (clauseId: string, summary: string) => `Clause ${clauseId}: ${summary}`,
-  schemaLimit: 'Citizenship and place of residence cannot be written as checkable rules in this version. No one is counted as Not covered for either reason.',
   incomplete: {
     cancelled: 'The simulation was stopped before it finished.',
     budget: 'The AI budget limit was reached before the simulation finished.',
@@ -434,11 +427,8 @@ export const runDetailWords = {
   logTime: 'Time',
   logEvent: 'Event',
   logModel: 'Model',
-  logCost: 'Cost',
   logStarted: 'Run started',
   logLive: 'Live update from the running job',
-  costHeading: 'Cost',
-  costValue: (usd: number) => `${formatUsd(usd)} recorded for this run's AI calls`,
   limitsHeading: 'Limitations',
   noCalls: 'No AI calls were recorded for this run.',
   purposes: {
