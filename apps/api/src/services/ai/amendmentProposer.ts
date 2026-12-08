@@ -24,6 +24,7 @@ const PlanSchema = z.object({
     newText: z.string(),
     addressesIssueIds: z.array(z.string()),
     rationale: z.string().min(1),
+    tradeoff: z.string().optional(),
   })),
   suggestedIntents: z.array(z.enum(INTENTS)),
 });
@@ -43,7 +44,7 @@ Hard rules:
 4. Make the smallest change that fixes each issue. Preserve the policy's objectives, intended eligibility restrictions (income limits, categories, residency), verification and anti-fraud controls, and every provision the issues do not touch.
 5. newText rewrites only the provision being changed. Copy every other sentence, list item, heading and reference of the clause word for word. Never delete or shorten text outside the provision you change.
 6. Name only agencies, offices, channels, apps and places that the policy text already names. Never bring in a new one (for example another government department's counters) unless an issue asks for it.
-7. addressesIssueIds lists the given issue ids each amendment fixes. rationale says in one or two plain-English sentences why the change fixes them and what it keeps, and names any other clause that still blocks the same people.
+7. addressesIssueIds lists the given issue ids each amendment fixes. rationale says in one or two plain-English sentences why the change fixes them and what it keeps, and names any other clause that still blocks the same people. tradeoff says in one plain sentence what the change costs or risks (for example more counter staff or a slower check), or "None found."
 8. suggestedIntents lists what the set of changes does: add_route adds another way to complete a step, change_eligibility changes who qualifies, clarify_wording makes the wording clearer.
 9. You never decide whether anyone gets the aid, and the officer decides whether to use your wording. Answer only by calling the tool.`;
 

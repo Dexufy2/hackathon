@@ -37,6 +37,10 @@ export const reviewWords = {
   viewEvidence: 'View supporting evidence',
   hideEvidence: 'Hide supporting evidence',
   evidenceAffects: (count: number) => `Affects ${plural(count, 'test citizen', 'test citizens')}`,
+  /** Under the reason: how many test citizens the amendment's issues reach, each person once. */
+  covers: (count: number) => `Covers ${plural(count, 'test citizen', 'test citizens')}`,
+  /** The AI's one-line trade-off of the change. */
+  tradeoff: (line: string) => `Trade-off: ${line}`,
   openIssue: 'Open issue',
   excluded: 'Left out of this version',
   approve: (to: number) => `Approve Version ${to} & retest`,

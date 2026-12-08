@@ -42,7 +42,7 @@ const DRAFT: AmendmentDraft = {
   baseVersion: 1, issueIds: ['CZ-001', 'CZ-002', 'CZ-003'], intents: ['add_route'], unaddressedIssueIds: [], at: '2026-12-06T02:00:00.000Z',
   amendments: [
     { clauseId: '4', originalText: CLAUSE_4.text, newText: NEW_4, addressesIssueIds: ['CZ-003'], rationale: 'Keeps the income limit and adds a check.' },
-    { clauseId: '10', originalText: CLAUSE_10.text, newText: NEW_10, addressesIssueIds: ['CZ-001', 'CZ-002'], rationale: 'Adds a counter route for both issues.' },
+    { clauseId: '10', originalText: CLAUSE_10.text, newText: NEW_10, addressesIssueIds: ['CZ-001', 'CZ-002'], rationale: 'Adds a counter route for both issues.', tradeoff: 'Counters need staff on the acknowledgement days.' },
   ],
 };
 
@@ -97,6 +97,8 @@ describe('batch Refine', { timeout: 20000 }, () => {
     expect(card.querySelector('ins')).toHaveTextContent(/Added: .*authorised counter/);
     expect(within(card).getByText('Reason for amendment')).toBeInTheDocument();
     expect(within(card).getByText('Adds a counter route for both issues.')).toBeInTheDocument();
+    expect(within(card).getByText('Covers 2 test citizens')).toBeInTheDocument();
+    expect(within(card).getByText('Trade-off: Counters need staff on the acknowledgement days.')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Add another way to complete a step' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save as version/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Write amendments manually' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-003');
