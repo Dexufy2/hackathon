@@ -41,7 +41,7 @@ export const stepPreviewWords = {
 /** What every AI-backed press says beside it: one wording for cost everywhere, in the top bar's currency. */
 const AI_SPEND = 'adds to Spent so far (USD)';
 /** Writes "Uses AI · adds to Spent so far (USD).", or with what uses it, "Reading the PDF uses AI · adds to …". */
-function usesAiLine(what?: string): string {
+export function usesAiLine(what?: string): string {
   return what ? `${what} uses AI · ${AI_SPEND}.` : `Uses AI · ${AI_SPEND}.`;
 }
 
@@ -288,6 +288,8 @@ export const issueTypeHelp: Record<'confirmed' | 'judgement', (clauseId: string)
 };
 
 export const issuesWords = {
+  /** The page title of step 4; the rail keeps the step name "Issues". */
+  pageTitle: 'Policy issues',
   /** The empty state, kept as one sentence: it is matched whole. */
   empty: 'No issues found in what we tested. Check What we did not test before you rely on this.',
   openUntested: 'Open What we did not test',
@@ -438,6 +440,8 @@ function revisionIs(names: string[]): string {
 
 /** Refine: change one clause, from the officer's own words or the AI's suggestion, then make and retest a new version. */
 export const refineWords = {
+  /** The page title of step 5; the rail keeps the step name "Refine". */
+  pageTitle: 'Review proposed amendments',
   locked: `${stepUnlockLines.refine}.`,
   noIssue: 'No issue chosen. Open an issue and press Suggest a fix.',
   openIssues: 'Open Issues',
@@ -519,6 +523,8 @@ export const refineWords = {
 
 /** Retest: how every test citizen moved between two versions, the officer's calls on side effects, and Mark fixed. */
 export const retestWords = {
+  /** The page title of step 6; the rail keeps the step name "Results". */
+  pageTitle: 'Policy improvement results',
   locked: `${stepUnlockLines.retest}.`,
   statusLine: (clauseIds: string[]) => `${clauseIds.length === 1 ? 'Clause' : 'Clauses'} ${revisionNames(clauseIds)} changed`,
   thisRetest: 'This retest',

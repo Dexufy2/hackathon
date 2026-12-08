@@ -5,15 +5,18 @@ import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
 import { issuesWords, routeErrorWords, stepNames } from '@constants/copy';
 import type { ListedIssue } from '@domain/issues';
+import { BatchFixPanel } from './BatchFixPanel';
+import { initialSelection, isOpenIssue } from './batchSelection';
 import { IssueRow } from './IssueRow';
 import { IssueTriageBar } from './IssueTriageBar';
 import { NO_FILTERS, matchesFilters, type IssueFilters } from './issueFilterRules';
 import { reachOf } from './issueProjectFacts';
 import { useContentReveal } from './useIssuesMotion';
 
-// The redesigned Issues screen: a full-width executive triage & quick-filter bar above a fluid Master-Detail
-// workspace (sticky scrollable Issue Queue beside the open issue's investigative flow). Handles locked, loading,
-// error, and zero-issues states cleanly.
+// The Issues screen (step 4, "Policy issues"): the batch fix panel first (click 1 of the remediation loop: the open
+// counts and "Fix all critical issues"), then the triage & quick-filter bar above a fluid Master-Detail workspace (sticky
+// scrollable Issue Queue, with a checkbox on each open issue, beside the open issue's investigative flow). Handles
+// locked, loading, error, and zero-issues states cleanly.
 
 const WORKSPACE_GRID =
   'grid grid-cols-1 items-start gap-gutter split:grid-cols-[clamp(288px,28vw,360px)_minmax(0,1fr)]';
@@ -37,12 +40,25 @@ export interface IssuesScreenProps {
   onOpenUntested?: () => void;
   /** Reloads the page after the issues failed to load. */
   onReload?: () => void;
+  /** Opens Refine to draft amendments for these issues; left out, the batch fix panel is hidden. */
+  onFix?: (issueIds: string[]) => void;
+  /** The issues to start selected, such as the ones Results left open; left out, the open critical issues. */
+  preselect?: readonly string[];
 }
 
 /** Lays out the Issues screen: top triage bar + master-detail workspace, or a single whole-screen state. */
 export function IssuesScreen(props: IssuesScreenProps) {
-  const { issues, error, locked = false, selectedId, citizensInTest, children, onOpenUntested, onReload } = props;
+  const { issues, error, locked = false, selectedId, citizensInTest, children, onOpenUntested, onReload, onFix, preselect } = props;
   const [filters, setFilters] = useState<IssueFilters>(NO_FILTERS);
+  // Undefined until the officer changes it, so the default follows the issues once they arrive.
+  const [picked, setPicked] = useState<ReadonlySet<string>>();
+  const selection = picked ?? (issues ? initialSelection(issues, preselect) : new Set<string>());
+  const toggle = (issueId: string) => {
+    const next = new Set(selection);
+    if (next.has(issueId)) next.delete(issueId);
+    else next.add(issueId);
+    setPicked(next);
+  };
 
   if (locked) return <WholeScreen title={issuesWords.locked} />;
   if (error) {
@@ -56,9 +72,24 @@ export function IssuesScreen(props: IssuesScreenProps) {
 
   return (
     <div className="flex min-w-0 flex-col gap-gutter">
+      {issues && onFix && (
+        <BatchFixPanel
+          issues={issues}
+          selected={selection}
+          onSelectCritical={() => setPicked(initialSelection(issues))}
+          onClearSelection={() => setPicked(new Set())}
+          onFix={onFix}
+        />
+      )}
       {issues && <IssueTriageBar issues={issues} filters={filters} onChange={setFilters} />}
       <div className={WORKSPACE_GRID}>
-        <IssueQueue issues={issues} filters={filters} selectedId={selectedId} citizensInTest={citizensInTest} />
+        <IssueQueue
+          issues={issues}
+          filters={filters}
+          selectedId={selectedId}
+          citizensInTest={citizensInTest}
+          batch={onFix ? { selection, toggle } : undefined}
+        />
         {children}
       </div>
     </div>
@@ -83,10 +114,12 @@ interface IssueQueueProps {
   filters: IssueFilters;
   selectedId?: string;
   citizensInTest?: ReadonlySet<string>;
+  /** The batch selection, when the batch fix panel is shown. */
+  batch?: { selection: ReadonlySet<string>; toggle: (issueId: string) => void };
 }
 
 /** Sticky scrollable left-hand triage queue showing filtered issues and their key metadata. */
-function IssueQueue({ issues, filters, selectedId, citizensInTest }: IssueQueueProps) {
+function IssueQueue({ issues, filters, selectedId, citizensInTest, batch }: IssueQueueProps) {
   const headingId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const shown = issues?.filter((issue) => matchesFilters(issue, filters)) ?? [];
@@ -119,6 +152,10 @@ function IssueQueue({ issues, filters, selectedId, citizensInTest }: IssueQueueP
               issue={issue}
               reach={reachOf(issue, citizensInTest)}
               selected={issue.id === selectedId}
+              batch={batch && {
+                checked: batch.selection.has(issue.id),
+                onToggle: isOpenIssue(issue) ? () => batch.toggle(issue.id) : undefined,
+              }}
             />
           ))}
         </ul>

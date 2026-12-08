@@ -7,7 +7,7 @@ import { cancelJob } from '@services/jobApi';
 import { startDiscovery } from '@services/runApi';
 import { forgetJob, recallJob, rememberJob, type RememberedJob } from './jobMemory';
 import { newCallsCost } from './refineFacts';
-import type { DiscoveryState } from './RetestScreen';
+import type { DiscoveryState } from './DiscoveryBar';
 
 // "Look for new issues": the discovery job on the retested version. It starts the job, follows its events, stops it on
 // request, and once it ends reloads the project: when done, to say how many new issues it found and what the search

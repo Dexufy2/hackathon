@@ -5,8 +5,9 @@ import type { RefineDraft } from './useRefineDraft';
 // or not its screen is showing, so a screen notes the job here when it starts it and picks its stream up again when the
 // officer comes back. A page reload forgets them; the API has no route that finds a running job.
 
-/** Which job: the AI's suggested wording, the reread of a new version, or the search for new issues. */
-export type RevisionJobKind = 'suggest' | 'version' | 'discovery';
+/** Which job: the AI's suggested wording, the reread of a new version, the search for new issues, the coordinated
+ * amendment draft, or the approval that saves and retests it. */
+export type RevisionJobKind = 'suggest' | 'version' | 'discovery' | 'amend' | 'approve';
 
 /** A job a screen started: its id and what the screen needs to finish it, such as the issue it was for. */
 export interface RememberedJob {

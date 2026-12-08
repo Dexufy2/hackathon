@@ -7,14 +7,15 @@ import {
 } from '@civic/core';
 import { startDiscovery } from '@services/runApi';
 import { decideChange, retestVersion } from '@services/revisionApi';
-import { markIssueFixed } from '@services/issueApi';
 import { claimFinish, releaseFinish } from './jobMemory';
 import { fakeBrowser, openStep, openStream, realBrowser, shell } from './routeTestKit';
 import { RetestRoute } from './RetestRoute';
 
 // Every service is mocked and EventSource is a fake the test drives, so no test ever retests or searches for real.
 vi.mock('@services/runApi', () => ({ startTestRun: vi.fn(), getRun: vi.fn(), startDiscovery: vi.fn() }));
-vi.mock('@services/revisionApi', () => ({ startVersion: vi.fn(), retestVersion: vi.fn(), decideChange: vi.fn() }));
+vi.mock('@services/revisionApi', () => ({
+  startVersion: vi.fn(), retestVersion: vi.fn(), decideChange: vi.fn(), startAmendments: vi.fn(), approveAmendments: vi.fn(),
+}));
 vi.mock('@services/issueApi', () => ({ getIssue: vi.fn(), startFix: vi.fn(), markIssueFixed: vi.fn(), listIssues: vi.fn(), askAboutIssue: vi.fn() }));
 vi.mock('@services/jobApi', async (importOriginal) => ({ ...(await importOriginal<typeof import('@services/jobApi')>()), cancelJob: vi.fn() }));
 
@@ -37,7 +38,7 @@ function retestOf(channelsBefore: Channel[], channelsAfter: Channel[]): RetestRe
 }
 
 const ISSUE: Issue = {
-  id: 'CZ-001', key: '10:step:acknowledge:channel', kind: 'no_route', severity: 'critical', type: 'confirmed',
+  id: 'CZ-001', key: '10:step:channel', kind: 'no_route', severity: 'critical', type: 'confirmed',
   title: 'No way to acknowledge without the app', clauseId: '10', witnessIds: ['H3'], firstSeenVersion: 1, status: 'open', history: [],
 };
 
@@ -76,7 +77,8 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(retestVersion).toHaveBeenCalledOnce();
     expect(retestVersion).toHaveBeenCalledWith('p1', 2);
-    expect(await screen.findByRole('heading', { level: 2, name: 'Retest of version 2' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Version 2 did not resolve the targeted issues' })).toBeInTheDocument();
+    expect(screen.getByText('1 regression detected. Review it below.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
     await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed'));
     await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0, 'This retest'));
@@ -114,39 +116,74 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(shell.reload).toHaveBeenCalled();
   });
 
-  it('marks an issue fixed after asking, and shows the API refusal as it is', async () => {
-    // Kong Ah Seng (H3) is left out, so nobody in the retest keeps the issue's key and Mark fixed is offered.
+  it('settles issues from the evidence, with no Mark fixed button, and says no regression was found', async () => {
+    // Kong Ah Seng (H3) is left out, so nobody in the retest keeps the issue's barrier.
     const retest = retestOf(['app'], ['app', 'counter']);
     const cleared = { ...retest, transitions: retest.transitions.filter((transition) => transition.citizenId !== 'H3') };
     shell.saved = projectWith([cleared], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
-    vi.mocked(markIssueFixed).mockResolvedValue(fail('Reword the clause first. It still reads as unclear.'));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }));
-    await userEvent.click(within(screen.getByRole('group', { name: 'Mark CZ-001 fixed?' })).getByRole('button', { name: 'Mark CZ-001 fixed' }));
-    expect(markIssueFixed).toHaveBeenCalledWith('p1', 'CZ-001');
-    expect(await screen.findByText('Reword the clause first. It still reads as unclear.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'The critical issue is resolved' })).toBeInTheDocument();
+    expect(screen.getByText('No regressions detected in evaluated scenarios.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark fixed' })).not.toBeInTheDocument();
+    const resolution = screen.getByRole('region', { name: 'Issue resolution' });
+    expect(within(resolution).getByText('Resolved').nextElementSibling).toHaveTextContent('1');
+    const row = within(resolution).getByRole('link', { name: 'CZ-001' }).closest('tr')!;
+    expect(within(row).getByText('Fixed')).toBeInTheDocument();
+    expect(within(row).getByText('The barrier no longer occurs in Version 2.')).toBeInTheDocument();
+    expect(screen.getByText('Nobody who could claim before loses the claim in this version.')).toBeInTheDocument();
   });
 
-  it('moves focus to the record once the issue is marked fixed', async () => {
-    const retest = retestOf(['app'], ['app', 'counter']);
-    const cleared = { ...retest, transitions: retest.transitions.filter((transition) => transition.citizenId !== 'H3') };
-    shell.saved = projectWith([cleared], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
-    vi.mocked(markIssueFixed).mockImplementation(async () => {
-      const issues = [{ ...ISSUE, witnessIds: ['H2'], status: 'fixed' as const }];
-      shell.saved = { ...shell.saved, issues, approvals: [{ what: 'Marked CZ-001 as fixed', at: '2026-12-06T06:10:00.000Z' }] };
-      return ok({ issue: issues[0]! });
-    });
+  it('compares test citizens facing barriers before and after on the same citizens when no population estimate exists', () => {
+    shell.saved = projectWith([retestOf(['app'], ['app', 'counter'])]);
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }));
-    await userEvent.click(within(screen.getByRole('group', { name: 'Mark CZ-001 fixed?' })).getByRole('button', { name: 'Mark CZ-001 fixed' }));
-    const record = (await screen.findByText(/Marked CZ-001 as fixed/)).closest('[tabindex="-1"]');
-    await waitFor(() => expect(record).toHaveFocus());
+    const comparison = screen.getByRole('heading', { level: 3, name: 'Evaluated citizen scenarios facing barriers' }).parentElement!;
+    expect(within(comparison).getByText('Before · Version 1')).toBeInTheDocument();
+    expect(within(comparison).getByText('After · Version 2')).toBeInTheDocument();
+    expect(within(comparison).getAllByText('of 7 evaluated scenarios')).toHaveLength(2);
+    expect(within(comparison).getByText('1 fewer scenario faces a barrier.')).toBeInTheDocument();
+  });
+
+  it('shows modelled households facing barriers against version 1, with the reduction, in conditional words', () => {
+    const impact = (blocked: number) => ({
+      sampleSize: 10000, totalHouseholds: 200000, statesIncluded: ['SWK' as const], byState: [], vulnerableGroups: [], dataYear: 2024,
+      overall: { eligible: { pct: 0, households: 1000, sampleCount: 0 }, blocked: { pct: 0, households: blocked, sampleCount: 0 }, notCovered: { pct: 0, households: 0, sampleCount: 0 }, unclear: { pct: 0, households: 0, sampleCount: 0 } },
+    });
+    const result = { ...retestOf(['app'], ['app', 'counter']), impacts: { baseline: { version: 1, impact: impact(8000) }, before: { version: 1, impact: impact(8000) }, after: { version: 2, impact: impact(2000) } } };
+    shell.saved = projectWith([result]);
+    openStep('retest', <RetestRoute />);
+    expect(screen.getByRole('heading', { level: 3, name: 'Estimated households facing barriers' })).toBeInTheDocument();
+    expect(screen.getByText('8,000')).toBeInTheDocument();
+    expect(screen.getByText('2,000')).toBeInTheDocument();
+    expect(screen.getByText('4% of modelled households')).toBeInTheDocument();
+    expect(screen.getByText('6,000 fewer households are estimated to face a barrier (75% reduction).')).toBeInTheDocument();
+    expect(screen.getByText(/Modelled estimate, not a count: if the 10,000 synthetic OpenDOSM profiles reflect/)).toBeInTheDocument();
+    expect(screen.queryByText('From data')).not.toBeInTheDocument();
+  });
+
+  it('tabulates the version history and offers Fix remaining issues and Generate report', async () => {
+    const issue = { ...ISSUE, history: [{ version: 1, status: 'new' as const }, { version: 2, status: 'open' as const }] };
+    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])], { issues: [issue] });
+    const router = openStep('retest', <RetestRoute />);
+    const history = screen.getByRole('region', { name: 'Version history' });
+    const rows = within(history).getAllByRole('row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'VersionCritical openMedium openLow openRegressionsvs Version 1vs previous',
+      'V1100–Baseline–',
+      'V21001No changeNo change',
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: 'Fix remaining issues (1)' }));
+    expect(router.state.location.pathname).toBe('/projects/p1/issues');
+    expect(router.state.location.state).toEqual({ select: ['CZ-001'] });
+    await router.navigate('/projects/p1/retest');
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate report' }));
+    expect(router.state.location.pathname).toBe('/projects/p1/report');
   });
 
   it('looks for new issues on the retested version, then says what it found and what it cost', async () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     expect(startDiscovery).toHaveBeenCalledWith('p1', 2);
     const stream = openStream();
@@ -165,6 +202,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     const budget = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     openStream().send({ type: 'failed', message: budget, kind: 'budget' });
@@ -175,6 +213,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     const spent = { id: 'c7', purpose: 'discover', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.02, output: null, at: '' };
     shell.saved = { ...shell.saved, aiLog: [spent as Project['aiLog'][number]] };
