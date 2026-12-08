@@ -1,7 +1,7 @@
 import { fixJob, answerJob } from './features/issues/index.js';
 import { readUploadedPdf } from './features/policy/index.js';
 import { reportJob } from './features/reports/index.js';
-import { versionJob } from './features/revisions/index.js';
+import { amendJob, approveJob, versionJob } from './features/revisions/index.js';
 import { discoveryJob, runJob } from './features/testRuns/index.js';
 import { executeJob } from './services/durableJobs.js';
 import type { JobListener } from './services/jobService.js';
@@ -12,6 +12,7 @@ function decode<T>(work: (input: T, emit: JobListener, signal: AbortSignal) => P
 const commands = {
   answer: decode(answerJob), fix: decode(fixJob), pdf: decode(readUploadedPdf), report: decode(reportJob),
   version: decode(versionJob), discover: decode(discoveryJob), run: decode(runJob),
+  amend: decode(amendJob), approve: decode(approveJob),
 };
 
 export async function handler({ owner, id }: { owner: string; id: string }) {

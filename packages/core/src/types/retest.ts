@@ -1,5 +1,6 @@
 import type { Outcome } from './journey.js';
 import type { ImpactDelta } from './impact.js';
+import type { IssueOutcome, RetestImpacts } from './remediation.js';
 
 // Shapes for a retest: how each citizen's outcome moved between two policy versions.
 
@@ -15,4 +16,6 @@ export interface RetestResult {
   fromVersion: number; toVersion: number; transitions: Transition[]; newIssueKeys: string[]; counts: Record<TransitionKind, number>;
   decisions?: ChangeDecision[];                      // the latest one per citizen
   impactDelta?: ImpactDelta;
+  issueOutcomes?: IssueOutcome[];                    // each issue's evidence-based verdict; older retests have none
+  impacts?: RetestImpacts;                           // baseline, before and after population outcomes, same households
 }

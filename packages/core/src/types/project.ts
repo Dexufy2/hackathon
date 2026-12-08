@@ -5,12 +5,14 @@ import type { Issue } from './issue.js';
 import type { CoverageReport } from './coverage.js';
 import type { ImpactDelta, PopulationImpact } from './impact.js';
 import type { ChangeIntent, RetestResult } from './retest.js';
+import type { AmendmentDraft, VersionAmendment } from './remediation.js';
 
 // Shapes for a saved project: its policy versions, population, test runs, issues and AI log.
 
 export interface PolicyVersion {
   number: number; model: PolicyModel; confirmedAt?: string; intent?: ChangeIntent[]; intentNote?: string; editedClauseIds: ClauseId[];
   aiSuggested?: true;                                // an edit used the AI's stored fix word for word; officer-typed text never sets it
+  amendments?: VersionAmendment[];                   // made from an approved amendment draft: what each clause change addresses
 }
 
 export type Population = { mode: 'public'; states: StateCode[] } | { mode: 'private'; fileName: string; rowCount: number; mapping: Record<string, FactKey> };
@@ -43,4 +45,5 @@ export interface Project {
   // facts the AI was given, so a later change to the results shows the summary is out of date.
   report?: { markdown: string; at: string; summary?: string; recommendations?: string[]; factsHash?: string };
   fixSuggestions?: FixSuggestion[];                  // the latest one per issue
+  amendmentDraft?: AmendmentDraft;                   // the latest coordinated amendments, until a version is made from them
 }

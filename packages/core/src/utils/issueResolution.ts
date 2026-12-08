@@ -1,0 +1,106 @@
+import type { Issue, Severity } from '../types/issue.js';
+import type { PolicyModel } from '../types/policy.js';
+import type { RetestResult, Transition } from '../types/retest.js';
+import type { IssueOutcome, IssueVerdict, VerdictBasis } from '../types/remediation.js';
+
+// Evidence-based issue resolution: after a retest, each issue's verdict comes from what the replay showed, never from
+// a button. A confirmed blocking or unclear-rule issue is read from the transitions' issue keys (who hit its barrier
+// before and after), a wording issue from the new version's reading of its clause, and a "Needs your judgement" issue
+// stays unverified because rules cannot decide it. Fixed issues are then marked fixed in the register with history.
+
+export interface ResolveInput {
+  /** The issue register after the retest regrouped it. */
+  issues: Issue[];
+  /** The register before the retest, for the test citizens each issue was found with. */
+  previous: Issue[];
+  result: RetestResult;
+  /** The retested version's model, to read a wording issue's clause. */
+  model: PolicyModel;
+}
+
+export interface OutcomeSummary {
+  resolved: number;
+  remaining: number;
+  newIssues: number;
+  /** Test citizens who could claim before and can't now, less the ones the officer recorded as intended. */
+  regressions: number;
+  /** Remaining issues by severity. */
+  remainingBySeverity: Record<Severity, number>;
+}
+
+const OPEN_VERDICTS: readonly IssueVerdict[] = ['open', 'reopened', 'unverified', 'new', 'regression'];
+
+/** Says whether every test citizen the issue was found with was replayed in the retest. */
+function allReplayed(witnessIds: string[], replayed: Set<string>): boolean {
+  return witnessIds.length > 0 && witnessIds.every((id) => replayed.has(id));
+}
+
+/** Gives the verdict and its basis for a confirmed blocking or unclear-rule issue, from who hit its key. */
+function keyVerdict(before: Transition[], after: Transition[], replayed: Set<string>, previous?: Issue): [IssueVerdict, VerdictBasis] {
+  const newlyBroken = after.some((transition) => transition.before === 'route_open');
+  if (!previous) return newlyBroken ? ['regression', 'newly_broken'] : ['new', 'new_barrier'];
+  if (after.length > 0) {
+    if (previous.status === 'fixed') return ['reopened', 'barrier_returned'];
+    return before.length === 0 && newlyBroken ? ['regression', 'newly_broken'] : ['open', 'barrier_persists'];
+  }
+  if (previous.status === 'fixed') return ['fixed', 'still_fixed'];
+  // A barrier nobody hits counts as fixed only when it was seen in the version before, or every citizen it was found
+  // with was replayed; otherwise there isn't enough evidence.
+  return before.length > 0 || allReplayed(previous.witnessIds, replayed) ? ['fixed', 'barrier_gone'] : ['unverified', 'not_replayed'];
+}
+
+/** Works out one issue's verdict. */
+function outcomeOf(issue: Issue, input: ResolveInput, replayed: Set<string>): IssueOutcome {
+  const previous = input.previous.find((candidate) => candidate.id === issue.id);
+  const before = input.result.transitions.filter((transition) => transition.issueKeyBefore === issue.key);
+  const after = input.result.transitions.filter((transition) => transition.issueKeyAfter === issue.key);
+  const base = { issueId: issue.id, severity: issue.severity, witnessesBefore: before.length, witnessesAfter: after.length };
+  const wasFixed = previous?.status === 'fixed';
+  if (issue.type === 'judgement') {
+    return wasFixed ? { ...base, verdict: 'fixed', basis: 'still_fixed' } : { ...base, verdict: 'unverified', basis: 'needs_judgement' };
+  }
+  if (issue.kind === 'wording') {
+    const unclear = input.model.readings.find((reading) => reading.clauseId === issue.clauseId)?.status === 'unclear';
+    if (unclear) return { ...base, verdict: wasFixed ? 'reopened' : 'open', basis: 'still_unclear' };
+    return { ...base, verdict: 'fixed', basis: wasFixed ? 'still_fixed' : 'reads_clearly' };
+  }
+  const [verdict, basis] = keyVerdict(before, after, replayed, previous);
+  return { ...base, verdict, basis };
+}
+
+/** Gives every issue's evidence-based verdict after a retest, in register order. */
+export function resolveIssueOutcomes(input: ResolveInput): IssueOutcome[] {
+  const replayed = new Set(input.result.transitions.map((transition) => transition.citizenId));
+  return input.issues.map((issue) => outcomeOf(issue, input, replayed));
+}
+
+/** Marks each issue the evidence shows fixed as fixed in this version, adding a history entry; others stay as grouped. */
+export function applyIssueOutcomes(issues: Issue[], outcomes: IssueOutcome[], version: number): Issue[] {
+  const fixed = new Set(outcomes.filter((outcome) => outcome.verdict === 'fixed').map((outcome) => outcome.issueId));
+  return issues.map((issue) => {
+    if (!fixed.has(issue.id) || issue.status === 'fixed') return issue;
+    const last = issue.history.at(-1);
+    const history = last?.version === version && last.status === 'fixed' ? issue.history : [...issue.history, { version, status: 'fixed' as const }];
+    return { ...issue, status: 'fixed', history };
+  });
+}
+
+/** Counts the transitions that took a claim away and that the officer hasn't recorded as intended. */
+export function countRegressions(result: RetestResult): number {
+  const intended = new Set((result.decisions ?? []).filter((d) => d.decision === 'approve').map((d) => d.citizenId));
+  return result.transitions.filter((t) => t.kind === 'side_effect' && !intended.has(t.citizenId)).length;
+}
+
+/** Sums the verdicts into what the results scorecard shows. */
+export function summarizeOutcomes(outcomes: IssueOutcome[], result: RetestResult): OutcomeSummary {
+  const remainingBySeverity: Record<Severity, number> = { critical: 0, medium: 0, low: 0 };
+  let resolved = 0;
+  let newIssues = 0;
+  for (const outcome of outcomes) {
+    if (outcome.verdict === 'fixed' && outcome.basis !== 'still_fixed') resolved += 1;
+    if (outcome.verdict === 'new' || outcome.verdict === 'regression') newIssues += 1;
+    if (OPEN_VERDICTS.includes(outcome.verdict)) remainingBySeverity[outcome.severity] += 1;
+  }
+  const remaining = remainingBySeverity.critical + remainingBySeverity.medium + remainingBySeverity.low;
+  return { resolved, remaining, newIssues, regressions: countRegressions(result), remainingBySeverity };
+}

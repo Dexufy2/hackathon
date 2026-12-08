@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   fail, ok,
   type AiCall, type ChangeIntent, type Clause, type ClauseId, type PolicyModel, type PolicyVersion, type Project,
-  type ReadingChunk, type Result,
+  type ReadingChunk, type Result, type VersionAmendment,
 } from '@civic/core';
 import { rereadClauses } from '../../services/ai/policyReader.js';
 import { type JobListener } from '../../services/jobService.js';
@@ -16,8 +16,12 @@ import { assembleModel, byClauseOrder, cleanChunk, linkRules, uniqueRuleIds } fr
 
 export interface ClauseEdit { clauseId: ClauseId; newText: string }
 export interface VersionInput { edits: ClauseEdit[]; intents: ChangeIntent[]; note?: string; suggestionIssueId?: string }
+/** What a version made from an approved amendment draft records, and whether the draft is used up. */
+export interface VersionOrigin { amendments?: VersionAmendment[]; aiSuggested?: boolean; clearDraft?: boolean }
 
-const VERSION_JOB = 'version';
+export const VERSION_JOB = 'version';
+/** The approval job also makes a version, so neither may start while the other runs. */
+export const APPROVE_JOB = 'approve';
 const INTENTS = ['add_route', 'change_eligibility', 'clarify_wording'] as const satisfies readonly ChangeIntent[];
 const MAX_WORDING = 4000;
 const MAX_NOTE = 500;
@@ -76,7 +80,7 @@ export function readVersionInput(body: unknown): Result<VersionInput> {
 }
 
 /** Finds the version an edit starts from: the latest, which must be confirmed and hold every edited clause. */
-function checkEditable(project: Project, edits: ClauseEdit[]): Result<PolicyVersion> {
+export function checkEditable(project: Project, edits: ClauseEdit[]): Result<PolicyVersion> {
   const latest = project.versions.at(-1);
   if (!latest?.confirmedAt) return fail(NOT_CONFIRMED, 'conflict');
   const missing = edits.find((edit) => !latest.model.clauses.some((clause) => clause.id === edit.clauseId));
@@ -124,22 +128,25 @@ function usesSuggestion(project: Project, input: VersionInput): boolean {
 }
 
 /** Builds the new unconfirmed version: its model, what changed and why, and the AI label only when the AI's words were used. */
-function buildVersion(project: Project, input: VersionInput, read: Pick<PolicyVersion, 'number' | 'model'>): PolicyVersion {
+function buildVersion(project: Project, input: VersionInput, read: Pick<PolicyVersion, 'number' | 'model'>, origin: VersionOrigin = {}): PolicyVersion {
   const version: PolicyVersion = { ...read, intent: input.intents, editedClauseIds: input.edits.map((edit) => edit.clauseId) };
   if (input.note) version.intentNote = input.note;
-  if (usesSuggestion(project, input)) version.aiSuggested = true;
+  if (origin.aiSuggested || usesSuggestion(project, input)) version.aiSuggested = true;
+  if (origin.amendments && origin.amendments.length > 0) version.amendments = origin.amendments;
   return version;
 }
 
 /** Appends the new version to the project as it is now, unless its latest version is no longer the confirmed base. */
-function appendVersion(project: Project, base: number, version: PolicyVersion): Result<Project> {
+function appendVersion(project: Project, base: number, version: PolicyVersion, clearDraft = false): Result<Project> {
   const latest = project.versions.at(-1);
   if (latest?.number !== base || !latest.confirmedAt) return fail(CHANGED, 'conflict');
-  return ok({ ...project, versions: [...project.versions, version] });
+  const appended = { ...project, versions: [...project.versions, version] };
+  if (clearDraft) delete appended.amendmentDraft;
+  return ok(appended);
 }
 
 /** Makes a new unconfirmed version from the latest confirmed one by rereading only the edited clauses. */
-export async function createVersion(projectId: string, input: VersionInput, emit: JobListener): Promise<Result<PolicyVersion>> {
+export async function createVersion(projectId: string, input: VersionInput, emit: JobListener, origin: VersionOrigin = {}): Promise<Result<PolicyVersion>> {
   // A failed reread saves only its AI calls.
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
@@ -152,8 +159,8 @@ export async function createVersion(projectId: string, input: VersionInput, emit
   const logged = await appendAiCalls(projectId, calls); // spend is saved even when the reread fails
   if (!model.ok) return model;
   if (!logged.ok) return logged;
-  const version = buildVersion(loaded.data, input, { number: base.data.number + 1, model: model.data });
-  const saved = await updateProject(projectId, (project) => appendVersion(project, base.data.number, version));
+  const version = buildVersion(loaded.data, input, { number: base.data.number + 1, model: model.data }, origin);
+  const saved = await updateProject(projectId, (project) => appendVersion(project, base.data.number, version, origin.clearDraft));
   return saved.ok ? ok(version) : saved;
 }
 
@@ -173,6 +180,6 @@ export async function startVersion(projectId: string, body: unknown): Promise<Re
   const editable = checkEditable(loaded.data, input.data.edits);
   if (!editable.ok) return editable;
   // Checked after the last await, so two presses at once can never start two version jobs.
-  if (await runningJob(projectId, VERSION_JOB)) return fail(STILL_READING, 'conflict');
+  if (await runningJob(projectId, VERSION_JOB) || await runningJob(projectId, APPROVE_JOB)) return fail(STILL_READING, 'conflict');
   return queueWork(VERSION_JOB, projectId, { projectId, input: input.data }, versionJob);
 }
