@@ -294,6 +294,9 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The AI budget limit was reached before the simulation finished.');
     expect(screen.getByText(/Results from 1 completed round are kept below/)).toBeInTheDocument();
     expect(screen.getByText('Partially completed')).toBeInTheDocument();
+    expect(screen.queryByText(/No potential issues identified/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Testing stopped before it finished" })).toBeInTheDocument();
+    expect(screen.getByText(/Resume the run before relying on these results/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(onResume).toHaveBeenCalled();
     await userEvent.click(screen.getByRole('tab', { name: 'Run details' }));
