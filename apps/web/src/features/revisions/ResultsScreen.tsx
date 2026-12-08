@@ -47,10 +47,8 @@ export function ResultsScreen(props: ResultsScreenProps) {
 
       <ResolutionSummary summary={card.summary} outcomes={card.outcomes} issues={project.issues} version={result.toVersion} issueHref={issueHref} />
 
-      <Section title={resultsWords.regressionTitle}>
-        {card.summary.regressions === 0 && regressedIssues.length === 0 ? (
-          <p className="text-body text-ink">{resultsWords.regressionNone}</p>
-        ) : (
+      {(card.summary.regressions > 0 || regressedIssues.length > 0) && (
+        <Section title={resultsWords.regressionTitle}>
           <div className="grid gap-4">
             {card.summary.regressions > 0 && <p className="text-body text-ink">{resultsWords.regressionLead(card.summary.regressions)}</p>}
             <SideEffectBanner result={result} citizens={project.suite} onDecide={onDecide} />
@@ -67,8 +65,8 @@ export function ResultsScreen(props: ResultsScreenProps) {
               </ul>
             )}
           </div>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <VersionHistoryTable rows={versionHistory(project)} current={result.toVersion} />
 

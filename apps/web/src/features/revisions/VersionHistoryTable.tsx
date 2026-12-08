@@ -23,7 +23,6 @@ export function VersionHistoryTable({ rows, current }: VersionHistoryTableProps)
     <section aria-labelledby={headingId} className="rounded-panel border border-hairline bg-panel">
       <div className="border-b border-hairline px-5 py-4 design:px-6">
         <h2 id={headingId} className="text-section text-ink">{resultsWords.historyTitle}</h2>
-        <p className="mt-0.5 text-meta text-ink-muted">{resultsWords.historyCaption}</p>
       </div>
       <div className="overflow-x-auto">
         <table aria-labelledby={headingId} className="w-full border-collapse text-left font-num text-table tabular-nums">

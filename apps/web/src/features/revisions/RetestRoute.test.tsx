@@ -128,8 +128,8 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(within(resolution).getByText('Resolved').nextElementSibling).toHaveTextContent('1');
     const row = within(resolution).getByRole('link', { name: 'CZ-001' }).closest('tr')!;
     expect(within(row).getByText('Fixed')).toBeInTheDocument();
-    expect(within(row).getByText('The barrier no longer occurs in Version 2.')).toBeInTheDocument();
-    expect(screen.getByText('Nobody who could claim before loses the claim in this version.')).toBeInTheDocument();
+    expect(within(row).queryByText('The barrier no longer occurs in Version 2.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nobody who could claim before loses the claim in this version.')).not.toBeInTheDocument();
   });
 
   it('compares test citizens facing barriers before and after on the same citizens when no population estimate exists', () => {

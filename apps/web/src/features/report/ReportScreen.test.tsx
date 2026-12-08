@@ -68,7 +68,7 @@ describe('ReportScreen', () => {
   it('shows the nine sections in order, with the bodies, lists and tables the API gave', () => {
     render(<ReportScreen report={WRITTEN} projectName="SKAS 2026" versionNumber={2} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026' })).toBeInTheDocument();
-    expect(screen.getByText('9 sections')).toBeInTheDocument();
+    expect(screen.queryByText('9 sections')).not.toBeInTheDocument();
     const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(titles).toEqual(NINE.map((section, index) => `${index + 1} ${section.title}`));
     expect(screen.getByText('Add a counter route to clause 10.')).toBeInTheDocument();

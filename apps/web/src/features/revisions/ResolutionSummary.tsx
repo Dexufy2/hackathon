@@ -92,7 +92,7 @@ export function ResolutionSummary({ summary, outcomes, issues, version, issueHre
                   </td>
                   <td className="px-3 py-3"><VerdictTag verdict={outcome.verdict} /></td>
                   <td className="px-5 py-3 text-table text-ink design:px-6">
-                    {basisWords[outcome.basis](version)}
+                    {outcome.basis !== 'barrier_persists' && outcome.basis !== 'barrier_gone' && basisWords[outcome.basis](version)}
                     {(outcome.witnessesBefore > 0 || outcome.witnessesAfter > 0) && (
                       <span className="mt-0.5 block font-num text-meta text-ink-muted tabular-nums">
                         {resultsWords.witnessMove(outcome.witnessesBefore, outcome.witnessesAfter)}

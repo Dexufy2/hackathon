@@ -53,7 +53,6 @@ export function AmendmentReview(props: AmendmentReviewProps) {
       <header className="grid gap-1.5">
         <h2 id={headingId} className="text-section text-ink tabular-nums">{reviewWords.versionLine(draft.baseVersion, next)}</h2>
         <p className="text-body font-semibold text-ink tabular-nums">{reviewWords.summary(draft.amendments.length, addressed.size)}</p>
-        <p className="text-body text-ink-muted">{reviewWords.lead}</p>
       </header>
 
       {draft.unaddressedIssueIds.length > 0 && <Banner tone="info" title={reviewWords.unaddressed(draft.unaddressedIssueIds)} />}
