@@ -51,12 +51,7 @@ export function IssueWitnesses({ issue, witnesses, selectedId, onSelect, clauseT
       header={
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2.5">
-              <h2 id={headingId} className="text-title text-ink">{issuesWords.whoThisAffects}</h2>
-              <span className="rounded-tag bg-subtle px-2 py-0.5 font-num text-caption tabular-nums text-ink-muted">
-                {witnesses.length}
-              </span>
-            </div>
+            <h2 id={headingId} className="text-title text-ink">{issuesWords.whoThisAffects}</h2>
             <p className="mt-1 text-meta text-ink-muted">
               {issuesWords.witnessCount(witnesses.length, sharedBlockedClause(issue, witnesses))}
             </p>

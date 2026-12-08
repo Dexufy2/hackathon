@@ -8,6 +8,7 @@ import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { deleteProject } from '@services/projectApi';
 import { stepNames, stepOrder } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { SAMPLE_POLICIES, samplePolicyThumbnailUrl } from './samplePolicies';
 import { policiesByModified } from './policyCheckSearch';
 import type { TestListStatus, TestRow } from './useTestList';
 
@@ -78,13 +79,16 @@ function Progress({ row, compact = false }: { row: TestRow; compact?: boolean })
 
 function FeaturedPolicy({ row }: { row: TestRow }) {
   const facts = row.facts?.dashboard;
+  const sample = SAMPLE_POLICIES.find((policy) => policy.fileName === row.facts?.pdfName);
   const open = row.facts?.openIssues ?? 0;
   const critical = facts?.critical ?? 0;
   return (
     <div className={surface}>
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-6 px-6 py-6">
         <div className="grid h-26 place-items-center rounded-lg border border-hairline bg-subtle text-signboard" title={row.facts?.pdfName}>
-          <FileText aria-hidden="true" className="size-8" strokeWidth={1.4} />
+          {sample ? (
+            <img src={samplePolicyThumbnailUrl(sample)} alt="First-page document preview" width={61} height={86} className="h-[86px] w-[61px] rounded-sm border border-hairline object-contain" />
+          ) : <FileText aria-hidden="true" className="size-8" strokeWidth={1.4} />}
         </div>
         <div className="min-w-0">
           {row.lastOpened && <p className="mb-1 text-meta text-ink-muted">Last opened <time dateTime={row.lastOpened}>{readableDay(row.lastOpened).toLowerCase()}</time></p>}

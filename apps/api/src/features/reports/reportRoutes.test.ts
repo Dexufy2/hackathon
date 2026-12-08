@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, compareVersions, fixtureCitizens, fixtureModel, ok, runJourney, strSara,
   type Citizen, type Fact, type ImpactDelta, type Issue, type PolicyModel, type PolicyVersion, type Population,
   type PopulationImpact, type Project, type Run, type Transition,
 } from '@civic/core';
@@ -232,12 +232,12 @@ describe('GET /api/projects/:id/report', () => {
     });
   });
 
-  it('lists the issues most severe first, with their counts', async () => {
+  it('lists the issues most severe first, with their counts, calling an issue New only in the version that found it', async () => {
     const section = sectionOf(await getReport((await makeTestedProject()).id), 'Issues by severity');
     expect(section.body).toBe('3 issues: 1 critical, 1 medium, 1 low. 1 is fixed.');
     expect(section.table?.rows).toEqual([
       ['CZ-001', 'Critical', 'Clause 10', 'No way to complete acknowledge without the app or a counter', 'Open', '1'],
-      ['CZ-003', 'Medium', 'Clause 10', "Clause 10 can't decide this case: app access unknown (Needs your judgement)", 'New', '1'],
+      ['CZ-003', 'Medium', 'Clause 10', "Clause 10 can't decide this case: app access unknown (Needs your judgement)", 'Open', '1'],
       ['CZ-002', 'Low', 'Clause 4', 'Clause 4 wording is unclear', 'Fixed', '0'],
     ]);
   });
@@ -274,13 +274,28 @@ describe('GET /api/projects/:id/report', () => {
       ],
       rows: [['V1 to V2', '1', '1', '2', '1', '2', '0', '0', '1']],
     });
-    expect(section.list).toEqual(['V1 to V2: 1 marked as intended, 1 asked to undo, 1 waiting for your decision.']);
+    expect(section.list).toEqual(['V1 to V2: nothing got worse.', 'V1 to V2: 1 marked as intended, 1 asked to undo, 1 waiting for your decision.']);
   });
 
   it('counts a real retest of the tested project', async () => {
     const section = sectionOf(await getReport((await makeTestedProject()).id), 'Changes and retest results');
     expect(section.table?.rows).toEqual([['V1 to V2', '1', '1', '0', '0', '2', '3', '0', '0']]);
-    expect(section).not.toHaveProperty('list');
+    expect(section.list).toEqual(['V1 to V2: nothing got worse.']);
+  });
+
+  it('says what a retest made worse from the shared fact, here and in the AI facts, never that nothing did', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+    const retest = { fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts, ...strSara.retestV2 };
+    const project = await makeTestedProject({ retests: [retest] });
+    const section = sectionOf(await getReport(project.id), 'Changes and retest results');
+    expect(section.list?.[0]).toBe('V1 to V2: CZ-002 got worse; an estimated 279,489 more households now face a barrier.');
+    expect(section.list?.join(' ')).not.toMatch(/nothing got worse|no regressions/i);
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(factsSent(sent[0]).retests[0]?.gotWorse).toEqual({
+      issues: ['CZ-002'], citizensWhoLostTheirClaim: 0, moreBlockedHouseholds: 279489, fewerEligibleHouseholds: 0,
+    });
   });
 
   it('counts a move such as Unknown to Blocked as Other change, never No change, here and in the AI facts', async () => {
@@ -488,6 +503,34 @@ describe('the report prompt', () => {
       ],
     };
   }
+
+  it('asks for the report in English even when the policy is written in Bahasa Melayu', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const malay = (model: PolicyModel): PolicyModel => ({
+      ...model,
+      clauses: model.clauses.map((clause) => ({ ...clause, text: 'Pemohon hendaklah warganegara Malaysia dan pendapatan isi rumah bulanan tidak melebihi RM2,500.' })),
+    });
+    const versions = twoVersions().map((version) => ({ ...version, model: malay(version.model) }));
+    const project = await makeTestedProject({ versions });
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const system = sent[0]?.system?.[0]?.text ?? '';
+    const prompt = sent[0]?.messages?.[0]?.content?.[0]?.text ?? '';
+    expect(system).toContain('formal English');
+    expect(system).not.toContain('Bahasa Melayu');
+    expect(prompt.endsWith('Write the summary and recommendations in formal English, using only numbers present in the facts.')).toBe(true);
+    expect(factsSent(sent[0])).not.toHaveProperty('language');
+  });
+
+  it('calls an issue New only in the version that found it', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const fresh = makeIssue({ id: 'CZ-004', key: 'fresh', firstSeenVersion: 2, status: 'new', history: [{ version: 2, status: 'new' }] });
+    const project = await makeTestedProject({ issues: [...threeIssues(), fresh] });
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const facts = factsSent(sent[0]);
+    expect(facts.issues.map((issue) => [issue.id, issue.status])).toEqual([['CZ-001', 'Open'], ['CZ-004', 'New'], ['CZ-003', 'Open'], ['CZ-002', 'Fixed']]);
+  });
 
   it('gives the limits of a private list: real figures under made-up names, never synthetic, and no DOSM line', async () => {
     const sent: ConverseCommandInput[] = [];

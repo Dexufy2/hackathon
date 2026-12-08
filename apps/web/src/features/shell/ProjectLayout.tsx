@@ -16,6 +16,7 @@ import { railAccount } from '@hooks/railAccount';
 import { policyPillOf } from './topBarFacts';
 import { useCurrentStep } from './useCurrentStep';
 import { useTopBarSlots } from './useTopBarSlots';
+import { readableName } from '@utils/readableName';
 
 // The frame of an open project (assessment mode): loads it, works out the rail (Back to Workspace, the policy check's
 // name and its seven steps), and hands the screen the project, the step states and
@@ -54,7 +55,7 @@ export function ProjectLayout() {
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
       // Steps 1 and 2 are titled by their job, and Step 3 by what its simulation is doing; the rail keeps the step names.
       title={screenTitle ?? PAGE_TITLES[current] ?? stepNames[current]}
-      status={statusLine ?? project?.name}
+      status={statusLine ?? (project ? readableName(project.name) : undefined)}
       policy={policyPillOf(project)}
       account={railAccount()}
       revealKey={`${projectId ?? ''}/${current}`}

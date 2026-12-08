@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { fixRetested } from '@civic/core';
+import { Navigate, Outlet, useNavigate, useParams } from 'react-router';
 import { issuesWords } from '@constants/copy';
+import type { ListedIssue } from '@domain/issues';
 import { REPORT_UNTESTED_SECTION } from '@constants/reportSections';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { IssuesScreen } from './IssuesScreen';
@@ -12,8 +14,9 @@ import { useIssueList } from './useIssueData';
 // (issues/:issueId, IssueDetailRoute) drawn in this route's <Outlet> beside it. The Outlet hands the project shell's
 // context on, so the detail can reach the project, and the list goes down beside it through IssueListContext, so it is
 // fetched once. Opening an issue keeps this list mounted, with its filters, scroll and focus. With no issue in the
-// address, the first (most severe) one opens, so the address can always be shared. A batch fix opens Refine with the
-// chosen issue ids in the location state ({ amend }), and Results' "Fix remaining issues" arrives with { select }.
+// address, the first (most severe) one the list shows opens, never a fixed one the list hides, so the address can
+// always be shared. The batch fix opens Refine with the open issue ids in the location state ({ amend }); once a fix
+// has been retested it is hidden, since the fix loop goes on to Report (A1).
 
 /** Loads the issues, fills the top bar's status line, and draws the list beside the open issue. */
 export function IssuesRoute() {
@@ -21,8 +24,6 @@ export function IssuesRoute() {
   const { project, steps, setStatusLine } = outlet;
   const { issueId } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [preselect] = useState(() => preselectOf(location.state));
   const locked = steps.issues === 'locked';
   const loaded = useIssueList(project.id, !locked);
   const issues = loaded?.ok ? loaded.data.issues : undefined;
@@ -40,8 +41,9 @@ export function IssuesRoute() {
         <Outlet context={outlet} />
       </IssueListContext>
     );
-  } else if (issues?.[0]) {
-    detail = <Navigate to={encodeURIComponent(issues[0].id)} replace />;
+  } else {
+    const first = issues && firstShownIssue(issues);
+    if (first) detail = <Navigate to={encodeURIComponent(first.id)} replace />;
   }
 
   return (
@@ -53,16 +55,15 @@ export function IssuesRoute() {
       citizensInTest={citizensInTest}
       onOpenUntested={() => navigate(`/projects/${encodeURIComponent(project.id)}/report?section=${REPORT_UNTESTED_SECTION}`)}
       onReload={() => window.location.reload()}
-      onFix={(issueIds) => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`, { state: { amend: issueIds } })}
-      preselect={preselect}
+      onFix={fixRetested(project) ? undefined : (issueIds) => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`, { state: { amend: issueIds } })}
     >
       {detail}
     </IssuesScreen>
   );
 }
 
-/** Reads the issue ids Results asked to start selected, from the location state ({ select: [...] }). */
-function preselectOf(state: unknown): string[] | undefined {
-  const select = (state as { select?: unknown } | null)?.select;
-  return Array.isArray(select) ? select.filter((id): id is string => typeof id === 'string') : undefined;
+/** The issue to open when none is asked for: the first one the list shows (fixed ones sit out); none when every issue
+ * is fixed, so the list's empty state shows on its own. */
+function firstShownIssue(issues: readonly ListedIssue[]): ListedIssue | undefined {
+  return issues.find((issue) => issue.status !== 'fixed');
 }

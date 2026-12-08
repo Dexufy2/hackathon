@@ -1,5 +1,5 @@
 import type { Condition, PolicyRule } from '@civic/core';
-import { factValueWords, householdTypeWords, ruleFactWords, ruleWords } from '@constants/copy';
+import { citizenshipWords, factValueWords, householdTypeWords, ruleFactWords, ruleWords, stateNames } from '@constants/copy';
 
 // One extracted rule as the rows of a compact key-value table: exactly the fields core's PolicyRule carries for its
 // kind, and nothing else, so the officer checks what the test run will really use. Pure.
@@ -11,11 +11,11 @@ export interface RuleFact {
   numeric?: boolean;
 }
 
-/** Writes one condition's value, such as "RM5,000 or less", "21 or more" or "Married or Widowed". */
+/** Writes one condition's value, such as "RM5,000 or less", "21 or more", "Married or Widowed" or "Sabah or Sarawak". */
 function conditionValue(condition: Condition): string {
-  if (condition.field === 'householdType') {
-    return condition.values.map((type) => householdTypeWords[type]).join(` ${ruleWords.or} `);
-  }
+  if (condition.field === 'householdType') return condition.values.map((type) => householdTypeWords[type]).join(` ${ruleWords.or} `);
+  if (condition.field === 'citizenship') return condition.values.map((value) => citizenshipWords[value]).join(` ${ruleWords.or} `);
+  if (condition.field === 'state') return condition.values.map((code) => stateNames[code]).join(` ${ruleWords.or} `);
   const digits = condition.value.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const value = condition.field === 'householdIncome' ? `${factValueWords.ringgit}${digits}` : digits;
   const words = ruleWords.limits[condition.op](value);
@@ -34,10 +34,11 @@ export function ruleFacts(rule: PolicyRule): RuleFact[] {
     case 'eligibility':
       return [
         { label: ruleFactWords.category, value: rule.category },
+        ...(rule.requiredForAll ? [{ label: ruleFactWords.appliesTo, value: ruleFactWords.everyone }] : []),
         ...rule.conditions.map((condition) => ({
           label: ruleFactWords.fields[condition.field],
           value: conditionValue(condition),
-          numeric: condition.field !== 'householdType',
+          numeric: condition.op !== 'in',
         })),
       ];
     case 'list_required':

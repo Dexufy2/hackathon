@@ -4,6 +4,7 @@ import type { Clause, ClauseReading, PolicyRule, Question } from '@civic/core';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { prepareWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { readingText } from '@utils/readingText';
 import { answerToSave, shownKind, shownText, type AnswerKind, type PendingAnswer, type QuestionAnswer } from './pendingAnswers';
 import { ruleLine } from './ruleLines';
 
@@ -93,7 +94,7 @@ export function ClarificationCard({ ref, ...props }: ClarificationCardProps) {
         <legend className="mb-2.5 text-table font-semibold text-ink">{prepareWords.decision}</legend>
         {question.proposedReading && (
           <Choice name={question.id} value="confirm" checked={kind === 'confirm'} onChoose={choose} title={prepareWords.acceptProposed}>
-            <span className="text-ink">{question.proposedReading}</span>
+            <span className="text-ink">{readingText(question.proposedReading)}</span>
           </Choice>
         )}
         <Choice name={question.id} value="clarify" checked={kind === 'clarify'} onChoose={choose} title={prepareWords.writeOwn}>

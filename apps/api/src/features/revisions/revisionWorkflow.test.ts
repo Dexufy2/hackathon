@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   computeImpactDelta, fail, fixtureCitizens, fixtureModel, generateStratifiedCitizens, groupIssues, ok, runJourney,
-  runStatisticalMicrosimulation,
+  runStatisticalMicrosimulation, skasRun,
   type AiCall, type Channel, type ChangeIntent, type Citizen, type Clause, type FixSuggestion, type Issue, type PolicyModel,
   type PolicyVersion, type Project, type ReadingChunk,
 } from '@civic/core';
@@ -376,6 +376,37 @@ describe('the new version', () => {
     expect(await second.json()).toEqual({ error: 'A new version is already being read. Wait for it to finish.' });
     release();
     expect((await eventsOf(first.jobId)).at(-1)).toEqual({ type: 'done', data: { version: 2 } });
+  });
+});
+
+describe('the SKAS sample run, reread after its amendment', () => {
+  /** Saves a project whose confirmed version 1 is the run's first reading. */
+  async function skasProject(): Promise<Project> {
+    const created = await store.createProject('SKAS sample run');
+    if (!created.ok) throw new Error(created.error);
+    const readings = skasRun.clausesV1.map((clause) => {
+      const ruleIds = skasRun.rulesV1.filter((rule) => rule.clauseId === clause.id).map((rule) => rule.id);
+      return { clauseId: clause.id, status: ruleIds.length > 0 ? 'rule' as const : 'no_rule' as const, plainSummary: `Clause ${clause.id}.`, quotes: [], ruleIds };
+    });
+    const model: PolicyModel = { family: 'household_cash_aid', clauses: skasRun.clausesV1, readings, rules: skasRun.rulesV1, questions: [] };
+    const project: Project = { ...created.data, versions: [{ number: 1, model, editedClauseIds: [], confirmedAt: CONFIRMED_AT }] };
+    await store.saveProject(project);
+    return project;
+  }
+
+  it('drops the counter-only redeem step and the agent channel no words support, and asks how people redeem', async () => {
+    mockReread.mockImplementation(async () => ok({ data: skasRun.rereadV2, call: fakeCall() }));
+    const project = await skasProject();
+    const edits = skasRun.clausesV2.filter((clause) => clause.id === '4' || clause.id === '5').map((clause) => ({ clauseId: clause.id, newText: clause.text }));
+    const made = await createVersion(project.id, { edits, intents: ADD_ROUTE }, noop);
+    if (!made.ok) throw new Error(made.error);
+    const { rules, readings, questions } = made.data.model;
+    expect(rules.filter((rule) => rule.clauseId === '4').map((rule) => rule.id)).toEqual(['R4a', 'R4c']);
+    expect(rules.find((rule) => rule.id === 'R4a')).toMatchObject({ channels: ['app', 'counter'], proxyAllowed: 'unknown' });
+    expect(readings.find((reading) => reading.clauseId === '4')?.status).toBe('unclear');
+    expect(questions.map((question) => question.text)).toContain(
+      "Clause 4 doesn't say how people can redeem. Which ways does it allow: the app, a counter, phone, or someone acting for them?",
+    );
   });
 });
 

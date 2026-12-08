@@ -14,7 +14,7 @@ import { reviewWords } from './revisionsCopy';
 // Version N → Version N+1 · Draft and how many amendments address how many issues. Every amendment starts included with
 // the AI's wording; the officer may leave one out or edit its wording. There are no intent boxes, clause pickers or
 // separate save and retest buttons: the single "Approve Version N+1 & retest" saves the version and starts the
-// verification at once. Writing amendments by hand stays one quiet link away.
+// verification at once. The bar beside it offers only Back to issues.
 
 interface AmendmentReviewProps {
   draft: AmendmentDraft;
@@ -23,8 +23,6 @@ interface AmendmentReviewProps {
   issues: Issue[];
   issueHref: (issueId: string) => string;
   issuesHref: string;
-  /** The per-issue editor, for writing amendments by hand. */
-  manualHref?: string;
   onApprove: (input: ApproveInput) => void;
   /** Why the last approval didn't start. */
   error?: string;
@@ -33,7 +31,7 @@ interface AmendmentReviewProps {
 
 /** Shows the draft's review cards and the one button that approves and retests them. */
 export function AmendmentReview(props: AmendmentReviewProps) {
-  const { draft, clauses, issues, issueHref, issuesHref, manualHref, onApprove, error, busy = false } = props;
+  const { draft, clauses, issues, issueHref, issuesHref, onApprove, error, busy = false } = props;
   const headingId = useId();
   const [choices, setChoices] = useState<Record<string, AmendmentChoice>>(() =>
     Object.fromEntries(draft.amendments.map((amendment) => [amendment.clauseId, { included: true, text: amendment.newText }])),
@@ -53,7 +51,6 @@ export function AmendmentReview(props: AmendmentReviewProps) {
       <header className="grid gap-1.5">
         <h2 id={headingId} className="text-section text-ink tabular-nums">{reviewWords.versionLine(draft.baseVersion, next)}</h2>
         <p className="text-body font-semibold text-ink tabular-nums">{reviewWords.summary(draft.amendments.length, addressed.size)}</p>
-        <p className="text-body text-ink-muted">{reviewWords.lead}</p>
       </header>
 
       {draft.unaddressedIssueIds.length > 0 && <Banner tone="info" title={reviewWords.unaddressed(draft.unaddressedIssueIds)} />}
@@ -80,7 +77,6 @@ export function AmendmentReview(props: AmendmentReviewProps) {
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Link to={issuesHref} className="text-meta font-semibold text-signboard underline underline-offset-3">{reviewWords.backToIssues}</Link>
-            {manualHref && <Link to={manualHref} className="text-meta font-semibold text-signboard underline underline-offset-3">{reviewWords.manual}</Link>}
             <Button
               size="lg"
               className="h-11 px-5 text-body"

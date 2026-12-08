@@ -1,0 +1,90 @@
+/* Page 01 of How it works. Scoped to the pe- classes this page's components use; nothing here reaches another page.
+
+   Display figures (13, 10,000, 16/16, 100) use the platform sans. Both app faces draw a slashed zero, which reads as
+   code at display size. Trimming the line box to the cap height lets each figure sit on its caption without the
+   em box's empty space. */
+.pe-figure {
+  font-family: system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-box: trim-both cap alphabetic;
+}
+
+/* An interaction pulse stays hidden unless it is running, so reduced motion never shows it. */
+.pe-pulse {
+  opacity: 0;
+}
+
+@keyframes pe-rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes pe-fade {
+  from { opacity: 0; }
+}
+@keyframes pe-draw {
+  from { stroke-dashoffset: 1; }
+}
+@keyframes pe-wipe {
+  from { transform: scaleX(0); }
+}
+@keyframes pe-turn-in {
+  from { opacity: 0; transform: rotate(-30deg); }
+}
+@keyframes pe-core {
+  from { opacity: 0; transform: scale(0.7); }
+}
+@keyframes pe-pulse {
+  from { opacity: 1; stroke-dashoffset: 0.14; }
+  to { opacity: 1; stroke-dashoffset: -1; }
+}
+
+/* The entrance, about two seconds (populationEntrance.ts has the schedule). Each part waits for its --pe-delay. */
+@media (prefers-reduced-motion: no-preference) {
+  .pe-rise {
+    animation: pe-rise 460ms cubic-bezier(0.25, 1, 0.5, 1) var(--pe-delay, 0ms) both;
+  }
+  .pe-fade {
+    animation: pe-fade 420ms ease-out var(--pe-delay, 0ms) both;
+  }
+  .pe-draw {
+    stroke-dasharray: 1;
+    animation: pe-draw 520ms cubic-bezier(0.33, 1, 0.68, 1) var(--pe-delay, 0ms) both;
+  }
+  .pe-wipe {
+    transform-box: fill-box;
+    transform-origin: 0 50%;
+    animation: pe-wipe 500ms cubic-bezier(0.5, 0, 0.2, 1) var(--pe-delay, 0ms) both;
+  }
+  .pe-turn-in {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    animation: pe-turn-in 600ms cubic-bezier(0.25, 1, 0.5, 1) var(--pe-delay, 0ms) both;
+  }
+  .pe-core {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: pe-core 420ms cubic-bezier(0.25, 1, 0.5, 1) var(--pe-delay, 0ms) both;
+  }
+  .pe-pulse {
+    stroke-dasharray: 0.14 1;
+    animation: pe-pulse 620ms cubic-bezier(0.45, 0, 0.55, 1) var(--pe-delay, 0ms) none;
+  }
+}
+
+/* A tall screen (1440 x 900): the domains take a step up, so the diagram fills the height as the reference does. */
+@media (min-height: 860px) {
+  .pe-section {
+    --pe-pill: clamp(1.75rem, 3.3vh, 2rem);
+    --pe-gap: clamp(0.5rem, 1vh, 0.625rem);
+  }
+}
+
+/* A short laptop screen (1280 x 720): the domains and the engine tighten so the page keeps to one screen. */
+@media (max-height: 740px) {
+  .pe-section {
+    --pe-pill: 1.3125rem;
+    --pe-gap: 0.25rem;
+  }
+}

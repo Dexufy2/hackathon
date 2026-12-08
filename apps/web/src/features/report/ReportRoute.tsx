@@ -5,6 +5,7 @@ import { ReportScreen } from './ReportScreen';
 import { latestConfirmedNumber, statusLineOf } from './reportFormat';
 import { useReport } from './useReport';
 import { useSummaryJob } from './useSummaryJob';
+import { readableName } from '@utils/readableName';
 
 // The Report step's route element: reads the open project from the shell, loads the report, runs the summary job, and
 // refreshes the report and project when the job ends.
@@ -36,7 +37,7 @@ function ProjectReport() {
   return (
     <ReportScreen
       report={report ?? undefined}
-      projectName={project.name}
+      projectName={readableName(project.name)}
       versionNumber={latestConfirmedNumber(project)}
       locked={locked}
       loadError={error}

@@ -13,7 +13,7 @@ export interface SamplePolicy {
   reach: SampleReach;
   /** The reach tag, as in "State · Sarawak". */
   reachLabel: string;
-  issuer: string;
+  shortName: string;
   summary: string;
   pages: number;
 }
@@ -24,8 +24,8 @@ export const SAMPLE_POLICIES: readonly SamplePolicy[] = [
     title: 'Sarawak Basic Necessities Contribution Policy (SKAS)',
     fileName: 'Sarawak_Basic_Necessities_Contribution_Policy__SKAS_.pdf',
     reach: 'state',
-    reachLabel: 'State \u00b7 Sarawak',
-    issuer: 'UPEN Sarawak',
+    reachLabel: 'Sarawak',
+    shortName: 'SKAS',
     summary: 'Cashless SPay Global vouchers for Sarawakians with MyKad \u201cK\u201d status and an STR 2026 record.',
     pages: 3,
   },
@@ -34,8 +34,8 @@ export const SAMPLE_POLICIES: readonly SamplePolicy[] = [
     title: 'Peninsular Malaysia Targeted Diesel Subsidy Policy (BUDI MADANI)',
     fileName: 'Peninsular_Malaysia_Targeted_Diesel_Subsidy_Policy__BUDI_MADANI_.pdf',
     reach: 'peninsular',
-    reachLabel: 'Peninsular Malaysia only',
-    issuer: 'Ministry of Finance',
+    reachLabel: 'Peninsular Malaysia',
+    shortName: 'BUDI MADANI',
     summary: 'Targeted diesel relief across the Individu, Agri-Komoditi and SKDS tracks. Excludes Sabah, Sarawak and Labuan.',
     pages: 3,
   },
@@ -44,8 +44,8 @@ export const SAMPLE_POLICIES: readonly SamplePolicy[] = [
     title: 'National Targeted Cost-of-Living Aid Policy (STR & SARA)',
     fileName: 'National_Targeted_Cost-of-Living_Aid_Policy__STR___SARA_.pdf',
     reach: 'national',
-    reachLabel: 'National \u00b7 Whole Malaysia',
-    issuer: 'Ministry of Finance',
+    reachLabel: 'Whole Malaysia',
+    shortName: 'STR & SARA',
     summary: 'Nationwide tiered STR cash transfers and SARA MyKad cashless aid for eKasih households.',
     pages: 3,
   },
@@ -54,4 +54,9 @@ export const SAMPLE_POLICIES: readonly SamplePolicy[] = [
 /** The address the bundled PDF is served at, under the app's base path. */
 export function samplePolicyUrl(sample: SamplePolicy): string {
   return `${import.meta.env.BASE_URL}samples/${encodeURIComponent(sample.fileName)}`;
+}
+
+/** First-page image rendered from the bundled policy PDF. */
+export function samplePolicyThumbnailUrl(sample: SamplePolicy): string {
+  return samplePolicyUrl(sample).replace(/\.pdf$/, '.png');
 }

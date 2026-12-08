@@ -56,7 +56,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
     <section aria-labelledby={`${base}-title`} className="min-w-0">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-hairline">
         <div className="grid min-w-0 max-w-full gap-1.5">
-          <h2 id={`${base}-title`} className="text-title text-ink">{prepareWords.understood}</h2>
+          <h2 id={`${base}-title`} className="sr-only">{prepareWords.understood}</h2>
           <ReviewTabs label={prepareWords.tabsLabel} tabs={tabs} selected={view.tab} onSelect={view.setTab} idOf={idOf} />
         </div>
         {!view.documentShown && (

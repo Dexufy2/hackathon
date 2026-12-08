@@ -40,7 +40,6 @@ export function PopulationScreen({ locked, onOpenPrepare, mode, onModeChange, pl
   const placeNames = places.selected.length > 0 ? w.placeList(places.selected.map((code) => stateNames[code])) : null;
   return (
     <div className="flex flex-col gap-gutter">
-      <p className="max-w-policy text-body text-ink-muted">{w.pageLead}</p>
       <ModeChoice mode={mode} consequence={switchConsequence(mode, places, ownList)} onChange={onModeChange} />
       {mode === 'public' && <PolicyScopeBanner scope={places.scope} selected={places.selected} onSelect={places.onChange} />}
       <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.95fr)_minmax(300px,340px)] design:grid-cols-[minmax(0,1fr)_380px]">

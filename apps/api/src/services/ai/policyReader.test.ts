@@ -44,7 +44,7 @@ describe('readClauses', () => {
     const r = await readClauses(CHUNK, { title: 'SKAS 2026', definitions: DEFINITIONS });
     expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] } } });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
-    expect(input.modelId).toBe(config.models.fast);
+    expect(input.modelId).toBe(config.models.reading);
     expect(input.inferenceConfig).toEqual({ maxTokens: 8192 });
 
     // Verify Bedrock prompt caching cachePoints on system, tool schema, and static context prefix
@@ -67,6 +67,14 @@ describe('readClauses', () => {
     expect(system).toMatch(/Bahasa Melayu/i);
     expect(system).toMatch(/plain English/i);
     expect(system).toMatch(/original language/i);
+    // How to read who is covered: one rule for everyone, household types, variants and exclusions as not modelled.
+    expect(system).toMatch(/ONE eligibility rule with requiredForAll true/);
+    expect(system).toMatch(/must have a householdType condition/);
+    expect(system).toMatch(/Never make such a variant its own category/);
+    expect(system).toMatch(/always go in notModelled/);
+    expect(system).toMatch(/Never ask a question the clause's own words already answer/);
+    expect(system).toMatch(/Peninsular Malaysia \(Semenanjung\) is JHR KDH/);
+    expect(system).toMatch(/quote one cell at a time/);
   });
 
   it('reports a failed but billed attempt through onSpend', async () => {
@@ -105,7 +113,7 @@ describe('applyAnswers', () => {
     expect(r.data.data.rules.map((rule) => [rule.id, rule.source])).toEqual([['R10', 'officer'], ['R4', 'document']]);
     expect(r.data.data.readings.map((reading) => reading.clauseId)).toEqual(['10']);
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
-    expect(input.modelId).toBe(config.models.fast);
+    expect(input.modelId).toBe(config.models.reading);
     expect(input.inferenceConfig).toEqual({ maxTokens: 3500 });
     expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
     expect(input.toolConfig?.tools?.[1]).toEqual({ cachePoint: { type: 'default' } });
@@ -143,7 +151,7 @@ describe('rereadClauses', () => {
     const r = await rereadClauses(model, edited);
     expect(r).toMatchObject({ ok: true, data: { data: { readings: [], rules: [], questions: [] }, call: { purpose: 'policy rereading' } } });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
-    expect(input.modelId).toBe(config.models.fast);
+    expect(input.modelId).toBe(config.models.reading);
     expect(input.inferenceConfig).toEqual({ maxTokens: 8192 });
     expect(input.system?.[1]).toEqual({ cachePoint: { type: 'default' } });
     expect(input.messages?.[0]?.content?.[1]).toEqual({ cachePoint: { type: 'default' } });

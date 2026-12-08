@@ -7,9 +7,11 @@ export type ReadingCheck = {
   isComplete: boolean;
 };
 
-/** Lowercases text and collapses runs of whitespace into single spaces. */
+/** Lowercases text, writes curly quotes and long dashes as plain ones, and collapses runs of whitespace into single
+ * spaces: a PDF's “K” and the AI's "K" are the same words. */
 function normalise(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, ' ').trim();
+  return text.toLowerCase().replace(/[\u201C\u201D\u201E\u2033]/g, '"').replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+    .replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();
 }
 
 /** Tells whether a quote appears in the source, ignoring case and whitespace. */

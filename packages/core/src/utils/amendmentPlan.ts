@@ -14,7 +14,7 @@ import type { ProposedAmendment } from '../types/remediation.js';
 export interface ClauseGroup { clauseId: ClauseId; issueIds: string[]; relatedClauseIds: ClauseId[] }
 
 /** An amendment as the AI proposes it, before checking. */
-export interface RawAmendment { clauseId: string; newText: string; addressesIssueIds: string[]; rationale: string }
+export interface RawAmendment { clauseId: string; newText: string; addressesIssueIds: string[]; rationale: string; tradeoff?: string }
 
 export interface CheckedPlan { amendments: ProposedAmendment[]; unaddressedIssueIds: string[] }
 
@@ -93,11 +93,22 @@ export function checkAmendmentPlan(model: PolicyModel, requestedIds: string[], r
     const clause = clauses.get(clauseId);
     const addressesIssueIds = amendment ? knownIds(amendment.addressesIssueIds, requestedIds) : [];
     if (!amendment || !clause || addressesIssueIds.length === 0) return [];
-    return [{ clauseId, originalText: clause.text, newText: amendment.newText, addressesIssueIds, rationale: amendment.rationale }];
+    const tradeoff = amendment.tradeoff?.trim();
+    return [{ clauseId, originalText: clause.text, newText: amendment.newText, addressesIssueIds, rationale: amendment.rationale, ...(tradeoff ? { tradeoff } : {}) }];
   });
   if (amendments.length === 0) return fail(NO_AMENDMENTS, 'invalid_output');
   const addressed = new Set(amendments.flatMap((amendment) => amendment.addressesIssueIds));
   return ok({ amendments, unaddressedIssueIds: requestedIds.filter((id) => !addressed.has(id)) });
+}
+
+/** An agency, channel or place written as an acronym: two to six capitals, such as a department's initials. */
+const ACRONYM = /\b[A-Z][A-Z0-9]{1,5}\b/g;
+
+/** Lists the acronyms new wording names that the policy text never names, such as an agency the policy doesn't use. */
+export function namesNotInPolicy(newText: string, model: PolicyModel): string[] {
+  const policyText = model.clauses.map((clause) => `${clause.heading ?? ''} ${clause.text}`).join(' ').toUpperCase();
+  const named = new Set(policyText.match(/[A-Z0-9]+/g) ?? []);
+  return [...new Set(newText.match(ACRONYM) ?? [])].filter((name) => !named.has(name));
 }
 
 /** Keeps the known intents, once each; with none, the amendment adds a route, the usual fix for a blocked claim. */

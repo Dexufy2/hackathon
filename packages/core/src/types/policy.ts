@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HouseholdTypeSchema } from './citizen.js';
+import { CitizenshipSchema, HouseholdTypeSchema, StateCodeSchema } from './citizen.js';
 
 // Shapes for a policy as read from its PDF: clauses, the rules found in them, and open questions.
 // Never .register() or .meta({ id }) these schemas: z.toJSONSchema must inline everything (Bedrock rejects $ref).
@@ -23,8 +23,12 @@ export type NumField = z.infer<typeof NumFieldSchema>;
 export const ConditionSchema = z.discriminatedUnion('field', [
   z.object({ field: NumFieldSchema, op: z.enum(['<', '<=', '>', '>=', '==']), value: z.number() }),
   z.object({ field: z.literal('householdType'), op: z.literal('in'), values: z.array(HouseholdTypeSchema) }),
+  z.object({ field: z.literal('citizenship'), op: z.literal('in'), values: z.array(CitizenshipSchema) }),
+  z.object({ field: z.literal('state'), op: z.literal('in'), values: z.array(StateCodeSchema) }),
 ]);
 export type Condition = z.infer<typeof ConditionSchema>;
+/** A condition that a fact is one of a listed set of words: household type, citizenship or state. */
+export type ChoiceCondition = Extract<Condition, { op: 'in' }>;
 
 const UnknownSchema = z.literal('unknown');
 
@@ -40,6 +44,11 @@ export const PolicyRuleSchema = z.discriminatedUnion('kind', [
     kind: z.literal('eligibility'),
     category: z.string(),
     conditions: z.array(ConditionSchema),
+    // true: everyone covered must also meet this rule, whichever category they are in (such as citizenship or state).
+    requiredForAll: z.boolean().optional(),
+    // Set by code, never trusted from the AI: facts this category also needs that no field can check, such as a
+    // disability or student status. Someone who meets its conditions is Unclear through it, never covered.
+    unchecked: z.array(z.string()).optional(),
   }),
   RuleBaseSchema.extend({
     kind: z.literal('list_required'),
@@ -69,6 +78,7 @@ export const ClauseReadingSchema = z.object({
   plainSummary: z.string(),                          // one sentence, plain English
   quotes: z.array(z.string()),                       // exact words relied on
   ruleIds: z.array(z.string()),
+  notModelled: z.array(z.string()).optional(),       // requirements no rule field can check, so no test checks them
 });
 export type ClauseReading = z.infer<typeof ClauseReadingSchema>;
 

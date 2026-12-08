@@ -96,8 +96,9 @@
   --radius-control: 0.375rem;
   --radius-panel: 0.625rem;
 
-  /* Shadows sit only on overlays and inline confirmations. */
+  /* Shadows: a strong one on overlays and inline confirmations, a faint one to lift a tile off the page. */
   --shadow-overlay: 0 6px 18px rgb(21 32 46 / 0.1);
+  --shadow-panel: 0 1px 2px rgb(21 32 46 / 0.04), 0 2px 8px -2px rgb(21 32 46 / 0.05);
 
   /* Quoted policy text runs at most 68 characters wide. */
   --container-policy: 68ch;

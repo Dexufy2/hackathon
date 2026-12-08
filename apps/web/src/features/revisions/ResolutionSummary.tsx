@@ -7,7 +7,7 @@ import { usePaged } from '@hooks/usePaged';
 import { cn } from '@utils/cn';
 import { basisWords, resultsWords, verdictWords } from './revisionsCopy';
 
-// The second executive answer on Step 6: the four counts (Resolved, Remaining, New issues, Regressions detected), then
+// The second executive answer on Step 6: the four counts (Fixed, Remaining, New issues, Regressions detected), then
 // every issue with its evidence-based status and the evidence behind it. No Mark fixed button: the status comes from
 // the retest itself.
 
@@ -92,7 +92,7 @@ export function ResolutionSummary({ summary, outcomes, issues, version, issueHre
                   </td>
                   <td className="px-3 py-3"><VerdictTag verdict={outcome.verdict} /></td>
                   <td className="px-5 py-3 text-table text-ink design:px-6">
-                    {basisWords[outcome.basis](version)}
+                    {outcome.basis !== 'barrier_persists' && outcome.basis !== 'barrier_gone' && basisWords[outcome.basis](version)}
                     {(outcome.witnessesBefore > 0 || outcome.witnessesAfter > 0) && (
                       <span className="mt-0.5 block font-num text-meta text-ink-muted tabular-nums">
                         {resultsWords.witnessMove(outcome.witnessesBefore, outcome.witnessesAfter)}

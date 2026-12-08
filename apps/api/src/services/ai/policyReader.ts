@@ -16,20 +16,33 @@ type SpendLog = (call: AiCall) => void;
 const AnswerUpdateSchema = z.object({ rules: z.array(PolicyRuleSchema), readings: z.array(ClauseReadingSchema) });
 
 const RULE_FORMAT = `Rule format. Every rule has an id (R plus the clause ID, such as R4, or R4b for a second rule in clause 4), its clauseId, a quote and a source. Kinds:
-- eligibility: one category of people the aid covers. category names it in plain English, such as "Household". Every condition must hold: householdIncome (RM per month), age (years) or eligibleChildren (a count), compared with <, <=, >, >= or ==; or householdType "in" a list of married, single_parent, widowed, divorced, single. A person is covered when any one category holds, so a category needs at least one condition: when a requirement cannot be written with these fields, leave the rule out, mark the clause "unclear" and ask a question.
+- eligibility: one category of people the aid covers. category names it in plain English, such as "Household". Every condition must hold: householdIncome (RM per month), age (years) or eligibleChildren (a count), compared with <, <=, >, >= or ==; householdType "in" a list of married, single_parent, widowed, divorced, single; citizenship "in" a list of citizen, non_citizen; or state "in" a list of state codes: JHR Johor, KDH Kedah, KTN Kelantan, MLK Melaka, NSN Negeri Sembilan, PHG Pahang, PRK Perak, PLS Perlis, PNG Pulau Pinang, SGR Selangor, TRG Terengganu, KUL Kuala Lumpur, PJY Putrajaya, SBH Sabah, SWK Sarawak, LBN Labuan. A person is covered when any one category holds, so a category needs at least one condition. Set requiredForAll to true on a rule that everyone covered must also meet whatever their category, such as being a citizen or living in a state; leave it out on a category.
 - list_required: the person must already be on a recipient list. appealAvailable is true or false only when the clause says so, otherwise "unknown".
 - step: something the person must do to get the aid. stepName is a short plain-English verb such as "acknowledge"; order counts from 1; channels lists the ways the clause allows: app, counter, phone, agent; proxyAllowed says whether someone else may do it for them: true or false only when the clause says so, otherwise "unknown".
 - deadline: a step must be done in time. stepName matches the step's stepName; lateOutcome is "excluded" when acting late loses the aid, otherwise "unknown".
-A reading gives one clause's status: "rule" when it sets one or more rules above, "no_rule" when it sets none (purpose, background, amounts, payment dates, contacts), "unclear" when you cannot tell what it requires. plainSummary is one short plain-English sentence. quotes are the exact verbatim words you relied on.`;
+A reading gives one clause's status: "rule" when it sets one or more rules above, "no_rule" when it sets none (purpose, background, amounts, payment dates, contacts), "unclear" when you cannot tell what it requires. plainSummary is one short plain-English sentence. quotes are the exact verbatim words you relied on. notModelled lists, each in a few plain-English words, every requirement of the clause that the fields above cannot check, such as holding a particular identity card or showing proof of registration: leave such a requirement out of the rules and ask no question about it. A clause whose requirements are all in notModelled has status "no_rule".`;
+
+// How to read who is covered, shared by the first reading and the update after answers. General wording only; the
+// examples are made up and must not echo any real policy.
+const COVERAGE_RULES = `How to read who is covered:
+- Requirements for everyone. A sentence that applies to every applicant (such as "Applicants must be citizens living in the State of X") or a clause that limits where the policy applies (a geographical scope that names states or regions included or excluded) gives ONE eligibility rule with requiredForAll true, quoting those words, with the citizenship and state conditions it sets. For a scope that excludes states, list every state left in. Peninsular Malaysia (Semenanjung) is JHR KDH KTN MLK NSN PHG PRK PLS PNG SGR TRG KUL PJY; East Malaysia is SBH SWK LBN. Never copy such a requirement into only some categories.
+- Household type. When a category's words name a marital or household status (spouse, married, single, unmarried, widow or widower, divorced, single parent; in Bahasa Melayu pasangan, berkahwin, bujang, janda, duda, balu, ibu tunggal), that category must have a householdType condition. "Without a spouse" means single, widowed or divorced. "Single individuals" means single unless the words also name widowed or divorced people.
+- Variants that need a fact you cannot check. Words such as "(or aged 18 to 65 for people with a disability)" describe a variant of the same category that depends on disability, student status, vehicle ownership, an occupation or registration with an agency or registry. Never make such a variant its own category and never widen the main category's conditions to fit it: keep the main category as written and put the variant in notModelled.
+- Exclusions and rejections you cannot check (such as "full-time students are excluded" or "records that do not match are rejected") always go in notModelled, so nothing is silently left out.
+- A benefit or credit that expires or is forfeited by a date gives a deadline rule with lateOutcome "excluded" and a stepName for using it.
+- Never ask a question the clause's own words already answer. Ask only about what the words leave open.`;
 
 const LANGUAGE_CONTRACT = `Language and formatting contract:
 - Source clauses may be written in English or Bahasa Melayu, and may include Markdown pipe tables (| ... |) and visual notes ([Diagram: ...]).
 - Write ALL extracted outputs — plainSummary, rule category, stepName, officer questions, and proposedReading — in plain English.
-- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.`;
+- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.
+- In a table, quote one cell at a time: never join words from different cells or add punctuation between them. A rule may quote the cell that names its category.`;
 
 const READ_SYSTEM = `You read a government household cash-aid policy for a programme officer and turn each clause into rules a computer can check.
 
 ${RULE_FORMAT}
+
+${COVERAGE_RULES}
 
 ${LANGUAGE_CONTRACT}
 
@@ -43,6 +56,8 @@ Hard rules:
 const APPLY_SYSTEM = `You update the reading of a government household cash-aid policy after a programme officer answered questions about it.
 
 ${RULE_FORMAT}
+
+${COVERAGE_RULES}
 
 ${LANGUAGE_CONTRACT}
 
@@ -76,7 +91,7 @@ export async function readClauses(chunk: Clause[], context: ReadingContext, onSp
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy reading',
-    tier: 'fast',
+    tier: 'reading',
     system: READ_SYSTEM,
     cacheSystem: true,
     cachedContext: buildReadCachedContext(context),
@@ -110,7 +125,7 @@ export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpen
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy rereading',
-    tier: 'fast',
+    tier: 'reading',
     system: READ_SYSTEM,
     cacheSystem: true,
     cachedContext: buildRereadCachedContext(model, edited),
@@ -171,7 +186,7 @@ export async function applyAnswers(model: PolicyModel, answered: Question[], onS
   Promise<Result<{ data: AnswerUpdate; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'policy answers',
-    tier: 'fast',
+    tier: 'reading',
     system: APPLY_SYSTEM,
     cacheSystem: true,
     prompt: buildApplyPrompt(model, answered),

@@ -54,15 +54,9 @@ export function CitizenJourneysTab({ rows, model, onOpenIssue }: CitizenJourneys
 
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-title text-ink">{w.heading}</h3>
-          <p className="mt-1 max-w-[72ch] text-meta text-ink-muted">{w.syntheticNote}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <EvidenceLabel kind="simulated" />
-          <span className="font-num text-meta tabular-nums text-ink-muted">{w.count(rows.length)}</span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-title text-ink">{w.heading}</h3>
+        <EvidenceLabel kind="simulated" />
       </div>
 
       <div role="search" className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">

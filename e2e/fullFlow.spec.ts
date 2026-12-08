@@ -6,13 +6,16 @@ import { expectNoHorizontalOverflow } from './pageChecks.js';
 // reflow checks across narrow tablet and compact laptop sizes. All project reads and example creation are answered by
 // mockApi.ts from the committed fixture, with zero writes to the real server and zero AI calls.
 
-/** Seeds the SKAS 2026 example via mockApi and opens it, waiting until its initial redirect settles. */
+/**
+ * Seeds the SKAS 2026 example via mockApi and opens it, waiting until its initial redirect settles. Its fix round is
+ * already retested, so every step before the Report is done and it opens there.
+ */
 async function openExample(page: Page): Promise<MockApi> {
   const server = await mockApi(page);
   await page.goto('/');
   await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
   await page.goto(`/projects/${EXAMPLE_ID}`);
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
   return server;
 }
 
@@ -52,7 +55,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   server.exampleUpTo = 2;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
   await expect(page.getByRole('heading', { level: 1, name: 'Policy improvement results' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Version 2 did not resolve the targeted issues' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Version 2 did not fix the targeted issues' })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText(/This change removes \d+ households? that could claim before\./);
   await expectNoHorizontalOverflow(page);
 
@@ -60,7 +63,7 @@ test('opens the SKAS 2026 example, visits all 7 steps, checks CZ-001 and V2/V3 r
   server.exampleUpTo = undefined;
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
   await expect(page.getByRole('heading', { level: 1, name: 'Policy improvement results' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Version 3 did not resolve the targeted issues' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Version 3 did not fix the targeted issues' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/This change removes/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
@@ -82,7 +85,7 @@ test('Issues, Refine, Retest, and Report reflow cleanly on narrow tablet and com
     { path: `/projects/${EXAMPLE_ID}/issues/CZ-001`, heading: 'Who this affects' },
     { path: `/projects/${EXAMPLE_ID}/refine`, heading: 'No amendments proposed yet' },
     { path: `/projects/${EXAMPLE_ID}/refine?issue=CZ-001`, heading: /^Change to clause/ },
-    { path: `/projects/${EXAMPLE_ID}/retest`, heading: 'Version 3 did not resolve the targeted issues' },
+    { path: `/projects/${EXAMPLE_ID}/retest`, heading: 'Version 3 did not fix the targeted issues' },
     { path: `/projects/${EXAMPLE_ID}/report`, heading: 'Impact report for SKAS 2026 example' },
   ];
   for (const viewport of viewports) {

@@ -26,13 +26,28 @@ function renderScreen(changes: Partial<PolicySelectionScreenProps> = {}) {
 describe('PolicySelectionScreen', () => {
   it('links back to the Dashboard and renders the upload dropzone and all three Malaysian policies', () => {
     renderScreen();
-    expect(screen.getByRole('link', { name: 'Back to Dashboard' })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('heading', { level: 2, name: 'Upload a policy document' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Use a ready-to-use Malaysian policy' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('heading', { level: 2, name: 'Upload your policy' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Explore existing policies' })).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: /Sarawak Basic Necessities Contribution Policy \(SKAS\)/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Peninsular Malaysia Targeted Diesel Subsidy Policy \(BUDI MADANI\)/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /National Targeted Cost-of-Living Aid Policy \(STR & SARA\)/ })).toBeInTheDocument();
+  });
+
+  it('selects a document without starting and prepares only the replacement on confirmation', async () => {
+    const user = userEvent.setup();
+    const { props, container } = renderScreen();
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const first = new File(['policy'], 'draft.txt', { type: 'text/plain' });
+    const replacement = new File(['revised policy'], 'revision.md', { type: 'text/markdown' });
+    await user.upload(input, first);
+    expect(screen.getByText('Document ready')).toBeVisible();
+    expect(props.onFile).not.toHaveBeenCalled();
+    await user.upload(input, replacement);
+    expect(screen.getByRole('heading', { name: replacement.name })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Prepare policy' }));
+    expect(props.onFile).toHaveBeenCalledExactlyOnceWith(replacement);
   });
 
   it('calls onSample when a ready-to-use policy is chosen', async () => {
@@ -49,23 +64,23 @@ describe('PolicySelectionScreen', () => {
     const strBtn = screen.getByRole('button', { name: /STR & SARA/ });
 
     expect(skasBtn).toHaveAttribute('aria-busy', 'true');
-    expect(skasBtn).toHaveAttribute('aria-disabled', 'true');
+    expect(skasBtn).toBeDisabled();
     expect(skasBtn).toHaveTextContent('Opening');
-    expect(budiBtn).toHaveAttribute('aria-disabled', 'true');
-    expect(strBtn).toHaveAttribute('aria-disabled', 'true');
+    expect(budiBtn).toBeDisabled();
+    expect(strBtn).toBeDisabled();
 
     await userEvent.click(budiBtn);
     expect(props.onSample).not.toHaveBeenCalled();
 
-    const dropButton = screen.getByRole('button', { name: /Drop your policy document/ });
-    expect(dropButton).toHaveAttribute('aria-disabled', 'true');
+    const dropButton = screen.getByRole('button', { name: /Choose document/ });
+    expect(dropButton).toBeDisabled();
   });
 
   it('disables sample choices while an upload is starting', async () => {
     const { props } = renderScreen({ starting: { kind: 'upload', fileName: 'my-policy.pdf' } });
     expect(screen.getByText('Uploading my-policy.pdf')).toBeInTheDocument();
     const skasBtn = screen.getByRole('button', { name: /SKAS/ });
-    expect(skasBtn).toHaveAttribute('aria-disabled', 'true');
+    expect(skasBtn).toBeDisabled();
     await userEvent.click(skasBtn);
     expect(props.onSample).not.toHaveBeenCalled();
   });

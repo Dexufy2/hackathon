@@ -508,12 +508,20 @@ describe('POST /:id/policy/confirm', () => {
     expect(saved.approvals).toEqual([]);
   });
 
-  it('refuses to confirm with 422 when the rewrite of a clarified clause has no valid rule left', async () => {
+  it('refuses to confirm with 422 when the rewrite of a clarified clause has no rule and nothing listed as not modelled', async () => {
+    const { project, res } = await confirmWithRewrite([]);
+    expect(res.status).toBe(422);
+    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+  });
+
+  it('confirms a clarified clause whose only rule checks nothing, keeping it as a category that can only be unknown and listing it as not modelled', async () => {
     const step = fixtureModel(['app']).rules.find((r) => r.clauseId === '10') as PolicyRule;
     const everyone: PolicyRule = { id: 'R10', clauseId: '10', quote: step.quote, source: 'officer', kind: 'eligibility', category: 'Everyone', conditions: [] };
     const { project, res } = await confirmWithRewrite([everyone]);
-    expect(res.status).toBe(422);
-    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+    expect(res.status).toBe(200);
+    const model = (await reload(project.id)).versions[0]?.model;
+    expect(model?.rules.some((rule) => rule.clauseId === '10')).toBe(true);
+    expect(model?.readings.find((reading) => reading.clauseId === '10')).toMatchObject({ status: 'rule', notModelled: [step.quote] });
   });
 
   it('locks Confirm on a clause marked unclear for a bad quote until its question is answered', async () => {
@@ -533,7 +541,10 @@ describe('POST /:id/policy/confirm', () => {
     const { jobId } = (await (await upload(project.id, policyPdf)).json()) as { jobId: string };
     expect(await finished(jobId)).toEqual({ type: 'done', data: { clauses: 13, read: 13, questions: 1 } });
     const questions = (await reload(project.id)).versions[0]?.model.questions;
-    expect(questions).toEqual([{ id: 'Q1', clauseId: '4', text: "We couldn't match our reading of clause 4 to its words. What does it require?" }]);
+    expect(questions).toEqual([{
+      id: 'Q1', clauseId: '4', proposedReading: 'Clause 4.',
+      text: "Some words we relied on for clause 4 aren't in it. We read it as: \"Clause 4.\" Is that what it requires?",
+    }]);
     expect((await confirm(project.id)).status).toBe(409);
     await patchAnswer(project.id, 'Q1', { kind: 'not_sure' });
     expect((await confirm(project.id)).status).toBe(200);

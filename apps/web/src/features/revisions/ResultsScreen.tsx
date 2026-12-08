@@ -1,12 +1,11 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { versionHistory, type ProjectResponse as Project, type RetestResult } from '@civic/core';
+import type { ProjectResponse as Project, RetestResult } from '@civic/core';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
-import { DiscoveryBar, type DiscoveryState } from './DiscoveryBar';
 import { ResolutionSummary, VerdictTag } from './ResolutionSummary';
 import { ResultsHeadline } from './ResultsHeadline';
-import { scorecardOf } from './resultsFacts';
+import { householdsLine, scorecardOf } from './resultsFacts';
 import { ClauseDiff } from './ClauseDiff';
 import { RetestCounts } from './RetestCounts';
 import { RetestImpactDeltaCard } from './RetestImpactDeltaCard';
@@ -14,13 +13,12 @@ import type { RetestChange } from './retestFacts';
 import { basisWords, resultsWords, reviewWords } from './revisionsCopy';
 import { SideEffectBanner, type DecideHandler } from './SideEffectBanner';
 import { TransitionTable } from './TransitionTable';
-import { VersionHistoryTable } from './VersionHistoryTable';
 
 // Step 6, "Policy improvement results": the executive scorecard of one retest, answering four questions in order.
 // (1) What improved: the headline and the before-and-after barrier comparison against version 1. (2) Which issues are
 // resolved: the four counts and each issue's evidence-based status, a page at a time. (3) What broke: the regression
-// analysis, with the officer's call on each side effect. The version history follows, then the details (clause changes,
-// citizen transitions, methodology and Look for new issues) as tabs, one shown at a time, so the scorecard stays short.
+// analysis, with the officer's call on each side effect. Then the details (clause changes, citizen transitions and
+// methodology) as tabs, one shown at a time, so the scorecard stays short. The version record is on the Report.
 // Generate report closes the page. There is no Fix remaining issues: the fix loop ends here, so it can't go round again.
 
 interface ResultsScreenProps {
@@ -29,16 +27,16 @@ interface ResultsScreenProps {
   change?: RetestChange;
   fresh?: boolean;
   onDecide?: DecideHandler;
-  discovery?: DiscoveryState;
   onOpenReport: () => void;
   issueHref: (issueId: string) => string;
 }
 
 /** Shows the scorecard for a retest. */
 export function ResultsScreen(props: ResultsScreenProps) {
-  const { project, result, change, fresh, onDecide, discovery, onOpenReport, issueHref } = props;
+  const { project, result, change, fresh, onDecide, onOpenReport, issueHref } = props;
   const card = scorecardOf(project, result);
-  const regressedIssues = card.outcomes.filter((outcome) => outcome.verdict === 'regression' || outcome.verdict === 'reopened');
+  const worseIssues = card.outcomes.filter((outcome) => card.summary.worseIssueIds.includes(outcome.issueId));
+  const households = householdsLine(card.summary);
   const version = project.versions.find((candidate) => candidate.number === result.toVersion);
 
   return (
@@ -47,30 +45,28 @@ export function ResultsScreen(props: ResultsScreenProps) {
 
       <ResolutionSummary summary={card.summary} outcomes={card.outcomes} issues={project.issues} version={result.toVersion} issueHref={issueHref} />
 
-      <Section title={resultsWords.regressionTitle}>
-        {card.summary.regressions === 0 && regressedIssues.length === 0 ? (
-          <p className="text-body text-ink">{resultsWords.regressionNone}</p>
-        ) : (
+      {card.summary.gotWorse && (
+        <Section title={resultsWords.regressionTitle}>
           <div className="grid gap-4">
             {card.summary.regressions > 0 && <p className="text-body text-ink">{resultsWords.regressionLead(card.summary.regressions)}</p>}
+            {households && <p className="text-body text-ink tabular-nums">{households}</p>}
             <SideEffectBanner result={result} citizens={project.suite} onDecide={onDecide} />
-            {regressedIssues.length > 0 && (
+            {worseIssues.length > 0 && (
               <ul className="grid gap-2">
-                {regressedIssues.map((outcome) => (
+                {worseIssues.map((outcome) => (
                   <li key={outcome.issueId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-table text-ink">
                     <VerdictTag verdict={outcome.verdict} />
                     <span className="font-num font-semibold tabular-nums">{outcome.issueId}</span>
                     <span>{project.issues.find((issue) => issue.id === outcome.issueId)?.title}</span>
                     <span className="text-meta text-ink-muted">{basisWords[outcome.basis](result.toVersion)}</span>
+                    <span className="font-num text-meta text-ink-muted tabular-nums">{resultsWords.witnessMove(outcome.witnessesBefore, outcome.witnessesAfter)}</span>
                   </li>
                 ))}
               </ul>
             )}
           </div>
-        )}
-      </Section>
-
-      <VersionHistoryTable rows={versionHistory(project)} current={result.toVersion} />
+        </Section>
+      )}
 
       <DetailTabs
         tabs={[
@@ -125,7 +121,6 @@ export function ResultsScreen(props: ResultsScreenProps) {
               </ul>
             ),
           },
-          discovery && { id: 'checks', title: resultsWords.moreChecksTitle, body: <DiscoveryBar discovery={discovery} /> },
         ]}
       />
 

@@ -3551,7 +3551,7 @@
       "kind": "no_route",
       "severity": "critical",
       "type": "confirmed",
-      "title": "No way to complete activate without the app or a counter",
+      "title": "“Activate” can only be done through the app or a counter",
       "clauseId": "9",
       "witnessIds": [
         "CZ-R2-0002"

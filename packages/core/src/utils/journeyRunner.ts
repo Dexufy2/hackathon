@@ -4,7 +4,8 @@ import type { Channel, PolicyModel, PolicyRule } from '../types/policy.js';
 import { coverageStep, deadlineStep, listStep, routeStep } from './journeyDetails.js';
 import type { CategoryCheck, RuleOfKind, RuleVerdict } from './rulesEngine.js';
 import {
-  checkCategory, checkDeadline, checkRecipientList, evaluateEligibility, factGap, findRoute, rulesOfKind,
+  checkCategory, checkDeadline, checkRecipientList, evaluateEligibility, factGap, findRoute, isUncheckable, policyGap, rulesOfKind,
+  splitEligibility,
 } from './rulesEngine.js';
 
 // runJourney walks one citizen through one policy version and is the only thing in the product
@@ -39,10 +40,16 @@ function checkInOrder<R>(rules: R[], checkOne: (rule: R) => RuleCheck): Stage {
   return via ? { steps, via } : { steps };
 }
 
-/** Checks the categories in order until one passes, keeping each check for its step. */
+/** Checks the rules everyone must meet until one fails, then the categories until one passes, keeping each check for its step. */
 function checkCategories(rules: PolicyRule[], citizen: Citizen): { rule: RuleOfKind<'eligibility'>; check: CategoryCheck }[] {
   const checked: { rule: RuleOfKind<'eligibility'>; check: CategoryCheck }[] = [];
-  for (const rule of rulesOfKind(rules, 'eligibility')) {
+  const { required, categories } = splitEligibility(rules);
+  for (const rule of required) {
+    const check = checkCategory(rule, citizen);
+    checked.push({ rule, check });
+    if (check.result === 'fail') return checked;
+  }
+  for (const rule of categories) {
     const check = checkCategory(rule, citizen);
     checked.push({ rule, check });
     if (check.result === 'pass') break;
@@ -58,7 +65,8 @@ function checkCoverage(rules: PolicyRule[], citizen: Citizen): Stage {
   if (verdict.result === 'pass') return { steps };
   if (verdict.result === 'fail') return { steps, end: { outcome: 'excluded' } };
   const gap = checked.find(({ check }) => check.unknownFact !== undefined);
-  const unknownCause = gap?.check.unknownFact ? factGap(gap.rule, gap.check.unknownFact) : undefined;
+  const unchecked = checked.find(({ rule, check }) => check.result === 'unknown' && isUncheckable(rule));
+  const unknownCause = gap?.check.unknownFact ? factGap(gap.rule, gap.check.unknownFact) : unchecked && policyGap(unchecked.rule);
   return { steps, end: unknownEnd({ result: 'unknown', unknownCause }) };
 }
 

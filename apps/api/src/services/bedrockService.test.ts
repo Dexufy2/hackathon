@@ -3,7 +3,7 @@ import type { AiCall } from '@civic/core';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { config } from '../config/env.js';
-import { callForJson, estimateCost, sanitizeDocumentName, setSendForTests } from './bedrockService.js';
+import { callForJson, estimateCost, sanitizeDocumentName, setSendForTests, toolChoiceFor } from './bedrockService.js';
 import { recordSpend, spentSoFar } from './spendLedger.js';
 
 // The running total lives in memory here: no file is touched, and the limiter tests keep their microtask timing.
@@ -66,6 +66,17 @@ describe('callForJson', () => {
     expect(spec?.name).toBe('give_greeting');
     expect(JSON.stringify(spec?.inputSchema?.json)).not.toContain('$ref');
     expect(spec?.inputSchema?.json).toMatchObject({ type: 'object', properties: { greeting: { type: 'string' } } });
+  });
+
+  it('lets a model that refuses a forced tool call choose, and forces the tool for every other model', async () => {
+    expect(toolChoiceFor('global.anthropic.claude-sonnet-5-5', 'give_greeting')).toEqual({ auto: {} });
+    expect(toolChoiceFor(config.models.fast, 'give_greeting')).toEqual({ tool: { name: 'give_greeting' } });
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    await callForJson({ ...request, tier: 'reading' });
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.modelId).toBe(config.models.reading);
+    expect(input.toolConfig?.toolChoice).toEqual({ auto: {} });
   });
 
   it('returns the data and a priced AiCall', async () => {

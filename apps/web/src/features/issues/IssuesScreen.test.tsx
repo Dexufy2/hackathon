@@ -55,7 +55,7 @@ describe('IssuesScreen', () => {
     expect(within(first).getByText('No way to acknowledge without the app')).toBeInTheDocument();
     expect(within(first).getByText('Clause 10')).toBeInTheDocument();
     expect(within(first).getByText('Affects 12 test citizens')).toBeInTheDocument();
-    expect(within(first).getByText('Confirmed by rules')).toBeInTheDocument();
+    expect(within(first).queryByText('Confirmed by rules')).not.toBeInTheDocument();
     expect(within(rows[1]!).getByText('Affects 1 test citizen')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Needs your judgement')).toBeInTheDocument();
     expect(rows[1]).toHaveAttribute('aria-current', 'page');
@@ -135,7 +135,7 @@ describe('IssuesScreen', () => {
 
   it('shows the overview counts and the three filters at once, with no More filters fold', () => {
     renderList();
-    expect(screen.getByText('3 issues · 1 critical · 2 need your judgement')).toBeInTheDocument();
+    expect(screen.queryByText('3 issues · 1 critical · 2 need your judgement')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument();
     for (const name of ['Filter by severity', 'Filter by type', 'Filter by status']) {
       expect(screen.getByRole('combobox', { name })).toBeVisible();

@@ -88,7 +88,7 @@ describe('PrepareScreen: summary and tabs', () => {
     expect(metric('4 identified')).toBeInTheDocument();
     expect(metric('2 extracted')).toBeInTheDocument();
     expect(metric('2 questions')).toHaveTextContent('2 questions');
-    expect(screen.getByText('Verify how Civic Zero understands your policy.')).toBeInTheDocument();
+    expect(screen.queryByText('Verify how Civic Zero understands your policy.')).not.toBeInTheDocument();
   });
 
   it('notes clauses the reader never managed to read, apart from the questions count', () => {

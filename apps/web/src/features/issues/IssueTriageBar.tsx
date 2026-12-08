@@ -1,12 +1,10 @@
-import { issuesWords } from '@constants/copy';
 import type { ListedIssue } from '@domain/issues';
 import { cn } from '@utils/cn';
 import { IssueFilters } from './IssueFilters';
 import { NO_FILTERS, isFiltering, summarizeIssues, type IssueFilters as Filters } from './issueFilterRules';
 import { issuesUiWords } from './issuesCopy';
 
-// Full-width triage bar above the Issues workspace: a one-line overview ("7 issues · 2 critical · 3 need your
-// judgement"), then two quick chips with live counts on the left (All, which leaves out fixed issues, and Fixed) and the
+// Full-width triage bar above the Issues workspace: two quick chips with live counts on the left (All, which leaves out fixed issues, and Fixed) and the
 // severity, type and status filters straight on the right, with no fold to open first.
 
 interface IssueTriageBarProps {
@@ -51,9 +49,6 @@ export function IssueTriageBar({ issues, filters, onChange }: IssueTriageBarProp
 
   return (
     <section aria-label={issuesUiWords.triageLabel} className="flex flex-col gap-3 border-b border-hairline pb-3.5">
-      <p className="text-body font-semibold text-ink tabular-nums">
-        {issuesWords.overview(summary.total, summary.critical, summary.judgement)}
-      </p>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div role="group" aria-label={issuesUiWords.quickFiltersLabel} className="flex flex-wrap items-center gap-2">
           {chips.map((chip) => (

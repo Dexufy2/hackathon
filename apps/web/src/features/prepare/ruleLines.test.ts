@@ -16,6 +16,14 @@ describe('ruleLine', () => {
     expect(line).toBe('Who qualifies (Household): household income RM5,000 or less, age 60 or more, household is Married, Single parent or Widowed.');
   });
 
+  it('writes a rule everyone covered must meet, with citizenship and state names', () => {
+    const line = ruleLine({
+      ...BASE, id: 'R2', kind: 'eligibility', category: 'Sarawakian', requiredForAll: true,
+      conditions: [{ field: 'citizenship', op: 'in', values: ['citizen'] }, { field: 'state', op: 'in', values: ['SWK', 'SBH'] }],
+    });
+    expect(line).toBe('Everyone covered must meet (Sarawakian): citizenship is Malaysian citizen, lives in Sarawak or Sabah.');
+  });
+
   it('says whether people off the list can appeal', () => {
     expect(ruleLine({ ...BASE, id: 'R7', kind: 'list_required', appealAvailable: false })).toBe('Only people on the recipient list can claim. No appeal.');
     expect(ruleLine({ ...BASE, id: 'R7', kind: 'list_required', appealAvailable: 'unknown' })).toBe(

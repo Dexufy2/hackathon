@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue } from '../types/issue.js';
 import type { PolicyModel } from '../types/policy.js';
-import { checkAmendmentPlan, cleanIntents, groupIssuesByClause } from './amendmentPlan.js';
+import { checkAmendmentPlan, cleanIntents, groupIssuesByClause, namesNotInPolicy } from './amendmentPlan.js';
 
 // A SKAS-like model: clauses 3 and 7 both rest on the recipient list, clauses 9 and 10 share no step, clause 4 sets income.
 const model: PolicyModel = {
@@ -90,5 +90,12 @@ describe('cleanIntents', () => {
   it('keeps known intents once each, and defaults to adding a route', () => {
     expect(cleanIntents(['clarify_wording', 'add_route', 'clarify_wording', 'made_up'])).toEqual(['add_route', 'clarify_wording']);
     expect(cleanIntents([])).toEqual(['add_route']);
+  });
+});
+
+describe('namesNotInPolicy', () => {
+  it('lists the acronyms new wording names that the policy never names', () => {
+    expect(namesNotInPolicy('Activate in the app or at a JKM counter, using STR data and RM4,670.', model)).toEqual(['JKM']);
+    expect(namesNotInPolicy('Activate in the app or at an authorised counter.', model)).toEqual([]);
   });
 });

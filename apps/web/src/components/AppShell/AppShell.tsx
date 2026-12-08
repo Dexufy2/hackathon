@@ -28,6 +28,7 @@ export interface AppShellProps {
   revealKey?: string;
   rail: ReactNode;
   headerAction?: ReactNode;
+  headerCenter?: ReactNode;
   account?: RailAccount | null;
   children?: ReactNode;
 }
@@ -40,7 +41,7 @@ const BANDS = [0.09, 0.07, 0.055, 0.045, 0.035, 0.028, 0.022].map((opacity, inde
 }));
 
 /** Lays out the sticky step rail, sticky context top bar, and naturally scrolling workspace container. */
-export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, headerAction, account = null, children }: AppShellProps) {
+export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, headerAction, headerCenter, account = null, children }: AppShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   useScreenReveal(contentRef, revealKey ?? title);
 
@@ -76,6 +77,7 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
               {status && <p className="min-w-0 truncate text-table text-ink-muted" title={status}>{status}</p>}
             </div>
           </div>
+          {headerCenter && <div className="absolute left-1/2 -translate-x-1/2">{headerCenter}</div>}
           {headerAction}
           {policy !== undefined && (
             <div className="rail:shrink-0">
@@ -87,8 +89,9 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
           )}
         </header>
 
-        <main className="relative flex-1 px-4 py-5 sm:px-6 sm:py-6 design:px-8 design:py-8">
-          <div ref={contentRef} className="mx-auto w-full max-w-[var(--workspace-max-width)]">
+        {/* A column down to the window's foot, so a screen (or a loading stage) can fill the height that is left. */}
+        <main className="relative flex flex-1 flex-col px-4 py-5 sm:px-6 sm:py-6 design:px-8 design:py-8">
+          <div ref={contentRef} className="mx-auto flex w-full max-w-[var(--workspace-max-width)] flex-1 flex-col">
             {children}
           </div>
         </main>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import type { AmendmentDraft, Issue, ProjectResponse as Project } from '@civic/core';
+import { fixRetested, type AmendmentDraft, type Issue, type ProjectResponse as Project } from '@civic/core';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
@@ -29,8 +29,8 @@ import { useVersionFlow } from './useVersionFlow';
 // remediation loop: Issues sends the issues to fix in the location state ({ amend }), one AI call drafts coordinated
 // amendments (a stored draft for the same issues on the same version is reused, never asked for twice), the officer
 // reviews them, and "Approve Version N+1 & retest" saves the version and verifies it at once, opening Results when the
-// retest is done. Manual editing of one issue's clause (?issue=CZ-001, from Suggest a fix or Write amendments manually)
-// keeps the per-issue editor below, and so does a version still being read or waiting for its questions or retest.
+// retest is done. The per-issue editor below has no link from the batch review; it opens at its own address
+// (?issue=CZ-001), and for a version still being read or waiting for its questions or retest.
 
 /** Shows the Refine step: the batch review, its waits, or the per-issue editor. */
 export function RefineRoute() {
@@ -58,12 +58,11 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id) => b.includes(id));
 }
 
-/** Lists the ids of the open critical issues, else of every open issue. */
-function defaultFixIds(project: Project): { ids: string[]; critical: boolean } {
-  const open = project.issues.filter((issue) => issue.status !== 'fixed');
-  const critical = open.filter((issue) => issue.severity === 'critical');
-  return critical.length > 0 ? { ids: critical.map((issue) => issue.id), critical: true } : { ids: open.map((issue) => issue.id), critical: false };
+/** Lists the ids of every open issue, as Issues' one fix button does. */
+function openIssueIds(project: Project): string[] {
+  return project.issues.filter((issue) => issue.status !== 'fixed').map((issue) => issue.id);
 }
+
 
 /** Chooses what Refine shows and runs the batch loop's two jobs. */
 function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
@@ -113,7 +112,6 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
   const willDraft = askedIds !== undefined && !awaiting && !(draft && sameIds(draft.issueIds, askedIds));
   if (batch.amend.running || willDraft) return <DraftingProgress issueCount={batch.amend.issueCount ?? askedIds?.length} />;
   if (draft) {
-    const firstIssue = draft.amendments[0]?.addressesIssueIds[0];
     return (
       <AmendmentReview
         key={draft.at}
@@ -122,13 +120,20 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
         issues={project.issues}
         issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
         issuesHref={`${projectPath}/issues`}
-        manualHref={firstIssue ? `${projectPath}/refine?issue=${encodeURIComponent(firstIssue)}` : undefined}
         onApprove={batch.approve.start}
         error={batch.approve.error}
       />
     );
   }
-  const fix = defaultFixIds(project);
+  if (fixRetested(project)) {
+    const report = (
+      <Button asChild>
+        <Link to={`${projectPath}/report`} className="no-underline">{draftWords.goToReport}</Link>
+      </Button>
+    );
+    return <MessagePane heading={draftWords.emptyTitle} title={draftWords.retestedBody} action={report} />;
+  }
+  const fixIds = openIssueIds(project);
   return (
     <MessagePane
       heading={draftWords.emptyTitle}
@@ -136,11 +141,7 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
       action={
         <div className="grid justify-items-center gap-3">
           <div className="flex flex-wrap justify-center gap-2">
-            {fix.ids.length > 0 && (
-              <Button onClick={() => startAmend(fix.ids)}>
-                {fix.critical ? reviewWords.fixCritical(fix.ids.length) : reviewWords.fixOpen(fix.ids.length)}
-              </Button>
-            )}
+            {fixIds.length > 0 && <Button onClick={() => startAmend(fixIds)}>{reviewWords.fixOpen(fixIds.length)}</Button>}
             <Button asChild variant="outline">
               <Link to={`${projectPath}/issues`} className="no-underline">{draftWords.openIssues}</Link>
             </Button>

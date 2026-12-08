@@ -53,12 +53,12 @@ const BAR_FILL: Record<Outcome, string> = {
 };
 
 /** A flat stacked bar of outcome shares, directly labelled underneath; the bar itself is hidden from screen readers
- * because the labels carry every figure. */
-export function DistributionBar({ shares, label }: { shares: Record<Outcome, number>; label: string }) {
+ * because the labels carry every figure. Compact, under tiles that already show each figure, it is the bar alone. */
+export function DistributionBar({ shares, label, compact = false }: { shares: Record<Outcome, number>; label: string; compact?: boolean }) {
   const total = OUTCOME_ORDER.reduce((sum, outcome) => sum + shares[outcome], 0);
   return (
     <figure className="grid gap-2">
-      <figcaption className="text-meta font-semibold text-ink-muted">{label}</figcaption>
+      <figcaption className={compact ? 'sr-only' : 'text-meta font-semibold text-ink-muted'}>{label}</figcaption>
       <div aria-hidden="true" className="flex h-3 w-full overflow-hidden rounded-tag bg-disabled">
         {total > 0 && OUTCOME_ORDER.map((outcome) => (
           shares[outcome] > 0
@@ -66,7 +66,7 @@ export function DistributionBar({ shares, label }: { shares: Record<Outcome, num
             : null
         ))}
       </div>
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-meta text-ink">
+      <ul className={cn('flex flex-wrap gap-x-5 gap-y-1 text-meta text-ink', compact && 'sr-only')}>
         {OUTCOME_ORDER.map((outcome) => (
           <li key={outcome} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={cn('size-2.5 rounded-[2px]', BAR_FILL[outcome])} />

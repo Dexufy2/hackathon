@@ -87,6 +87,39 @@ describe('proposeAmendments', () => {
     expect(r.data.call.purpose).toBe('amendment proposal');
   });
 
+  it('asks the draft to chase a barrier into other clauses and to keep text outside the changed provision', async () => {
+    const send = vi.fn().mockResolvedValue(reply(PLAN));
+    setSendForTests(send);
+    await proposeAmendments({ issues, model });
+    const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toMatch(/read every other clause for a requirement that would still block the same people/);
+    expect(system).toMatch(/Amend that clause too, as in rule 2, or[^.]*name the clause and the barrier in the rationale/);
+    expect(system).toMatch(/Never let the barrier simply move to another clause/);
+    expect(system).toMatch(/newText rewrites only the provision being changed/);
+    expect(system).toMatch(/Never delete or shorten text outside the provision you change/);
+    expect(prompt).toMatch(/check the other clauses for a requirement that still blocks the same people/);
+  });
+
+  it('asks for a one-line trade-off on each amendment and carries it into the draft', async () => {
+    const withTradeoff = { ...PLAN, amendments: [{ ...PLAN.amendments[2]!, tradeoff: '  Counters need staff on the activation days.  ' }] };
+    const send = vi.fn().mockResolvedValue(reply(withTradeoff));
+    setSendForTests(send);
+    const r = await proposeAmendments({ issues, model });
+    expect(promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput).system).toMatch(/tradeoff says in one plain sentence what the change costs or risks/);
+    expect(r.ok && r.data.data.amendments[0]?.tradeoff).toBe('Counters need staff on the activation days.');
+  });
+
+  it('asks for only the agencies the policy names, and flags a new one for the officer to check', async () => {
+    const withAgency = { ...model, clauses: model.clauses.map((c) => (c.id === '9' ? { ...c, text: 'Activate in the S Pay Global app or at a BSN branch.' } : c)) };
+    const jkm = { ...PLAN, amendments: [{ clauseId: '9', newText: 'Activate in the app, at a BSN branch or at a JKM counter.', addressesIssueIds: ['CZ-002'], rationale: 'Adds a counter.' }] };
+    const send = vi.fn().mockResolvedValue(reply(jkm));
+    setSendForTests(send);
+    const r = await proposeAmendments({ issues, model: withAgency });
+    const { system } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toMatch(/Name only agencies, offices, channels, apps and places that the policy text already names/);
+    expect(r.ok && r.data.data.amendments[0]?.rationale).toBe('Adds a counter. Check before approving: it names JKM, which the policy text does not.');
+  });
+
   it('refuses a plan with no usable amendment and still reports the billed call', async () => {
     setSendForTests(vi.fn().mockResolvedValue(reply({ amendments: [{ clauseId: '99', newText: 'x', addressesIssueIds: ['CZ-001'], rationale: 'r' }], suggestedIntents: [] })));
     const spend = vi.fn();
