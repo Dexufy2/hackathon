@@ -1,5 +1,6 @@
 import {
-  checkReading, guardStepChannels, noteNotModelled, settleStatus, splitUnmodelled, verifyQuote,
+  askAboutNamedFacts, checkReading, guardStepChannels, markUnchecked, noteNotModelled, noteUncheckable, settleStatus,
+  splitUnmodelled, verifyQuote, withoutRepeats,
   type Clause, type ClauseId, type ClauseReading, type PolicyModel, type PolicyRule,
   type Question, type ReadingCheck, type ReadingChunk,
 } from '@civic/core';
@@ -56,17 +57,23 @@ function unreadQuestion(clauseId: ClauseId): string {
   return `We couldn't read clause ${clauseId}. What does it require?`;
 }
 
-/** The question for a clause whose rule or quote did not match its words. */
-function unmatchedQuestion(clauseId: ClauseId): string {
-  return `We couldn't match our reading of clause ${clauseId} to its words. What does it require?`;
+/** The question for a clause whose rule or quote did not match its words: it shows the reading so the officer can
+ * confirm it or say what the clause requires. */
+function unmatchedQuestion(reading: ClauseReading): Question {
+  if (reading.plainSummary.trim() === '') return { id: '', clauseId: reading.clauseId, text: unreadQuestion(reading.clauseId) };
+  const text = `Some words we relied on for clause ${reading.clauseId} aren't in it. We read it as: "${reading.plainSummary.trim()}" Is that what it requires?`;
+  return { id: '', clauseId: reading.clauseId, text, proposedReading: reading.plainSummary.trim() };
+}
+
+/** The question for an unclear clause with no reading to show. */
+function unreadAsked(reading: ClauseReading): Question {
+  return { id: '', clauseId: reading.clauseId, text: unreadQuestion(reading.clauseId) };
 }
 
 /** Builds a question for each unclear reading whose clause has none, so Confirm stays locked until the officer answers. */
-function askAboutUnclear(readings: ClauseReading[], questions: Question[], textFor: (id: ClauseId) => string): Question[] {
+function askAboutUnclear(readings: ClauseReading[], questions: Question[], ask: (reading: ClauseReading) => Question): Question[] {
   const asked = new Set(questions.map((question) => question.clauseId));
-  return readings
-    .filter((reading) => reading.status === 'unclear' && !asked.has(reading.clauseId))
-    .map((reading) => ({ id: '', clauseId: reading.clauseId, text: textFor(reading.clauseId) }));
+  return readings.filter((reading) => reading.status === 'unclear' && !asked.has(reading.clauseId)).map(ask);
 }
 
 /** The question for a step whose words name no way to do it, so the guard dropped it. */
@@ -94,16 +101,17 @@ export function cleanChunk(chunk: Clause[], raw: ReadingChunk, answers: Question
   const rules = checkRules(chunk, inChunk(chunk, raw.rules));
   const modelled = splitUnmodelled(rules.kept);
   const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, step));
+  const kept = guarded.rules.map(markUnchecked);
   const misread = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
   const doubtful = new Set([...misread, ...guarded.unrouted.map((step) => step.clauseId)]);
-  const readings = firstPerClause(inChunk(chunk, raw.readings))
-    .map((reading) => withUnmodelled(reading, modelled.unmodelled, guarded.rules))
+  const readings = noteUncheckable(firstPerClause(inChunk(chunk, raw.readings)), guarded.rules, chunk)
+    .map((reading) => withUnmodelled(reading, modelled.unmodelled, kept))
     .map((reading) => doubtReading(reading, check.badQuotes, doubtful));
   const questions = inChunk(chunk, raw.questions).map(({ answer: _answer, ...question }) => question);
   const routes = guarded.unrouted.map(routeQuestion);
   const doubts = askAboutUnclear(readings.filter((reading) => doubtful.has(reading.clauseId)), [...questions, ...routes], unmatchedQuestion);
   const unrouted = [...new Set(guarded.unrouted.map((step) => step.clauseId))].filter((id) => !misread.has(id));
-  return { readings, rules: guarded.rules, questions: [...questions, ...routes, ...doubts], unrouted };
+  return { readings, rules: kept, questions: [...questions, ...routes, ...doubts], unrouted };
 }
 
 /** Lists the clauses no reading answered. */
@@ -172,7 +180,8 @@ export function assembleModel(clauses: Clause[], parts: ReadingChunk[]): PolicyM
   const rules = uniqueRuleIds(byClauseOrder(clauses, all.flatMap((part) => part.rules)));
   const readings = linkRules(byClauseOrder(clauses, all.flatMap((part) => part.readings)), rules);
   const asked = all.flatMap((part) => part.questions);
-  const questions = byClauseOrder(clauses, [...asked, ...askAboutUnclear(readings, asked, unreadQuestion)]);
+  const named = withoutRepeats(askAboutNamedFacts(clauses, rules), asked);
+  const questions = byClauseOrder(clauses, [...asked, ...named, ...askAboutUnclear(readings, [...asked, ...named], unreadAsked)]);
   return {
     family: 'household_cash_aid',
     clauses,

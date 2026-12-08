@@ -100,3 +100,21 @@ describe('guardStepChannels', () => {
     expect(guardStepChannels(rules).rules).toEqual(rules);
   });
 });
+
+describe('phone and counter evidence', () => {
+  const deadline: PolicyRule = { id: 'R9b', clauseId: '9', quote: 'Register before 30 June.', source: 'document', kind: 'deadline', stepName: 'register', lateOutcome: 'excluded' };
+
+  it('keeps a phone step whose words also set a deadline', () => {
+    const phone = step('Call the hotline 15999 before 30 June to register.', ['phone']);
+    expect(isDeadlineOnly(phone.quote)).toBe(false);
+    expect(guardStepChannels([{ ...phone, clauseId: '9' }, deadline]).rules).toHaveLength(2);
+  });
+
+  it('does not take the Federal Government ("Kerajaan Pusat") or a bare "office" as a counter', () => {
+    expect(namesChannel('counter', 'Bantuan dibayar oleh Kerajaan Pusat kepada penerima.')).toBe(false);
+    expect(namesChannel('counter', 'The office of the Prime Minister approves the list.')).toBe(false);
+    expect(namesChannel('counter', 'Apply at the nearest district office.')).toBe(true);
+    expect(namesChannel('counter', 'Mohon di pejabat daerah.')).toBe(true);
+    expect(namesChannel('counter', 'Datang ke pusat khidmat setempat.')).toBe(true);
+  });
+});

@@ -5,7 +5,7 @@ import type { Clause, ClauseId, ClauseReading, Condition, PolicyModel, PolicyRul
 import type { Citizenship, HouseholdType, StateCode } from './citizen.js';
 
 // The Task 2 contract, written out by hand. The inferred types must match it exactly (checked by tsc). Citizenship and
-// state conditions, requiredForAll and notModelled were added later, all optional or new branches, so saved projects parse.
+// state conditions, requiredForAll, unchecked and notModelled were added later, all optional or new branches, so saved projects parse.
 type BriefCondition =
   | { field: 'householdIncome' | 'age' | 'eligibleChildren'; op: '<' | '<=' | '>' | '>=' | '=='; value: number }
   | { field: 'householdType'; op: 'in'; values: HouseholdType[] }
@@ -13,7 +13,7 @@ type BriefCondition =
   | { field: 'state'; op: 'in'; values: StateCode[] };
 interface BriefRuleBase { id: string; clauseId: ClauseId; quote: string; source: 'document' | 'officer' }
 type BriefPolicyRule =
-  | (BriefRuleBase & { kind: 'eligibility'; category: string; conditions: BriefCondition[]; requiredForAll?: boolean })
+  | (BriefRuleBase & { kind: 'eligibility'; category: string; conditions: BriefCondition[]; requiredForAll?: boolean; unchecked?: string[] })
   | (BriefRuleBase & { kind: 'list_required'; appealAvailable: boolean | 'unknown' })
   | (BriefRuleBase & { kind: 'step'; stepName: string; order: number; channels: ('app' | 'counter' | 'phone' | 'agent')[]; proxyAllowed: boolean | 'unknown' })
   | (BriefRuleBase & { kind: 'deadline'; stepName: string; lateOutcome: 'excluded' | 'unknown' });

@@ -62,7 +62,7 @@ export type { ChunkOptions } from './utils/clauseChunker.js';
 export { estimateTokens, estimateClauseTokens, chunkClauses, splitChunkInHalf } from './utils/clauseChunker.js';
 export type { ReadingCheck } from './utils/readingCheck.js';
 export { verifyQuote, checkReading } from './utils/readingCheck.js';
-export { evaluateEligibility, findRoute, splitEligibility } from './utils/rulesEngine.js';
+export { evaluateEligibility, findRoute, isUncheckable, splitEligibility } from './utils/rulesEngine.js';
 export { runJourney } from './utils/journeyRunner.js';
 export { fixtureModel, fixtureCitizens } from './utils/testFixtures.js';
 export type { SkasRun, SkasRunAnswer, SkasRunIssue } from './utils/skasRunFixture.js';
@@ -73,6 +73,9 @@ export type { StrSaraSample } from './utils/strSaraFixture.js';
 export { strSara } from './utils/strSaraFixture.js';
 export type { ModelledRules } from './utils/unmodelledRules.js';
 export { noteNotModelled, settleStatus, splitUnmodelled } from './utils/unmodelledRules.js';
+export {
+  NAMED_FACTS, UNCHECKABLE_FACTS, askAboutNamedFacts, markUnchecked, noteUncheckable, uncheckableFacts, withoutRepeats,
+} from './utils/readingSafetyNet.js';
 export type { GuardedSteps } from './utils/channelEvidence.js';
 export { guardStepChannels, isDeadlineOnly, namesChannel } from './utils/channelEvidence.js';
 export type { PairwiseFactor } from './utils/pairwise.js';

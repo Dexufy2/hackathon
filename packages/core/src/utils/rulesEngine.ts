@@ -38,7 +38,7 @@ export function factGap(rule: PolicyRule, factKey: FactKey): UnknownCause {
 }
 
 /** Names a rule whose own wording leaves the outcome open. */
-function policyGap(rule: PolicyRule): UnknownCause {
+export function policyGap(rule: PolicyRule): UnknownCause {
   return { kind: 'policy_unclear', ruleId: rule.id, clauseId: rule.clauseId };
 }
 
@@ -79,10 +79,18 @@ function checkCondition(condition: Condition, citizen: Citizen): ConditionCheck 
   return { condition, result, actual };
 }
 
-/** Checks one eligibility category: every condition inside it must pass. */
+/** Tells whether a category needs something no field can check: it has no condition, or code marked facts it needs
+ * that the model cannot check. A rule required of everyone is never uncheckable: what can't be checked doesn't restrict. */
+export function isUncheckable(rule: RuleOfKind<'eligibility'>): boolean {
+  return rule.requiredForAll !== true && (rule.conditions.length === 0 || (rule.unchecked?.length ?? 0) > 0);
+}
+
+/** Checks one eligibility condition set: every condition inside it must pass. An uncheckable category can fail on its
+ * conditions but never pass: at best it is unknown, so a fact the model can't check never widens who is covered. */
 export function checkCategory(rule: RuleOfKind<'eligibility'>, citizen: Citizen): CategoryCheck {
   const checks = rule.conditions.map(condition => checkCondition(condition, citizen));
-  const result = allOf(checks.map(check => check.result));
+  const results: Check[] = [...checks.map(check => check.result), ...(isUncheckable(rule) ? ['unknown' as const] : [])];
+  const result = allOf(results);
   const unknownFact = checks.find(check => check.result === 'unknown')?.condition.field;
   return result === 'unknown' && unknownFact ? { result, checks, unknownFact } : { result, checks };
 }

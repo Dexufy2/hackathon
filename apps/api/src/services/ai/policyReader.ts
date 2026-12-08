@@ -22,14 +22,27 @@ const RULE_FORMAT = `Rule format. Every rule has an id (R plus the clause ID, su
 - deadline: a step must be done in time. stepName matches the step's stepName; lateOutcome is "excluded" when acting late loses the aid, otherwise "unknown".
 A reading gives one clause's status: "rule" when it sets one or more rules above, "no_rule" when it sets none (purpose, background, amounts, payment dates, contacts), "unclear" when you cannot tell what it requires. plainSummary is one short plain-English sentence. quotes are the exact verbatim words you relied on. notModelled lists, each in a few plain-English words, every requirement of the clause that the fields above cannot check, such as holding a particular identity card or showing proof of registration: leave such a requirement out of the rules and ask no question about it. A clause whose requirements are all in notModelled has status "no_rule".`;
 
+// How to read who is covered, shared by the first reading and the update after answers. General wording only; the
+// examples are made up and must not echo any real policy.
+const COVERAGE_RULES = `How to read who is covered:
+- Requirements for everyone. A sentence that applies to every applicant (such as "Applicants must be citizens living in the State of X") or a clause that limits where the policy applies (a geographical scope that names states or regions included or excluded) gives ONE eligibility rule with requiredForAll true, quoting those words, with the citizenship and state conditions it sets. For a scope that excludes states, list every state left in. Peninsular Malaysia (Semenanjung) is JHR KDH KTN MLK NSN PHG PRK PLS PNG SGR TRG KUL PJY; East Malaysia is SBH SWK LBN. Never copy such a requirement into only some categories.
+- Household type. When a category's words name a marital or household status (spouse, married, single, unmarried, widow or widower, divorced, single parent; in Bahasa Melayu pasangan, berkahwin, bujang, janda, duda, balu, ibu tunggal), that category must have a householdType condition. "Without a spouse" means single, widowed or divorced. "Single individuals" means single unless the words also name widowed or divorced people.
+- Variants that need a fact you cannot check. Words such as "(or aged 18 to 65 for people with a disability)" describe a variant of the same category that depends on disability, student status, vehicle ownership, an occupation or registration with an agency or registry. Never make such a variant its own category and never widen the main category's conditions to fit it: keep the main category as written and put the variant in notModelled.
+- Exclusions and rejections you cannot check (such as "full-time students are excluded" or "records that do not match are rejected") always go in notModelled, so nothing is silently left out.
+- A benefit or credit that expires or is forfeited by a date gives a deadline rule with lateOutcome "excluded" and a stepName for using it.
+- Never ask a question the clause's own words already answer. Ask only about what the words leave open.`;
+
 const LANGUAGE_CONTRACT = `Language and formatting contract:
 - Source clauses may be written in English or Bahasa Melayu, and may include Markdown pipe tables (| ... |) and visual notes ([Diagram: ...]).
 - Write ALL extracted outputs — plainSummary, rule category, stepName, officer questions, and proposedReading — in plain English.
-- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.`;
+- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.
+- In a table, quote one cell at a time: never join words from different cells or add punctuation between them. A rule may quote the cell that names its category.`;
 
 const READ_SYSTEM = `You read a government household cash-aid policy for a programme officer and turn each clause into rules a computer can check.
 
 ${RULE_FORMAT}
+
+${COVERAGE_RULES}
 
 ${LANGUAGE_CONTRACT}
 
@@ -43,6 +56,8 @@ Hard rules:
 const APPLY_SYSTEM = `You update the reading of a government household cash-aid policy after a programme officer answered questions about it.
 
 ${RULE_FORMAT}
+
+${COVERAGE_RULES}
 
 ${LANGUAGE_CONTRACT}
 
