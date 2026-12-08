@@ -94,13 +94,14 @@ function officerWords(answers: Question[], step: Step): string {
 }
 
 /** Keeps only what the AI said about these clauses: one reading each, exact quotes, sound rules, steps whose channels
- * their words name, no answers; asks about doubts. A rule that checks nothing goes to its reading's not-modelled list,
- * never to a question. On Prepare, a Clarify answer that names a step counts as its words. */
+ * their words (the quote's numbered item of the clause as it now stands) name, no answers; asks about doubts. A rule
+ * that checks nothing goes to its reading's not-modelled list, never to a question. On Prepare, a Clarify answer that
+ * names a step counts as its words. */
 export function cleanChunk(chunk: Clause[], raw: ReadingChunk, answers: Question[] = []): CleanedChunk {
   const check = checkReading(chunk, raw.readings);
   const rules = checkRules(chunk, inChunk(chunk, raw.rules));
   const modelled = splitUnmodelled(rules.kept);
-  const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, step));
+  const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, step), chunk);
   const kept = guarded.rules.map(markUnchecked);
   const misread = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
   const doubtful = new Set([...misread, ...guarded.unrouted.map((step) => step.clauseId)]);
