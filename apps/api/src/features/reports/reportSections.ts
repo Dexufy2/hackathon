@@ -231,8 +231,8 @@ function decisionLines(result: RetestResult): string[] {
 }
 
 /** Says what one retest made worse, in the words the Results screen uses, or that nothing did. */
-function worseLine(project: Project, result: RetestResult): string {
-  const worse = retestWorse(project, result);
+function worseLine(project: Project, result: RetestResult, delta?: ImpactDelta): string {
+  const worse = retestWorse(project, result, delta);
   const parts = [
     worse.issues.length > 0 ? `${worse.issues.join(', ')} got worse` : '',
     worse.citizensWhoLostTheirClaim > 0 ? `${plural(worse.citizensWhoLostTheirClaim, 'test citizen')} lost their claim` : '',
@@ -260,7 +260,7 @@ function retestsSection(project: Project, context: ReportContext): ReportSection
   const body = 'Each change was retested by replaying every test citizen on the old and the new version, with no AI.';
   const columns = ['Change', ...MOVES.map((move) => MOVE_WORDS[move]), 'New issues'];
   const rows = project.retests.map(retestRow);
-  return { title, aiWritten: false, body, ...listOf([...project.retests.map((result) => worseLine(project, result)), ...project.retests.flatMap(decisionLines), ...deltaLines]), table: { columns, rows } };
+  return { title, aiWritten: false, body, ...listOf([...project.retests.map((result) => worseLine(project, result, context.impactDelta)), ...project.retests.flatMap(decisionLines), ...deltaLines]), table: { columns, rows } };
 }
 
 /** Describes one level of a factor as it follows "Someone who". */

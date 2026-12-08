@@ -138,9 +138,15 @@ function issueFact(issue: Issue, currentVersion: number | undefined): ReportFact
   };
 }
 
+/** Gives the retest its modelled change: its own, else the report's delta when that covers the same two versions. */
+function withDelta(result: RetestResult, delta?: ImpactDelta): RetestResult {
+  if (result.impactDelta || !delta) return result;
+  return delta.fromVersion === result.fromVersion && delta.toVersion === result.toVersion ? { ...result, impactDelta: delta } : result;
+}
+
 /** Says what one retest made worse, from core's shared summary that the Results screen also reads. */
-export function retestWorse(project: Project, result: RetestResult): RetestWorse {
-  const summary = retestSummary(project, result);
+export function retestWorse(project: Project, result: RetestResult, delta?: ImpactDelta): RetestWorse {
+  const summary = retestSummary(project, withDelta(result, delta));
   return {
     issues: summary.worseIssueIds, citizensWhoLostTheirClaim: summary.regressions,
     moreBlockedHouseholds: summary.moreBlockedHouseholds, fewerEligibleHouseholds: summary.fewerEligibleHouseholds,
@@ -148,10 +154,10 @@ export function retestWorse(project: Project, result: RetestResult): RetestWorse
 }
 
 /** Gives the facts of one retest: its change, the count of each kind of move in the UI words, and what got worse. */
-function retestFact(project: Project, result: RetestResult): ReportFacts['retests'][number] {
+function retestFact(project: Project, result: RetestResult, delta?: ImpactDelta): ReportFacts['retests'][number] {
   const moves = countMoves(result);
   const counts = Object.fromEntries(MOVES.map((move) => [MOVE_WORDS[move], moves[move]]));
-  return { change: changeName(result), counts, newIssues: result.newIssueKeys.length, gotWorse: retestWorse(project, result) };
+  return { change: changeName(result), counts, newIssues: result.newIssueKeys.length, gotWorse: retestWorse(project, result, delta) };
 }
 
 /** Gives the facts of the latest run: how many citizens it tested on which version, by outcome, and its coverage. */
@@ -177,7 +183,7 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
   return {
     versions, ...runFacts(project), clausesNotTested: untestedClauses(project),
     issues: sortIssues(project.issues).map((issue) => issueFact(issue, current?.number)),
-    retests: project.retests.map((result) => retestFact(project, result)), dataSources: context.dataSources,
+    retests: project.retests.map((result) => retestFact(project, result, context.impactDelta)), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
     limits: buildLimits(project, context),
     ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),
