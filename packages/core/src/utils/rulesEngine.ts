@@ -42,6 +42,19 @@ export function policyGap(rule: PolicyRule): UnknownCause {
   return { kind: 'policy_unclear', ruleId: rule.id, clauseId: rule.clauseId };
 }
 
+/** Names what the app can't check behind uncheckable categories: a limit of the app, never a fault in the policy. */
+export function checkGap(rules: RuleOfKind<'eligibility'>[]): UnknownCause | undefined {
+  const [first] = rules;
+  if (!first) return undefined;
+  const unchecked = [...new Set(rules.flatMap(uncheckedFacts))];
+  return { kind: 'not_checkable', ruleId: first.id, clauseId: first.clauseId, unchecked };
+}
+
+/** Lists what the app can't check for one category: its marked facts, or its name when it has no condition. */
+export function uncheckedFacts(rule: RuleOfKind<'eligibility'>): string[] {
+  return rule.unchecked?.length ? rule.unchecked : [rule.category];
+}
+
 /** Turns a known yes/no answer into a check, or passes 'unknown' through. */
 function toCheck(answer: boolean | Unknown): Check {
   if (answer === 'unknown') return 'unknown';
