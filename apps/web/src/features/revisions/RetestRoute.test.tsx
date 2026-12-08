@@ -160,7 +160,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.queryByText('From data')).not.toBeInTheDocument();
   });
 
-  it('tabulates the version history and offers Fix remaining issues and Generate report', async () => {
+  it('tabulates the version history and offers Generate report but no Fix remaining issues', async () => {
     const issue = { ...ISSUE, history: [{ version: 1, status: 'new' as const }, { version: 2, status: 'open' as const }] };
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])], { issues: [issue] });
     const router = openStep('retest', <RetestRoute />);
@@ -171,11 +171,9 @@ describe('RetestRoute', { timeout: 20000 }, () => {
       'V1100–Baseline–',
       'V21001No changeNo change',
     ]);
-    await userEvent.click(screen.getByRole('button', { name: 'Fix remaining issues (1)' }));
-    expect(router.state.location.pathname).toBe('/projects/p1/issues');
-    expect(router.state.location.state).toEqual({ select: ['CZ-001'] });
-    await router.navigate('/projects/p1/retest');
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate report' }));
+    // The fix loop ends on Results: no Fix remaining issues, only Generate report.
+    expect(screen.queryByRole('button', { name: /Fix remaining issues/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Generate report' }));
     expect(router.state.location.pathname).toBe('/projects/p1/report');
   });
 
@@ -183,7 +181,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     expect(startDiscovery).toHaveBeenCalledWith('p1', 2);
     const stream = openStream();
@@ -202,7 +200,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     const budget = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     openStream().send({ type: 'failed', message: budget, kind: 'budget' });
@@ -213,7 +211,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     const spent = { id: 'c7', purpose: 'discover', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.02, output: null, at: '' };
     shell.saved = { ...shell.saved, aiLog: [spent as Project['aiLog'][number]] };

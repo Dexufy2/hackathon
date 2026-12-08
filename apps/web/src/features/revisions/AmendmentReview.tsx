@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, LoaderCircle } from 'lucide-react';
 import type { AmendmentDraft, Clause, Issue } from '@civic/core';
 import { Banner } from '@components/Banner/Banner';
 import { Button } from '@components/ui/button';
@@ -43,6 +43,10 @@ export function AmendmentReview(props: AmendmentReviewProps) {
   const approval = approvalOf(draft, choices);
   const hasEmpty = approval.edits.some((edit) => edit.newText === '');
   const blocked = approval.edits.length === 0 || hasEmpty;
+  // Set when Approve is pressed, holding the error shown then: the button spins until the route moves on, or until a
+  // different error says this approval didn't start.
+  const [pressed, setPressed] = useState<{ error?: string } | null>(null);
+  const starting = busy || (pressed !== null && pressed.error === error);
 
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-gutter">
@@ -77,9 +81,19 @@ export function AmendmentReview(props: AmendmentReviewProps) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Link to={issuesHref} className="text-meta font-semibold text-signboard underline underline-offset-3">{reviewWords.backToIssues}</Link>
             {manualHref && <Link to={manualHref} className="text-meta font-semibold text-signboard underline underline-offset-3">{reviewWords.manual}</Link>}
-            <Button size="lg" className="h-11 px-5 text-body" disabled={blocked || busy} onClick={() => onApprove(approval)}>
+            <Button
+              size="lg"
+              className="h-11 px-5 text-body"
+              disabled={blocked || starting}
+              aria-busy={starting || undefined}
+              onClick={() => {
+                setPressed({ error });
+                onApprove(approval);
+              }}
+            >
+              {starting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
               {reviewWords.approve(next)}
-              <ArrowRight aria-hidden="true" className="size-4" />
+              {!starting && <ArrowRight aria-hidden="true" className="size-4" />}
             </Button>
           </div>
         </div>

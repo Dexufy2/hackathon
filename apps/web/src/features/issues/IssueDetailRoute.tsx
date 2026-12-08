@@ -29,6 +29,8 @@ export function IssueDetailRoute() {
   const shownId = result?.ok ? result.data.issue.id : issueId;
   const asked = useAskAboutIssue(project.id, shownId, reload);
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  // Counts presses of the header's Ask button: each one reopens the Ask card with the cursor in its box.
+  const [askOpened, setAskOpened] = useState(0);
   const workspaceRef = useRef<HTMLDivElement>(null);
 
   useContentReveal(workspaceRef, result?.ok ? result.data.issue.id : 'loading');
@@ -71,7 +73,7 @@ export function IssueDetailRoute() {
         impact={impact}
         evidenceLimit={issuesWords.evidenceLimit(testedPlace(project))}
         link={`${window.location.origin}${issuePath}`}
-        refineHref={`${projectPath}/refine?issue=${encodeURIComponent(issue.id)}`}
+        onAsk={() => setAskOpened((count) => count + 1)}
       />
       <IssueWitnesses
         key={`witnesses:${issue.id}`}
@@ -82,7 +84,8 @@ export function IssueDetailRoute() {
         clauseText={clauseSourceOf(version)}
       />
       <AskAboutIssue
-        key={`ask:${issue.id}`}
+        key={`ask:${issue.id}:${askOpened}`}
+        startOpen={askOpened > 0}
         draft={asked.draft}
         onDraftChange={asked.setDraft}
         onAsk={asked.ask}
