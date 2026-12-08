@@ -4,7 +4,7 @@ import type { Channel, PolicyModel, PolicyRule } from '../types/policy.js';
 import { coverageStep, deadlineStep, listStep, routeStep } from './journeyDetails.js';
 import type { CategoryCheck, RuleOfKind, RuleVerdict } from './rulesEngine.js';
 import {
-  checkCategory, checkDeadline, checkRecipientList, evaluateEligibility, factGap, findRoute, isUncheckable, policyGap, rulesOfKind,
+  checkCategory, checkDeadline, checkGap, checkRecipientList, evaluateEligibility, factGap, findRoute, isUncheckable, rulesOfKind,
   splitEligibility,
 } from './rulesEngine.js';
 
@@ -57,7 +57,7 @@ function checkCategories(rules: PolicyRule[], citizen: Citizen): { rule: RuleOfK
   return checked;
 }
 
-/** Stage 1: who is covered. No passing category means excluded, unless a missing fact leaves it open. */
+/** Stage 1: who is covered. No passing category means excluded, unless a missing or uncheckable fact leaves it open. */
 function checkCoverage(rules: PolicyRule[], citizen: Citizen): Stage {
   const checked = checkCategories(rules, citizen);
   const steps = checked.map(({ rule, check }) => coverageStep(rule, check));
@@ -65,8 +65,8 @@ function checkCoverage(rules: PolicyRule[], citizen: Citizen): Stage {
   if (verdict.result === 'pass') return { steps };
   if (verdict.result === 'fail') return { steps, end: { outcome: 'excluded' } };
   const gap = checked.find(({ check }) => check.unknownFact !== undefined);
-  const unchecked = checked.find(({ rule, check }) => check.result === 'unknown' && isUncheckable(rule));
-  const unknownCause = gap?.check.unknownFact ? factGap(gap.rule, gap.check.unknownFact) : unchecked && policyGap(unchecked.rule);
+  const unchecked = checked.filter(({ rule, check }) => check.result === 'unknown' && isUncheckable(rule)).map(({ rule }) => rule);
+  const unknownCause = gap?.check.unknownFact ? factGap(gap.rule, gap.check.unknownFact) : checkGap(unchecked);
   return { steps, end: unknownEnd({ result: 'unknown', unknownCause }) };
 }
 

@@ -106,4 +106,11 @@ describe('citizen journey rows', () => {
     const journey: Journey = { citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause: { kind: 'citizen_fact', factKey: 'age' } };
     expect(circumstanceOf(citizen, journey)).toBe('Age not known');
   });
+
+  it('names what the app cannot check, not unclear wording, for an Unclear journey behind an uncheckable fact', () => {
+    const citizen = fixtureCitizens()[0]!;
+    const unknownCause = { kind: 'not_checkable' as const, ruleId: 'R3', clauseId: '3', unchecked: ['Vehicle ownership'] };
+    const journey: Journey = { citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause };
+    expect(circumstanceOf(citizen, journey)).toBe("The app can't check: Vehicle ownership");
+  });
 });
