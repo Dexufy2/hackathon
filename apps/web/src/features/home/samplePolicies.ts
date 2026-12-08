@@ -55,3 +55,8 @@ export const SAMPLE_POLICIES: readonly SamplePolicy[] = [
 export function samplePolicyUrl(sample: SamplePolicy): string {
   return `${import.meta.env.BASE_URL}samples/${encodeURIComponent(sample.fileName)}`;
 }
+
+/** First-page image rendered from the bundled policy PDF. */
+export function samplePolicyThumbnailUrl(sample: SamplePolicy): string {
+  return samplePolicyUrl(sample).replace(/\.pdf$/, '.png');
+}

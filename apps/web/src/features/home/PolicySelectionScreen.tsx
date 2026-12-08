@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@components/ui/button';
-import { samplePolicyUrl, type SamplePolicy } from './samplePolicies';
+import { samplePolicyThumbnailUrl, samplePolicyUrl, type SamplePolicy } from './samplePolicies';
 import { UploadDropzone } from './UploadDropzone';
 import type { StartPolicyCheckState, StartingWhat } from './useStartPolicyCheck';
 
@@ -51,7 +51,7 @@ export function PolicySelectionScreen({ samples, starting, uploadError, sampleEr
                   <tr key={sample.id} className="h-23 border-t border-hairline">
                     <td className="w-[52%] px-5 py-2.5">
                       <div className="flex items-center gap-3.5">
-                        <img src={url.replace(/\.pdf$/, '.png')} alt="" width={47} height={66} className="h-[66px] w-[47px] shrink-0 rounded-sm border border-hairline object-cover object-top" />
+                        <img src={samplePolicyThumbnailUrl(sample)} alt="" width={47} height={66} className="h-[66px] w-[47px] shrink-0 rounded-sm border border-hairline object-cover object-top" />
                         <div>
                           <p className="font-semibold">{sample.shortName}</p>
                           <p className="mt-0.5 text-meta text-ink">{sample.title}</p>
