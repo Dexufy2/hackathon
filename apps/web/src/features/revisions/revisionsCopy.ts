@@ -48,7 +48,6 @@ export const reviewWords = {
   approveNote: 'Saves a new version and checks it automatically against your original assessment. Earlier versions stay as they are.',
   approveUsesAi: usesAiLine('Reading the amended clauses'),
   noneIncluded: 'Include at least one amendment to approve.',
-  manual: 'Write amendments manually',
   statusLine: (version: number) => `Reviewing the draft of version ${version}`,
   fixOpen: (count: number) => `Fix all open issues (${count})`,
   backToIssues: 'Back to issues',

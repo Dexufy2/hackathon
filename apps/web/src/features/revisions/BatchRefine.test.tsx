@@ -101,7 +101,9 @@ describe('batch Refine', { timeout: 20000 }, () => {
     expect(within(card).getByText('Trade-off: Counters need staff on the acknowledgement days.')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Add another way to complete a step' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save as version/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Write amendments manually' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-003');
+    // The review offers Back to issues and Approve only: no way off to write the amendments by hand.
+    expect(screen.getByRole('link', { name: 'Back to issues' })).toHaveAttribute('href', '/projects/p1/issues');
+    expect(screen.queryByRole('link', { name: 'Write amendments manually' })).not.toBeInTheDocument();
 
     await userEvent.click(within(card).getByRole('button', { name: 'View supporting evidence' }));
     expect(within(card).getByText('Issue CZ-001 on clause 10')).toBeInTheDocument();

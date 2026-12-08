@@ -29,8 +29,8 @@ import { useVersionFlow } from './useVersionFlow';
 // remediation loop: Issues sends the issues to fix in the location state ({ amend }), one AI call drafts coordinated
 // amendments (a stored draft for the same issues on the same version is reused, never asked for twice), the officer
 // reviews them, and "Approve Version N+1 & retest" saves the version and verifies it at once, opening Results when the
-// retest is done. Manual editing of one issue's clause (?issue=CZ-001, from Suggest a fix or Write amendments manually)
-// keeps the per-issue editor below, and so does a version still being read or waiting for its questions or retest.
+// retest is done. The per-issue editor below has no link from the batch review; it opens at its own address
+// (?issue=CZ-001), and for a version still being read or waiting for its questions or retest.
 
 /** Shows the Refine step: the batch review, its waits, or the per-issue editor. */
 export function RefineRoute() {
@@ -112,7 +112,6 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
   const willDraft = askedIds !== undefined && !awaiting && !(draft && sameIds(draft.issueIds, askedIds));
   if (batch.amend.running || willDraft) return <DraftingProgress issueCount={batch.amend.issueCount ?? askedIds?.length} />;
   if (draft) {
-    const firstIssue = draft.amendments[0]?.addressesIssueIds[0];
     return (
       <AmendmentReview
         key={draft.at}
@@ -121,7 +120,6 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
         issues={project.issues}
         issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
         issuesHref={`${projectPath}/issues`}
-        manualHref={firstIssue ? `${projectPath}/refine?issue=${encodeURIComponent(firstIssue)}` : undefined}
         onApprove={batch.approve.start}
         error={batch.approve.error}
       />
