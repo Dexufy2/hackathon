@@ -90,7 +90,8 @@ jobs:
           sam deploy --stack-name civic-zero-dev --region "$AWS_REGION" \
             --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix civic-zero-dev \
             --capabilities CAPABILITY_IAM \
-            --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=8 UserBudgetUsd=5 \n              ExtraAllowedOrigin=https://civic-zero-dev.vercel.app \
+            --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=8 UserBudgetUsd=5 \
+              ExtraAllowedOrigin=https://civic-zero-dev.vercel.app \
             --no-confirm-changeset --no-fail-on-empty-changeset
       - name: Publish SPA and verify public routes
         if: steps.guard.outputs.should_deploy == 'true'
