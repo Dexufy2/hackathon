@@ -87,6 +87,19 @@ describe('proposeAmendments', () => {
     expect(r.data.call.purpose).toBe('amendment proposal');
   });
 
+  it('asks the draft to chase a barrier into other clauses and to keep text outside the changed provision', async () => {
+    const send = vi.fn().mockResolvedValue(reply(PLAN));
+    setSendForTests(send);
+    await proposeAmendments({ issues, model });
+    const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toMatch(/read every other clause for a requirement that would still block the same people/);
+    expect(system).toMatch(/Amend that clause too, as in rule 2, or[^.]*name the clause and the barrier in the rationale/);
+    expect(system).toMatch(/Never let the barrier simply move to another clause/);
+    expect(system).toMatch(/newText rewrites only the provision being changed/);
+    expect(system).toMatch(/Never delete or shorten text outside the provision you change/);
+    expect(prompt).toMatch(/check the other clauses for a requirement that still blocks the same people/);
+  });
+
   it('refuses a plan with no usable amendment and still reports the billed call', async () => {
     setSendForTests(vi.fn().mockResolvedValue(reply({ amendments: [{ clauseId: '99', newText: 'x', addressesIssueIds: ['CZ-001'], rationale: 'r' }], suggestedIntents: [] })));
     const spend = vi.fn();
