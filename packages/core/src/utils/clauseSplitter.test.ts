@@ -198,6 +198,33 @@ describe('splitClauses on the three in-app samples', () => {
     ]);
     expect(clauses[1]?.text).toMatch(/3\. Singles: aged 21 to 59\.$/);
   });
+
+  it('starts a clause at a short-title heading after a list in a document whose other headings are in capitals', () => {
+    const pages = [[
+      '1. PURPOSE', 'Cash aid for families.', '2. ELIGIBILITY', 'The following may apply:',
+      '1. Households earning RM2,500 and below.', '2. Seniors aged 60 and above.',
+      '3. Application process', 'Apply in the app.', '4. PAYMENT', 'Paid monthly.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => [c.id, firstLine(c.text)])).toEqual([
+      ['1', '1. PURPOSE'], ['2', '2. ELIGIBILITY'], ['3', '3. Application process'], ['4', '4. PAYMENT'],
+    ]);
+    expect(clauses[1]?.text).toMatch(/2\. Seniors aged 60 and above\.$/);
+  });
+
+  it('reads the heading style from more than the first clause, so a run-on first clause swallows no heading', () => {
+    const pages = [[
+      '1. PURPOSE This policy sets out cash aid for families.', '2. ELIGIBILITY', 'The following may apply:',
+      '1. Households: income RM2,500 and below.', '2. Seniors: aged 60 and above.', '3. Singles: aged 21 to 59.',
+      '3. PAYMENT', 'Paid monthly.', '4. APPEALS', 'Appeal within 30 days.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => [c.id, firstLine(c.text)])).toEqual([
+      ['1', '1. PURPOSE This policy sets out cash aid for families.'], ['2', '2. ELIGIBILITY'], ['3', '3. PAYMENT'],
+      ['4', '4. APPEALS'],
+    ]);
+    expect(clauses[1]?.text).toMatch(/3\. Singles: aged 21 to 59\.$/);
+  });
 });
 
 describe('page footers and back matter', () => {
