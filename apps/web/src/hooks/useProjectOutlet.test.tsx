@@ -1,7 +1,7 @@
 import { render, renderHook, screen } from '@testing-library/react';
 import { createMemoryRouter, MemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { Project } from '@civic/core';
+import type { ProjectResponse as Project } from '@civic/core';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from './useProjectOutlet';
 
@@ -11,7 +11,6 @@ const context: ProjectOutletContext = {
   reload: async () => ({ ok: true, data: project }),
   steps: {} as ProjectOutletContext['steps'],
   setStatusLine: () => {},
-  setRunCostUsd: () => {},
 };
 
 /** Shows the name of the project the shell handed down. */

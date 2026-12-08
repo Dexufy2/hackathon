@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureCitizens, fixtureModel, type Issue, type PolicyVersion, type Project } from '@civic/core';
+import { fixtureCitizens, fixtureModel, type Issue, type PolicyVersion, type ProjectResponse as Project } from '@civic/core';
 import { issueToRefine, versionInputOf } from './refineFacts';
 
 const MODEL = fixtureModel(['app']);

@@ -1,11 +1,12 @@
+import { useLocation, useOutletContext } from 'react-router';
 import { HomeScreen } from './HomeScreen';
-import { useTestList } from './useTestList';
+import { TestList } from './TestList';
+import type { useTestList } from './useTestList';
 
-// The Dashboard's route element, the index child of the shell's HomeLayout at "/": loads the saved policy checks and
-// draws HomeScreen with them. Starting a new policy check happens on Policy Selection (/new).
-
-/** Wires the saved policy checks into the Dashboard. */
 export function HomeRoute() {
-  const list = useTestList();
-  return <HomeScreen tests={list.tests} listStatus={list.status} onRetryList={list.reload} />;
+  const list = useOutletContext<ReturnType<typeof useTestList>>();
+  const library = useLocation().pathname.replace(/\/$/, '') === '/policies';
+  return library
+    ? <TestList tests={list.tests} status={list.status} onRetry={list.reload} />
+    : <HomeScreen tests={list.tests} listStatus={list.status} onRetryList={list.reload} onDeleted={list.reload} />;
 }

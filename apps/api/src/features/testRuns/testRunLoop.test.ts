@@ -50,7 +50,7 @@ beforeEach(() => {
 
 const AUTH_EXPIRED = 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.';
 const BEDROCK_BUSY = 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.';
-const BUDGET_USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+const BUDGET_USED_UP = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
 const ONLY_SWK: Population = { mode: 'public', states: ['SWK'] };
 const STUCK = { incomeBand: 'below', appAccess: 'not_usable', counterReachable: 'false', hasHelper: 'true' };
 // Eight rows the rules leave unclear (no app, a helper), each with its own counter, recipient-list and deadline answers.

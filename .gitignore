@@ -29,3 +29,6 @@ playwright-report
 
 .aws-sam/
 infra/runtime/
+
+# Vercel CLI project link (never commit)
+.vercel

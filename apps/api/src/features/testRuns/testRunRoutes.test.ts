@@ -156,12 +156,38 @@ describe('GET /api/projects/:id/runs/:runId', () => {
     const res = await app.request(`/api/projects/${project.id}/runs/run-1`);
     expect(res.status).toBe(200);
     const savedRun = (await res.json()) as Run;
+    expect(savedRun).not.toHaveProperty('costUsd');
     expect(savedRun).toMatchObject({ id: 'run-1', status: 'done', stopReason: '3 rounds done' } satisfies Partial<Run>);
     expect(savedRun.populationImpact).toMatchObject({
       sampleSize: DEFAULT_MICROSIM_COUNT,
       statesIncluded: ['SWK'],
       method: 'statistical_microsimulation',
       caveat: MICROSIM_CAVEAT,
+    });
+  });
+
+  it('keeps saved budget feedback without publishing historical USD amounts', async () => {
+    const project = await makeProject([version()], SWK);
+    const { jobId } = (await (await postRun(project.id)).json()) as { jobId: string };
+    await eventsOf(jobId);
+    const loaded = await store.loadProject(project.id);
+    if (!loaded.ok) throw new Error(loaded.error);
+    const stopReason = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+    await store.saveProject({
+      ...loaded.data,
+      runs: loaded.data.runs.map((run) => ({ ...run, status: 'incomplete', stopReason })),
+    });
+
+    const res = await app.request(`/api/projects/${project.id}/runs/run-1`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      status: 'incomplete',
+      stopReason: 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.',
+    });
+    expect(body).not.toHaveProperty('costUsd');
+    expect(await store.loadProject(project.id)).toMatchObject({
+      ok: true, data: { runs: [expect.objectContaining({ stopReason, costUsd: expect.any(Number) })] },
     });
   });
 

@@ -49,7 +49,7 @@ try {
   assert.deepEqual((await health.json()).checks, { datapack: true, storage: true });
   assert.ok((await (await get('/api/datapack')).json()).states.length > 0);
   assert.equal((await (await get('/api/auth/config')).json()).enabled, true);
-  for (const path of ['/api/projects', '/api/jobs/missing', '/api/spend']) assert.equal((await get(path)).status, 401);
+  for (const path of ['/api/projects', '/api/jobs/missing']) assert.equal((await get(path)).status, 401);
   assert.equal((await get('/api/projects', { headers: { Authorization: token('alice', 'wrong') } })).status, 401);
   const created = await get('/api/projects/example', { method: 'POST', headers: alice });
   assert.equal(created.status, 201);

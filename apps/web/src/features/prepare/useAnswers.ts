@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Project, Question, Result } from '@civic/core';
+import type { ProjectResponse as Project, Question, Result } from '@civic/core';
 import type { QuestionAnswer } from '@components/QuestionCard/QuestionCard';
 import { prepareWords } from '@constants/copy';
 import { answerQuestion, confirmReading } from '@services/policyApi';

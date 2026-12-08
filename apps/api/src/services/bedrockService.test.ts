@@ -627,7 +627,7 @@ describe('prompt caching, document blocks, and cache pricing', () => {
 });
 
 describe('the app-wide AI budget', () => {
-  const USED_UP = 'The AI budget for this app is used up (USD 10.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+  const USED_UP = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
   let logged: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterEach(() => { setSendForTests(); logged.mockRestore(); });

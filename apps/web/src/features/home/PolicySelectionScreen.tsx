@@ -47,7 +47,7 @@ export function PolicySelectionScreen({ samples, starting, uploadError, sampleEr
             disabled={starting?.kind === 'sample'}
             error={uploadError}
           />
-          <p className="text-table text-ink-muted">{homeWords.readingUsesAi}</p>
+          <p className="text-table text-ink-muted">{homeWords.readingGuidance}</p>
         </Pane>
 
         <Pane
@@ -74,7 +74,6 @@ export function PolicySelectionScreen({ samples, starting, uploadError, sampleEr
               </li>
             ))}
           </ul>
-          <p className="mt-auto border-t border-hairline px-5 py-4 text-table text-ink-muted design:px-6">{homeWords.readingUsesAi}</p>
         </Pane>
       </div>
     </div>

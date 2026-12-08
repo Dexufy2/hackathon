@@ -13,7 +13,6 @@ import { populationRoutes } from './features/population/index.js';
 import { projectRoutes } from './features/projects/index.js';
 import { reportRoutes } from './features/reports/index.js';
 import { revisionRoutes } from './features/revisions/index.js';
-import { spendRoutes } from './features/spend/index.js';
 import { testRunRoutes } from './features/testRuns/index.js';
 import { serverSettings } from './services/appSettings.js';
 import { loadDataPack } from './services/dataPackService.js';
@@ -61,7 +60,6 @@ app.route('/api/projects', issueRoutes);
 app.route('/api/projects', revisionRoutes);
 app.route('/api/projects', reportRoutes);
 app.route('/api/jobs', jobRoutes);
-app.route('/api/spend', spendRoutes);
 
 // An HTTPException, such as the csrf refusal, already carries its response.
 app.onError((err, c) => (err instanceof HTTPException ? err.getResponse() : c.json({ error: parseError(err).message }, 500)));

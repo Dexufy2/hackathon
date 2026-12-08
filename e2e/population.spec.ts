@@ -110,7 +110,7 @@ test('shows the two-engine simulation plan, its methodology, the custom-list pla
   await expect(plan.locator('[data-engine="AI citizen simulation"]')).toContainText('100 detailed citizen journeys');
   await expect(plan.locator('[data-engine="AI citizen simulation"]')).toContainText('Powered by Amazon Bedrock');
   await expect(plan.getByText(/Neither is an observed real-world outcome\./)).toBeVisible();
-  await expect(plan.getByText(/Uses AI · adds to Spent so far \(USD\)\./)).toBeVisible();
+  await expect(plan.getByText(/Uses AI\./)).toBeVisible();
 
   await plan.getByText('How the simulation works').click();
   await expect(plan.getByText(/draws 10,000 synthetic household profiles from DOSM/)).toBeVisible();

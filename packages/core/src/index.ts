@@ -55,7 +55,7 @@ export {
   NationalDataSchema, DataPackSchema,
 } from './types/dataPack.js';
 
-export type { PolicyVersion, Population, Run, AiCall, FixSuggestion, Project } from './types/project.js';
+export type { PolicyVersion, Population, Run, AiCall, FixSuggestion, Project, RunResponse, AiCallResponse, ProjectResponse } from './types/project.js';
 
 export { splitClauses } from './utils/clauseSplitter.js';
 export type { ChunkOptions } from './utils/clauseChunker.js';

@@ -6,7 +6,7 @@ import type { JobEvent } from '@domain/jobs';
 import type { ReadingCounts } from './readingProgress';
 
 // The reading job's line above the review while it runs or after it stopped: its progress, or why it stopped with
-// Try again (which says that reading again uses AI).
+// a retry action.
 
 /** What the screen knows about the reading job: running (with its line and counts) or failed (with its event). */
 export interface BarJob {
@@ -36,7 +36,7 @@ export function ReadingStatus({ job, onRetry }: { job: BarJob; onRetry?: () => v
   );
 }
 
-/** Shows Try again with the line that says reading again uses AI, since every Try again here starts a new reading. */
+/** Offers to restart the reading and explains what the retry does. */
 function TryAgain({ onRetry }: { onRetry: () => void }) {
   const noteId = useId();
   return (
@@ -45,7 +45,7 @@ function TryAgain({ onRetry }: { onRetry: () => void }) {
         {prepareWords.tryAgain}
       </Button>
       <p id={noteId} className="max-w-[260px] text-meta text-ink-muted sm:text-right">
-        {prepareWords.readingUsesAi}
+        {prepareWords.readingGuidance}
       </p>
     </div>
   );

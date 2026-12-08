@@ -1,19 +1,20 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { Citizen, RetestResult } from '@civic/core';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
-import { Button } from '@components/ui/button';
+import { Pager } from '@components/Pager/Pager';
 import { outcomeChangeWords, retestWords } from '@constants/copy';
+import { usePaged } from '@hooks/usePaged';
 import { TransitionKindTag } from './TransitionKindTag';
 import { tableRows, type TransitionRow } from './transitionRows';
 import { useRouteReopenMotion } from './useRouteReopenMotion';
 
 // How every test citizen moved in one retest: the citizen, their outcome before, an arrow, their outcome after, and
-// what that means for the change. Side effects come first. The table shows the first 8 rows and "Show all N" for the
+// what that means for the change. Side effects come first. The table shows 8 rows a page, with a pager for the
 // rest, and the citizens who simply kept their outcome are one line under it, so Mark fixed below stays in view.
 // The header sticks to the top of the panel's scrolling body.
 
-const FIRST_ROWS = 8;
+const ROWS_PER_PAGE = 8;
 
 interface TransitionTableProps {
   result: RetestResult;
@@ -28,10 +29,9 @@ interface TransitionTableProps {
 /** Shows each test citizen's outcome before and after the change, side effects first. */
 export function TransitionTable({ result, citizens, earlier = [], fresh = false, className }: TransitionTableProps) {
   const table = useRef<HTMLTableElement>(null);
-  const [showAll, setShowAll] = useState(false);
   useRouteReopenMotion(table, fresh);
   const { listed, sameOutcome } = tableRows(result, earlier);
-  const shown = showAll ? listed : listed.slice(0, FIRST_ROWS);
+  const paged = usePaged(listed, ROWS_PER_PAGE);
   const names = new Map(citizens.map((citizen) => [citizen.id, citizen.name]));
 
   return (
@@ -51,18 +51,14 @@ export function TransitionTable({ result, citizens, earlier = [], fresh = false,
               </tr>
             </thead>
             <tbody>
-              {shown.map((row) => (
+              {paged.items.map((row) => (
                 <Row key={row.transition.citizenId} row={row} name={names.get(row.transition.citizenId)} />
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {listed.length > FIRST_ROWS && (
-        <Button variant="outline" size="sm" aria-expanded={showAll} className="mt-3" onClick={() => setShowAll((all) => !all)}>
-          {showAll ? retestWords.showFewer : retestWords.showAll(listed.length)}
-        </Button>
-      )}
+      <Pager {...paged} onPage={paged.setPage} label={retestWords.tableLabel} className="mt-3" />
       {sameOutcome > 0 && (
         <p className="mt-3 text-table text-ink-muted">
           {listed.length > 0 ? retestWords.sameOutcome(sameOutcome) : retestWords.sameOutcomeAll(sameOutcome)}

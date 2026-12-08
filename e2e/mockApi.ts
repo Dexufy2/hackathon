@@ -7,7 +7,7 @@ import { AMEND_JOB, APPROVE_JOB, approvalEvents, approveDraft, buildDraft } from
 
 // The API as the e2e flows see it, mocked in the browser so no flow writes to the real server or calls the AI. It
 // holds its own projects: the list Home shows, the SKAS 2026 example (made from the committed fixture, as the API's
-// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Other GETs, such as the spend, reach the
+// exampleSeed.ts copies it) and a fresh project whose reading job is mocked. Unmocked GETs reach the
 // real API; any other write is refused and recorded, so a slip can never spend AI credit or leave a project behind.
 
 export const EXAMPLE_ID = 'p-e2e-example';
@@ -109,6 +109,10 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   const example = servedExample(state);
   if (method === 'GET' && example && (path === `/api/projects/${EXAMPLE_ID}` || path.startsWith(`/api/projects/${EXAMPLE_ID}/`))) {
     return answerExample(route, path, example);
+  }
+  if (method === 'POST' && path.endsWith('/delete')) {
+    state.pastTests = state.pastTests.filter((project) => path !== `/api/projects/${project.id}/delete`);
+    return json(route, true);
   }
   const past = method === 'GET' ? state.pastTests.find((project) => path === `/api/projects/${project.id}`) : undefined;
   if (past) return json(route, past);

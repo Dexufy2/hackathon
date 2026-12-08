@@ -5,7 +5,7 @@ import type { PolicyModel, PolicyVersion, Question } from '@civic/core';
 import { PrepareScreen, type PrepareScreenProps } from './PrepareScreen';
 
 const SCANNED = 'This PDF looks like a scan. Please upload a PDF with selectable text.';
-const AI_NOTE = 'Confirming uses AI · adds to Spent so far (USD).';
+const AI_NOTE = 'Confirming uses AI.';
 
 const OPEN: Question[] = [
   { id: 'Q3', clauseId: '3', text: 'What date does "before mid-December" mean?', proposedReading: 'By 15 December 2026.' },
@@ -314,7 +314,7 @@ describe('PrepareScreen: clause cards, rules and the original document', () => {
     await user.click(screen.getByRole('button', { name: 'Replace the policy file' }));
     const ask = screen.getByRole('group', { name: 'Replace the policy document?' });
     expect(within(ask).getByText(
-      'The reading, your answers and every later step of this policy check are cleared. Reading the PDF uses AI · adds to Spent so far (USD).',
+      'The reading, your answers and every later step of this policy check are cleared. Civic Zero reads the document so you can review its interpretation.',
     )).toBeInTheDocument();
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Replace the policy file' })).toHaveFocus();
@@ -399,7 +399,7 @@ describe('PrepareScreen: confirmation footer and reading states', () => {
     expect(status().getByText('The reading stopped: The AI service is busy.')).toBeInTheDocument();
     expect(screen.getByText('Nothing has been read yet.')).toBeInTheDocument();
     const tryAgain = status().getByRole('button', { name: 'Try again' });
-    expect(tryAgain).toHaveAccessibleDescription('Reading the PDF uses AI · adds to Spent so far (USD).');
+    expect(tryAgain).toHaveAccessibleDescription('Civic Zero reads the document so you can review its interpretation.');
     await userEvent.click(tryAgain);
     expect(onRetry).toHaveBeenCalledOnce();
   });
@@ -435,7 +435,7 @@ describe('PrepareScreen: confirmation footer and reading states', () => {
     const { container } = render(<PrepareScreen {...props({ version: null, uploadError: SCANNED, onFile })} />);
     expect(screen.getByText(SCANNED)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeInTheDocument();
-    expect(screen.getByText('Reading the PDF uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
+    expect(screen.getByText('Civic Zero reads the document so you can review its interpretation.')).toBeInTheDocument();
     const pdf = new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' });
     await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, pdf);
     expect(onFile).toHaveBeenCalledWith(pdf);

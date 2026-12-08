@@ -4,8 +4,7 @@ import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { reportWords } from '@constants/copy';
 
 // The report's two actions, stacked to fit the 264 px Contents panel. "Write the summary" runs the AI summary job: it
-// says plainly that it uses AI, and once a summary exists it asks first, because writing again replaces it and costs
-// again. "Save as PDF" opens the browser's print, held back while the summary is being written. Write the summary is
+// says plainly that it uses AI, and once a summary exists it asks first, because writing again replaces it. "Save as PDF" opens the browser's print, held back while the summary is being written. Write the summary is
 // the primary action until a current summary exists; then Save as PDF is.
 
 interface ReportActionsProps {
@@ -18,11 +17,11 @@ interface ReportActionsProps {
   onWrite: () => void;
 }
 
-/** Shows Write the summary (asking first when it would replace one), its AI cost line, and Save as PDF. */
+/** Shows Write the summary (asking first when it would replace one), its AI usage note, and Save as PDF. */
 export function ReportActions({ written, stale, writing, onWrite }: ReportActionsProps) {
   const [asking, setAsking] = useState(false);
   const confirmId = useId();
-  const costId = useId();
+  const aiNoteId = useId();
   const writeButton = useRef<HTMLButtonElement>(null);
   const writeFirst = !written || stale;
 
@@ -45,7 +44,7 @@ export function ReportActions({ written, stale, writing, onWrite }: ReportAction
             variant={writeFirst ? 'primary' : 'secondary'}
             busy={writing}
             onClick={pressWrite}
-            aria-describedby={costId}
+            aria-describedby={aiNoteId}
             aria-expanded={written ? asking : undefined}
             aria-controls={written ? confirmId : undefined}
           />
@@ -56,8 +55,8 @@ export function ReportActions({ written, stale, writing, onWrite }: ReportAction
             onClick={() => window.print()}
           />
         </div>
-        <p id={costId} className="text-meta text-ink-muted">
-          {reportWords.aiCost}
+        <p id={aiNoteId} className="text-meta text-ink-muted">
+          {reportWords.aiNote}
         </p>
       </div>
       <InlineConfirm

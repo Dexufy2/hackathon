@@ -1,4 +1,4 @@
-import type { Project, Result } from '@civic/core';
+import type { ProjectResponse as Project, Result } from '@civic/core';
 import type { ProjectSummary } from '@domain/projects';
 import { apiGet, apiSend } from './apiClient';
 import { projectPath } from './apiPaths';
@@ -23,4 +23,9 @@ export function listProjects(): Promise<Result<ProjectSummary[]>> {
 /** Opens one project with everything saved in it. */
 export function getProject(projectId: string): Promise<Result<Project>> {
   return apiGet<Project>(projectPath(projectId));
+}
+
+/** Removes a saved policy from the signed-in owner's workspace. */
+export function deleteProject(projectId: string): Promise<Result<true>> {
+  return apiSend<true>('POST', `${projectPath(projectId)}/delete`, {});
 }

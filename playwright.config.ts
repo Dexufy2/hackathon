@@ -9,7 +9,7 @@ import { defineConfig } from '@playwright/test';
 // CIVIC_DATA_DIR below only reaches a server this config starts itself, which keeps its projects in a temp folder,
 // never in apps/api/.data. So the flows must never write to the server: each mocks the API with page.route
 // (e2e/mockApi.ts), answering every write itself, refusing and recording any write it doesn't know, and calling no AI.
-// Only reads it doesn't mock, such as the spend, reach the server.
+// Only reads it leaves unmocked reach the server.
 
 const E2E_DATA_DIR = join(tmpdir(), 'civic-zero-e2e-data');
 

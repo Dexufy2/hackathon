@@ -1,4 +1,4 @@
-import { fail, ok, type Result, type Run } from '@civic/core';
+import { fail, ok, type Result, type RunResponse as Run } from '@civic/core';
 import { apiErrorWords } from '@constants/copy';
 import type { JobStarted } from '@domain/jobs';
 import { apiGet, apiSend } from './apiClient';

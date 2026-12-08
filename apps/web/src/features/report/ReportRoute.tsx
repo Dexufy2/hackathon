@@ -1,16 +1,13 @@
 import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
-import { reportWords } from '@constants/copy';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { ReportScreen } from './ReportScreen';
-import { latestConfirmedNumber, newCallsCostUsd, statusLineOf } from './reportFormat';
-import type { SummaryJob } from './summaryJobMemory';
+import { latestConfirmedNumber, statusLineOf } from './reportFormat';
 import { useReport } from './useReport';
 import { useSummaryJob } from './useSummaryJob';
 
 // The Report step's route element: reads the open project from the shell, loads the report, runs the summary job, and
-// hands all of it to ReportScreen. When the job ends, the report, the project and the spend are read again, so the new
-// summary, the rail and "Spent so far" all update, and the top bar shows what the summary cost.
+// refreshes the report and project when the job ends.
 
 /** Draws the Report step for the open project; a new project starts afresh. */
 export function ReportRoute() {
@@ -20,19 +17,17 @@ export function ReportRoute() {
 
 /** Wires the report, the summary job and the top bar to the Report screen. */
 function ProjectReport() {
-  const { project, reload, steps, setStatusLine, setRunCostUsd } = useProjectOutlet();
+  const { project, reload, steps, setStatusLine } = useProjectOutlet();
   const [searchParams] = useSearchParams();
   const sectionId = searchParams.get('section') ?? undefined;
   const locked = steps.report === 'locked';
   const { report, error, refresh } = useReport(project.id, !locked);
 
   const onEnd = useCallback(
-    async (job: SummaryJob) => {
-      const [answer] = await Promise.all([reload(), refresh()]);
-      const cost = answer.ok ? newCallsCostUsd(answer.data, job.knownCallIds) : 0;
-      if (cost > 0) setRunCostUsd(cost, reportWords.thisSummary);
+    async () => {
+      await Promise.all([reload(), refresh()]);
     },
-    [reload, refresh, setRunCostUsd],
+    [reload, refresh],
   );
   const summary = useSummaryJob(project, onEnd);
 

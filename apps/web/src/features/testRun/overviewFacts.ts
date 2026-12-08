@@ -1,5 +1,5 @@
 import type {
-  AiCall, Citizen, Issue, Journey, Outcome, PolicyModel, PopulationImpact, Project, Run, StateCode, VulnerableGroupImpact,
+  AiCallResponse as AiCall, Citizen, Issue, Journey, Outcome, PolicyModel, PopulationImpact, ProjectResponse as Project, RunResponse as Run, StateCode, VulnerableGroupImpact,
 } from '@civic/core';
 import { stateNames } from '@constants/copy';
 

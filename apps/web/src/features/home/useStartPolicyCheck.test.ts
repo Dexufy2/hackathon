@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fail, ok, type Project } from '@civic/core';
+import { fail, ok, type ProjectResponse as Project } from '@civic/core';
 import { uploadPolicy } from '@services/policyApi';
 import { createProject } from '@services/projectApi';
 import { fetchBundledFile } from '@services/sampleFileApi';

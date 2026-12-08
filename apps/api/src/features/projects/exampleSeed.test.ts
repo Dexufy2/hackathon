@@ -99,7 +99,13 @@ describe('POST /api/projects/example', () => {
       expect(p.id).not.toBe(template.id);
       expect(p.createdAt).not.toBe(template.createdAt);
       expect(await (await app.request(`/api/projects/${p.id}`)).json()).toEqual(p);
-      expect({ ...p, id: template.id, name: template.name, createdAt: template.createdAt }).toEqual({ ...template, isExample: true });
+      const saved = await (await import('../../services/projectStore.js')).loadProject(p.id);
+      expect(saved.ok && { ...saved.data, id: template.id, name: template.name, createdAt: template.createdAt }).toEqual({ ...template, isExample: true });
+      expect(p.runs).toHaveLength(template.runs.length);
+      expect(p.runs[0]).not.toHaveProperty('costUsd');
+      expect(p.aiLog).toHaveLength(template.aiLog.length);
+      expect(p.aiLog[0]).toHaveProperty('inputTokens', template.aiLog[0]?.inputTokens);
+      expect(p.aiLog[0]).not.toHaveProperty('costUsd');
     }
     expect(bedrockSpy).not.toHaveBeenCalled();
   });

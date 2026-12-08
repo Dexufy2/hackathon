@@ -136,7 +136,7 @@ test.describe('Step 3 completed overview', () => {
     await page.getByRole('tab', { name: 'Run details' }).click();
     await expect(page.getByRole('heading', { level: 3, name: 'Execution log' })).toBeVisible();
     await expect(page.getByText('Amazon Nova 2 Lite').first()).toBeVisible();
-    await expect(page.getByText(/USD 0\.\d+ recorded for this run's AI calls/)).toBeVisible();
+    await expect(page.getByText(/USD|^Cost$/)).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     expect(mock.refused).toEqual([]);
   });

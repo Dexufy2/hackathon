@@ -123,7 +123,8 @@ function IssueQueue({ issues, filters, selectedId, citizensInTest, batch }: Issu
   const headingId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const shown = issues?.filter((issue) => matchesFilters(issue, filters)) ?? [];
-  const total = issues?.length ?? 0;
+  // Fixed issues sit out of the list unless the status filter asks for them, so they don't count towards it either.
+  const total = (filters.status === 'fixed' ? issues : issues?.filter((issue) => issue.status !== 'fixed'))?.length ?? 0;
   const filterKey = `${filters.severity}:${filters.type}:${filters.status}`;
 
   useContentReveal(listRef, filterKey);

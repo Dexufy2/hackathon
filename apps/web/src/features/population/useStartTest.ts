@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Project, Result, StateCode } from '@civic/core';
+import type { ProjectResponse as Project, Result, StateCode } from '@civic/core';
 import type { JobStarted } from '@domain/jobs';
 import { choosePublicStates } from '@services/populationApi';
 import { startTestRun } from '@services/runApi';

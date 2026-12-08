@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney,
-  type Channel, type Issue, type PolicyVersion, type Project, type RetestResult,
+  type Channel, type Issue, type PolicyVersion, type ProjectResponse as Project, type RetestResult,
 } from '@civic/core';
 import { startDiscovery } from '@services/runApi';
 import { decideChange, retestVersion } from '@services/revisionApi';
@@ -81,7 +81,6 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.getByText('1 regression detected. Review it below.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
     await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed'));
-    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0, 'This retest'));
   });
 
   it('starts no second retest while the one Refine started is still on its way', async () => {
@@ -160,7 +159,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.queryByText('From data')).not.toBeInTheDocument();
   });
 
-  it('tabulates the version history and offers Fix remaining issues and Generate report', async () => {
+  it('tabulates the version history and offers Generate report but no Fix remaining issues', async () => {
     const issue = { ...ISSUE, history: [{ version: 1, status: 'new' as const }, { version: 2, status: 'open' as const }] };
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])], { issues: [issue] });
     const router = openStep('retest', <RetestRoute />);
@@ -171,19 +170,17 @@ describe('RetestRoute', { timeout: 20000 }, () => {
       'V1100–Baseline–',
       'V21001No changeNo change',
     ]);
-    await userEvent.click(screen.getByRole('button', { name: 'Fix remaining issues (1)' }));
-    expect(router.state.location.pathname).toBe('/projects/p1/issues');
-    expect(router.state.location.state).toEqual({ select: ['CZ-001'] });
-    await router.navigate('/projects/p1/retest');
-    await userEvent.click(await screen.findByRole('button', { name: 'Generate report' }));
+    // The fix loop ends on Results: no Fix remaining issues, only Generate report.
+    expect(screen.queryByRole('button', { name: /Fix remaining issues/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Generate report' }));
     expect(router.state.location.pathname).toBe('/projects/p1/report');
   });
 
-  it('looks for new issues on the retested version, then says what it found and what it cost', async () => {
+  it('looks for new issues on the retested version, then says what it found', async () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
     expect(startDiscovery).toHaveBeenCalledWith('p1', 2);
     const stream = openStream();
@@ -191,34 +188,30 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.getByText('Looking for new issues.')).toBeInTheDocument();
 
     const found: Issue = { ...ISSUE, id: 'CZ-002', clauseId: '4' };
-    const run = { id: 'run-2', version: 2, status: 'done' as const, rounds: 1, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] }, stopReason: '', startedAt: '', costUsd: 0.04 };
+    const run = { id: 'run-2', version: 2, status: 'done' as const, rounds: 1, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] }, stopReason: '', startedAt: '' };
     shell.saved = { ...shell.saved, issues: [ISSUE, found], runs: [run] };
     stream.send({ type: 'done', data: { runId: 'run-2' } });
     expect(await screen.findByText('Found 1 new issue. Open Issues to see it.')).toBeInTheDocument();
-    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.04, 'This search'));
   });
 
   it('shows a used-up AI budget in the API words', async () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
-    const budget = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+    const budget = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     openStream().send({ type: 'failed', message: budget, kind: 'budget' });
     expect(await screen.findByText(budget)).toBeInTheDocument();
   });
 
-  it('shows what a stopped search cost, since its AI calls are logged without a run', async () => {
+  it('shows when a search was stopped', async () => {
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
     vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
     openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('button', { name: 'More checks' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
-    const spent = { id: 'c7', purpose: 'discover', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd: 0.02, output: null, at: '' };
-    shell.saved = { ...shell.saved, aiLog: [spent as Project['aiLog'][number]] };
     openStream().send({ type: 'failed', message: 'Cancelled', kind: 'cancelled' });
     expect(await screen.findByText('Stopped looking. Nothing was added.')).toBeInTheDocument();
-    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.02, 'This search'));
   });
 });

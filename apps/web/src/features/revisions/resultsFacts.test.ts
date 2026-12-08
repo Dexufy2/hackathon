@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureModel, type Issue, type IssueOutcome, type Project, type RetestResult } from '@civic/core';
+import { fixtureModel, type Issue, type IssueOutcome, type ProjectResponse as Project, type RetestResult } from '@civic/core';
 import { barrierViewOf, headlineOf, outcomesOf, remainingIssueIds, scorecardOf, targetedIssueIds } from './resultsFacts';
 
 const model = fixtureModel(['app']);

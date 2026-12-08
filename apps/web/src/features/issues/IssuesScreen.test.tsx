@@ -44,8 +44,10 @@ describe('IssuesScreen', () => {
 
   it('shows each row with its severity, title, clause chip, reach, type and status, and marks the open one', () => {
     renderList('CZ-002');
-    const rows = within(screen.getByRole('list', { name: '3 issues' })).getAllByRole('link');
-    expect(rows).toHaveLength(3);
+    // The fixed issue sits out of the list until the Fixed filter asks for it.
+    const rows = within(screen.getByRole('list', { name: '2 issues' })).getAllByRole('link');
+    expect(rows).toHaveLength(2);
+    expect(screen.queryByText('"Sarawakian" is not defined')).not.toBeInTheDocument();
     const first = rows[0]!;
     expect(within(first).getByText('Critical')).toBeInTheDocument();
     expect(within(first).getByText('CZ-001')).toBeInTheDocument();
@@ -56,7 +58,6 @@ describe('IssuesScreen', () => {
     expect(within(first).getByText('Confirmed by rules')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Affects 1 test citizen')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Needs your judgement')).toBeInTheDocument();
-    expect(within(rows[2]!).getByText('Fixed')).toBeInTheDocument();
     expect(rows[1]).toHaveAttribute('aria-current', 'page');
     expect(rows[0]).not.toHaveAttribute('aria-current');
     expect(first).toHaveAttribute('href', '/CZ-001');
@@ -79,20 +80,18 @@ describe('IssuesScreen', () => {
     const rows = screen.getAllByRole('link');
     expect(within(rows[0]!).getByText('Affects 3 test citizens')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Affects 1 test citizen')).toBeInTheDocument();
-    expect(within(rows[2]!).getByText('Affects 0 test citizens')).toBeInTheDocument();
   });
 
   it('narrows the list by type and status, says when nothing matches, and clears the filters', async () => {
     const user = userEvent.setup();
     renderList();
-    await user.click(screen.getByRole('button', { name: /More filters/ }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by type' }), 'Needs your judgement');
-    expect(screen.getByRole('heading', { level: 2, name: '2 of 3 issues' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '1 of 2 issues' })).toBeInTheDocument();
     expect(screen.queryByText('No way to acknowledge without the app')).not.toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by severity' }), 'Critical');
-    expect(screen.getByText('No issues match these filters. Press Clear filters to see all 3.')).toBeInTheDocument();
+    expect(screen.getByText('No issues match these filters. Press Clear filters to see all 2.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByRole('heading', { level: 2, name: '3 issues' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '2 issues' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Filter by severity' })).toHaveFocus();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by status' }), 'Fixed');
@@ -100,27 +99,22 @@ describe('IssuesScreen', () => {
     expect(screen.getByText('"Sarawakian" is not defined')).toBeInTheDocument();
   });
 
-  it('provides one-click triage summary chips with live counts that filter and toggle cleanly', async () => {
+  it('offers All, which leaves out fixed issues, and Fixed as the only quick chips', async () => {
     const user = userEvent.setup();
     renderList();
     const quickFilters = screen.getByRole('group', { name: 'Quick filters' });
-    const criticalChip = within(quickFilters).getByRole('button', { name: /Critical\s*1/ });
-    const openChip = within(quickFilters).getByRole('button', { name: /Open\s*2/ });
+    expect(within(quickFilters).getAllByRole('button')).toHaveLength(2);
+    const allChip = within(quickFilters).getByRole('button', { name: /All\s*2/ });
     const fixedChip = within(quickFilters).getByRole('button', { name: /Fixed\s*1/ });
-
-    await user.click(criticalChip);
-    expect(criticalChip).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 2, name: '1 of 3 issues' })).toBeInTheDocument();
-
-    await user.click(openChip);
-    expect(openChip).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 2, name: '2 of 3 issues' })).toBeInTheDocument();
+    expect(allChip).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(fixedChip);
+    expect(fixedChip).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 2, name: '1 of 3 issues' })).toBeInTheDocument();
+    expect(screen.getByText('"Sarawakian" is not defined')).toBeInTheDocument();
 
     await user.click(fixedChip);
-    expect(screen.getByRole('heading', { level: 2, name: '3 issues' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '2 issues' })).toBeInTheDocument();
   });
 
   it('shows the Locked line before any test has run, and no list', () => {
@@ -139,24 +133,12 @@ describe('IssuesScreen', () => {
     expect(onReload).toHaveBeenCalledOnce();
   });
 
-  it('shows the overview counts and toggles More filters with an active-filter badge', async () => {
-    const user = userEvent.setup();
+  it('shows the overview counts and the three filters at once, with no More filters fold', () => {
     renderList();
     expect(screen.getByText('3 issues · 1 critical · 2 need your judgement')).toBeInTheDocument();
-    const moreFilters = screen.getByRole('button', { name: /More filters/ });
-    expect(moreFilters).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('combobox', { name: 'Filter by type' })).not.toBeInTheDocument();
-
-    await user.click(moreFilters);
-    expect(moreFilters).toHaveAttribute('aria-expanded', 'true');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by type' }), 'Confirmed by rules');
-    expect(moreFilters).toHaveTextContent('More filters1');
-    expect(moreFilters).toHaveAccessibleName(/1 filter on/);
-
-    // Selecting a filter already shown by a quick chip doesn't show a badge on More filters.
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by type' }), 'all');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by severity' }), 'Critical');
-    expect(moreFilters).toHaveTextContent('More filters');
-    expect(moreFilters).not.toHaveTextContent('More filters1');
+    expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument();
+    for (const name of ['Filter by severity', 'Filter by type', 'Filter by status']) {
+      expect(screen.getByRole('combobox', { name })).toBeVisible();
+    }
   });
 });

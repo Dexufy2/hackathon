@@ -48,9 +48,22 @@ describe('app', () => {
     expect(await listed.json()).toEqual([expect.objectContaining({ name: 'SKAS 2026' })]);
   });
 
-  it('mounts the spend route at /api/spend', async () => {
+  it('removes a policy from listings and blocks reopening it after deletion', async () => {
+    const created = await app.request('/api/projects', {
+      method: 'POST', body: JSON.stringify({ name: 'Policy to delete' }),
+      headers: { 'content-type': 'application/json', origin: WEB_ORIGIN },
+    });
+    const { id } = await created.json() as { id: string };
+    const path = `/api/projects/${id}`;
+    const remove = () => app.request(`${path}/delete`, { method: 'POST', headers: { origin: WEB_ORIGIN } });
+    expect((await remove()).status).toBe(200);
+    expect((await remove()).status).toBe(200);
+    expect((await app.request(path)).status).toBe(404);
+    expect(await (await app.request('/api/projects')).json()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id })]));
+  });
+
+  it('removes the browser spend endpoint', async () => {
     const res = await app.request('/api/spend');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ spentUsd: 0, limitUsd: expect.any(Number) });
+    expect(res.status).toBe(404);
   });
 });

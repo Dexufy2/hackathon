@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fail, fixtureCitizens, fixtureModel, ok, runJourney,
-  type AiCall, type Issue, type PolicyModel, type PolicyVersion, type Project, type RetestResult,
+  type Issue, type PolicyModel, type PolicyVersion, type ProjectResponse as Project, type RetestResult,
 } from '@civic/core';
 import { getIssue, startFix } from '@services/issueApi';
 import { answerQuestion, confirmReading } from '@services/policyApi';
@@ -45,11 +45,6 @@ function projectWith(change: Partial<Project> = {}): Project {
     id: 'p1', name: 'SKAS 2026 example', createdAt: '2026-12-06T00:00:00.000Z', isExample: true,
     versions: [V1], suite: SUITE, runs: [], issues: [ISSUE], retests: [], aiLog: [], approvals: [], ...change,
   };
-}
-
-/** One logged AI call of this cost. */
-function call(id: string, costUsd: number): AiCall {
-  return { id, purpose: 'fix', modelId: 'm', inputTokens: 1, outputTokens: 1, latencyMs: 1, costUsd, output: null, at: '' };
 }
 
 const RETEST = { fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts: {} } as unknown as RetestResult;
@@ -101,18 +96,16 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(screen.getByText('2 test citizens blocked at clause 10')).toBeInTheDocument();
   });
 
-  it('shows a used-up AI budget from Suggest a wording in the API words, and what the call cost', async () => {
+  it('shows a used-up AI budget from Suggest a wording in the API words', async () => {
     shell.saved = projectWith();
     vi.mocked(startFix).mockResolvedValue(ok({ jobId: 'fix-1' }));
     openStep('refine?issue=CZ-001', <RefineRoute />);
     await userEvent.click(await screen.findByRole('button', { name: 'Suggest a wording' }));
     expect(startFix).toHaveBeenCalledWith('p1', 'CZ-001');
     expect(screen.getByRole('button', { name: 'Suggest a wording' })).toBeDisabled();
-    shell.saved = projectWith({ aiLog: [call('c1', 0.02)] });
-    const budget = 'The AI budget for this app is used up (USD 20.00). Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
+    const budget = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     openStream().send({ type: 'failed', message: budget, kind: 'budget' });
     expect(await screen.findByText(budget)).toBeInTheDocument();
-    await waitFor(() => expect(shell.setRunCostUsd).toHaveBeenLastCalledWith(0.02, 'This suggestion'));
   });
 
   it('reads the new version, asks its questions inline, then confirms, retests once and opens Retest', async () => {
@@ -199,11 +192,11 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(startVersion).toHaveBeenCalledOnce();
   });
 
-  it('says applying a Clarify answer uses AI credit, and shows what applying it cost', async () => {
+  it('says applying a Clarify answer uses AI', async () => {
     const clarify = { kind: 'clarify' as const, text: 'Any Welfare Department office counts.' };
     shell.saved = projectWith({ versions: [V1, version2([{ ...QUESTION, answer: clarify }])] });
     vi.mocked(confirmReading).mockImplementation(async () => {
-      shell.saved = projectWith({ versions: [V1, version2([], '2026-12-06T02:00:00.000Z')], aiLog: [call('c9', 0.03)] });
+      shell.saved = projectWith({ versions: [V1, version2([], '2026-12-06T02:00:00.000Z')] });
       return ok(shell.saved.versions[1]!);
     });
     vi.mocked(retestVersion).mockImplementation(async () => {
@@ -211,11 +204,10 @@ describe('RefineRoute', { timeout: 20000 }, () => {
       return ok(RETEST);
     });
     openStep('refine?issue=CZ-001', <RefineRoute />);
-    expect(await screen.findByText('Applying your answers uses AI · adds to Spent so far (USD).')).toBeInTheDocument();
+    expect(await screen.findByText('Applying your answers uses AI.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(await screen.findByText('The retest screen')).toBeInTheDocument();
     expect(confirmReading).toHaveBeenCalledWith('p1', { usesAi: true });
-    expect(shell.setRunCostUsd).toHaveBeenCalledWith(0.03, 'Applying your answers');
   });
 
   it('offers Try again when the retest stops, and retries without confirming again', async () => {

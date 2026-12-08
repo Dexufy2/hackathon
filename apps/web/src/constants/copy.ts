@@ -38,16 +38,11 @@ export const stepPreviewWords = {
   stepNumber: (step: number) => `Step ${step}`,
 } as const;
 
-/** What every AI-backed press says beside it: one wording for cost everywhere, in the top bar's currency. */
-const AI_SPEND = 'adds to Spent so far (USD)';
-/** Writes "Uses AI · adds to Spent so far (USD).", or with what uses it, "Reading the PDF uses AI · adds to …". */
 export function usesAiLine(what?: string): string {
-  return what ? `${what} uses AI · ${AI_SPEND}.` : `Uses AI · ${AI_SPEND}.`;
+  return what ? `${what} uses AI.` : 'Uses AI.';
 }
 
 // The shell every screen shares: the step rail, the top bar and its pills, and the project's loading states.
-// The pills read "Policy version 2", "Policy version 2, not confirmed" or "No policy yet", "This run USD 0.12" while a
-// screen sets one, and "Spent so far USD 0.35 of USD 10.00".
 export const shellWords = {
   appName: 'Civic Zero',
   steps: 'Steps',
@@ -60,11 +55,6 @@ export const shellWords = {
   policyVersion: 'Policy version',
   notConfirmed: 'not confirmed',
   noPolicyYet: 'No policy yet',
-  spentSoFar: 'Spent so far',
-  thisRun: 'This run',
-  usd: 'USD',
-  of: 'of',
-  spendNotKnown: 'Spent so far: not known',
   comingNext: 'This screen is coming next.',
   openingProject: 'Opening the policy check',
   projectFailed: "We couldn't open this policy check.",
@@ -248,7 +238,7 @@ export const reportWords = {
   /** The empty summary on paper, where there is nothing to press. */
   notWrittenOnPaper: "The summary isn't written yet.",
   writeSummary: 'Write the summary',
-  aiCost: usesAiLine(),
+  aiNote: usesAiLine(),
   writing: 'Writing the summary from the verified results',
   written: 'The summary is written.',
   waitForSummary: 'Wait for the summary to finish.',
@@ -259,8 +249,6 @@ export const reportWords = {
   writeAgain: 'Write it again',
   savePdf: 'Save as PDF',
   loadFailed: "We couldn't load the report.",
-  /** The run-cost pill's label after the summary job, as in "This summary USD 0.04". */
-  thisSummary: 'This summary',
 } as const;
 
 /** Writes "1 test citizen" or "12 test citizens". */
@@ -371,10 +359,6 @@ export const testRunWords = {
   situationsDefined: 'Each box is an income level × how people can access the service.',
   issues: (confirmed: number, judgement: number) =>
     `Issues: ${confirmed} confirmed, ${judgement} ${judgement === 1 ? 'needs' : 'need'} your judgement`,
-  /** What the run spent, in the top bar's currency, as in "This run USD 0.12". */
-  runCostLabel: shellWords.thisRun,
-  runCost: (usd: number) => `${shellWords.usd} ${usd.toFixed(2)}`,
-  runCostNote: `Part of ${shellWords.spentSoFar} in the top bar.`,
   activity: 'Activity',
   feedEmpty: 'Nothing tested yet. Go to Population and press Start simulation.',
   feedWaiting: 'Nothing tested yet.',
@@ -515,10 +499,6 @@ export const refineWords = {
   leaveTitle: 'Leave without saving?',
   leaveBody: (clauseId: string) => `Your new wording for clause ${clauseId} isn't saved.`,
   leaveConfirm: 'Leave without saving',
-  thisSuggestion: 'This suggestion',
-  thisReading: 'This reading',
-  /** The run-cost pill's label for the AI calls that applied Clarify or Not sure answers. */
-  thisConfirm: 'Applying your answers',
 } as const;
 
 /** Retest: how every test citizen moved between two versions, the officer's calls on side effects, and Mark fixed. */
@@ -527,8 +507,6 @@ export const retestWords = {
   pageTitle: 'Policy improvement results',
   locked: `${stepUnlockLines.retest}.`,
   statusLine: (clauseIds: string[]) => `${clauseIds.length === 1 ? 'Clause' : 'Clauses'} ${revisionNames(clauseIds)} changed`,
-  thisRetest: 'This retest',
-  thisSearch: 'This search',
   changeTitle: (clauseIds: string[]) => `Change to ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${revisionNames(clauseIds)}`,
   forIssues: (issueIds: string[]) => `For ${revisionNames(issueIds)}`,
   diffTab: (clauseId: string, from: number, to: number) => `Clause ${clauseId} · version ${from} to ${to}`,
@@ -635,8 +613,8 @@ export const retestWords = {
   stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
 } as const;
 
-/** Said wherever a press sends a policy PDF to be read, since the reading is an AI call. */
-const READING_USES_AI = usesAiLine('Reading the PDF');
+/** Explains what happens after a policy document is submitted. */
+const READING_GUIDANCE = 'Civic Zero reads the document so you can review its interpretation.';
 
 /** Accepted policy document extensions and MIME types for Home and Prepare file pickers. */
 export const POLICY_ACCEPT =
@@ -690,7 +668,7 @@ export const homeWords = {
   wrongType: 'Choose a PDF, DOCX, TXT, or Markdown policy file.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
   uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
-  readingUsesAi: READING_USES_AI,
+  readingGuidance: READING_GUIDANCE,
 } as const;
 
 // The Policy Selection screen at /new: two ways to start a new, separate policy check.
@@ -810,7 +788,7 @@ export const prepareWords = {
   readingCount: (total: number) => `Reading ${total} ${total === 1 ? 'clause' : 'clauses'}`,
   readCount: (read: number, total: number) => `Read ${read} of ${total} ${total === 1 ? 'clause' : 'clauses'}`,
   readSkipped: (read: number, total: number) => `Read ${read} of ${total} skipped ${total === 1 ? 'clause' : 'clauses'}`,
-  readingUsesAi: READING_USES_AI,
+  readingGuidance: READING_GUIDANCE,
   /** A failed reading, with the job's reason; its own full stop is dropped so the sentence reads once. */
   readingStopped: (message: string) => `The reading stopped: ${message.trim().replace(/[.!?]+$/, '')}.`,
   readingStatus: 'Reading status',
@@ -836,7 +814,7 @@ export const prepareWords = {
   showDocument: 'Show document',
   replacePdf: 'Replace the policy file',
   replaceTitle: 'Replace the policy document?',
-  replaceBody: `The reading, your answers and every later step of this policy check are cleared. ${READING_USES_AI}`,
+  replaceBody: `The reading, your answers and every later step of this policy check are cleared. ${READING_GUIDANCE}`,
   confirmed: 'Reading confirmed',
   goToPopulation: 'Go to Population',
   leaveTitle: 'Leave without saving?',
@@ -1112,7 +1090,7 @@ export const populationWords = {
     },
   ],
   usesAi: usesAiLine(),
-  planTime: 'Usually takes a few minutes. A run stops on its own if it reaches its AI cost limit.',
+  planTime: 'Usually takes a few minutes. A run stops on its own if it reaches its AI usage limit.',
 
   // The action bar
   back: 'Back',
@@ -1284,4 +1262,13 @@ export const loginWords = {
   retry: 'Try again',
   builtWith: 'Built on AWS',
   services: ['Amazon Bedrock', 'Amazon Cognito', 'AWS Lambda', 'Amazon API Gateway', 'Amazon DynamoDB', 'Amazon S3', 'Amazon CloudFront'],
+} as const;
+
+// The pager under a long list or table: one page at a time instead of a long scroll or a "Show all" fold.
+export const pagerWords = {
+  label: (what: string) => `${what}, pages`,
+  previous: 'Previous page',
+  next: 'Next page',
+  page: (page: number) => `Page ${page}`,
+  range: (first: number, last: number, total: number) => `${first}–${last} of ${total}`,
 } as const;

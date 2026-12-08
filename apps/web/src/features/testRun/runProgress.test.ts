@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PopulationImpact, Run } from '@civic/core';
+import type { PopulationImpact, RunResponse as Run } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
 import { elapsedSeconds, latestSimulation, savedRoundStatuses, simulationProgress } from './runProgress';
 import type { RunStanding } from './runView';
@@ -10,7 +10,7 @@ const RUNNING: RunStanding = { phase: 'running', jobRunning: true };
 function run(change: Partial<Run> = {}): Run {
   return {
     id: 'run-1', version: 1, status: 'running', rounds: 0, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] },
-    stopReason: '', startedAt: '2026-12-08T02:00:00.000Z', costUsd: 0, ...change,
+    stopReason: '', startedAt: '2026-12-08T02:00:00.000Z', ...change,
   };
 }
 
