@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { ImpactDelta, PopulationImpact } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
@@ -6,16 +6,16 @@ import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
 import { reportWords, shellWords, stepNames } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
-import { ReportActions } from './ReportActions';
+import { ReportActions, type ReportBack } from './ReportActions';
 import { ReportContents } from './ReportContents';
 import { jumpToSection, numberSections } from './reportFormat';
 import { ReportPaper, type SummaryJobView } from './ReportPaper';
 import './print.css';
 
-// The Report step: a readable A4 report with a sticky contents & actions rail, an AI-written summary, and Save as PDF
-// through the browser's print. Presentational: the report, summary job state and callbacks arrive as props from
-// ReportRoute. On wide screens Contents sits sticky beside the naturally scrolling A4 sheet; on narrower screens it
-// stacks cleanly above.
+// The Report step: a readable A4 report with a sticky contents rail, an AI-written summary, and Write the summary and
+// Save as PDF in the bar pinned to the foot of the window, where every step keeps its next step. Presentational: the
+// report, summary job state and callbacks arrive as props from ReportRoute. On wide screens Contents sits sticky beside
+// the naturally scrolling A4 sheet; on narrower screens it stacks cleanly above.
 
 /** The report as the screen needs it; the API's Report also carries stale, which a test may leave out. */
 export interface ReportView {
@@ -34,9 +34,13 @@ export interface ReportScreenProps {
   versionNumber?: number;
   /** No test run has finished yet. */
   locked?: boolean;
+  /** The locked state's way on, to the step whose work unlocks the report. */
+  unlockAction?: ReactNode;
   /** Why the report couldn't be read, when there is none to show. */
   loadError?: string | null;
   onRetryLoad?: () => void;
+  /** The pinned bar's way back to the step before the report. */
+  back?: ReportBack;
   /** The summary job; idle when left out. */
   job?: SummaryJobView;
   /** The request to start the summary job is on its way. */
@@ -53,8 +57,8 @@ const GRID = 'grid grid-cols-1 items-start gap-6 split:grid-cols-[minmax(0,1fr)_
 
 /** Shows the report screen in its state: locked, loading, failed to load, or the contents beside the A4 sheet. */
 export function ReportScreen(props: ReportScreenProps) {
-  const { report, locked = false, loadError, onRetryLoad } = props;
-  if (locked) return <MessagePane title={reportWords.locked} />;
+  const { report, locked = false, unlockAction, loadError, onRetryLoad } = props;
+  if (locked) return <MessagePane title={reportWords.locked} action={unlockAction} />;
   if (!report && loadError) return <MessagePane title={reportWords.loadFailed} body={loadError} onRetry={onRetryLoad} />;
   if (!report) return <LoadingReport />;
   return <LoadedReport {...props} report={report} />;
@@ -65,6 +69,7 @@ function LoadedReport({
   report,
   projectName,
   versionNumber,
+  back,
   job = IDLE,
   starting = false,
   startError,
@@ -85,7 +90,6 @@ function LoadedReport({
   }, [sectionId, hasTarget]);
   const stale = report.stale ?? false;
   const writing = starting || job.status === 'running';
-  const actions = <ReportActions written={report.writtenAt !== undefined} stale={stale} writing={writing} onWrite={() => onWrite?.()} />;
   const sheet = {
     sections,
     projectName,
@@ -97,11 +101,11 @@ function LoadedReport({
   };
   return (
     <div className="flex flex-col gap-5">
-      {actions}
       <div className={GRID}>
         <ReportContents sections={sections} />
         <ReportPaper sheet={sheet} job={job} startError={startError} />
       </div>
+      <ReportActions back={back} writtenAt={report.writtenAt} stale={stale} writing={writing} onWrite={() => onWrite?.()} />
     </div>
   );
 }
@@ -120,16 +124,16 @@ function LoadingReport() {
   );
 }
 
-/** One panel with a single message: the locked line, or why the report couldn't be read with Try again. */
-function MessagePane({ title, body, onRetry }: { title: string; body?: string | null; onRetry?: () => void }) {
-  const action = onRetry && (
+/** One panel with a single message: the locked line with its way on, or why the report couldn't be read with Try again. */
+function MessagePane({ title, body, onRetry, action }: { title: string; body?: string | null; onRetry?: () => void; action?: ReactNode }) {
+  const retry = onRetry && (
     <Button variant="outline" onClick={onRetry}>
       {shellWords.tryAgain}
     </Button>
   );
   return (
     <Pane header={<h2 className="text-title text-ink">{stepNames.report}</h2>}>
-      <EmptyState title={title} body={body ?? undefined} action={action} />
+      <EmptyState title={title} body={body ?? undefined} action={action ?? retry} />
     </Pane>
   );
 }

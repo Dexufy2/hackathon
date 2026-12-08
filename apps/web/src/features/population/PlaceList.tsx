@@ -4,10 +4,11 @@ import type { StateCode } from '@civic/core';
 import { populationWords, stateNames } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { eastPlaces, westPlaces } from './placeGroups';
+import { populationLocalWords } from './populationCopy';
 
 // The map's accessible twin: every state and federal territory as a named checkbox, in its region, with a search box
-// that narrows the list by name. A place outside the policy's stated scope carries the map's stripes, and a written
-// "Outside scope" tag once it is chosen. Keyboard and screen-reader users, and anyone who knows the name, choose here without
+// that narrows the list by name. A place outside the policy's stated scope carries the map's stripes, explained in a
+// line under the heading, and a written "Outside scope" tag once it is chosen. Keyboard and screen-reader users, and anyone who knows the name, choose here without
 // aiming at the map.
 
 const w = populationWords;
@@ -16,10 +17,12 @@ export interface PlaceListProps {
   selected: readonly StateCode[];
   outside: readonly StateCode[];
   onToggle: (code: StateCode) => void;
+  /** Shows the line that says what the stripes mean, when some places are outside the policy's stated scope. */
+  stripesNote?: boolean;
 }
 
 /** Shows the search box and the two regions' checkboxes, filtered by what is typed. */
-export function PlaceList({ selected, outside, onToggle }: PlaceListProps) {
+export function PlaceList({ selected, outside, onToggle, stripesNote = false }: PlaceListProps) {
   const [query, setQuery] = useState('');
   const headingId = useId();
   const searchId = useId();
@@ -33,7 +36,15 @@ export function PlaceList({ selected, outside, onToggle }: PlaceListProps) {
   return (
     <section aria-labelledby={headingId} className="border-t border-hairline pt-5">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <h3 id={headingId} className="text-table font-semibold text-ink">{w.listHeading}</h3>
+        <div className="grid gap-1">
+          <h3 id={headingId} className="text-table font-semibold text-ink">{w.listHeading}</h3>
+          {stripesNote && (
+            <p className="flex items-center gap-2 text-meta text-ink-muted">
+              <span aria-hidden="true" className="legend-stripes block size-3.5 shrink-0 rounded-tag border border-control/60" />
+              {populationLocalWords.stripesMeaning}
+            </p>
+          )}
+        </div>
         <div className="relative w-full sm:w-72">
           <label htmlFor={searchId} className="sr-only">{w.searchLabel}</label>
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" />

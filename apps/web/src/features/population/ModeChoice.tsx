@@ -4,7 +4,8 @@ import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { populationWords } from '@constants/copy';
 import type { PopulationMode, SwitchConsequence } from './populationTypes';
 
-// The choice at the top of Population: two radio cards, Official DOSM data or Upload custom population, each with its one line. Switching
+// The choice at the top of Population: two radio cards, Official DOSM data or Upload custom population, each with its
+// one line, a little tighter on a short window so the map below stays in view. Switching
 // away from a mode that already holds a choice (chosen places, a loaded list) asks first, saying what the switch does;
 // the radio stays where it was until the officer confirms, and then takes focus.
 
@@ -47,7 +48,7 @@ export function ModeChoice({ mode, consequence, onChange }: ModeChoiceProps) {
         {MODES.map((option) => (
           <label
             key={option.mode}
-            className="flex min-h-[84px] cursor-pointer items-start gap-3.5 rounded-panel border border-hairline bg-panel px-5 py-4 transition-colors hover:bg-panel-hover has-checked:border-signboard has-checked:bg-selected has-checked:ring-1 has-checked:ring-signboard has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-signboard"
+            className="flex min-h-[84px] cursor-pointer items-start gap-3.5 rounded-panel border border-hairline bg-panel px-5 py-4 transition-colors [@media(max-height:800px)]:min-h-0 [@media(max-height:800px)]:py-3 hover:bg-panel-hover has-checked:border-signboard has-checked:bg-selected has-checked:ring-1 has-checked:ring-signboard has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-signboard"
           >
             <input
               ref={option.mode === 'public' ? publicRadio : privateRadio}

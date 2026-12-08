@@ -2,10 +2,11 @@ import type { Outcome, PopulationImpact, RunResponse as Run } from '@civic/core'
 import { Button } from '@components/ui/button';
 import { outcomeTones, statusClassNames } from '@constants/theme';
 import { cn } from '@utils/cn';
+import { figureClass, figureTextClass } from '@utils/figure';
 import { mostAffected, type CitizenMix, type IssueSummary, type UnmodelledClause } from './overviewFacts';
 import type { CoverageSummary } from './scenarioCoverage';
 import { DistributionBar, EvidenceLabel, Figure, OutcomeWord, Section } from './Step3Parts';
-import { OUTCOME_ORDER, formatCount, formatPct, overviewWords as w } from './testRunCopy';
+import { OUTCOME_ORDER, formatCount, formatPct, overviewGroupWords, overviewWords as w } from './testRunCopy';
 
 // The Overview tab, the completed screen's default: population impact, the most affected groups, how much was
 // covered, the evidence status and what was not modelled, then the two next steps. The executive summary with the
@@ -41,7 +42,7 @@ export function OverviewTab(props: OverviewTabProps) {
           <Figure value={`${run.rounds}`} label={w.coverageRounds} note={roundsNote(run)} />
         </dl>
         <ul className="grid gap-1 text-table text-ink">
-          <li>{w.scenariosLine(coverage.tested + coverage.inconclusive, coverage.testable)}</li>
+          <li>{w.scenariosLine(coverage.tested + coverage.inconclusive, coverage.testable, coverage.inconclusive)}</li>
           {coverage.insufficient > 0 && <li className="text-ink-muted">{w.noDataLine(coverage.insufficient)}</li>}
         </ul>
       </Section>
@@ -85,8 +86,8 @@ function ImpactSummary({ impact, places }: { impact: PopulationImpact; places: s
           return (
             <div key={outcome} className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
               <dt className="text-meta"><OutcomeWord outcome={outcome} /></dt>
-              <dd className={cn('font-num text-count tabular-nums', statusClassNames[outcomeTones[outcome]].ink)}>{formatPct(count.pct)}</dd>
-              <dd className="font-num text-table tabular-nums text-ink-muted">{`${formatCount(count.households)} households`}</dd>
+              <dd className={cn(figureClass, 'text-count', statusClassNames[outcomeTones[outcome]].ink)}>{formatPct(count.pct)}</dd>
+              <dd className={cn(figureTextClass, 'text-table text-ink-muted')}>{`${formatCount(count.households)} households`}</dd>
             </div>
           );
         })}
@@ -106,8 +107,8 @@ function SampleSummary({ sample }: { sample: Record<Outcome, number> }) {
         {OUTCOME_ORDER.map((outcome) => (
           <div key={outcome} className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
             <dt className="text-meta"><OutcomeWord outcome={outcome} /></dt>
-            <dd className={cn('font-num text-count tabular-nums', statusClassNames[outcomeTones[outcome]].ink)}>{formatCount(sample[outcome])}</dd>
-            <dd className="font-num text-table tabular-nums text-ink-muted">{formatPct(total > 0 ? (sample[outcome] / total) * 100 : 0)}</dd>
+            <dd className={cn(figureClass, 'text-count', statusClassNames[outcomeTones[outcome]].ink)}>{formatCount(sample[outcome])}</dd>
+            <dd className={cn(figureTextClass, 'text-table text-ink-muted')}>{formatPct(total > 0 ? (sample[outcome] / total) * 100 : 0)}</dd>
           </div>
         ))}
       </dl>
@@ -126,12 +127,15 @@ function AffectedGroups({ impact }: { impact: PopulationImpact }) {
     <Section title={w.groupsHeading} aside={<EvidenceLabel kind="modelled" />}>
       <ul className="grid gap-2.5">
         {groups.map((group) => (
-          <li key={group.key} className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_13rem]">
+          <li key={group.key} className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_auto]">
             <span className="text-table text-ink">{group.label}</span>
             <span aria-hidden="true" className="h-2.5 overflow-hidden rounded-tag bg-disabled">
               <span className="block h-full rounded-tag bg-blocked" style={{ width: `${(group.outcomes.blocked.pct / top) * 100}%` }} />
             </span>
-            <span className="font-num text-table tabular-nums text-ink sm:text-right">{w.groupBlocked(group.outcomes.blocked.pct)}</span>
+            <span className="text-table whitespace-nowrap text-ink sm:min-w-[11.5rem] sm:text-right">
+              <span className={cn(figureTextClass, 'font-semibold')}>{formatPct(group.outcomes.blocked.pct)}</span>
+              {` ${overviewGroupWords.couldFace}`}
+            </span>
           </li>
         ))}
       </ul>

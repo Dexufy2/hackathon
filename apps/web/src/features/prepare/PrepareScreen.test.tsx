@@ -210,23 +210,23 @@ describe('PrepareScreen: clarifications as decisions', () => {
     const notSure = model([{ ...OPEN[0]!, answer: { kind: 'not_sure' } }, { ...OPEN[1]!, answer: { kind: 'confirm' } }]);
     render(<PrepareScreen {...props({ version: version({ model: notSure }) })} />);
     expect(footer().getByText('2 of 2 questions resolved')).toBeInTheDocument();
-    expect(footer().getByText('· 1 marked as uncertain')).toBeInTheDocument();
-    expect(footer().getByRole('button', { name: 'Confirm & continue' })).toHaveAccessibleDescription(AI_NOTE);
-    expect(within(screen.getByRole('region', { name: 'Interpretation summary' })).getByText('1 marked as uncertain')).toBeInTheDocument();
+    expect(footer().getByText('· 1 answered Not sure, shown as Unclear in the test')).toBeInTheDocument();
+    expect(footer().getByRole('button', { name: 'Confirm & continue' })).not.toHaveAccessibleDescription(/AI/);
+    expect(within(screen.getByRole('region', { name: 'Interpretation summary' })).getByText('1 answered Not sure, shown as Unclear in the test')).toBeInTheDocument();
     const clause3 = within(screen.getByRole('article', { name: 'Clause 3' }));
-    expect(clause3.getByText('Marked as uncertain')).toBeInTheDocument();
-    expect(clause3.getByText('Not sure (marked as uncertain)')).toBeInTheDocument();
+    expect(clause3.getByText('Answered Not sure')).toBeInTheDocument();
+    expect(clause3.getByText('Not sure. The test shows this clause as Unclear.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: 'Needs attention (0)' }));
     expect(screen.getByRole('heading', { name: 'All questions resolved' })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'All clarifications' })).getByText('Marked as uncertain')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'All clarifications' })).getByText('Answered Not sure')).toBeInTheDocument();
   });
 
-  it('keeps the officer’s answers on record once confirmed, with Not sure still marked uncertain', async () => {
+  it('keeps the officer’s answers on record once confirmed, with Not sure shown as Unclear in the test', async () => {
     const notSure = model([{ ...OPEN[0]!, answer: { kind: 'not_sure' } }, { ...OPEN[1]!, answer: { kind: 'clarify', text: 'No children at all.' } }]);
     render(<PrepareScreen {...props({ version: version({ model: notSure, confirmedAt: '2026-12-06T02:00:00.000Z' }) })} />);
     await userEvent.click(screen.getByRole('tab', { name: 'Needs attention (0)' }));
     const record = within(screen.getByRole('region', { name: 'Your answers' }));
-    expect(record.getByText('Not sure (marked as uncertain)')).toBeInTheDocument();
+    expect(record.getByText('Not sure. The test shows this clause as Unclear.')).toBeInTheDocument();
     expect(record.getByText('No children at all.')).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
@@ -330,11 +330,12 @@ describe('PrepareScreen: confirmation footer and reading states', () => {
     expect(confirm).toHaveAccessibleDescription('Answer the 2 questions first.');
   });
 
-  it('lets Confirm run once every question has an answer, saying so only when it uses AI', async () => {
+  it('lets Confirm run once every question has an answer, with no note that it uses AI', async () => {
     const onConfirm = vi.fn();
     const { unmount } = render(<PrepareScreen {...props({ version: answeredAll('not_sure'), onConfirm })} />);
     const confirm = footer().getByRole('button', { name: 'Confirm & continue' });
-    expect(confirm).toHaveAccessibleDescription(AI_NOTE);
+    expect(confirm).not.toHaveAccessibleDescription(/AI/);
+    expect(screen.queryByText(AI_NOTE)).not.toBeInTheDocument();
     await userEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledOnce();
     unmount();
@@ -414,10 +415,15 @@ describe('PrepareScreen: confirmation footer and reading states', () => {
     expect(status().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('points to the Dashboard and New Policy Check when no policy document has been uploaded', () => {
-    render(<PrepareScreen {...props({ version: null })} />);
-    expect(screen.getByText(/Go to the Dashboard and start a New Policy Check/)).toBeInTheDocument();
-    expect(screen.queryByText(/Start from Home/)).not.toBeInTheDocument();
+  it('offers the upload right here when no policy document has been uploaded', async () => {
+    const onFile = vi.fn();
+    const { container } = render(<PrepareScreen {...props({ version: null, onFile })} />);
+    expect(screen.getByText('No policy document yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Drop your policy document here/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Go to the Dashboard/)).not.toBeInTheDocument();
+    const pdf = new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' });
+    await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, pdf);
+    expect(onFile).toHaveBeenCalledWith(pdf);
     expect(footer().getByRole('button', { name: 'Confirm & continue' })).toHaveAccessibleDescription('Upload a policy document first.');
   });
 
@@ -430,11 +436,11 @@ describe('PrepareScreen: confirmation footer and reading states', () => {
     expect(onLeave).toHaveBeenCalledOnce();
   });
 
-  it('shows a refused scan with "Choose another file", which takes a new PDF', async () => {
+  it('shows a refused scan with the drop zone again, which takes a new PDF', async () => {
     const onFile = vi.fn();
     const { container } = render(<PrepareScreen {...props({ version: null, uploadError: SCANNED, onFile })} />);
     expect(screen.getByText(SCANNED)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose another file' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Drop your policy document here/ })).toBeInTheDocument();
     expect(screen.getByText('Civic Zero reads the document so you can review its interpretation.')).toBeInTheDocument();
     const pdf = new File(['%PDF-1.7'], 'policy.pdf', { type: 'application/pdf' });
     await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, pdf);

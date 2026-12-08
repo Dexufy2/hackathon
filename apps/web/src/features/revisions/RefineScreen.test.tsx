@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, type FixSuggestion, type Issue, type PolicyVersion } from '@civic/core';
 import { RefineScreen, type RefineScreenProps } from './RefineScreen';
+import { wordingNow } from './routeTestKit';
 
 const MODEL = fixtureModel(['app']);
 const CLAUSE = MODEL.clauses.find((clause) => clause.id === '10')!;
@@ -44,19 +45,22 @@ function readVersion(answered = false): PolicyVersion {
 }
 
 describe('RefineScreen', () => {
-  it('shows version 1 directly above an editable copy, and holds Create back until the change is ready', async () => {
+  it('shows version 1 beside an editable copy, marks the change as it is typed, and holds Create back until ready', async () => {
     const { props } = renderRefine();
     expect(screen.getByRole('heading', { level: 2, name: 'Change to clause 10' })).toBeInTheDocument();
-    expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
+    expect(screen.getByText('Version 1')).toBeInTheDocument();
+    expect(wordingNow(screen.getByRole('figure', { name: 'Clause 10' }))).toBe(CLAUSE.text);
     const editor = screen.getByRole('textbox', { name: 'Your new wording' });
     expect(editor).toHaveValue(CLAUSE.text);
     const create = screen.getByRole('button', { name: 'Save as version 2 and retest' });
     expect(create).toBeDisabled();
-    expect(screen.getByText('Change the wording and pick what it should do.')).toBeInTheDocument();
-    expect(screen.getByText('Reading the new wording uses AI.')).toBeInTheDocument();
+    expect(create).toHaveAccessibleDescription(/Edit at least 1 clause.*Pick at least 1 intent/);
+    expect(screen.queryByText(/uses AI/)).not.toBeInTheDocument();
 
     await userEvent.clear(editor);
     await userEvent.type(editor, NEW_TEXT);
+    expect(screen.getByText('Version 1, your change marked')).toBeInTheDocument();
+    expect(wordingNow(screen.getByRole('figure', { name: 'Clause 10' }))).toBe(NEW_TEXT);
     expect(create).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Add another way to complete a step' }));
     expect(create).toBeEnabled();
@@ -82,16 +86,23 @@ describe('RefineScreen', () => {
     expect(props.onSuggest).not.toHaveBeenCalled();
   });
 
-  it('shows the suggestion in place of the editor, and Use this wording fills it with the AI note and its effect', async () => {
+  it('shows the suggestion marked against version 1 in place of the editor, and Use this wording fills it with the AI note and its effect', async () => {
     renderRefine({ suggestion: { status: 'shown', suggestion: SUGGESTION } });
     const shown = screen.getByRole('group', { name: /Suggested by AI/ });
-    expect(shown).toHaveTextContent(NEW_TEXT);
+    // Marked like every other change: the words version 1 loses struck through, the added words underlined.
+    const marked = within(shown).getByText('Suggested wording, changes from version 1 marked').nextElementSibling as HTMLElement;
+    expect(wordingNow(marked)).toBe(NEW_TEXT);
+    expect(within(marked).getAllByRole('deletion').length).toBeGreaterThan(0);
+    expect(within(marked).getAllByRole('insertion').length).toBeGreaterThan(0);
+    // The marked suggestion holds every word of version 1, so the plain version 1 box isn't shown above it as well.
+    expect(screen.queryByRole('figure', { name: 'Clause 10' })).not.toBeInTheDocument();
     expect(shown).toHaveTextContent('Expected effect: Bob can claim at a counter.');
     expect(shown).toHaveTextContent('Tradeoff: Counters need staff on hand.');
     expect(screen.queryByRole('textbox', { name: 'Your new wording' })).not.toBeInTheDocument();
 
     await userEvent.click(within(shown).getByRole('button', { name: 'Use this wording' }));
     expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
+    expect(wordingNow(screen.getByRole('figure', { name: 'Clause 10' }))).toBe(NEW_TEXT);
     expect(screen.getByText('Edited from a suggestion by AI. Not approved yet.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Add another way to complete a step' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Save as version 2 and retest' })).toBeEnabled();
@@ -103,6 +114,8 @@ describe('RefineScreen', () => {
     const editor = screen.getByRole('textbox', { name: 'Your new wording' });
     await userEvent.type(editor, ' At a counter too.');
     rerender(<RefineScreen {...props} suggestion={{ status: 'shown', suggestion: SUGGESTION }} />);
+    // The officer's own change stays in view beside the suggestion that would replace it.
+    expect(screen.getByText('Version 1, your change marked')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Use this wording' }));
     const question = screen.getByRole('group', { name: 'Replace your wording with the suggestion?' });
     await userEvent.click(within(question).getByRole('button', { name: 'Use the suggestion' }));
@@ -168,16 +181,16 @@ describe('RefineScreen', () => {
 
   it('runs the retest once every question is answered', async () => {
     const { props } = renderRefine({ phase: { kind: 'read', version: readVersion(true) } });
-    expect(screen.queryByText('Applying your answers uses AI.')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(props.onRetest).toHaveBeenCalledOnce();
   });
 
-  it('says a Clarify or Not sure answer means the retest uses AI', () => {
+  it('says nothing about AI use when a Clarify or Not sure answer is applied at the retest', () => {
     const version = readVersion();
     const question = { ...version.model.questions[0]!, answer: { kind: 'not_sure' as const } };
     renderRefine({ phase: { kind: 'read', version: { ...version, model: { ...version.model, questions: [question] } } } });
-    expect(screen.getByText('Applying your answers uses AI.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retest version 2' })).toBeEnabled();
+    expect(screen.queryByText(/uses AI/)).not.toBeInTheDocument();
   });
 
   it('offers Try again only when the retest itself stopped', () => {
@@ -195,7 +208,7 @@ describe('RefineScreen', () => {
     const sentDraft = { text: NEW_TEXT, intents: ['add_route' as const], note: '' };
     const sent = { edits: [{ clauseId: '10', newText: NEW_TEXT }], intents: ['add_route' as const] };
     const { rerender, props } = renderRefine({ phase: { kind: 'reading', version: 2, sent }, sentDraft });
-    expect(screen.getByText(NEW_TEXT)).toBeInTheDocument();
+    expect(wordingNow(screen.getByRole('figure', { name: 'Clause 10 · page 2 · version 1 to 2' }))).toBe(NEW_TEXT);
     rerender(<RefineScreen {...props} phase={{ kind: 'draft', error: "We couldn't read version 2: The AI took too long." }} />);
     expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(NEW_TEXT);
     expect(screen.getByRole('checkbox', { name: 'Add another way to complete a step' })).toBeChecked();
@@ -294,7 +307,7 @@ describe('RefineScreen', () => {
     expect(screen.getByRole('textbox', { name: 'Your new wording' })).toHaveValue(CLAUSE.text);
   });
 
-  it('shows matching before-and-after quotes and title when reading a multi-clause change', () => {
+  it('shows each changed clause once, its change marked, with the title, when reading a multi-clause change', () => {
     const otherClauses = MODEL.clauses.filter((candidate) => candidate.id !== CLAUSE.id);
     const sent = {
       edits: [
@@ -305,16 +318,15 @@ describe('RefineScreen', () => {
     };
     renderRefine({ otherClauses, phase: { kind: 'reading', version: 2, sent } });
     expect(screen.getByRole('heading', { level: 2, name: 'Change to clauses 10 and 4' })).toBeInTheDocument();
-    expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
-    expect(screen.getByText(/Clause 4 .* version 1/)).toBeInTheDocument();
-    expect(screen.getByText(NEW_TEXT)).toBeInTheDocument();
-    expect(screen.getByText('Households under RM5,000 qualify.')).toBeInTheDocument();
+    expect(wordingNow(screen.getByRole('figure', { name: 'Clause 10 · page 2 · version 1 to 2' }))).toBe(NEW_TEXT);
+    expect(wordingNow(screen.getByRole('figure', { name: /^Clause 4 .* version 1 to 2$/ }))).toBe('Households under RM5,000 qualify.');
+    expect(screen.getAllByRole('figure')).toHaveLength(2);
   });
 
   it('shows the inline StageLoader progression while reading, confirming, and retesting a revision', () => {
     const { rerender, props } = renderRefine({ phase: { kind: 'reading', version: 2 } });
     expect(screen.getByRole('heading', { name: 'Preparing version 2' })).toBeInTheDocument();
-    expect(screen.getByText('Reading revised clauses with AI')).toBeInTheDocument();
+    expect(screen.getByText('Reading the revised clauses')).toBeInTheDocument();
     expect(screen.getByText('Replaying all 7 test citizens (deterministic)')).toBeInTheDocument();
 
     rerender(<RefineScreen {...props} phase={{ kind: 'read', version: readVersion(true), step: 'confirming' }} />);

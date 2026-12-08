@@ -5,9 +5,11 @@ import { EmptyState } from '@components/EmptyState/EmptyState';
 import { Button } from '@components/ui/button';
 import { prepareWords, words } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import { ClarificationCard, PassageLink } from './ClarificationCard';
 import { ClauseCard } from './ClauseCard';
 import type { PendingAnswer, QuestionAnswer } from './pendingAnswers';
+import { prepareLocalWords } from './prepareCopy';
 import { questionsAbout } from './readingFacts';
 import { answerText, clauseOf, nextOpenQuestion, reviewCounts, type ReviewTab } from './reviewFacts';
 import { ReviewTabs } from './ReviewTabs';
@@ -126,7 +128,7 @@ function NeedsAttention(props: ReviewPanelProps) {
             <h3 className="text-title text-ink">{prepareWords.resolvedTitle}</h3>
             <p className="mt-0.5 text-table text-ink-muted">
               {prepareWords.resolvedBody}
-              {counts.uncertain > 0 && ` ${prepareWords.uncertainNote(counts.uncertain)}.`}
+              {counts.uncertain > 0 && ` ${prepareLocalWords.notSureNote(counts.uncertain)}.`}
             </p>
           </div>
         </section>
@@ -172,7 +174,7 @@ function ClarificationList({ questions, activeId, onOpen }: ClarificationListPro
                   isActive && 'bg-selected hover:bg-selected',
                 )}
               >
-                <span className="pt-px font-num text-meta tabular-nums text-ink-muted">{index + 1}</span>
+                <span className={cn(figureTextClass, 'pt-px text-meta text-ink-muted')}>{index + 1}</span>
                 <span className="grid min-w-0 gap-0.5">
                   <span className="text-caption font-semibold text-ink-muted">{`${words.clause} ${question.clauseId}`}</span>
                   <span className="text-table text-ink">{question.text}</span>
@@ -190,7 +192,7 @@ function ClarificationList({ questions, activeId, onOpen }: ClarificationListPro
 const STATUS_TAG = {
   open: { words: prepareWords.needsAnswer, look: 'border-side-effect/40 bg-side-effect-tint text-side-effect' },
   resolved: { words: prepareWords.resolved, look: 'border-can/40 bg-can-tint text-can' },
-  uncertain: { words: prepareWords.uncertain, look: 'border-dashed border-unknown bg-unknown-tint text-unknown' },
+  uncertain: { words: prepareLocalWords.answeredNotSure, look: 'border-hairline bg-subtle text-ink-muted' },
 } as const;
 
 /** A clarification's status in words, on its tone. */

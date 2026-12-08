@@ -1,5 +1,7 @@
 import { useCallback, useEffect } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { stepNames } from '@constants/copy';
+import { UnlockStepAction } from '@components/UnlockStepAction/UnlockStepAction';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { ReportScreen } from './ReportScreen';
 import { latestConfirmedNumber, statusLineOf } from './reportFormat';
@@ -8,7 +10,11 @@ import { useSummaryJob } from './useSummaryJob';
 import { readableName } from '@utils/readableName';
 
 // The Report step's route element: reads the open project from the shell, loads the report, runs the summary job, and
-// refreshes the report and project when the job ends.
+// refreshes the report and project when the job ends. The pinned bar's way back goes to the latest step before the
+// report that is open: Results after a retest, else Issues, else Test.
+
+/** The steps the report's way back may go to, latest first. */
+const BACK_STEPS = ['retest', 'issues', 'test'] as const;
 
 /** Draws the Report step for the open project; a new project starts afresh. */
 export function ReportRoute() {
@@ -19,6 +25,7 @@ export function ReportRoute() {
 /** Wires the report, the summary job and the top bar to the Report screen. */
 function ProjectReport() {
   const { project, reload, steps, setStatusLine } = useProjectOutlet();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const sectionId = searchParams.get('section') ?? undefined;
   const locked = steps.report === 'locked';
@@ -33,13 +40,16 @@ function ProjectReport() {
   const summary = useSummaryJob(project, onEnd);
 
   useEffect(() => setStatusLine(statusLineOf(project)), [project, setStatusLine]);
+  const backStep = BACK_STEPS.find((step) => steps[step] !== 'locked') ?? 'test';
 
   return (
     <ReportScreen
       report={report ?? undefined}
       projectName={readableName(project.name)}
       versionNumber={latestConfirmedNumber(project)}
+      back={{ stepName: stepNames[backStep], onBack: () => void navigate(`/projects/${project.id}/${backStep}`) }}
       locked={locked}
+      unlockAction={<UnlockStepAction project={project} />}
       loadError={error}
       onRetryLoad={() => void refresh()}
       job={summary.job}

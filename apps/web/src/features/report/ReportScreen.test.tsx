@@ -94,12 +94,15 @@ describe('ReportScreen', () => {
     expect(screen.queryByRole('group', { name: 'Suggested by AI' })).not.toBeInTheDocument();
   });
 
-  it('writes the first summary at once, and says plainly that it uses AI', async () => {
+  it('writes the first summary at once, from the pinned bar, with no AI-usage notice', async () => {
     const onWrite = vi.fn();
     const user = userEvent.setup();
     render(<ReportScreen report={NOT_WRITTEN} onWrite={onWrite} />);
-    const write = screen.getByRole('button', { name: 'Write the summary' });
-    expect(write).toHaveAccessibleDescription('Uses AI.');
+    const bar = screen.getByRole('region', { name: 'Save the report' });
+    expect(within(bar).getByText("The summary isn't written yet.")).toBeInTheDocument();
+    const write = within(bar).getByRole('button', { name: 'Write the summary' });
+    expect(write).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/Uses AI/)).not.toBeInTheDocument();
     await user.click(write);
     expect(onWrite).toHaveBeenCalledTimes(1);
   });
@@ -111,9 +114,7 @@ describe('ReportScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Write the summary' }));
     expect(onWrite).not.toHaveBeenCalled();
     const ask = screen.getByRole('group', { name: 'Write the summary again?' });
-    expect(ask).toHaveAccessibleDescription(
-      'The current summary and recommendations are replaced. Uses AI.',
-    );
+    expect(ask).toHaveAccessibleDescription('The current summary and recommendations are replaced.');
     expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(ask).getByRole('button', { name: 'Write it again' }));
     expect(onWrite).toHaveBeenCalledTimes(1);

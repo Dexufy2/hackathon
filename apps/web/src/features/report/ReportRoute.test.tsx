@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +42,8 @@ class FakeEventSource {
 const PROJECT = {
   id: 'p1', name: 'SKAS 2026',
   versions: [{ number: 1, confirmedAt: '2026-12-05T00:00:00Z' }, { number: 2, confirmedAt: '2026-12-06T00:00:00Z' }],
-} as Project;
+  runs: [], issues: [], retests: [],
+} as unknown as Project;
 
 const SIGN_OFF = { title: 'Sign-off record', aiWritten: false, body: 'Nothing signed off yet.' };
 const NOT_WRITTEN: Report = {
@@ -100,7 +101,7 @@ describe('ReportRoute', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Impact report for SKAS 2026' })).toBeInTheDocument();
     expect(getReport).toHaveBeenCalledWith('p1');
     expect(context.setStatusLine).toHaveBeenCalledWith('SKAS 2026, version 2');
-    expect(screen.getByText(/Policy version 2 · Summary written/)).toBeInTheDocument();
+    expect(screen.getByText(/Covers policy version 2, the latest confirmed reading · Summary written/)).toBeInTheDocument();
   });
 
   it('says it couldn’t read the report when the answer isn’t one, and reads it again on Try again', async () => {
@@ -113,9 +114,30 @@ describe('ReportRoute', () => {
     expect(await screen.findByText('Two issues block older people.')).toBeInTheDocument();
   });
 
+  it('leads back to the latest open step before the report: Issues when Results is still locked', async () => {
+    vi.mocked(getReport).mockResolvedValue(ok(WRITTEN));
+    const context = {
+      ...makeContext(),
+      steps: { test: 'done', issues: 'done', retest: 'locked', report: 'current' } as ProjectOutletContext['steps'],
+    };
+    const user = userEvent.setup();
+    const router = createMemoryRouter(
+      [
+        { path: '/', element: <Outlet context={context} />, children: [{ index: true, element: <ReportRoute /> }] },
+        { path: '/projects/p1/issues', element: <p>The issues</p> },
+      ],
+      { initialEntries: ['/'] },
+    );
+    render(<RouterProvider router={router} />);
+    const bar = await screen.findByRole('region', { name: 'Save the report' });
+    await user.click(within(bar).getByRole('button', { name: 'Back to Issues' }));
+    expect(await screen.findByText('The issues')).toBeInTheDocument();
+  });
+
   it('asks the API for nothing while the report is locked', async () => {
     renderRoute(makeContext(true));
     expect(await screen.findByText('Run a test to unlock.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Population' })).toHaveAttribute('href', '/projects/p1/population');
     expect(getReport).not.toHaveBeenCalled();
   });
 

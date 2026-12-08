@@ -99,12 +99,14 @@ describe('PopulationRoute', () => {
     expect(order).toEqual([...order].sort((a, b) => (a ?? 0) - (b ?? 0)));
   });
 
-  it('shows the server\'s words when the run can\'t start, stays on Population, and reloads the places it saved', async () => {
+  it('says plainly when the run can\'t start, never the usage limit behind it, stays on Population, and reloads the places it saved', async () => {
     vi.mocked(startTestRun).mockResolvedValue({ ok: false, error: 'An AI usage limit has been reached. Try a smaller request if possible, or contact your Civic Zero administrator.' });
     const { reload } = openPopulation(project({ population: { mode: 'public', states: ['SWK'] } }));
     await userEvent.click(screen.getByRole('button', { name: 'Start simulation' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('An AI usage limit has been reached. Try a smaller request if possible, or contact your Civic Zero administrator.');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("The simulation can't start right now. Try again later, or contact your Civic Zero administrator.");
+    expect(alert).not.toHaveTextContent(/usage limit|AI/);
     expect(choosePublicStates).toHaveBeenCalledWith('p1', ['SWK']);
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(screen.queryByText(/Test screen/)).not.toBeInTheDocument();

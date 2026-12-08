@@ -7,9 +7,9 @@ import { startFix } from '@services/issueApi';
 import { forgetJob, recallJob, rememberJob, type RememberedJob } from './jobMemory';
 import type { SuggestionView } from './SuggestionSlot';
 
-// "Suggest a wording": the fix job for one issue. It starts the job (it uses AI), follows it, and gives
-// the suggestion it returns, or the one the API kept from an earlier press. A used-up AI budget is shown in the API's
-// own words. Other failures are worded for the officer.
+// "Suggest a wording": the fix job for one issue. It starts the job, follows it, and gives the suggestion it returns,
+// or the one the API kept from an earlier press. A used-up usage limit is shown as the API client's one plain line.
+// Other failures are worded for the officer.
 
 interface FixJobOptions {
   project: Project;

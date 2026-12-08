@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { prepareWords } from '@constants/copy';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
+import { prepareLocalWords } from './prepareCopy';
 import { PrepareScreen } from './PrepareScreen';
 import { confirmUsesAi, openQuestions, readingVersion } from './readingFacts';
 import { useAnswers } from './useAnswers';
@@ -27,16 +28,18 @@ export function PrepareRoute() {
   const busy = reading.job.state === 'running';
   const populationPath = `/projects/${encodeURIComponent(project.id)}/population`;
 
+  const versionNumber = busy ? undefined : version?.number;
   useEffect(() => {
-    if (busy) setStatusLine(prepareWords.reading);
-    else setStatusLine(open > 0 ? prepareWords.questionsToAnswer(open) : null);
-  }, [busy, open, setStatusLine]);
+    const extra = busy ? prepareWords.reading : open > 0 ? prepareWords.questionsToAnswer(open) : null;
+    setStatusLine(prepareLocalWords.statusLine(project.name, versionNumber, extra));
+  }, [busy, open, versionNumber, project.name, setStatusLine]);
 
   return (
     <PrepareScreen
       version={version}
       pdfName={project.pdfName}
       confirmedWhat={project.approvals.find((approval) => approval.at === version?.confirmedAt)?.what}
+      latestVersion={project.versions.at(-1)?.number}
       job={reading.job}
       uploadError={reading.uploadError}
       saving={answers.saving}

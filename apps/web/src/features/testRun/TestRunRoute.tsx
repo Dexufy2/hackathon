@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
+import { UnlockStepAction } from '@components/UnlockStepAction/UnlockStepAction';
 import { words } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
@@ -43,6 +44,7 @@ function ProjectTestRun({ project, reload, steps, setStatusLine, setScreenTitle 
   return (
     <TestRunScreen
       locked={locked}
+      unlockAction={<UnlockStepAction project={project} />}
       events={job.events}
       live={job.live}
       run={run}
@@ -53,6 +55,7 @@ function ProjectTestRun({ project, reload, steps, setStatusLine, setScreenTitle 
       aiLog={project.aiLog}
       runs={project.runs}
       version={confirmed}
+      latestVersion={project.versions.at(-1)?.number}
       onStop={job.stop}
       stopping={job.stopping}
       stopError={job.stopError}

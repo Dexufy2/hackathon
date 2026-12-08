@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { Outcome, OutcomeBreakdown, PopulationImpact, VulnerableGroupImpact } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import type { UnmodelledClause } from './overviewFacts';
 import { Limits } from './OverviewTab';
 import { DistributionBar, EvidenceLabel, Facts, OutcomeWord, Section } from './Step3Parts';
@@ -58,8 +59,8 @@ export function PopulationImpactTab({ impact, places, unmodelled, noEstimateReas
                   <tr key={outcome} className="border-b border-hairline/70 align-top last:border-b-0">
                     <th scope="row" className="py-2.5 pr-4 text-left font-normal whitespace-nowrap"><OutcomeWord outcome={outcome} /></th>
                     <td className="py-2.5 pr-4 text-ink-muted">{outcomeDefinitions[outcome].definition}</td>
-                    <td className="py-2.5 pr-4 text-right font-num tabular-nums text-ink">{formatCount(count.households)}</td>
-                    <td className="py-2.5 text-right font-num tabular-nums text-ink">{formatPct(count.pct)}</td>
+                    <td className={cn(figureTextClass, 'py-2.5 pr-4 text-right text-ink')}>{formatCount(count.households)}</td>
+                    <td className={cn(figureTextClass, 'py-2.5 text-right text-ink')}>{formatPct(count.pct)}</td>
                   </tr>
                 );
               })}
@@ -78,7 +79,7 @@ export function PopulationImpactTab({ impact, places, unmodelled, noEstimateReas
           items={[
             { term: w.method.denominator, value: w.method.denominatorValue(impact.totalHouseholds, places) },
             { term: w.method.dataset, value: w.method.datasetValue },
-            { term: w.method.year, value: <span className="font-num tabular-nums">{impact.dataYear}</span> },
+            { term: w.method.year, value: <span className={figureTextClass}>{impact.dataYear}</span> },
             { term: w.method.profiles, value: w.method.profilesValue(impact.sampleSize) },
             { term: w.method.weighting, value: w.method.weightingValue },
             { term: w.method.evaluation, value: w.method.evaluationValue },
@@ -151,9 +152,9 @@ function GroupTable({ groups }: { groups: VulnerableGroupImpact[] }) {
             {sorted.map((group) => (
               <tr key={group.key} className="border-b border-hairline/70 last:border-b-0">
                 <th scope="row" className="py-2.5 pr-3 text-left font-normal text-ink">{group.label}</th>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-ink-muted">{formatCount(group.projectedHouseholds)}</td>
-                <td className="py-2.5 pl-3 text-right font-num font-semibold tabular-nums text-can">{formatPct(group.outcomes.eligible.pct)}</td>
-                <td className="py-2.5 pl-3 text-right font-num font-semibold tabular-nums text-blocked">{formatPct(group.outcomes.blocked.pct)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-ink-muted')}>{formatCount(group.projectedHouseholds)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right font-semibold text-can')}>{formatPct(group.outcomes.eligible.pct)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right font-semibold text-blocked')}>{formatPct(group.outcomes.blocked.pct)}</td>
               </tr>
             ))}
           </tbody>
@@ -185,12 +186,12 @@ function StateTable({ impact }: { impact: PopulationImpact }) {
             {impact.byState.map((state) => (
               <tr key={state.state} className="border-b border-hairline/70 last:border-b-0">
                 <th scope="row" className="py-2.5 pr-3 text-left font-normal text-ink">{state.stateName}</th>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-ink">{formatCount(state.totalHouseholds)}</td>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-ink-muted">{formatCount(state.sampleSize)}</td>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-can">{formatPct(state.outcomes.eligible.pct)}</td>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-blocked">{formatPct(state.outcomes.blocked.pct)}</td>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-not-covered">{formatPct(state.outcomes.notCovered.pct)}</td>
-                <td className="py-2.5 pl-3 text-right font-num tabular-nums text-unknown">{formatPct(state.outcomes.unclear.pct)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-ink')}>{formatCount(state.totalHouseholds)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-ink-muted')}>{formatCount(state.sampleSize)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-can')}>{formatPct(state.outcomes.eligible.pct)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-blocked')}>{formatPct(state.outcomes.blocked.pct)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-not-covered')}>{formatPct(state.outcomes.notCovered.pct)}</td>
+                <td className={cn(figureTextClass, 'py-2.5 pl-3 text-right text-unknown')}>{formatPct(state.outcomes.unclear.pct)}</td>
               </tr>
             ))}
           </tbody>

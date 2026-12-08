@@ -5,12 +5,16 @@ import { AiSuggestion } from '@components/AiSuggestion/AiSuggestion';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { refineWords } from '@constants/copy';
+import { MarkedWording } from './ClauseDiff';
 import { ProblemLine } from './ProblemLine';
+import { refineStepWords } from './revisionsCopy';
 import { useRevealMotion } from './useRefineMotion';
 
 // Where "Suggest a wording" answers: while the AI writes, a quiet line in the Suggested-by-AI frame; when it fails, the
-// reason; when it arrives, the wording with its expected effect and tradeoff, and "Use this wording", "Edit it" and
-// "Dismiss". Dismiss asks first. Taking the suggestion over words the officer typed asks first too, since it replaces them.
+// reason; when it arrives, the wording marked against the confirmed version it would replace (removed words struck
+// through, added words underlined, as everywhere else), its expected effect and tradeoff, and "Use this wording",
+// "Edit it" and "Dismiss". Dismiss asks first. Taking the suggestion over words the officer typed asks first too,
+// since it replaces them.
 
 /** The suggestion job as the screen shows it. */
 export interface SuggestionView {
@@ -25,6 +29,10 @@ type Take = 'use' | 'edit';
 interface SuggestionSlotProps {
   clauseId: string;
   view: SuggestionView;
+  /** The confirmed wording the suggestion would replace, which its marks are against. */
+  before: string;
+  /** The confirmed version that wording is from. */
+  fromVersion: number;
   /** Taking the suggestion would replace wording the officer typed, so ask first. */
   replacesTyping: boolean;
   /** Puts the wording in the editor; edit moves focus into the editor to change it. */
@@ -34,7 +42,7 @@ interface SuggestionSlotProps {
 }
 
 /** Shows the suggestion job's line, its failure, or the suggestion with its three choices. */
-export function SuggestionSlot({ clauseId, view, replacesTyping, onTake, onDismiss, className }: SuggestionSlotProps) {
+export function SuggestionSlot({ clauseId, view, before, fromVersion, replacesTyping, onTake, onDismiss, className }: SuggestionSlotProps) {
   const slotRef = useRef<HTMLDivElement>(null);
   useRevealMotion(slotRef, `${view.status}:${view.suggestion?.at ?? ''}`, { fromY: -6, duration: 0.22 });
 
@@ -60,17 +68,25 @@ export function SuggestionSlot({ clauseId, view, replacesTyping, onTake, onDismi
   if (view.status !== 'shown' || !view.suggestion) return null;
   return (
     <div ref={slotRef} className={className}>
-      <ShownSuggestion suggestion={view.suggestion} replacesTyping={replacesTyping} onTake={onTake} onDismiss={onDismiss} />
+      <ShownSuggestion
+        suggestion={view.suggestion}
+        before={before}
+        fromVersion={fromVersion}
+        replacesTyping={replacesTyping}
+        onTake={onTake}
+        onDismiss={onDismiss}
+      />
     </div>
   );
 }
 
-interface ShownSuggestionProps extends Pick<SuggestionSlotProps, 'replacesTyping' | 'onTake' | 'onDismiss' | 'className'> {
+interface ShownSuggestionProps extends Pick<SuggestionSlotProps, 'before' | 'fromVersion' | 'replacesTyping' | 'onTake' | 'onDismiss' | 'className'> {
   suggestion: FixSuggestion;
 }
 
-/** Shows the suggested wording, its expected effect and tradeoff, with Use this wording, Edit it and Dismiss. */
-function ShownSuggestion({ suggestion, replacesTyping, onTake, onDismiss, className }: ShownSuggestionProps) {
+/** Shows the suggested wording with its changes marked, its expected effect and tradeoff, with Use this wording, Edit it
+ * and Dismiss. */
+function ShownSuggestion({ suggestion, before, fromVersion, replacesTyping, onTake, onDismiss, className }: ShownSuggestionProps) {
   const [asking, setAsking] = useState<Take | 'dismiss' | null>(null);
   const confirmId = useId();
   const useButton = useRef<HTMLButtonElement>(null);
@@ -91,8 +107,8 @@ function ShownSuggestion({ suggestion, replacesTyping, onTake, onDismiss, classN
 
   return (
     <AiSuggestion notApprovedYet className={className}>
-      <p className="text-meta font-semibold text-ink-muted">{refineWords.wordingLabel}</p>
-      <p className="mt-1 max-w-policy font-policy text-policy text-ink">{suggestion.newText}</p>
+      <p className="text-meta font-semibold text-ink-muted">{refineStepWords.suggestedMarked(fromVersion)}</p>
+      <MarkedWording before={before} after={suggestion.newText} className="mt-1 text-policy" />
       <dl className="mt-3 grid gap-1.5 text-table">
         <div>
           <dt className="inline font-semibold text-ink">{`${refineWords.expectedEffect}: `}</dt>

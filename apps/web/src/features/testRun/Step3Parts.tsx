@@ -4,10 +4,13 @@ import type { Outcome } from '@civic/core';
 import { outcomeIcons } from '@components/OutcomeTag/outcomeIcons';
 import { outcomeTones, statusClassNames } from '@constants/theme';
 import { cn } from '@utils/cn';
+import { figureClass, figureTextClass } from '@utils/figure';
 import { OUTCOME_ORDER, evidenceWords, formatPct, outcomeDefinitions, type EvidenceKind } from './testRunCopy';
 
 // Small shared pieces of the Step 3 screens: the evidence label every figure carries (Part D), the outcome sign and
-// word, the flat distribution bar, a sub-section heading and a definition list. Each keeps the Signboard tokens.
+// word, the flat distribution bar, a sub-section heading and a definition list. Each keeps the Signboard tokens. In the
+// bar, Unclear is hatched: its slate is close to Not covered's grey, so the hatching tells them apart without colour,
+// echoing the dashed border Unclear wears everywhere else.
 
 const EVIDENCE_ICONS: Record<EvidenceKind, LucideIcon> = {
   official: Landmark,
@@ -49,7 +52,7 @@ const BAR_FILL: Record<Outcome, string> = {
   route_open: 'bg-can',
   blocked: 'bg-blocked',
   excluded: 'bg-not-covered',
-  unknown: 'bg-unknown',
+  unknown: 'bg-[repeating-linear-gradient(135deg,var(--color-unknown)_0_3px,var(--color-unknown-tint)_3px_5px)]',
 };
 
 /** A flat stacked bar of outcome shares, directly labelled underneath; the bar itself is hidden from screen readers
@@ -71,7 +74,7 @@ export function DistributionBar({ shares, label, compact = false }: { shares: Re
           <li key={outcome} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={cn('size-2.5 rounded-[2px]', BAR_FILL[outcome])} />
             {outcomeDefinitions[outcome].label}
-            <span className="font-num tabular-nums text-ink-muted">{formatPct(total > 0 ? (shares[outcome] / total) * 100 : 0)}</span>
+            <span className={cn(figureTextClass, 'text-ink-muted')}>{formatPct(total > 0 ? (shares[outcome] / total) * 100 : 0)}</span>
           </li>
         ))}
       </ul>
@@ -106,12 +109,12 @@ export function Facts({ items, className }: { items: { term: string; value: Reac
   );
 }
 
-/** One figure in a strip: its value in the number face, then its label. */
+/** One figure in a strip: its value as a figure, then its label. */
 export function Figure({ value, label, note, tone }: { value: string; label: string; note?: ReactNode; tone?: string }) {
   return (
     <div className="grid min-w-0 content-start gap-1 px-4 py-4 sm:px-5">
       <dt className="order-2 text-meta text-ink-muted">{label}</dt>
-      <dd className={cn('order-1 font-num text-count tabular-nums text-ink', tone)}>{value}</dd>
+      <dd className={cn(figureClass, 'order-1 text-count text-ink', tone)}>{value}</dd>
       {note && <dd className="order-3 text-meta text-ink-muted">{note}</dd>}
     </div>
   );

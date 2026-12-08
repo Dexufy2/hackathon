@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiUrl } from '@config/env';
+import { apiErrorWords } from '@constants/copy';
 import { cancelJob, eventsUrl, parseJobEvent } from './jobApi';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -33,6 +34,8 @@ describe('jobApi', () => {
     expect(parseJobEvent('{"type":"done"}')).toEqual({ type: 'done' });
     expect(parseJobEvent('{"type":"failed","message":"You stopped this job.","kind":"cancelled"}'))
       .toEqual({ type: 'failed', message: 'You stopped this job.', kind: 'cancelled' });
+    expect(parseJobEvent('{"type":"failed","message":"The AI budget for this app is used up.","kind":"budget"}'))
+      .toEqual({ type: 'failed', message: apiErrorWords.budget, kind: 'budget' });
   });
 
   it('drops anything that is not a job event', () => {

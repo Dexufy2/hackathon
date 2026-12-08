@@ -5,6 +5,8 @@ import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
 import { prepareWords } from '@constants/copy';
+import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import { clausesOnPage, pagesOf } from './readingFacts';
 import { markPassages, passageQuotes } from './reviewFacts';
 import { ZOOM_STEPS, type Zoom } from './useReviewView';
@@ -135,7 +137,7 @@ function ZoomControls({ zoom, onZoom }: { zoom: Zoom; onZoom: (zoom: Zoom) => vo
       <Button variant="outline" size="icon-sm" aria-label={prepareWords.zoomOut} disabled={smaller === undefined} onClick={() => smaller !== undefined && onZoom(smaller)}>
         <Minus aria-hidden="true" />
       </Button>
-      <Button variant="outline" size="sm" aria-label={prepareWords.zoomReset(zoom)} className="min-w-16 px-2 font-num tabular-nums" onClick={() => onZoom(100)}>
+      <Button variant="outline" size="sm" aria-label={prepareWords.zoomReset(zoom)} className={cn(figureTextClass, 'min-w-16 px-2')} onClick={() => onZoom(100)}>
         {`${zoom}%`}
       </Button>
       <Button variant="outline" size="icon-sm" aria-label={prepareWords.zoomIn} disabled={larger === undefined} onClick={() => larger !== undefined && onZoom(larger)}>

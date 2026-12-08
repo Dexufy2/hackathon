@@ -110,3 +110,7 @@ export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitiz
 export { normaliseValue, guessMapping, isBlankRow, rowsToCitizens } from './utils/csvCitizens.js';
 export type { IncomeLevel, AccessLevel, SituationCell } from './utils/situationCells.js';
 export { situationCells } from './utils/situationCells.js';
+export { isNounStep, stepWords } from './utils/journeyDetails.js';
+export { readableIssueTitle, readableJourneyStep } from './utils/readableWording.js';
+export type { IssueTally } from './utils/issueTally.js';
+export { isOpenIssue, issueTally, issuesSeenIn } from './utils/issueTally.js';

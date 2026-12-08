@@ -192,10 +192,17 @@ export const progressWords = {
   stopFailed: (message: string) => `We couldn't stop the simulation: ${message}`,
 } as const;
 
+/** The words after a group's share, split out so the share can be set as a figure. */
+export const overviewGroupWords = { couldFace: 'could face barriers' } as const;
+
 export const overviewWords = {
   pageTitle: 'Simulation overview',
   status: { done: 'Simulation completed', incomplete: 'Partially completed', empty: 'Not run yet' },
-  issuesHeadline: (count: number) => (count === 0 ? 'No potential issues identified in what was tested' : `${plural(count, 'potential issue')} identified`),
+  /** How many potential issues this run's version's test found, fixed since or not. */
+  issuesHeadline: (count: number, version: number) =>
+    (count === 0 ? 'No potential issues identified in what was tested' : `${plural(count, 'potential issue')} found in version ${version}`),
+  /** Under the headline, when a later version's retest has fixed some of them. */
+  fixedSince: (fixed: number) => `${formatCount(fixed)} fixed since in a later version.`,
   criticalLine: (critical: number) => {
     if (critical === 0) return 'None of them is critical.';
     return critical === 1 ? '1 critical finding requires attention.' : `${formatCount(critical)} critical findings require attention.`;
@@ -226,12 +233,13 @@ export const overviewWords = {
   },
   groupsHeading: 'Most affected groups',
   groupsNote: 'Groups overlap, so their figures are not added together.',
-  groupBlocked: (pct: number) => `${formatPct(pct)} could face barriers`,
+  groupBlocked: (pct: number) => `${formatPct(pct)} ${overviewGroupWords.couldFace}`,
   coverageHeading: 'Simulation coverage',
   coverageHouseholds: 'Synthetic households',
   coverageCitizens: 'Citizen journeys',
   coverageRounds: 'Rounds completed',
-  scenariosLine: (tested: number, testable: number) => `${formatCount(tested)} of ${formatCount(testable)} testable scenarios tested`,
+  scenariosLine: (tested: number, testable: number, inconclusive: number) =>
+    `${formatCount(tested)} of ${formatCount(testable)} testable scenarios tested${inconclusive > 0 ? `, ${formatCount(inconclusive)} with only Unclear outcomes` : ''}`,
   noDataLine: (count: number) => `${plural(count, 'scenario')} cannot be measured with the available data`,
   evidenceHeading: 'Evidence status',
   evidenceConfirmed: (count: number) => `${formatCount(count)} confirmed by the policy rules`,
@@ -242,7 +250,8 @@ export const overviewWords = {
   clauseLimit: (clauseId: string, summary: string) => `Clause ${clauseId}: ${summary}`,
   incomplete: {
     cancelled: 'The simulation was stopped before it finished.',
-    budget: 'The AI budget limit was reached before the simulation finished.',
+    /** A run stopped by a usage or spending limit is told in the same neutral words as any other stop. */
+    budget: 'The simulation stopped before it finished.',
     other: 'The simulation stopped before it finished.',
     kept: (rounds: number) => (rounds === 0
       ? 'No round finished, so there are no results yet.'
@@ -251,7 +260,12 @@ export const overviewWords = {
   },
   emptyHeading: 'No simulation yet',
   empty: 'Nothing tested yet.',
-  statusLine: (name: string, version: number) => `${name} · Policy version ${version}`,
+  /** The top bar's line: which version this test ran on, said as a test so it never reads as the current version. */
+  statusLine: (name: string, version: number) => `${name} · Test of version ${version}`,
+  /** Under the headline when a later version exists, as in Prepare: why this test names an older version. */
+  versionNote: (version: number, latest: number) => `This test ran on version ${version}. Version ${latest}, the latest, was made in Refine.`,
+  /** The action bar's way back. */
+  back: 'Back to Population',
   emptyBody: 'Go to Population and press Start simulation.',
   emptyAction: 'Go to Population',
 } as const;
@@ -365,13 +379,13 @@ export const journeyWords = {
 export const coverageWords = {
   heading: 'Scenario coverage',
   lead: 'A scenario is one combination of two circumstances the confirmed rules care about. Dimensions come from the confirmed policy rules and the attributes the population carries.',
-  tested: 'Tested',
+  tested: 'Tested, clear outcome',
   notTested: 'Not tested',
   insufficient: 'Insufficient data',
   notApplicable: 'Not applicable',
   inconclusive: 'Inconclusive',
   definitions: {
-    tested: 'At least one citizen was evaluated in this scenario.',
+    tested: 'At least one citizen in this scenario got a clear outcome.',
     not_tested: 'The scenario exists but no citizen was evaluated in it.',
     insufficient: 'A required attribute is not available, so the scenario cannot be measured.',
     not_applicable: 'The scenario is irrelevant to the policy, so it is not counted.',

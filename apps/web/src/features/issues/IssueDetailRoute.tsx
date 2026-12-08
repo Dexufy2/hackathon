@@ -12,15 +12,16 @@ import { useAskAboutIssue } from './useAskAboutIssue';
 import { useIssueDetail } from './useIssueData';
 import { useContentReveal } from './useIssuesMotion';
 
-// The open issue, /projects/:id/issues/:issueId: draws in the right workspace column in real officer triage order:
-// (1) Hero Header + Impact + Policy Clause & AI Judgement, (2) Who This Affects + Citizen Card, (3) Ask AI helper
-// card at the bottom. Animates smoothly between issues with GSAP and preserves per-issue drafts and citizen choices.
+// The open issue, /projects/:id/issues/:issueId, in the right workspace column in officer triage order: (1) the
+// issue's panel (header, the Ask box opened in place under it, impact, the AI's view, the clause), then (2) Who this
+// affects with the chosen citizen's card. Animates smoothly between issues and keeps per-issue drafts, answers, the
+// Ask box's open state and citizen choices.
 
 const STACK = 'flex min-w-0 flex-col gap-gutter';
 /** Dims the issue being left, only once the next one takes a moment, so a quick switch never blinks. */
 const WAITING = 'opacity-60 transition-opacity delay-150';
 
-/** Loads the open issue and renders its hero evidence, affected citizens, and bottom Ask AI helper card. */
+/** Loads the open issue and renders its panel, with the Ask box in place, and the citizens it affects. */
 export function IssueDetailRoute() {
   const { project, reload } = useProjectOutlet();
   const { issueId = '' } = useParams();
@@ -29,8 +30,10 @@ export function IssueDetailRoute() {
   const shownId = result?.ok ? result.data.issue.id : issueId;
   const asked = useAskAboutIssue(project.id, shownId, reload);
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  // Counts presses of the header's Ask button: each one reopens the Ask card with the cursor in its box.
-  const [askOpened, setAskOpened] = useState(0);
+  // Whether the officer opened or closed the Ask box, per issue; until they do, it is open only with something in it.
+  const [askOpenFor, setAskOpenFor] = useState<Record<string, boolean>>({});
+  // The issue whose Ask box the header button just opened, so the cursor goes into its question box.
+  const [focusAskFor, setFocusAskFor] = useState<string | undefined>(undefined);
   const workspaceRef = useRef<HTMLDivElement>(null);
 
   useContentReveal(workspaceRef, result?.ok ? result.data.issue.id : 'loading');
@@ -56,6 +59,9 @@ export function IssueDetailRoute() {
   const impact = listed.find((candidate) => candidate.id === issue.id)?.impact;
   const projectPath = `/projects/${encodeURIComponent(project.id)}`;
   const issuePath = `${projectPath}/issues/${encodeURIComponent(issue.id)}`;
+  const hasAsked = Boolean(asked.draft || asked.answer || asked.asking || asked.error);
+  const askOpen = askOpenFor[issue.id] ?? hasAsked;
+  const clauseSource = clauseSourceOf(version);
 
   return (
     <div
@@ -72,7 +78,26 @@ export function IssueDetailRoute() {
         version={version?.number}
         impact={impact}
         link={`${window.location.origin}${issuePath}`}
-        onAsk={() => setAskOpened((count) => count + 1)}
+        onAsk={() => {
+          setAskOpenFor((all) => ({ ...all, [issue.id]: !askOpen }));
+          setFocusAskFor(askOpen ? undefined : issue.id);
+        }}
+        askOpen={askOpen}
+        askPanel={
+          <AskAboutIssue
+            key={`ask:${issue.id}`}
+            focusOnOpen={focusAskFor === issue.id}
+            draft={asked.draft}
+            onDraftChange={asked.setDraft}
+            onAsk={asked.ask}
+            asking={asked.asking}
+            question={asked.question}
+            answer={asked.answer}
+            error={asked.error}
+            errorKind={asked.errorKind}
+            heldReason={clause ? undefined : issuesWords.clauseGone}
+          />
+        }
       />
       <IssueWitnesses
         key={`witnesses:${issue.id}`}
@@ -80,20 +105,8 @@ export function IssueDetailRoute() {
         witnesses={witnesses}
         selectedId={chosen[issue.id]}
         onSelect={(citizenId) => setChosen((all) => ({ ...all, [issue.id]: citizenId }))}
-        clauseText={clauseSourceOf(version)}
-      />
-      <AskAboutIssue
-        key={`ask:${issue.id}:${askOpened}`}
-        startOpen={askOpened > 0}
-        draft={asked.draft}
-        onDraftChange={asked.setDraft}
-        onAsk={asked.ask}
-        asking={asked.asking}
-        question={asked.question}
-        answer={asked.answer}
-        error={asked.error}
-        errorKind={asked.errorKind}
-        heldReason={clause ? undefined : issuesWords.clauseGone}
+        // The issue's own clause is quoted in the panel above, so the card doesn't quote it a second time.
+        clauseText={(clauseId) => (clauseId === issue.clauseId ? undefined : clauseSource(clauseId))}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import type { ImpactDelta, PopulationImpact } from '@civic/core';
 import { PopulationImpactCard } from '@components/PopulationImpactCard/PopulationImpactCard';
-import { reportWords, shellWords, stepNames } from '@constants/copy';
+import { reportWords, stepNames } from '@constants/copy';
+import { reportUiWords } from './reportCopy';
 import { formatWhen, type NumberedSection } from './reportFormat';
 import { ReportSectionBlock } from './ReportSectionBlock';
 
@@ -38,11 +39,12 @@ export function ReportSheet({ sections, projectName, versionNumber, writtenAt, s
   );
 }
 
-/** Writes the line under the title, as in "Policy version 2 · Summary written 6 Dec 2026, 14:02"; empty with neither. */
+/** Writes the line under the title, as in "Covers policy version 2, the latest confirmed reading · Summary written 6 Dec
+ * 2026, 14:02"; empty with neither. */
 function metaLine(versionNumber: number | undefined, writtenAt: string | undefined): string {
   const when = formatWhen(writtenAt);
   const parts = [
-    versionNumber === undefined ? undefined : `${shellWords.policyVersion} ${versionNumber}`,
+    versionNumber === undefined ? undefined : reportUiWords.coversVersion(versionNumber),
     when === undefined ? undefined : `${reportWords.summaryWritten} ${when}`,
   ];
   return parts.filter(Boolean).join(' · ');

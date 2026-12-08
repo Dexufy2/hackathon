@@ -1,4 +1,4 @@
-import type { JourneyStep, Outcome } from '@civic/core';
+import { readableJourneyStep, type JourneyStep, type Outcome } from '@civic/core';
 import { outcomeWords, words } from '@constants/copy';
 import { outcomeTones, statusClassNames, type StatusTone } from '@constants/theme';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
@@ -8,7 +8,8 @@ import { PlainStopSign, type Sign } from '@components/OutcomeTag/OutcomeSigns';
 // One stop on a citizen's route line: the step, its clause and its result. The step where the journey ended
 // is framed in its outcome's tone, marked aria-current="step", and quotes its clause when the text is known.
 // The line down to the next stop takes the colour of the stop it leaves, and is dashed unless that stop passed,
-// so the line never implies a pass that didn't happen, with or without colour.
+// so the line never implies a pass that didn't happen, with or without colour. Words an older run saved in a form
+// that reads badly, such as "How to verification", are shown as plain sentences (readableJourneyStep).
 
 /** A clause's exact words and the page they sit on, for the quote under the step where a journey ended. */
 export interface ClauseSource {
@@ -53,7 +54,8 @@ const LINE_CLASS: Record<StatusTone, string> = {
 const NEUTRAL_LINE_CLASS = 'before:border-control';
 
 /** Shows one journey step on the route line; the ending step gets the frame, the outcome word and the clause quote. */
-export function JourneyStepItem({ step, endedWith, quote }: JourneyStepItemProps) {
+export function JourneyStepItem({ step: saved, endedWith, quote }: JourneyStepItemProps) {
+  const step = readableJourneyStep(saved);
   const look = endedWith ? endLook(endedWith) : stepLook(step);
   const ink = look.tone ? statusClassNames[look.tone].ink : 'text-ink-muted';
   const signInk = look.tone ? ink : 'text-control';

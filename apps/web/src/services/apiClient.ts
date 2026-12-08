@@ -5,7 +5,7 @@ import { apiErrorWords } from '@constants/copy';
 
 // The one door to the Civic Zero API. Every call has a 20 s timeout by default (AI-backed calls may raise it) and
 // never throws: success is ok(data), and any failure is fail(message) in plain English. HTTP 429 comes back with kind
-// 'budget', pairing a plain line with the server's own { error } message.
+// 'budget' and one plain line about the usage limit; the server's own words about AI spend stay off the screen.
 
 const TIMEOUT_MS = 20_000;
 
@@ -76,14 +76,12 @@ async function request<T>(path: string, init: RequestInit, timeoutMs: number): P
   }
 }
 
-/** Turns a response into a Result: its JSON on success, kind 'budget' on 429, or the server's { error } on failure. */
+/** Turns a response into a Result: its JSON on success, kind 'budget' with one plain line on 429 (the server's words
+ * about AI spend are not shown), or the server's { error } on failure. */
 async function readResponse<T>(response: Response): Promise<Result<T>> {
   const body = await parseBody(response);
   if (response.ok) return body.readable ? ok(body.value as T) : fail(apiErrorWords.badResponse, 'bad_response');
-  if (response.status === 429) {
-    const detail = body.readable ? errorMessageOf(body.value) : undefined;
-    return fail(detail ? `${apiErrorWords.budget} ${detail}` : apiErrorWords.budget, 'budget');
-  }
+  if (response.status === 429) return fail(apiErrorWords.budget, 'budget');
   const message = body.readable ? errorMessageOf(body.value) : undefined;
   return message === undefined ? fail(apiErrorWords.serverError, 'server_error') : fail(message);
 }

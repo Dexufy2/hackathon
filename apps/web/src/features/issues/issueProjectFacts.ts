@@ -1,13 +1,11 @@
-import type { ClauseId, Issue, IssueStatus, PolicyVersion, ProjectResponse as Project } from '@civic/core';
+import type { ClauseId, Issue, PolicyVersion, ProjectResponse as Project } from '@civic/core';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { stateNames } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 
 // What the Issues screen reads from the saved project and an issue's witnesses: the version issues are judged on, the
-// clause text a citizen card quotes, the place a public test covered, how many test citizens an issue still reaches,
-// and how many issues are still open.
-
-const OPEN_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
+// clause text a citizen card quotes, the place a public test covered, and how many test citizens an issue still
+// reaches. Issue counts come from issueTally in @civic/core, as on every step.
 
 /** Finds the latest confirmed version: the API replays every witness on it, so its clauses are the ones quoted. */
 export function latestConfirmedVersion(project: Project): PolicyVersion | undefined {
@@ -42,11 +40,6 @@ export function citizensInTestOf(project: Project): ReadonlySet<string> {
 export function reachOf(issue: Issue, citizensInTest?: ReadonlySet<string>): number {
   if (!citizensInTest) return issue.witnessIds.length;
   return issue.witnessIds.filter((id) => citizensInTest.has(id)).length;
-}
-
-/** Counts the issues still open: new, open or reopened. */
-export function openIssueCount(issues: Issue[]): number {
-  return issues.filter((issue) => OPEN_STATUSES.includes(issue.status)).length;
 }
 
 /** Gives the clause every witness is blocked at, when all of them are blocked at the issue's clause. */

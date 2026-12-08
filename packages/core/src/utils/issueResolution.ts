@@ -1,5 +1,5 @@
 import type { ImpactDelta } from '../types/impact.js';
-import type { Issue, Severity } from '../types/issue.js';
+import type { Issue, IssueStatus, Severity } from '../types/issue.js';
 import type { PolicyModel } from '../types/policy.js';
 import type { Project } from '../types/project.js';
 import type { RetestResult, Transition } from '../types/retest.js';
@@ -8,7 +8,8 @@ import type { IssueOutcome, IssueVerdict, VerdictBasis } from '../types/remediat
 // Evidence-based issue resolution: after a retest, each issue's verdict comes from what the replay showed, never from
 // a button. A confirmed blocking or unclear-rule issue is read from the transitions' issue keys (who hit its barrier
 // before and after), a wording issue from the new version's reading of its clause, and a "Needs your judgement" issue
-// stays unverified because rules cannot decide it. Fixed issues are then marked fixed in the register with history.
+// stays unverified because rules cannot decide it. The register then follows the verdicts, with history: fixed issues
+// are marked fixed, and a fixed issue that came back is reopened.
 
 export interface ResolveInput {
   /** The issue register after the retest regrouped it. */
@@ -87,14 +88,25 @@ export function resolveIssueOutcomes(input: ResolveInput): IssueOutcome[] {
   return input.issues.map((issue) => outcomeOf(issue, input, replayed));
 }
 
-/** Marks each issue the evidence shows fixed as fixed in this version, adding a history entry; others stay as grouped. */
+/** The status a verdict sets: fixed when the evidence shows it fixed, reopened when a fixed issue came back. Other
+ * verdicts keep the status regrouping gave it. */
+function statusFromVerdict(verdict: IssueVerdict | undefined, status: IssueStatus): IssueStatus {
+  if (verdict === 'fixed') return 'fixed';
+  if (verdict === 'reopened' && status === 'fixed') return 'reopened';
+  return status;
+}
+
+/** Sets each issue's status from its verdict in this version, adding a history entry: fixed issues are marked fixed,
+ * and a fixed issue that came back is reopened, including a wording issue, which regrouping can't reopen because no
+ * test citizen finds it. Others stay as grouped. */
 export function applyIssueOutcomes(issues: Issue[], outcomes: IssueOutcome[], version: number): Issue[] {
-  const fixed = new Set(outcomes.filter((outcome) => outcome.verdict === 'fixed').map((outcome) => outcome.issueId));
+  const verdicts = new Map(outcomes.map((outcome) => [outcome.issueId, outcome.verdict]));
   return issues.map((issue) => {
-    if (!fixed.has(issue.id) || issue.status === 'fixed') return issue;
+    const status = statusFromVerdict(verdicts.get(issue.id), issue.status);
+    if (status === issue.status) return issue;
     const last = issue.history.at(-1);
-    const history = last?.version === version && last.status === 'fixed' ? issue.history : [...issue.history, { version, status: 'fixed' as const }];
-    return { ...issue, status: 'fixed', history };
+    const history = last?.version === version && last.status === status ? issue.history : [...issue.history, { version, status }];
+    return { ...issue, status, history };
   });
 }
 

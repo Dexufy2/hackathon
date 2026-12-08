@@ -43,6 +43,14 @@ export function ProjectLayout() {
   }, [loadedId, projectId]);
   const { statusLine, setStatusLine, title: screenTitle, setScreenTitle } = useTopBarSlots(`${projectId ?? ''}/${current}`);
   const steps = useMemo(() => deriveStepStates(project, current), [project, current]);
+  const checkName = project ? readableName(project.name) : null;
+  // The browser tab names the step and the policy check, so several open tabs (and screen readers) tell them apart.
+  useEffect(() => {
+    document.title = shellWords.tabTitle(stepNames[current], checkName);
+    return () => {
+      document.title = shellWords.appName;
+    };
+  }, [current, checkName]);
 
   const context = useMemo<ProjectOutletContext | null>(
     () => (project ? { project, reload, steps, setStatusLine, setScreenTitle } : null),
@@ -55,7 +63,7 @@ export function ProjectLayout() {
       eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
       // Steps 1 and 2 are titled by their job, and Step 3 by what its simulation is doing; the rail keeps the step names.
       title={screenTitle ?? PAGE_TITLES[current] ?? stepNames[current]}
-      status={statusLine ?? (project ? readableName(project.name) : undefined)}
+      status={statusLine ?? checkName ?? undefined}
       policy={policyPillOf(project)}
       account={railAccount()}
       revealKey={`${projectId ?? ''}/${current}`}

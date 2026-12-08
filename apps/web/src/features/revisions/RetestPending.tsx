@@ -3,10 +3,11 @@ import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason'
 import { retestWords } from '@constants/copy';
 import { MessagePane } from './MessagePane';
 import { RetestChangePanel } from './RetestChangePanel';
+import { pendingWords } from './revisionsCopy';
 import type { RetestChange } from './retestFacts';
 
 // Retest before the latest confirmed version has been retested: the change on the left, and on the right the one action
-// that replays the test citizens on it. The retest makes no AI calls. A failure keeps the API's words, with Try again.
+// that replays the test citizens on it, with the rules engine alone. A failure keeps the API's words, with Try again.
 
 interface RetestPendingProps {
   version: number;
@@ -45,7 +46,7 @@ export function RetestPending({ version, suiteSize, change, running, error, onRe
       <MessagePane
         heading={retestWords.resultsTitle(version)}
         title={retestWords.needsRetest(version)}
-        body={retestWords.needsRetestBody}
+        body={pendingWords.body}
         action={action}
       />
     </div>

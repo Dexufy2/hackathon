@@ -31,3 +31,13 @@ describe('diffWords', () => {
     expect(diffWords('Old words.', '')).toEqual([{ kind: 'removed', text: 'Old words.' }]);
   });
 });
+
+describe('diffWords with line breaks', () => {
+  it('keeps a line break as a word of its own, so a table row stays on its line', () => {
+    expect(diffWords('Rates:\nSingle – RM300', 'Rates:\nSingle – RM400')).toEqual([
+      { kind: 'same', text: 'Rates: \n Single –' },
+      { kind: 'removed', text: 'RM300' },
+      { kind: 'added', text: 'RM400' },
+    ]);
+  });
+});

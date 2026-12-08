@@ -38,10 +38,6 @@ export const stepPreviewWords = {
   stepNumber: (step: number) => `Step ${step}`,
 } as const;
 
-export function usesAiLine(what?: string): string {
-  return what ? `${what} uses AI.` : 'Uses AI.';
-}
-
 // The shell every screen shares: the step rail, the top bar and its pills, and the project's loading states.
 export const shellWords = {
   appName: 'Civic Zero',
@@ -52,8 +48,11 @@ export const shellWords = {
   signOut: 'Sign out',
   home: 'Home',
   stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
-  policyVersion: 'Policy version',
+  /** The top bar's chip names the newest version, which a step looking at an earlier one may not be showing. */
+  policyVersion: 'Latest version',
   notConfirmed: 'not confirmed',
+  /** The chip's hover text and description, so "Latest version 2" beside a step's "Tested on version 1" makes sense. */
+  policyVersionHint: 'The newest version of this policy. A step that shows an earlier version names it beside the step title.',
   noPolicyYet: 'No policy yet',
   comingNext: 'This screen is coming next.',
   openingProject: 'Opening the policy check',
@@ -67,6 +66,10 @@ export const shellWords = {
   backToWorkspace: 'Back to Workspace',
   /** Names the policy check open in the assessment rail, for screen readers. */
   openCheck: 'Open policy check',
+  /** A locked step's way to the step that unlocks it, as in "Go to Population". */
+  goToStep: (step: string) => `Go to ${step}`,
+  /** The browser tab inside a policy check, as in "Issues · SKAS 2026 · Civic Zero". */
+  tabTitle: (step: string, check: string | null) => [step, check, 'Civic Zero'].filter(Boolean).join(' · '),
 } as const;
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
@@ -78,6 +81,12 @@ export const jobWords = {
 
 // Outcomes. Excluded is never "ineligible": the policy simply does not cover that person.
 export const outcomeWords: Record<Outcome, string> = {
+  route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unclear',
+};
+
+/** The outcome words the API writes into report tables, which still say "Unknown"; a screen reads them back to an
+ * outcome with these, then shows outcomeWords, so every step says "Unclear". */
+export const apiOutcomeWords: Record<Outcome, string> = {
   route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unknown',
 };
 
@@ -90,8 +99,9 @@ export const factSourceWords: Record<FactSource, string> = {
 
 // How a citizen moved in a retest. Core's catch-all unchanged_other has no single word: the report splits it into
 // "No change" (the same outcome) and "Other change" (such as Unknown to Blocked), so a screen does the same.
+// "Fixed" is kept for issues; a test citizen who was blocked and can claim after the change "Can claim now".
 export const transitionWords: Record<Exclude<TransitionKind, 'unchanged_other'>, string> = {
-  fixed: 'Fixed',
+  fixed: 'Can claim now',
   still_broken: 'Still blocked',
   side_effect: 'Side effect of your change',
   intended_change: 'Intended change',
@@ -146,7 +156,8 @@ export const apiErrorWords = {
   serverError: 'The server ran into a problem and sent no details. Try again.',
   badResponse: "Couldn't read the server's answer. Try again.",
   unsendable: "Couldn't send this, because the app couldn't package it. Reload the page and try again.",
-  budget: "You've reached the AI spending limit for Civic Zero.",
+  /** A 429 from the API: the usage limit is reached. Plain words only, never AI spend or cost. */
+  budget: 'Civic Zero has reached its usage limit for now. Try again later.',
 } as const;
 
 // A citizen's fact values in plain words, so a stored key such as not_usable or SWK never reaches the screen.
@@ -174,6 +185,9 @@ export const stateNames: Record<StateCode, string> = {
 
 // The shared screen kit (components/). Screens pass their own specific words as props; these are the fixed labels and
 // the defaults the kit falls back on.
+
+/** The bar pinned to the foot of every step that holds its way back and its next step. */
+export const actionBarWords = { label: 'Next step' } as const;
 
 /** The safe choice of every inline confirmation. */
 export const confirmWords = { cancel: 'Cancel' } as const;
@@ -240,14 +254,13 @@ export const reportWords = {
   /** The empty summary on paper, where there is nothing to press. */
   notWrittenOnPaper: "The summary isn't written yet.",
   writeSummary: 'Write the summary',
-  aiNote: usesAiLine(),
   writing: 'Writing the summary from the verified results',
   written: 'The summary is written.',
   waitForSummary: 'Wait for the summary to finish.',
   writeFailed: (message: string) => `We couldn't write the summary: ${message}. The rest of the report is ready to save.`,
   stale: 'The summary is out of date: the results changed after it was written. Press Write the summary to write it again.',
   writeAgainTitle: 'Write the summary again?',
-  writeAgainBody: `The current summary and recommendations are replaced. ${usesAiLine()}`,
+  writeAgainBody: 'The current summary and recommendations are replaced.',
   writeAgain: 'Write it again',
   savePdf: 'Save as PDF',
   loadFailed: "We couldn't load the report.",
@@ -325,7 +338,7 @@ export const issuesWords = {
   ask: 'Ask about this issue',
   question: 'Your question',
   askButton: 'Ask',
-  askHint: `The AI answers from this clause and these test citizens. ${usesAiLine('Each question')}`,
+  askHint: 'The AI answers from this clause and these test citizens.',
   writeQuestion: 'Write a question first.',
   thinking: 'Thinking about your question',
   /** Labels the question an answer is for, shown above that answer. */
@@ -386,7 +399,7 @@ export const testRunWords = {
   stopFailed: (message: string) => `We couldn't stop the test: ${message}`,
   seeIssues: 'See issues',
   resume: 'Resume',
-  resumeNote: `Resume runs the rest of the test as a new run. ${usesAiLine()}`,
+  resumeNote: 'Resume runs the rest of the test as a new run.',
 } as const;
 
 // Refine and Retest (Task 21). Counts read "1 test citizen" or "2 test citizens"; names are joined as "Siti",
@@ -456,11 +469,9 @@ export const refineWords = {
   newTab: (clauseId: string, number: number) => `Clause ${clauseId} · version ${number}`,
   editedFromAi: 'Edited from a suggestion by AI. Not approved yet.',
   suggest: 'Suggest a wording',
-  suggestUsesAi: usesAiLine(),
   suggestRunning: 'A suggestion is being written.',
   suggesting: (clauseId: string) => `Writing a suggestion for clause ${clauseId}`,
   suggestFailed: (message: string) => `We couldn't get a suggestion: ${revisionClip(message)}. Write your own wording, or try again.`,
-  wordingLabel: 'Suggested wording',
   expectedEffect: 'Expected effect',
   tradeoff: 'Tradeoff',
   useWording: 'Use this wording',
@@ -476,7 +487,6 @@ export const refineWords = {
   noteLabel: 'Note, if you want one',
   create: (number: number) => `Save as version ${number} and retest`,
   createHeld: 'Change the wording and pick what it should do.',
-  createUsesAi: usesAiLine('Reading the new wording'),
   discard: 'Discard draft',
   discardTitle: (clauseId: string) => `Discard your new wording for clause ${clauseId}?`,
   discardBody: (number: number) => `Version ${number} stays as it is.`,
@@ -487,8 +497,6 @@ export const refineWords = {
   questionsLead: 'Answer these so the retest reads your wording the way you meant it.',
   retest: (number: number) => `Retest version ${number}`,
   answerFirst: 'Answer the questions first.',
-  /** Shown beside Retest when a Clarify or Not sure answer means confirming the reading asks the AI. */
-  confirmUsesAi: usesAiLine('Applying your answers'),
   confirming: (number: number) => `Confirming version ${number}`,
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
@@ -509,6 +517,13 @@ export const retestWords = {
   pageTitle: 'Policy improvement results',
   locked: `${stepUnlockLines.retest}.`,
   statusLine: (clauseIds: string[]) => `${clauseIds.length === 1 ? 'Clause' : 'Clauses'} ${revisionNames(clauseIds)} changed`,
+  /** The top bar's line naming the version this page retested, so "Latest version 3" in the chip (an unconfirmed draft)
+   * never reads as the version shown: "Retest of version 2 · clauses 3, 4 and 5 changed". */
+  statusLineOf: (version: number, clauseIds: string[]) =>
+    `Retest of version ${version} · ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${revisionNames(clauseIds)} changed`,
+  /** Under the headline when a newer version exists that this retest does not cover yet. */
+  newerVersionNote: (version: number, latest: number) =>
+    `These are the results for version ${version}. Version ${latest} is in Refine and hasn't been retested yet.`,
   changeTitle: (clauseIds: string[]) => `Change to ${clauseIds.length === 1 ? 'clause' : 'clauses'} ${revisionNames(clauseIds)}`,
   forIssues: (issueIds: string[]) => `For ${revisionNames(issueIds)}`,
   diffTab: (clauseId: string, from: number, to: number) => `Clause ${clauseId} · version ${from} to ${to}`,
@@ -523,8 +538,8 @@ export const retestWords = {
   goToReport: 'Go to Report',
   verdictLabel: 'What this version did',
   resultsTitle: (number: number) => `Retest of version ${number}`,
-  replayed: (count: number) => `Replayed the same ${revisionCitizens(count)}. Retests make no AI calls.`,
-  removes: (count: number) => `This change removes ${count} ${count === 1 ? 'household' : 'households'} that could claim before.`,
+  /** Counts test citizens, never households: a retest replays test citizens. */
+  removes: (count: number) => `This change affects ${revisionCitizens(count)} who could claim before.`,
   noLongerClaim: (names: string[]) => `${revisionNames(names)} can no longer claim.`,
   intended: 'This is intended',
   undo: 'Fix this in the next version',
@@ -559,16 +574,16 @@ export const retestWords = {
     return `${who.charAt(0).toUpperCase()}${who.slice(1)} can claim now.`;
   },
   blockedByIssue: (names: string[]) => `${revisionWho(names)} ${revisionIs(names)} blocked by this issue.`,
-  stillUnknown: (names: string[]) => `The outcome is still unknown for ${revisionWho(names)}.`,
+  stillUnknown: (names: string[]) => `The outcome is still unclear for ${revisionWho(names)}.`,
   nobodyBlocked: 'No test citizen is blocked by this issue now.',
   blockedElsewhere: (names: string[]) => `${revisionWho(names)} ${revisionIs(names)} blocked at another step.`,
   notCovered: (names: string[]) => `${revisionWho(names)} ${revisionIs(names)} not covered by this policy now.`,
-  outcomeUnknown: (names: string[]) => `The outcome is unknown for ${revisionWho(names)}.`,
+  outcomeUnknown: (names: string[]) => `The outcome is unclear for ${revisionWho(names)}.`,
   notRetested: (names: string[]) => `${revisionWho(names)} ${names.length === 1 ? "hasn't" : "haven't"} been retested yet.`,
   readsClearly: (version: number, clauseId: string) => `Version ${version} reads clause ${clauseId} clearly.`,
   stillUnclear: (version: number, clauseId: string) => `Version ${version} still reads clause ${clauseId} as unclear.`,
   stillBlockedReason: 'Fix the clause for everyone blocked by this issue first.',
-  stillUnknownReason: 'Reword the clause so their outcome is known first.',
+  stillUnknownReason: 'Reword the clause so their outcome is clear first.',
   notRetestedReason: "Some test citizens in this issue haven't been retested yet.",
   stillUnclearReason: 'Reword the clause until it reads clearly first.',
   markFixed: 'Mark fixed',
@@ -583,7 +598,6 @@ export const retestWords = {
     `Version ${version} reads clause ${clauseId} clearly. We'll record the decision and the time in the report.`,
   markedFixed: (issueId: string) => `Marked ${issueId} as fixed`,
   needsRetest: (number: number) => `Version ${number} hasn't been retested yet.`,
-  needsRetestBody: 'A retest replays the same test citizens on the new wording. It makes no AI calls.',
   retest: (number: number) => `Retest version ${number}`,
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
@@ -699,11 +713,10 @@ export const prepareWords = {
   clausesIdentified: (count: number) => `${count} identified`,
   rulesExtracted: (count: number) => `${count} extracted`,
   questionsCount: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'}`,
-  /** Under a metric, when it helps: unread clauses, where the rules go, and answers marked Not sure. */
+  /** Under a metric, when it helps: unread clauses and where the rules go. */
   unreadNote: (count: number) => `${count} could not be read`,
   rulesNote: 'Drive the test run',
   allResolved: 'All resolved',
-  uncertainNote: (count: number) => `${count} marked as uncertain`,
   /** The top bar's status line while questions are open. */
   questionsToAnswer: (count: number) => `${count} ${count === 1 ? 'question' : 'questions'} to answer`,
   /** The review tabs. */
@@ -771,8 +784,6 @@ export const prepareWords = {
     clauseIds.length === 1
       ? `Save or clear your answer for clause ${prepareClauseList(clauseIds)} first.`
       : `Save or clear your answers for clauses ${prepareClauseList(clauseIds)} first.`,
-  /** Beside Confirm when an answer is Clarify or Not sure: Confirm then rewrites those clauses with AI. */
-  confirmUsesAi: usesAiLine('Confirming'),
   /** Confirm's answer didn't arrive in time; the screen checks the project again for a while. */
   stillConfirming: 'Still confirming the reading…',
   confirmUnknown: "We couldn't tell whether the reading was confirmed. Check the app is running, then try again.",
@@ -789,7 +800,6 @@ export const prepareWords = {
   readingStatus: 'Reading status',
   tryAgain: 'Try again',
   chooseAnother: 'Choose another file',
-  empty: 'No policy document yet. Go to the Dashboard and start a New Policy Check to upload one or pick a ready-to-use policy.',
   backToDashboard: 'Go to the Dashboard',
   nothingRead: 'Nothing has been read yet.',
   understood: 'Policy interpretation',
@@ -841,7 +851,7 @@ export const ruleFactWords = {
   channelNames: { app: 'App', counter: 'Counter', phone: 'Phone', agent: 'Helper' },
   proxy: 'Someone may act for them',
   late: 'If late',
-  lateOutcome: { excluded: 'Not covered', unknown: 'Unknown' },
+  lateOutcome: { excluded: 'Not covered', unknown: 'Unclear' },
   yesNo: { yes: 'Yes', no: 'No', unknown: 'Unknown' },
   source: 'Source',
 } as const;
@@ -904,6 +914,12 @@ const INDICATOR_SOURCE_NAMES: Record<string, string> = {
   healthcare_staff: 'DOSM healthcare staff',
   gdp_state_real_supply: 'DOSM state GDP',
 };
+
+/** Swaps DOSM catalogue ids written in a line for their plain names, so a report for officials never shows a table id:
+ * "Data source: DOSM table hh_access_internet (2025)" reads "Data source: DOSM household internet access (2025)". */
+export function plainDatasetNames(text: string): string {
+  return text.replace(/\bDOSM table ([a-z][a-z0-9_]*)/g, (whole, id: string) => INDICATOR_SOURCE_NAMES[id] ?? whole);
+}
 
 /** Writes "is" or "are" for a list of places. */
 function placeVerb(count: number): string {
@@ -1093,8 +1109,7 @@ export const populationWords = {
       body: 'Both engines describe the policy as Civic Zero read it. Household counts are estimates conditional on the synthetic population model, and the journeys are simulations. Check findings against real case data before acting on them.',
     },
   ],
-  usesAi: usesAiLine(),
-  planTime: 'Usually takes a few minutes. A run stops on its own if it reaches its AI usage limit.',
+  planTime: 'Usually takes a few minutes.',
 
   // The action bar
   back: 'Back',

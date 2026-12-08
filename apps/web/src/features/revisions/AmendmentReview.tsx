@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react';
 import type { AmendmentDraft, Clause, Issue } from '@civic/core';
+import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBar/ActionBar';
 import { Banner } from '@components/Banner/Banner';
 import { Button } from '@components/ui/button';
 import type { ApproveInput } from '@domain/revisions';
@@ -14,7 +15,8 @@ import { reviewWords } from './revisionsCopy';
 // Version N → Version N+1 · Draft and how many amendments address how many issues. Every amendment starts included with
 // the AI's wording; the officer may leave one out or edit its wording. There are no intent boxes, clause pickers or
 // separate save and retest buttons: the single "Approve Version N+1 & retest" saves the version and starts the
-// verification at once. The bar beside it offers only Back to issues.
+// verification at once. It sits in the action bar pinned to the foot of the window, as on Prepare and Population,
+// beside Back to issues.
 
 interface AmendmentReviewProps {
   draft: AmendmentDraft;
@@ -69,34 +71,36 @@ export function AmendmentReview(props: AmendmentReviewProps) {
         ))}
       </div>
 
-      <div className="sticky bottom-0 z-10 -mx-1 grid gap-2 rounded-panel border border-hairline bg-panel/95 px-5 py-4 shadow-[var(--shadow-overlay)] design:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <ActionBar>
+        <ActionBarLead>
+          <Button asChild variant="outline">
+            <Link to={issuesHref} className="no-underline">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {reviewWords.backToIssues}
+            </Link>
+          </Button>
           <div className="min-w-0">
             <p className="text-meta font-semibold text-ink tabular-nums">{reviewWords.includedLine(approval.edits.length, draft.amendments.length)}</p>
             <p className="text-meta text-ink-muted">{reviewWords.approveNote}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link to={issuesHref} className="text-meta font-semibold text-signboard underline underline-offset-3">{reviewWords.backToIssues}</Link>
-            <Button
-              size="lg"
-              className="h-11 px-5 text-body"
-              disabled={blocked || starting}
-              aria-busy={starting || undefined}
-              onClick={() => {
-                setPressed({ error });
-                onApprove(approval);
-              }}
-            >
-              {starting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
-              {reviewWords.approve(next)}
-              {!starting && <ArrowRight aria-hidden="true" className="size-4" />}
-            </Button>
-          </div>
-        </div>
-        <p className="text-caption text-ink-muted">{reviewWords.approveUsesAi}</p>
-        {approval.edits.length === 0 && <ProblemLine>{reviewWords.noneIncluded}</ProblemLine>}
-        {error && <ProblemLine live>{error}</ProblemLine>}
-      </div>
+        </ActionBarLead>
+        <ActionBarActions>
+          <Button
+            disabled={blocked || starting}
+            aria-busy={starting || undefined}
+            onClick={() => {
+              setPressed({ error });
+              onApprove(approval);
+            }}
+          >
+            {starting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+            {reviewWords.approve(next)}
+            {!starting && <ArrowRight aria-hidden="true" className="size-4" />}
+          </Button>
+        </ActionBarActions>
+        {approval.edits.length === 0 && <ProblemLine className="basis-full">{reviewWords.noneIncluded}</ProblemLine>}
+        {error && <ProblemLine live className="basis-full">{error}</ProblemLine>}
+      </ActionBar>
     </section>
   );
 }

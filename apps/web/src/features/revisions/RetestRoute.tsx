@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { UnlockStepAction } from '@components/UnlockStepAction/UnlockStepAction';
 import { retestWords, stepNames } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
@@ -14,7 +15,8 @@ import type { DecideHandler } from './SideEffectBanner';
 // The Results step's route element (step 6, "Policy improvement results", still at /retest so links keep working). It
 // reads the open project from the shell and shows the latest retest as an executive scorecard (ResultsScreen): what
 // improved against version 1, each issue's evidence-based status (no Mark fixed: the retest decides), regressions with
-// the officer's call on each, and the one way on, Generate report. When the
+// the officer's call on each, and the way on in the pinned action bar: Generate report, with a way back to Issues and
+// Refine when the fix fell short. When the
 // latest confirmed version has no retest yet, it offers the one press that runs it; a retest is never run by itself,
 // since each run adds a record, and never twice at once, even when Refine's retest of it is still on its way. The top
 // bar says which clauses changed.
@@ -24,7 +26,7 @@ export function RetestRoute() {
   const outlet = useProjectOutlet();
   // Checked before anything reads a version, so a locked project is never read further.
   if (outlet.steps.retest === 'locked' || (latestConfirmed(outlet.project)?.number ?? 0) < 2) {
-    return <MessagePane heading={stepNames.retest} title={retestWords.locked} />;
+    return <MessagePane heading={stepNames.retest} title={retestWords.locked} action={<UnlockStepAction project={outlet.project} />} />;
   }
   return <RetestFlow outlet={outlet} />;
 }
@@ -49,8 +51,8 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
   }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
-    setStatusLine(editedKey ? retestWords.statusLine(editedKey.split('|')) : null);
-  }, [editedKey, setStatusLine]);
+    setStatusLine(editedKey ? retestWords.statusLineOf(toVersion, editedKey.split('|')) : null);
+  }, [editedKey, toVersion, setStatusLine]);
 
   /** Replays the suite on the latest confirmed version, once per press, then shows the new retest with its motion. */
   const runRetest = async () => {
@@ -100,6 +102,8 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
       onDecide={onDecide}
       onOpenReport={openReport}
       issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
+      issuesHref={`${projectPath}/issues`}
+      refineHref={(issueId) => (issueId ? `${projectPath}/refine?issue=${encodeURIComponent(issueId)}` : `${projectPath}/refine`)}
     />
   );
 }

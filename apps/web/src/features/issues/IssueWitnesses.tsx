@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useId, useRef } from 'react';
 import type { ClauseId, Issue } from '@civic/core';
 import { CitizenCard, type ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { CitizenRow } from '@components/CitizenRow/CitizenRow';
@@ -12,17 +12,13 @@ import type { Witness } from '@domain/issues';
 import { sharedBlockedClause } from './issueProjectFacts';
 import { useContentReveal } from './useIssuesMotion';
 
-// "Who this affects": promoted directly below the policy clause so officers immediately see the impacted citizens and
-// inspect their full journeys without hunting down the page. Switches smoothly between citizen cards with GSAP. Beside
-// the card, the list shows as many citizens as fit the card's height, with a pager for the rest; stacked on narrow
-// screens, it shows five a page.
+// "Who this affects": the citizens an issue reaches, then the chosen citizen's card across the panel's full width, so
+// the card has room for its facts beside its journey and never runs past the panel. With several citizens, they sit
+// above the card as a wrapping grid of rows with a pager; with one, the card shows on its own; with none left in the
+// test, the empty state says so in place of a "0 test citizens" count. Switches smoothly between citizen cards.
 
-/** Citizens a page when the list sits above the card, and the fewest shown beside it. */
-const STACKED_PAGE = 5;
-const FEWEST = 3;
-/** Room kept under the rows for the pager, and the gap between rows, in pixels. */
-const PAGER_ROOM = 52;
-const ROW_GAP = 8;
+/** Citizens a page in the grid above the card. */
+const PAGE_SIZE = 6;
 
 interface IssueWitnessesProps {
   issue: Issue;
@@ -34,13 +30,11 @@ interface IssueWitnessesProps {
   clauseText: (clauseId: ClauseId) => ClauseSource | undefined;
 }
 
-/** Shows who an issue affects alongside the selected citizen's full journey card with smooth switch transitions. */
+/** Shows who an issue affects, then the chosen citizen's full card with smooth switch transitions. */
 export function IssueWitnesses({ issue, witnesses, selectedId, onSelect, clauseText }: IssueWitnessesProps) {
   const headingId = useId();
   const cardRegionRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const perPage = useRowsThatFit(listRef, cardRegionRef);
-  const paged = usePaged(witnesses, perPage, issue.id);
+  const paged = usePaged(witnesses, PAGE_SIZE, issue.id);
   const open = witnesses.find((witness) => witness.citizen.id === selectedId) ?? witnesses[0];
 
   useContentReveal(cardRegionRef, open?.citizen.id ?? 'none');
@@ -49,33 +43,35 @@ export function IssueWitnesses({ issue, witnesses, selectedId, onSelect, clauseT
     <Pane
       aria-labelledby={headingId}
       header={
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 id={headingId} className="text-title text-ink">{issuesWords.whoThisAffects}</h2>
+        <div>
+          <h2 id={headingId} className="text-title text-ink">{issuesWords.whoThisAffects}</h2>
+          {witnesses.length > 0 && (
             <p className="mt-1 text-meta text-ink-muted">
               {issuesWords.witnessCount(witnesses.length, sharedBlockedClause(issue, witnesses))}
             </p>
-          </div>
+          )}
         </div>
       }
     >
       {open ? (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(256px,0.92fr)_minmax(0,1.45fr)]">
-          <div className="grid min-w-0 content-start gap-3">
-            <ul ref={listRef} aria-labelledby={headingId} className="grid min-w-0 grid-cols-1 content-start gap-2 p-0.5">
-              {paged.items.map(({ citizen, journey }) => (
-                <li key={citizen.id} className="min-w-0">
-                  <CitizenRow
-                    citizen={citizen}
-                    outcome={journey.outcome}
-                    selected={citizen.id === open.citizen.id}
-                    onOpen={() => onSelect(citizen.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-            <Pager {...paged} onPage={paged.setPage} label={issuesWords.whoThisAffects} />
-          </div>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          {witnesses.length > 1 && (
+            <div className="grid min-w-0 gap-3">
+              <ul aria-labelledby={headingId} className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-2 p-0.5">
+                {paged.items.map(({ citizen, journey }) => (
+                  <li key={citizen.id} className="min-w-0">
+                    <CitizenRow
+                      citizen={citizen}
+                      outcome={journey.outcome}
+                      selected={citizen.id === open.citizen.id}
+                      onOpen={() => onSelect(citizen.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <Pager {...paged} onPage={paged.setPage} label={issuesWords.whoThisAffects} />
+            </div>
+          )}
           <div
             ref={cardRegionRef}
             role="region"
@@ -100,30 +96,4 @@ export function IssueWitnessesLoading() {
       <LoadingRows rows={3} />
     </Pane>
   );
-}
-
-/** How many citizen rows fit beside the card: the card's height, less room for the pager, over one row's height. When
- * the list sits above the card (narrow screens) it is a fixed five. Re-measured whenever the card or list resizes. */
-function useRowsThatFit(listRef: RefObject<HTMLUListElement | null>, cardRef: RefObject<HTMLDivElement | null>): number {
-  const [rows, setRows] = useState(STACKED_PAGE);
-  useEffect(() => {
-    const list = listRef.current;
-    const card = cardRef.current;
-    if (!list || !card || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const row = list.firstElementChild as HTMLElement | null;
-      const sideBySide = Math.abs(list.getBoundingClientRect().top - card.getBoundingClientRect().top) < 4;
-      if (!row || !sideBySide) {
-        setRows(STACKED_PAGE);
-        return;
-      }
-      const fit = Math.floor((card.offsetHeight - PAGER_ROOM + ROW_GAP) / (row.offsetHeight + ROW_GAP));
-      setRows(Math.max(FEWEST, fit));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(card);
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [listRef, cardRef]);
-  return rows;
 }

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Minus, TrendingDown, TrendingUp } from 'lucide-
 import type { ImpactDelta } from '@civic/core';
 import { populationImpactWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import { useRevealMotion } from './useRefineMotion';
 
 // Projects how a policy revision changes Malaysian household outcomes between two versions, from the 10,000-profile
@@ -103,7 +104,7 @@ function DeltaTile({ label, value, direction, favorable }: DeltaTileProps) {
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         <span>{label}</span>
       </div>
-      <p className="mt-1 font-num text-table font-semibold tabular-nums text-ink">{value}</p>
+      <p className={cn(figureTextClass, 'mt-1 text-table font-semibold text-ink')}>{value}</p>
     </div>
   );
 }
@@ -127,10 +128,10 @@ function StateDeltaTable({ rows }: { rows: ImpactDelta['byStateDelta'] }) {
           {rows.map((row) => (
             <tr key={row.state}>
               <td className="px-3 py-2 font-semibold text-ink">{row.stateName}</td>
-              <td className="px-3 py-2 text-right font-num tabular-nums text-ink">
+              <td className={cn(figureTextClass, 'px-3 py-2 text-right text-ink')}>
                 {formatSignedCount(row.eligibleHouseholdsDelta)}
               </td>
-              <td className="px-3 py-2 text-right font-num tabular-nums text-ink">
+              <td className={cn(figureTextClass, 'px-3 py-2 text-right text-ink')}>
                 {formatSignedCount(row.blockedHouseholdsDelta)}
               </td>
             </tr>

@@ -4,6 +4,7 @@ import { outcomeTones, statusClassNames } from '@constants/theme';
 import type { SituationCell } from '@domain/situation';
 import { outcomeIcons } from '@components/OutcomeTag/outcomeIcons';
 import { useCellUpdateMotion } from './useCellUpdateMotion';
+import { figureClass } from '@utils/figure';
 
 // One Situation Map cell: a button that shows how many citizens were tested in this situation and the worst outcome
 // any of them met, as icon plus word. An empty cell says "Not tested yet". The tint sits on its own layer so it can fade.
@@ -59,7 +60,7 @@ function TestedCellFace({ count, worst, tint, countText }: {
   return (
     <>
       <span ref={tint} data-slot="cell-tint" aria-hidden="true" className={['absolute inset-0 -z-10', tone.tint].join(' ')} />
-      <span ref={countText} className="font-num text-count text-ink tabular-nums">{count}</span>
+      <span ref={countText} className={[figureClass, 'text-count text-ink'].join(' ')}>{count}</span>
       <span className={['text-meta font-semibold', tone.ink].join(' ')}>
         <Icon aria-hidden="true" className="mr-1 inline-block size-4 align-[-3px]" />
         {outcomeWords[worst]}

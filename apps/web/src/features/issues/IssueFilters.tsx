@@ -1,13 +1,11 @@
 import { useRef } from 'react';
 import { Button } from '@components/ui/button';
-import { issueStatusWords, issueTypeWords, issuesWords, severityWords } from '@constants/copy';
-import {
-  NO_FILTERS, SEVERITY_OPTIONS, STATUS_OPTIONS, TYPE_OPTIONS, isFiltering, type IssueFilters as Filters,
-} from './issueFilterRules';
-import { issuesUiWords } from './issuesCopy';
+import { issueTypeWords, issuesWords, severityWords } from '@constants/copy';
+import { SEVERITY_OPTIONS, TYPE_OPTIONS, clearedFilters, isFiltering, type IssueFilters as Filters } from './issueFilterRules';
 
-// Compact inline severity, type, and status selects paired with a Clear filters action; clearing hides the button and
-// returns keyboard focus to the first select.
+// Compact inline severity and type selects paired with a Clear filters action; clearing hides the button and returns
+// keyboard focus to the first select. Which issues the list holds (open, fixed or all) is the quick views' job, so
+// there is no status select to repeat it.
 
 const SELECT =
   'h-9 min-w-0 flex-1 rounded-control border border-control bg-panel px-2.5 text-meta text-ink transition-colors hover:border-ink/40 sm:flex-initial';
@@ -17,7 +15,7 @@ interface IssueFiltersProps {
   onChange: (filters: Filters) => void;
 }
 
-/** Shows the severity, type, and status filters inline, plus Clear filters while any filter is active. */
+/** Shows the severity and type filters inline, plus Clear filters while either is on. */
 export function IssueFilters({ filters, onChange }: IssueFiltersProps) {
   const first = useRef<HTMLSelectElement>(null);
   return (
@@ -45,18 +43,6 @@ export function IssueFilters({ filters, onChange }: IssueFiltersProps) {
           <option key={type} value={type}>{issueTypeWords[type]}</option>
         ))}
       </select>
-      <select
-        aria-label={issuesWords.filterStatus}
-        className={SELECT}
-        value={filters.status}
-        onChange={(event) => onChange({ ...filters, status: event.target.value as Filters['status'] })}
-      >
-        <option value="all">{issuesUiWords.anyButFixedOption}</option>
-        <option value="open_all">{issuesUiWords.allOpenOption}</option>
-        {STATUS_OPTIONS.map((status) => (
-          <option key={status} value={status}>{issueStatusWords[status]}</option>
-        ))}
-      </select>
       {isFiltering(filters) && (
         <Button
           type="button"
@@ -64,7 +50,7 @@ export function IssueFilters({ filters, onChange }: IssueFiltersProps) {
           size="sm"
           className="underline underline-offset-3 hover:bg-transparent"
           onClick={() => {
-            onChange(NO_FILTERS);
+            onChange(clearedFilters(filters));
             first.current?.focus();
           }}
         >

@@ -6,6 +6,8 @@ import { CitizenDrawer } from './CitizenDrawer';
 import { NO_FILTERS, filterRows, type JourneyFilters, type JourneyRow } from './citizenJourneys';
 import { EvidenceLabel, OutcomeWord } from './Step3Parts';
 import { OUTCOME_ORDER, formatCount, journeyWords as w, outcomeDefinitions } from './testRunCopy';
+import { figureTextClass } from '@utils/figure';
+import { cn } from '@utils/cn';
 
 // The Citizen journeys tab: the qualitative engine's synthetic citizens in a searchable, filterable table, 20 to a
 // page. Choosing a citizen opens the side drawer; closing it hands focus back to the row's button.
@@ -89,7 +91,7 @@ export function CitizenJourneysTab({ rows, model, onOpenIssue }: CitizenJourneys
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p aria-live="polite" className="font-num text-meta tabular-nums text-ink-muted">
+        <p aria-live="polite" className={cn(figureTextClass, 'text-meta text-ink-muted')}>
           {filtered.length > 0 ? w.showing(start + 1, start + visible.length, filtered.length) : w.noMatch}
         </p>
         {active && (
@@ -139,7 +141,7 @@ export function CitizenJourneysTab({ rows, model, onOpenIssue }: CitizenJourneys
 
       {pages > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-          <p className="font-num text-meta tabular-nums text-ink-muted">{w.page(current, pages)}</p>
+          <p className={cn(figureTextClass, 'text-meta text-ink-muted')}>{w.page(current, pages)}</p>
           <div className="flex items-center gap-2">
             <Button type="button" variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>{w.previous}</Button>
             <Button type="button" variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>{w.next}</Button>

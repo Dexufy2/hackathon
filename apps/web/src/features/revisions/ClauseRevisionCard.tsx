@@ -2,18 +2,23 @@ import { useRef, type Ref } from 'react';
 import { AlertCircle, Check, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { ClauseId, FixSuggestion } from '@civic/core';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
-import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { Button } from '@components/ui/button';
 import { refineWords, words } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { ClauseDiff } from './ClauseDiff';
 import { ClauseEditor } from './ClauseEditor';
 import { refineWorkbenchWords } from './refineLocalCopy';
+import { refineStepWords } from './revisionsCopy';
 import { SuggestionSlot, type SuggestionView } from './SuggestionSlot';
 import { useRevealMotion } from './useRefineMotion';
 
-// One clause's frameless drafting section inside the Refine workbench: crisp metadata header with inline "Suggest a
-// wording" trigger (for the issue's primary clause), followed by a clean side-by-side Before | After comparison on
-// desktop (stacking cleanly on narrower viewports) with zero nested-card clutter.
+// One clause's frameless drafting section inside the Refine workbench: a metadata header naming the clause once, with
+// the inline "Suggest a wording" trigger (for the issue's primary clause), then the confirmed wording beside the editor
+// on desktop (stacking on narrower viewports). The confirmed wording marks the change as the officer types (removed
+// words struck through, added words underlined), so the clause is never shown as two walls of text to compare by eye.
+// The header already names the clause and page, so the wording box carries no second tab. A suggestion is marked
+// against the confirmed wording too, so while it shows over an untouched draft the plain confirmed wording above it is
+// left out: the marked suggestion already holds every word of it.
 
 interface PrimaryAiProps {
   suggestion: SuggestionView;
@@ -105,9 +110,6 @@ export function ClauseRevisionCard({
                 disabledReason={ai.suggestion.status === 'running' ? refineWords.suggestRunning : undefined}
                 onClick={ai.onSuggest}
               />
-              {ai.suggestion.status !== 'running' && (
-                <span className="text-caption text-ink-muted">{refineWords.suggestUsesAi}</span>
-              )}
             </div>
           )}
           {modified && (
@@ -139,16 +141,28 @@ export function ClauseRevisionCard({
       </header>
 
       <div className={cn('mt-3.5 grid grid-cols-1 gap-4', !showingSuggestion && 'lg:grid-cols-2 lg:items-start')}>
-        <div className="min-w-0">
-          <p className="mb-1.5 text-meta font-semibold text-ink-muted">{refineWords.version(baseVersion)}</p>
-          <ClauseQuote clauseId={clauseId} text={originalText} page={page} version={baseVersion} />
-        </div>
+        {!(showingSuggestion && !modified) && (
+          <div className="min-w-0">
+            <p className="mb-1.5 text-meta font-semibold text-ink-muted">{refineStepWords.wordingOf(baseVersion, modified && !empty)}</p>
+            <ClauseDiff
+              clauseId={clauseId}
+              page={page}
+              before={originalText}
+              after={empty ? originalText : draftText}
+              fromVersion={baseVersion}
+              toVersion={draftVersion}
+              caption={null}
+            />
+          </div>
+        )}
 
         <div className="min-w-0">
           {ai && (
             <SuggestionSlot
               clauseId={clauseId}
               view={ai.taken ? { status: 'idle' } : ai.suggestion}
+              before={originalText}
+              fromVersion={baseVersion}
               replacesTyping={ai.replacesTyping}
               onTake={ai.onTake}
               onDismiss={ai.onDismissSuggestion}

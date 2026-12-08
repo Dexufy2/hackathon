@@ -4,6 +4,7 @@ import { fixRetested, type AmendmentDraft, type Issue, type ProjectResponse as P
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
+import { UnlockStepAction } from '@components/UnlockStepAction/UnlockStepAction';
 import { refineWords, stepNames } from '@constants/copy';
 import type { IssueDetail } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
@@ -17,7 +18,8 @@ import { MessagePane } from './MessagePane';
 import { ProblemLine } from './ProblemLine';
 import { clauseLookup, issueToRefine, versionAwaitingRetest } from './refineFacts';
 import { RefineScreen } from './RefineScreen';
-import { freshRetestState, latestConfirmed } from './retestFacts';
+import { RetestedRefine } from './RetestedRefine';
+import { freshRetestState, latestConfirmed, retestChangeOf } from './retestFacts';
 import { draftWords, reviewWords } from './revisionsCopy';
 import { useBatchFlow } from './useBatchFlow';
 import { useFixJob } from './useFixJob';
@@ -36,7 +38,7 @@ import { useVersionFlow } from './useVersionFlow';
 export function RefineRoute() {
   const outlet = useProjectOutlet();
   // Checked before anything reads a version, so a locked project is never read further.
-  if (outlet.steps.refine === 'locked') return <MessagePane heading={stepNames.refine} title={refineWords.locked} />;
+  if (outlet.steps.refine === 'locked') return <MessagePane heading={stepNames.refine} title={refineWords.locked} action={<UnlockStepAction project={outlet.project} />} />;
   return <BatchRefine outlet={outlet} />;
 }
 
@@ -125,15 +127,20 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
       />
     );
   }
-  if (fixRetested(project)) {
-    const report = (
-      <Button asChild>
-        <Link to={`${projectPath}/report`} className="no-underline">{draftWords.goToReport}</Link>
-      </Button>
-    );
-    return <MessagePane heading={draftWords.emptyTitle} title={draftWords.retestedBody} action={report} />;
-  }
   const fixIds = openIssueIds(project);
+  if (fixRetested(project)) {
+    const version = latestConfirmed(project)?.number ?? 0;
+    return (
+      <RetestedRefine
+        version={version}
+        change={retestChangeOf(project, version - 1, version)}
+        issuesHref={`${projectPath}/issues`}
+        resultsHref={`${projectPath}/retest`}
+        reportHref={`${projectPath}/report`}
+        editHref={fixIds[0] ? `${projectPath}/refine?issue=${encodeURIComponent(fixIds[0])}` : undefined}
+      />
+    );
+  }
   return (
     <MessagePane
       heading={draftWords.emptyTitle}
@@ -309,6 +316,7 @@ function RefineFlow({ outlet, detail, clause }: RefineFlowProps) {
       suiteSize={project.suite.length}
       onUnsavedChange={setUnsaved}
       leave={leave}
+      issuesHref={`/projects/${encodeURIComponent(project.id)}/issues`}
     />
   );
 }

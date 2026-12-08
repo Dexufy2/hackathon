@@ -78,5 +78,7 @@ export interface StartView {
   error: string | null;
   /** True when a run would replace the last run's test citizens, so starting asks first. */
   replacesSuite: boolean;
+  /** When the last test ran and on whom, as in "Tested on 6 Dec 2026, 17:34 with Sarawak."; undefined before the first. */
+  testedBefore?: string;
   onStart: () => void;
 }

@@ -2,7 +2,7 @@ import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney,
+  applyIssueOutcomes, compareVersions, fail, fixtureCitizens, fixtureModel, ok, resolveIssueOutcomes, runJourney,
   type Channel, type Issue, type PolicyVersion, type ProjectResponse as Project, type RetestResult,
 } from '@civic/core';
 import { decideChange, retestVersion } from '@services/revisionApi';
@@ -76,10 +76,12 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(retestVersion).toHaveBeenCalledOnce();
     expect(retestVersion).toHaveBeenCalledWith('p1', 2);
-    expect(await screen.findByRole('heading', { level: 2, name: 'Version 2 did not fix the targeted issues' })).toBeInTheDocument();
-    expect(screen.getByText('CZ-001 got worse. 1 regression detected. Review it below.')).toBeInTheDocument();
+    // More face a barrier than in version 1, so that leads, with what the version did and its regression below it.
+    expect(await screen.findByRole('heading', { level: 2, name: '2 more test citizens face a barrier than in version 1' })).toBeInTheDocument();
+    expect(screen.getByText('Version 2 did not fix the issue it set out to fix. CZ-001 got worse.')).toBeInTheDocument();
+    expect(screen.getByText('1 regression detected. Review it below.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
-    await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed'));
+    await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Retest of version 2 · clause 10 changed'));
   });
 
   it('starts no second retest while the one Refine started is still on its way', async () => {
@@ -118,27 +120,38 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     // Kong Ah Seng (H3) is left out, so nobody in the retest keeps the issue's barrier.
     const retest = retestOf(['app'], ['app', 'counter']);
     const cleared = { ...retest, transitions: retest.transitions.filter((transition) => transition.citizenId !== 'H3') };
-    shell.saved = projectWith([cleared], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
+    // Saved as the API saves a retest: the outcomes worked out on the register as it stood, then the register updated.
+    const before: Issue = { ...ISSUE, witnessIds: ['H2'], history: [{ version: 1, status: 'new' }] };
+    const issueOutcomes = resolveIssueOutcomes({ issues: [before], previous: [before], result: cleared, model: V2 });
+    shell.saved = projectWith([{ ...cleared, issueOutcomes }], { issues: applyIssueOutcomes([before], issueOutcomes, 2) });
     openStep('retest', <RetestRoute />);
     expect(screen.getByRole('heading', { level: 2, name: 'The critical issue is fixed' })).toBeInTheDocument();
     expect(screen.getByText('No regressions detected in evaluated scenarios.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mark fixed' })).not.toBeInTheDocument();
     const resolution = screen.getByRole('region', { name: 'Issue resolution' });
-    expect(within(resolution).getByText('Fixed', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
+    expect(within(resolution).getByText('Issues fixed', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
+    expect(within(resolution).getByText('Issues still open', { selector: 'dt' }).nextElementSibling).toHaveTextContent('0');
     const row = within(resolution).getByRole('link', { name: 'CZ-001' }).closest('tr')!;
     expect(within(row).getByText('Fixed')).toBeInTheDocument();
     expect(within(row).queryByText('The barrier no longer occurs in Version 2.')).not.toBeInTheDocument();
     expect(screen.queryByText('Nobody who could claim before loses the claim in this version.')).not.toBeInTheDocument();
+    // Nothing is open, so the bar offers only the Report.
+    const bar = screen.getByRole('region', { name: 'Next step' });
+    expect(within(bar).getByText('No open issues')).toBeInTheDocument();
+    expect(within(bar).queryByRole('link', { name: 'Back to Issues' })).not.toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Go to Report' })).toBeInTheDocument();
   });
 
   it('compares test citizens facing barriers before and after on the same citizens when no population estimate exists', () => {
     shell.saved = projectWith([retestOf(['app'], ['app', 'counter'])]);
     openStep('retest', <RetestRoute />);
+    // Fewer face a barrier, so that leads the headline, and the comparison under it doesn't say it again.
+    expect(screen.getByRole('heading', { level: 2, name: '1 fewer test citizen faces a barrier than in version 1' })).toBeInTheDocument();
     const comparison = screen.getByRole('heading', { level: 3, name: 'Evaluated citizen scenarios facing barriers' }).parentElement!;
-    expect(within(comparison).getByText('Before · Version 1')).toBeInTheDocument();
-    expect(within(comparison).getByText('After · Version 2')).toBeInTheDocument();
+    expect(within(comparison).getByText('Before · Version 1, as uploaded')).toBeInTheDocument();
+    expect(within(comparison).getByText('After · Version 2, amended')).toBeInTheDocument();
     expect(within(comparison).getAllByText('of 7 evaluated scenarios')).toHaveLength(2);
-    expect(within(comparison).getByText('1 fewer scenario faces a barrier.')).toBeInTheDocument();
+    expect(within(comparison).queryByText('1 fewer scenario faces a barrier.')).not.toBeInTheDocument();
   });
 
   it('shows modelled households facing barriers against version 1, with the reduction, in conditional words', () => {
@@ -149,25 +162,31 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     const result = { ...retestOf(['app'], ['app', 'counter']), impacts: { baseline: { version: 1, impact: impact(8000) }, before: { version: 1, impact: impact(8000) }, after: { version: 2, impact: impact(2000) } } };
     shell.saved = projectWith([result]);
     openStep('retest', <RetestRoute />);
+    expect(screen.getByRole('heading', { level: 2, name: 'An estimated 6,000 fewer households face a barrier than in version 1' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Estimated households facing barriers' })).toBeInTheDocument();
     expect(screen.getByText('8,000')).toBeInTheDocument();
     expect(screen.getByText('2,000')).toBeInTheDocument();
     expect(screen.getByText('4% of modelled households')).toBeInTheDocument();
-    expect(screen.getByText('6,000 fewer households are estimated to face a barrier (75% reduction).')).toBeInTheDocument();
+    expect(screen.getByText('A 75% reduction from version 1.')).toBeInTheDocument();
     expect(screen.getByText(/Modelled estimate, not a count: if the 10,000 synthetic OpenDOSM profiles reflect/)).toBeInTheDocument();
     expect(screen.queryByText('From data')).not.toBeInTheDocument();
   });
 
-  it('offers Generate report, with no Version history, More checks or Fix remaining issues', async () => {
+  it('pins Go to Report with the ways back, with no Version history, More checks or Fix remaining issues', async () => {
     const issue = { ...ISSUE, history: [{ version: 1, status: 'new' as const }, { version: 2, status: 'open' as const }] };
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])], { issues: [issue] });
     const router = openStep('retest', <RetestRoute />);
     expect(screen.queryByRole('region', { name: 'Version history' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'More checks' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Look for new issues' })).not.toBeInTheDocument();
-    // The fix loop ends on Results: no Fix remaining issues, only Generate report.
+    // The fix loop ends on Results: no Fix remaining issues. The pinned bar counts what is open as Issues does, goes
+    // back to Issues, starts version 3 on the issue left open, and goes on to the Report.
     expect(screen.queryByRole('button', { name: /Fix remaining issues/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+    const bar = screen.getByRole('region', { name: 'Next step' });
+    expect(within(bar).getByText('1 open issue')).toBeInTheDocument();
+    expect(within(bar).getByRole('link', { name: 'Back to Issues' })).toHaveAttribute('href', '/projects/p1/issues');
+    expect(within(bar).getByRole('link', { name: 'Start version 3' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
+    await userEvent.click(within(bar).getByRole('button', { name: 'Go to Report' }));
     expect(router.state.location.pathname).toBe('/projects/p1/report');
   });
 });

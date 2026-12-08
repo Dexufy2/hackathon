@@ -15,7 +15,7 @@ describe('OutcomeTag', () => {
     ['route_open', 'Can claim'],
     ['blocked', 'Blocked'],
     ['excluded', 'Not covered by this policy'],
-    ['unknown', 'Unknown'],
+    ['unknown', 'Unclear'],
   ])('shows %s as an icon plus the word "%s"', (outcome, word) => {
     render(<OutcomeTag outcome={outcome} />);
     const tag = screen.getByText(word);
@@ -44,9 +44,9 @@ describe('OutcomeTag', () => {
     expect(iconIn(screen.getByText(/./)).querySelector(shape)).not.toBeNull();
   });
 
-  it('keeps Unknown readable without colour: a dashed sign, a dashed edge and the word', () => {
+  it('keeps Unclear readable without colour: a dashed sign, a dashed edge and the word', () => {
     render(<OutcomeTag outcome="unknown" />);
-    const tag = screen.getByText('Unknown');
+    const tag = screen.getByText('Unclear');
     expect(iconIn(tag).querySelector('circle[stroke-dasharray]')).not.toBeNull();
     expect(tag.className).toMatch(/border-dashed/);
   });

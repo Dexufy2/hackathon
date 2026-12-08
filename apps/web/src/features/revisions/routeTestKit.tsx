@@ -93,3 +93,11 @@ export function realBrowser(): void {
   vi.clearAllMocks();
   Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: realMatchMedia });
 }
+
+/** The wording a clause with its change marked reads as now: its text without the struck-through words, the tab, the
+ * quote mark or the screen-reader prefixes, with spaces collapsed. */
+export function wordingNow(figure: HTMLElement): string {
+  const copy = figure.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('del, figcaption, .sr-only, [aria-hidden="true"]').forEach((node) => node.remove());
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+}

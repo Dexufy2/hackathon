@@ -197,21 +197,95 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.queryByText("This is the AI's view. Rules couldn't decide this case.")).not.toBeInTheDocument();
   });
 
-  it('puts Ask AI in the hero header, with no Suggest a fix, and places Who this affects ahead of Ask about this issue', async () => {
+  it('puts Ask AI in the hero header, with no Suggest a fix, and opens the Ask box in place under the title', async () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
-    const suggestFix = await screen.findByRole('button', { name: 'Ask AI' });
+    const askAi = await screen.findByRole('button', { name: 'Ask AI' });
     expect(screen.queryByRole('link', { name: 'Suggest a fix' })).not.toBeInTheDocument();
+    expect(askAi).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Ask about this issue' })).not.toBeInTheDocument();
+
+    await user.click(askAi);
+    expect(askAi).toHaveAttribute('aria-expanded', 'true');
+    const box = screen.getByRole('region', { name: 'Ask about this issue' });
+    expect(document.getElementById(askAi.getAttribute('aria-controls')!)).toContainElement(box);
+    expect(within(box).getByRole('textbox', { name: 'Your question' })).toHaveFocus();
+    // In place: right under the title, ahead of the impact, the clause and Who this affects.
+    const impact = screen.getByText(/About 40% of Sarawak households/);
     const clauseTab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
     const whoHeading = screen.getByRole('heading', { level: 2, name: 'Who this affects' });
-    const askButton = screen.getByRole('button', { name: 'Ask about this issue' });
-    expect(suggestFix.compareDocumentPosition(clauseTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(clauseTab.compareDocumentPosition(whoHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(whoHeading.compareDocumentPosition(askButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Ask AI opens the card below with the cursor in its question box.
-    await user.click(suggestFix);
-    expect(screen.getByRole('button', { name: 'Ask about this issue' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(askAi.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const later of [impact, clauseTab, whoHeading]) {
+      expect(box.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(/Each question uses AI|Uses AI/)).not.toBeInTheDocument();
+
+    await user.click(askAi);
+    expect(askAi).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Ask about this issue' })).not.toBeInTheDocument();
+  });
+
+  it('folds a long clause to a short quote, with a button that shows the whole clause', async () => {
+    const user = userEvent.setup();
+    const long = `${'Recipients must acknowledge receipt through the S Pay Global app within fourteen days. '.repeat(5)}The end.`;
+    vi.mocked(getIssue).mockResolvedValue(ok({ ...DETAILS['CZ-001']!, clause: { ...CLAUSE_10, text: long } }));
+    openAt('/projects/p1/issues/CZ-001');
+    const toggle = await screen.findByRole('button', { name: 'Show the whole clause' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/The end\./)).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText(/The end\./).length).toBeGreaterThan(0);
+  });
+
+  it('says why an issue with no test citizen left is still listed', async () => {
+    const gone = { ...CRITICAL, witnessIds: ['H9'] };
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [gone, JUDGEMENT] }));
+    vi.mocked(getIssue).mockResolvedValue(ok({ ...DETAILS['CZ-001']!, issue: gone, witnesses: [] }));
+    openAt('/projects/p1/issues/CZ-001');
+    expect(await screen.findByText(/no longer in the current test, so none are shown below/)).toBeInTheDocument();
+    expect(screen.getAllByText('No test citizen in this test').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Affects 0 test citizens|0 test citizens/)).not.toBeInTheDocument();
+  });
+
+  it('shows what the fix round did, in place of the batch fix, once the fix has been retested', async () => {
+    const user = userEvent.setup();
+    const project = testedProject();
+    const model = project.versions[0]!.model;
+    context = {
+      ...context,
+      project: {
+        ...project,
+        versions: [...project.versions, { number: 2, model, editedClauseIds: ['10'], confirmedAt: AT }],
+        retests: [{ toVersion: 2 }] as unknown as Project['retests'],
+      },
+    };
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, JUDGEMENT] }));
+    const router = openAt('/projects/p1/issues');
+    const round = await screen.findByRole('region', { name: 'Fix round done. Version 2 has been retested.' });
+    expect(within(round).getByText(/^Issues fixed: 1\. Issues still open: 1\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fix all open issues/ })).not.toBeInTheDocument();
+    await user.click(within(round).getByRole('button', { name: 'Go to Report' }));
+    expect(router.state.location.pathname).toBe('/projects/p1/report');
+  });
+
+  it('keeps the batch fix in the pinned bar before any fix round, and opens Refine with the open issues', async () => {
+    const user = userEvent.setup();
+    const router = openAt('/projects/p1/issues/CZ-001');
+    const bar = await screen.findByRole('region', { name: 'Decide what to fix' });
+    expect(screen.queryByText(/AI will propose/)).not.toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'Fix all open issues (2)' }));
+    expect(router.state.location.pathname).toBe('/projects/p1/refine');
+    expect(router.state.location.state).toEqual({ amend: ['CZ-001', 'CZ-002'] });
+  });
+
+  it('opens the first issue of the new view when a filter hides the open one', async () => {
+    const user = userEvent.setup();
+    const router = openAt('/projects/p1/issues/CZ-001');
+    await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by type' }), 'Needs your judgement');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002'));
+    expect(await screen.findByRole('heading', { level: 2, name: JUDGEMENT.title })).toBeInTheDocument();
   });
 
   it('lists who the issue affects and shows the chosen citizen’s card', async () => {
@@ -231,7 +305,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const user = userEvent.setup();
     const router = openAt('/projects/p1/issues/CZ-001');
     await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
-    const list = screen.getByRole('list', { name: '2 issues' });
+    const list = screen.getByRole('list', { name: '2 open issues' });
     const typeFilter = screen.getByRole('combobox', { name: 'Filter by type' });
     await user.selectOptions(typeFilter, 'Needs your judgement');
     await user.click(screen.getByRole('link', { name: /CZ-002/ }));
@@ -239,7 +313,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002');
     expect(screen.getByRole('combobox', { name: 'Filter by type' })).toBe(typeFilter);
     expect(typeFilter).toHaveValue('judgement');
-    expect(screen.getByRole('list', { name: '1 of 2 issues' })).toBe(list);
+    expect(screen.getByRole('list', { name: '1 of 2 open issues' })).toBe(list);
     expect(screen.getByRole('link', { name: /CZ-002/ })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -279,7 +353,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const user = userEvent.setup();
     vi.mocked(getIssue).mockResolvedValue(ok({ ...DETAILS['CZ-001']!, clause: null }));
     openAt('/projects/p1/issues/CZ-001');
-    await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
     await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'Why?');
     const ask = screen.getByRole('button', { name: 'Ask' });
     expect(ask).toBeDisabled();
@@ -294,7 +368,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
       const user = userEvent.setup();
       vi.mocked(askAboutIssue).mockResolvedValueOnce(ok({ answer: 'Bob could, at a counter.', clauseIds: ['10'] }));
       openAt('/projects/p1/issues/CZ-001');
-      await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+      await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
       const box = screen.getByRole('textbox', { name: 'Your question' });
       await user.type(box, 'Who could claim?');
       await user.click(screen.getByRole('button', { name: 'Ask' }));
@@ -326,7 +400,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const pending = deferred<Result<IssueAnswer>>();
     vi.mocked(askAboutIssue).mockReturnValue(pending.promise);
     openAt('/projects/p1/issues/CZ-001');
-    await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
     const box = screen.getByRole('textbox', { name: 'Your question' });
     expect(box).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
@@ -350,7 +424,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const user = userEvent.setup();
     vi.mocked(askAboutIssue).mockResolvedValueOnce(fail('The AI budget for this app is used up.'));
     openAt('/projects/p1/issues/CZ-001');
-    await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
     await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'Why?');
     await user.click(screen.getByRole('button', { name: 'Ask' }));
     expect(await screen.findByText("We couldn't get an answer: The AI budget for this app is used up. Try asking again.")).toBeInTheDocument();
@@ -364,12 +438,12 @@ describe('IssuesRoute and IssueDetailRoute', () => {
   it('keeps a question with the issue it was typed for', async () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
-    await user.click(await screen.findByRole('button', { name: 'Ask about this issue' }));
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
     await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'Who is blocked?');
     await user.click(screen.getByRole('link', { name: /CZ-002/ }));
     await screen.findByRole('heading', { level: 2, name: JUDGEMENT.title });
-    expect(screen.getByRole('button', { name: 'Ask about this issue' })).toHaveAttribute('aria-expanded', 'false');
-    await user.click(screen.getByRole('button', { name: 'Ask about this issue' }));
+    expect(screen.getByRole('button', { name: 'Ask AI' })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }));
     expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue('');
     await user.click(screen.getByRole('link', { name: /CZ-001/ }));
     await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
@@ -386,6 +460,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     context = { ...context, steps: { ...context.steps, issues: 'locked' } };
     openAt('/projects/p1/issues');
     expect(await screen.findByText('Run a test to unlock.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Go to / })).toBeInTheDocument();
     expect(listIssues).not.toHaveBeenCalled();
   });
 

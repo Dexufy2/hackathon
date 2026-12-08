@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, type AiCallResponse as AiCall, type Citizen, type Issue, type Journey, type PopulationImpact, type RunResponse as Run } from '@civic/core';
 import { circumstanceOf, filterRows, journeyRows, NO_FILTERS } from './citizenJourneys';
-import { citizenMix, issueSummary, mostAffected, placesText, runCalls, runStates, stopKind, unmodelledClauses } from './overviewFacts';
+import { citizenMix, issueSummary, mostAffected, placesText, runCalls, runIssues, runStates, stopKind, unmodelledClauses } from './overviewFacts';
 
 const MODEL = fixtureModel(['app']);
 
@@ -37,9 +37,17 @@ describe('BUG-05: citizen counts across adaptive rounds', () => {
 });
 
 describe('overview facts', () => {
-  it('counts only the issues a run still sees, by severity and evidence type', () => {
-    const summary = issueSummary([issue('A', ['H1']), issue('B', [], { type: 'judgement' }), issue('C', [], { kind: 'wording', severity: 'low' })]);
-    expect(summary).toEqual({ total: 2, critical: 1, confirmed: 2, judgement: 0 });
+  it('counts the issues the run’s version saw, fixed since or not, so found = open + fixed', () => {
+    const issues = [
+      issue('A', ['H1'], { history: [{ version: 1, status: 'new' }] }),
+      issue('B', [], { type: 'judgement', status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] }),
+      issue('C', [], { kind: 'wording', severity: 'low', history: [{ version: 1, status: 'new' }] }),
+      issue('D', ['H2'], { firstSeenVersion: 2, history: [{ version: 2, status: 'new' }] }),
+    ];
+    const seen = runIssues(issues, 1, true);
+    expect(seen.map((item) => item.id)).toEqual(['A', 'B', 'C']);
+    expect(issueSummary(seen)).toEqual({ found: 3, open: 2, fixed: 1, critical: 2, criticalOpen: 1, judgement: 1, confirmed: 2 });
+    expect(runIssues(issues, 1, false)).toEqual([]);
   });
 
   it('keeps one run’s test-run AI calls only, from its start to the next run', () => {

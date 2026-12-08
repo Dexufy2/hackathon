@@ -5,6 +5,7 @@ import { fixtureCitizens, fixtureModel } from './testFixtures.js';
 import { runJourney } from './journeyRunner.js';
 import { compareVersions } from './retestCompare.js';
 import { groupIssues } from './issueGrouping.js';
+import { issueTally } from './issueTally.js';
 import { applyIssueOutcomes, countRegressions, fixRetested, resolveIssueOutcomes, summarizeOutcomes } from './issueResolution.js';
 import { skasRun } from './skasRunFixture.js';
 import { strSara } from './strSaraFixture.js';
@@ -105,6 +106,32 @@ describe('applyIssueOutcomes', () => {
     expect(applied[0]).toMatchObject({ status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] });
     expect(applied[1]).toBe(b);
     expect(applyIssueOutcomes(applied, outcomes, 2)[0]?.history).toHaveLength(2);
+  });
+
+  it('sets a fixed issue the retest shows came back to reopened, so the open count matches the verdicts', () => {
+    // A wording issue fixed in version 2 whose clause still reads unclear in version 3: regrouping can't reopen it,
+    // since a wording issue has no test citizens to find it with, so the verdict must.
+    const wording = issue('CZ-007', '10:wording', {
+      kind: 'wording', severity: 'low', status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }],
+    });
+    const unclearModel = { ...model, readings: model.readings.map((r) => (r.clauseId === '10' ? { ...r, status: 'unclear' as const } : r)) };
+    const outcomes = resolveIssueOutcomes({ issues: [wording], previous: [wording], model: unclearModel, result: result([]) });
+    expect(outcomes[0]).toMatchObject({ verdict: 'reopened', basis: 'still_unclear' });
+    const applied = applyIssueOutcomes([wording], outcomes, 3);
+    expect(applied[0]).toMatchObject({ status: 'reopened', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }, { version: 3, status: 'reopened' }] });
+    expect(issueTally(applied).open).toBe(summarizeOutcomes(outcomes, result([])).remaining);
+    expect(applyIssueOutcomes(applied, outcomes, 3)[0]?.history).toHaveLength(3);
+  });
+
+  it('leaves an issue regrouping already reopened as it is, with one history entry for the version', () => {
+    const channel = issue('CZ-002', '9:step:channel', {
+      status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }],
+    });
+    const retest = { ...result([stuckT('B', channel.key)]), fromVersion: 2, toVersion: 3 };
+    const regrouped = [{ ...channel, status: 'reopened' as const, witnessIds: ['B'], history: [...channel.history, { version: 3, status: 'reopened' as const }] }];
+    const outcomes = resolveIssueOutcomes({ issues: regrouped, previous: [channel], model, result: retest });
+    expect(outcomes[0]?.verdict).toBe('reopened');
+    expect(applyIssueOutcomes(regrouped, outcomes, 3)[0]).toBe(regrouped[0]);
   });
 });
 

@@ -1,3 +1,4 @@
+import { issuesSeenIn, issueTally, type IssueTally } from '@civic/core';
 import type {
   AiCallResponse as AiCall, Citizen, Issue, Journey, Outcome, PolicyModel, PopulationImpact, ProjectResponse as Project, RunResponse as Run, StateCode, VulnerableGroupImpact,
 } from '@civic/core';
@@ -10,22 +11,18 @@ import { stateNames } from '@constants/copy';
 /** The AI calls a test run makes, by their logged purpose. */
 export const RUN_PURPOSES = ['citizen simulation', 'test architect', 'citizen judgement'] as const;
 
-export interface IssueSummary { total: number; critical: number; confirmed: number; judgement: number }
+/** The register's count of the issues a run saw (found = open + fixed), plus how many the policy rules confirm. */
+export interface IssueSummary extends IssueTally { confirmed: number }
 
-/** Keeps the issues a run still sees: those with test citizens, and wording issues, which never have any. */
-export function liveIssues(issues: Issue[]): Issue[] {
-  return issues.filter((issue) => issue.witnessIds.length > 0 || issue.kind === 'wording');
+/** The issues a run's own version's test saw, including any a later version has since fixed. A run that tested no one
+ * saw none, though the register may still hold an earlier run's. */
+export function runIssues(issues: readonly Issue[], version: number, tested: boolean): Issue[] {
+  return tested ? issuesSeenIn(issues, version) : [];
 }
 
-/** Counts the live issues: all of them, the critical ones, and those confirmed by rules or needing judgement. */
-export function issueSummary(issues: Issue[]): IssueSummary {
-  const live = liveIssues(issues);
-  return {
-    total: live.length,
-    critical: live.filter((issue) => issue.severity === 'critical').length,
-    confirmed: live.filter((issue) => issue.type === 'confirmed').length,
-    judgement: live.filter((issue) => issue.type === 'judgement').length,
-  };
+/** Counts issues the way every step counts them (issueTally), adding those confirmed by the policy rules. */
+export function issueSummary(issues: readonly Issue[]): IssueSummary {
+  return { ...issueTally(issues), confirmed: issues.filter((issue) => issue.type === 'confirmed').length };
 }
 
 /** The run's statistical estimate, only when it came from the 10,000-household microsimulation. */

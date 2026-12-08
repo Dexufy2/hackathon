@@ -1,5 +1,6 @@
 import type { Clause, ClauseId, ClauseReading, PolicyModel, Question } from '@civic/core';
 import { prepareWords } from '@constants/copy';
+import { prepareLocalWords } from './prepareCopy';
 import { isUnread } from './readingFacts';
 
 // What the review screen counts and chooses off one policy reading: the three summary metrics, the clarification
@@ -114,5 +115,5 @@ export function answerText(question: Question): string {
   const answer = question.answer;
   if (answer?.kind === 'clarify') return answer.text ?? prepareWords.answerWords.clarify;
   if (answer?.kind === 'confirm') return question.proposedReading ?? prepareWords.answerWords.confirm;
-  return `${prepareWords.answerWords.not_sure} (${prepareWords.uncertain.toLowerCase()})`;
+  return prepareLocalWords.notSureAnswer;
 }

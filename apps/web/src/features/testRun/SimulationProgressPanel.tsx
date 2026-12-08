@@ -4,6 +4,7 @@ import { DEFAULT_MICROSIM_COUNT, type Population, type RunResponse as Run } from
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
+import { figureClass, figureTextClass } from '@utils/figure';
 import { EvidenceLabel, Facts } from './Step3Parts';
 import { STAGE_ORDER, elapsedSeconds, type EngineStatus, type RoundStatus, type SimulationProgress, type StageStatus } from './runProgress';
 import { formatCount, formatElapsed, plural, progressWords as w } from './testRunCopy';
@@ -108,7 +109,7 @@ function ProgressBar({ progress, stageText, elapsed }: { progress: SimulationPro
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-title text-ink">{w.roundOf(progress.round)}</p>
         {elapsed !== undefined && (
-          <p className="font-num text-table tabular-nums text-ink-muted">{w.elapsed(formatElapsed(elapsed))}</p>
+          <p className={cn(figureTextClass, 'text-table text-ink-muted')}>{w.elapsed(formatElapsed(elapsed))}</p>
         )}
       </div>
       {pct === undefined ? (
@@ -131,7 +132,7 @@ function ProgressBar({ progress, stageText, elapsed }: { progress: SimulationPro
       <p aria-live="polite" className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-table text-ink">
         <span>{stageText}</span>
         {measure && pct !== undefined && (
-          <span className="font-num tabular-nums text-ink-muted">{`${w.stageMeasure(measure.completed, measure.total)} · ${pct}%`}</span>
+          <span className={cn(figureTextClass, 'text-ink-muted')}>{`${w.stageMeasure(measure.completed, measure.total)} · ${pct}%`}</span>
         )}
       </p>
     </div>
@@ -198,7 +199,7 @@ function Engine({ heading, value, unit, status, source, method, note, evidence }
         <EvidenceLabel kind={evidence} />
       </div>
       <div>
-        <p className="font-num text-count tabular-nums text-ink">{value}</p>
+        <p className={cn(figureClass, 'text-count text-ink')}>{value}</p>
         <p className="text-table text-ink-muted">{unit}</p>
         {note && <p className="mt-1 text-meta text-ink-muted">{note}</p>}
       </div>

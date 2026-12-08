@@ -2,17 +2,17 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ClauseId, PolicyVersion } from '@civic/core';
 import { Banner } from '@components/Banner/Banner';
-import { EmptyState } from '@components/EmptyState/EmptyState';
+import { FileDropzone } from '@components/FileDropzone/FileDropzone';
 import { isAccepted } from '@components/FileDropzone/fileAccept';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Pane } from '@components/Pane/Pane';
 import { StageLoader } from '@components/StageLoader/StageLoader';
-import { Button } from '@components/ui/button';
 import { homeWords, POLICY_ACCEPT, prepareWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { ConfirmFooter } from './ConfirmFooter';
 import { DocumentViewer } from './DocumentViewer';
 import { unsavedOf, type PendingAnswer, type QuestionAnswer } from './pendingAnswers';
+import { prepareLocalWords } from './prepareCopy';
 import { ReadingStatus, type BarJob } from './ReadingStatus';
 import { buildReadingStage } from './readingProgress';
 import { ReviewPanel } from './ReviewPanel';
@@ -38,6 +38,8 @@ export interface PrepareScreenProps {
   pdfName?: string;
   /** The confirmation record's words, such as "Confirmed the reading of version 1". */
   confirmedWhat?: string;
+  /** The project's latest version number; above the reading's own, the footer says where the later versions came from. */
+  latestVersion?: number;
   job: BarJob;
   /** Why the last file was refused, such as the scan message, shown with "Choose another file". */
   uploadError?: string;
@@ -73,6 +75,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
   const view = useReviewView(version);
   const answers = useClarifications(props, view);
   const confirmed = version?.confirmedAt ? { what: props.confirmedWhat ?? prepareWords.confirmed, at: version.confirmedAt } : undefined;
+  const laterVersion = version && props.latestVersion && props.latestVersion > version.number ? props.latestVersion : undefined;
   const refusal = wrongType ? homeWords.wrongType : props.uploadError;
   /** Opens the file picker for a new policy document. */
   const chooseFile = () => picker.current?.click();
@@ -132,11 +135,12 @@ export function PrepareScreen(props: PrepareScreenProps) {
       ) : readingStage ? (
         <StageLoader {...readingStage} variant="stage" />
       ) : (
-        <NoReadingPane job={job} uploadError={refusal} onChooseFile={chooseFile} />
+        <NoReadingPane job={job} uploadError={refusal} onFile={takeFile} />
       )}
       <ConfirmFooter
         model={version?.model ?? null}
         confirmed={confirmed}
+        versionNote={confirmed && version && laterVersion ? prepareLocalWords.versionNote(version.number, laterVersion) : undefined}
         job={job}
         unsavedClauses={props.unsavedClauses}
         confirming={props.confirming}
@@ -182,25 +186,29 @@ function Notices({ leave, confirmError, uploadError, version }: PrepareScreenPro
 interface NoReadingPaneProps {
   job: BarJob;
   uploadError?: string;
-  onChooseFile: () => void;
+  /** Takes the chosen policy document; the screen checks its type and sends it to the reading. */
+  onFile: (file: File) => void;
 }
 
-/** Fills the review before anything is read: a refused file, a stopped reading, or where to start. */
-function NoReadingPane({ job, uploadError, onChooseFile }: NoReadingPaneProps) {
-  const chooseAnother = (
-    <Button variant="outline" onClick={onChooseFile}>
-      {prepareWords.chooseAnother}
-    </Button>
-  );
-  const body = (() => {
-    if (uploadError) return <EmptyState title={uploadError} body={prepareWords.readingGuidance} action={chooseAnother} />;
-    // Try again in the status line says reading again uses AI, so this says only that nothing was read.
-    if (job.state === 'failed') return <EmptyState title={prepareWords.nothingRead} />;
-    return <EmptyState title={prepareWords.empty} />;
+/**
+ * Fills the review before anything is read: the empty policy check, a refused file or a stopped reading. Each offers
+ * the same drop zone as New Policy right here, so the officer uploads into this policy check without leaving it.
+ */
+function NoReadingPane({ job, uploadError, onFile }: NoReadingPaneProps) {
+  const [title, body] = (() => {
+    if (uploadError) return [uploadError, prepareWords.readingGuidance];
+    if (job.state === 'failed') return [prepareWords.nothingRead, prepareLocalWords.failedBody];
+    return [prepareLocalWords.emptyTitle, prepareLocalWords.emptyBody];
   })();
   return (
     <Pane header={<h2 className="text-title text-ink">{prepareWords.understood}</h2>}>
-      {body}
+      <div className="grid gap-5">
+        <div>
+          <p className="text-title text-ink">{title}</p>
+          <p className="mt-1.5 max-w-[60ch] text-body text-ink-muted">{body}</p>
+        </div>
+        <FileDropzone accept={POLICY_ACCEPT} prompt={homeWords.dropPrompt} wrongTypeText={homeWords.wrongType} onFile={onFile} />
+      </div>
     </Pane>
   );
 }

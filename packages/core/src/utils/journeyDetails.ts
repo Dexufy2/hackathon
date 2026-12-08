@@ -116,32 +116,52 @@ export function listStep(rule: RuleOfKind<'list_required'>, verdict: RuleVerdict
   return stepFor(rule, { label: 'Recipient list', result: verdict.result, detail });
 }
 
+// The reader is asked for a step's name as a verb ("acknowledge"), but sometimes gives a noun ("verification").
+// A noun is done with "complete", so sentences read "Can complete verification" and never "How to verification".
+const NOUN_ENDINGS = /(?:tion|sion|ment|ance|ence|ancy|ency|ity|ness|ship|wal|val|ing)$/i;
+
+/** Says whether a step's name reads as a noun, such as "verification" or "payment", rather than a verb. */
+export function isNounStep(stepName: string): boolean {
+  const first = stepName.trim().split(/\s+/)[0] ?? '';
+  return NOUN_ENDINGS.test(first);
+}
+
+/** The words a journey sentence uses for a step: what doing it is, its label and its deadline's label. */
+export function stepWords(stepName: string): { doIt: string; label: string; deadline: string } {
+  const name = stepName.trim();
+  if (!isNounStep(name)) return { doIt: name, label: `How to ${name}`, deadline: `Deadline to ${name}` };
+  return { doIt: `complete ${name}`, label: name.charAt(0).toUpperCase() + name.slice(1), deadline: `Deadline for ${name}` };
+}
+
 /** Says what a citizen with no usable channel can't do. */
 function noRouteDetail(rule: RuleOfKind<'step'>): string {
-  if (rule.channels.length === 0) return `Clause ${rule.clauseId} gives no way to ${rule.stepName}`;
+  const { doIt } = stepWords(rule.stepName);
+  if (rule.channels.length === 0) return `Clause ${rule.clauseId} gives no way to ${doIt}`;
   const barriers = rule.channels.map(channel => BARRIER_WORDS[channel]).join(' or ');
-  return `Can't ${barriers} and clause ${rule.clauseId} allows no other way to ${rule.stepName}`;
+  return `Can't ${barriers} and clause ${rule.clauseId} allows no other way to ${doIt}`;
 }
 
 /** Builds the step for one step rule, such as acknowledging the claim. */
 export function routeStep(rule: RuleOfKind<'step'>, verdict: RuleVerdict): JourneyStep {
-  const { clauseId: id, stepName } = rule;
+  const id = rule.clauseId;
+  const { doIt, label } = stepWords(rule.stepName);
   const how = verdict.via ? ` ${VIA_WORDS[verdict.via]}` : '';
   const detail = {
-    pass: `Can ${stepName}${how}, as clause ${id} allows`,
+    pass: `Can ${doIt}${how}, as clause ${id} allows`,
     fail: noRouteDetail(rule),
-    unknown: unknownDetail(verdict, id, `They have a helper, but clause ${id} doesn't say if a helper may ${stepName} for them`),
+    unknown: unknownDetail(verdict, id, `They have a helper, but clause ${id} doesn't say if a helper may ${doIt} for them`),
   }[verdict.result];
-  return stepFor(rule, { label: `How to ${stepName}`, result: verdict.result, detail });
+  return stepFor(rule, { label, result: verdict.result, detail });
 }
 
 /** Builds the step for a deadline rule. */
 export function deadlineStep(rule: RuleOfKind<'deadline'>, verdict: RuleVerdict): JourneyStep {
-  const { clauseId: id, stepName } = rule;
+  const id = rule.clauseId;
+  const { doIt, deadline } = stepWords(rule.stepName);
   const detail = {
-    pass: `Acts in time to ${stepName} before the deadline in clause ${id}`,
-    fail: `Acts after the deadline to ${stepName}, and clause ${id} does not cover late claims`,
-    unknown: unknownDetail(verdict, id, `Acts after the deadline to ${stepName}, and clause ${id} doesn't say what happens to late claims`),
+    pass: `Acts in time to ${doIt} before the deadline in clause ${id}`,
+    fail: `Acts after the deadline to ${doIt}, and clause ${id} does not cover late claims`,
+    unknown: unknownDetail(verdict, id, `Acts after the deadline to ${doIt}, and clause ${id} doesn't say what happens to late claims`),
   }[verdict.result];
-  return stepFor(rule, { label: `Deadline to ${stepName}`, result: verdict.result, detail });
+  return stepFor(rule, { label: deadline, result: verdict.result, detail });
 }

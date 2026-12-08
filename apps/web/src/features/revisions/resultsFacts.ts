@@ -24,19 +24,60 @@ export function remainingIssueIds(outcomes: readonly IssueOutcome[]): string[] {
   return outcomes.filter((outcome) => REMAINING.includes(outcome.verdict)).map((outcome) => outcome.issueId);
 }
 
-export interface Headline { title: string; detail: string; tone: 'success' | 'warning' }
+/** How the retest went, for the headline's colour and sign: better when fewer face a barrier than in version 1 (or,
+ * with no barrier figures, when every targeted issue is fixed and nothing got worse), worse when more do, else mixed. */
+export type HeadlineTone = 'better' | 'mixed' | 'worse';
 
-/** Writes the headline: how many targeted issues the version resolved, then whether anything got worse. */
-export function headlineOf(project: Project, result: RetestResult, outcomes: readonly IssueOutcome[], summary: OutcomeSummary): Headline {
+export interface Headline {
+  title: string;
+  /** What the version fixed and what got worse, under the title; empty when the title says it all. */
+  detail: string;
+  /** The regressions, on a line of their own with a warning sign, so good news never hides them. */
+  regressions?: string;
+  tone: HeadlineTone;
+  /** The title already states the barrier change, so the comparison below doesn't repeat it. */
+  barrierLed: boolean;
+}
+
+/** How many more face a barrier after the version than in the baseline (negative when fewer); undefined when unknown. */
+export function barrierShift(barriers: BarrierView | undefined): number | undefined {
+  if (!barriers) return undefined;
+  if (barriers.kind === 'modelled') return -barriers.comparison.fewerHouseholds;
+  if (barriers.comparison.total === 0) return undefined;
+  return barriers.comparison.after - barriers.comparison.before;
+}
+
+/** The headline when the barrier change leads: more or fewer households, or test citizens, than in the baseline. */
+function barrierTitle(barriers: BarrierView | undefined, shift: number, summary: OutcomeSummary, result: RetestResult): string {
+  if (!barriers || barrierShift(barriers) === undefined) return resultsWords.headlineMoreHouseholds(summary.moreBlockedHouseholds, result.fromVersion);
+  const baseline = barriers.kind === 'modelled' ? barriers.comparison.before.version : barriers.comparison.baselineVersion;
+  const count = Math.abs(shift);
+  if (barriers.kind === 'modelled') return shift > 0 ? resultsWords.headlineMoreHouseholds(count, baseline) : resultsWords.headlineFewerHouseholds(count, baseline);
+  return shift > 0 ? resultsWords.headlineMoreScenarios(count, baseline) : resultsWords.headlineFewerScenarios(count, baseline);
+}
+
+/**
+ * Writes the headline so it tells the truth about the outcome. When more face a barrier than in version 1, that leads
+ * in the title and the colour turns to warning, even if some targeted issues were fixed. When fewer do, the colour is
+ * positive, and regressions still show on their own warning line. With no barrier figures, the fix count leads.
+ */
+export function headlineOf(project: Project, result: RetestResult, outcomes: readonly IssueOutcome[], summary: OutcomeSummary, barriers?: BarrierView): Headline {
   const targeted = targetedIssueIds(project, result);
   const fixed = targeted.filter((id) => outcomes.find((outcome) => outcome.issueId === id)?.verdict === 'fixed');
+  const allFixed = targeted.length > 0 && fixed.length === targeted.length;
   const allCritical = targeted.length > 0 && targeted.every((id) => project.issues.find((issue) => issue.id === id)?.severity === 'critical');
+  const shift = barrierShift(barriers);
+  const rose = shift === undefined ? summary.moreBlockedHouseholds > 0 : shift > 0;
+  const fell = shift !== undefined && shift < 0;
+  const tone: HeadlineTone = rose ? 'worse' : fell || (allFixed && !summary.gotWorse) ? 'better' : 'mixed';
+  const barrierLed = rose || (fell && fixed.length === 0);
   let title: string;
-  if (targeted.length > 0 && fixed.length === targeted.length) title = resultsWords.headlineResolved(fixed.length, allCritical);
+  if (barrierLed) title = barrierTitle(barriers, shift ?? summary.moreBlockedHouseholds, summary, result);
+  else if (allFixed) title = resultsWords.headlineResolved(fixed.length, allCritical);
   else if (fixed.length > 0) title = resultsWords.headlinePartial(fixed.length, targeted.length);
   else title = resultsWords.headlineNone(result.toVersion);
-  const tone = targeted.length > 0 && fixed.length === targeted.length && !summary.gotWorse ? 'success' : 'warning';
-  return { title, detail: worseDetail(summary), tone };
+  const regressions = summary.regressions > 0 ? resultsWords.regressions(summary.regressions) : undefined;
+  return { title, detail: detailOf(summary, barrierLed, { version: result.toVersion, fixed: fixed.length, targeted: targeted.length }, regressions !== undefined), regressions, tone, barrierLed };
 }
 
 /** Says how the modelled households got worse, as a clause, or undefined when they didn't. */
@@ -51,15 +92,24 @@ export function householdsLine(summary: OutcomeSummary): string | undefined {
   return clause ? resultsWords.sentence(clause) : undefined;
 }
 
-/** Says what got worse in the retest, or that nothing did; when only the modelled households moved, it says so plainly. */
-function worseDetail(summary: OutcomeSummary): string {
-  const households = householdsWorse(summary);
-  const others = [
+/**
+ * Says what the version fixed (when the barrier change took the title) and what got worse, or that nothing did. The
+ * regressions are left out: the headline shows them on their own line.
+ */
+function detailOf(summary: OutcomeSummary, barrierLed: boolean, fix: { version: number; fixed: number; targeted: number }, hasRegressions: boolean): string {
+  const parts = [
+    barrierLed ? resultsWords.fixedSentence(fix.version, fix.fixed, fix.targeted) : '',
     summary.worseIssueIds.length > 0 ? resultsWords.worseIssues(summary.worseIssueIds) : '',
-    summary.regressions > 0 ? resultsWords.regressions(summary.regressions) : '',
   ].filter(Boolean);
-  if (others.length === 0) return households ? resultsWords.onlyHouseholdsWorse(households) : resultsWords.noRegressions;
-  return households ? [...others, resultsWords.sentence(households)].join(' ') : others.join(' ');
+  const households = householdsWorse(summary);
+  if (barrierLed) {
+    // The title already gives the barrier change; only the lost claims are new here.
+    if (summary.fewerEligibleHouseholds > 0) parts.push(resultsWords.fewerEligible(summary.fewerEligibleHouseholds));
+    return parts.join(' ');
+  }
+  if (households) parts.push(parts.length === 0 && !hasRegressions ? resultsWords.onlyHouseholdsWorse(households) : resultsWords.sentence(households));
+  if (parts.length === 0 && !hasRegressions) return resultsWords.noRegressions;
+  return parts.join(' ');
 }
 
 /** The evaluated test citizens facing a barrier in the baseline and the retested version, over the same citizens. */
@@ -100,14 +150,17 @@ export interface Scorecard {
   headline: Headline;
   barriers?: BarrierView;
   remaining: string[];
+  /** The issues the version set out to fix. */
+  targeted: string[];
 }
 
 /** Works out the scorecard for a retest. */
 export function scorecardOf(project: Project, result: RetestResult): Scorecard {
   const outcomes = retestOutcomes(project, result);
   const summary = summarizeOutcomes(outcomes, result);
+  const barriers = barrierViewOf(project, result);
   return {
-    outcomes, summary, headline: headlineOf(project, result, outcomes, summary),
-    barriers: barrierViewOf(project, result), remaining: remainingIssueIds(outcomes),
+    outcomes, summary, headline: headlineOf(project, result, outcomes, summary, barriers),
+    barriers, remaining: remainingIssueIds(outcomes), targeted: targetedIssueIds(project, result),
   };
 }

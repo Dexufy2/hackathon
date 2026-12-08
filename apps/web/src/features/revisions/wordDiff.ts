@@ -1,13 +1,14 @@
-// A word-by-word comparison of two wordings of a clause, for Retest's inline clause diff. It finds the longest run of
-// words both wordings share (a longest common subsequence) and marks the rest as removed or added. Spacing is not
-// compared: words are joined back with single spaces. Clauses are at most 4,000 characters, so the plain table is fast
-// enough.
+// A word-by-word comparison of two wordings of a clause, for the inline clause diffs on Refine and Results. It finds the
+// longest run of words both wordings share (a longest common subsequence) and marks the rest as removed or added.
+// Spacing is not compared: words are joined back with single spaces. A line break is kept as a word of its own ("\n"),
+// so a table row tidied onto its own line (tidyClauseText) stays on it; draw the parts with white-space: pre-line.
+// Clauses are at most 4,000 characters, so the plain table is fast enough.
 
 export interface DiffPart { kind: 'same' | 'removed' | 'added'; text: string }
 
-/** Splits a wording into its words, dropping the spacing between them. */
+/** Splits a wording into its words, dropping the spacing between them but keeping each line break as a word. */
 function wordsOf(text: string): string[] {
-  return text.split(/\s+/).filter((word) => word !== '');
+  return text.replace(/\r\n?/g, '\n').replace(/[^\S\n]*\n\s*/g, ' \n ').split(/[^\S\n]+/).filter((word) => word !== '');
 }
 
 /** Reads one cell of the table, 0 past its edge. */

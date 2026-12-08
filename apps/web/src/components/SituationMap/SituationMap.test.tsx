@@ -82,10 +82,10 @@ describe('SituationMap', () => {
     expect(cell.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('shows Unknown with its dashed sign, so the cue holds without colour', () => {
+  it('shows Unclear with its dashed sign, so the cue holds without colour', () => {
     const unsure: SituationCell = { income: 'at', access: 'unknown', count: 1, worst: 'unknown', citizenIds: ['d'] };
     render(<SituationMap cells={[unsure]} onSelect={() => {}} />);
-    const cell = screen.getByRole('button', { name: 'At the line, Access unknown: 1 citizen, Unknown' });
+    const cell = screen.getByRole('button', { name: 'At the line, Access unknown: 1 citizen, Unclear' });
     expect(cell.querySelector('svg circle[stroke-dasharray]')).not.toBeNull();
   });
 

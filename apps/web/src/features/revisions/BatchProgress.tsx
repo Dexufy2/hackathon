@@ -5,7 +5,7 @@ import { verificationSteps } from './batchFacts';
 import { ProblemLine } from './ProblemLine';
 import { draftWords, verifyWords } from './revisionsCopy';
 
-// The two waits of the batch loop, each on the shared StageLoader: drafting the coordinated amendments (one AI call),
+// The two waits of the batch loop, each on the shared StageLoader: drafting the coordinated amendments,
 // and the automatic verification after "Approve Version N & retest", whose six steps follow the approval job's real
 // stage events: each one is done once the next has started.
 
@@ -27,7 +27,6 @@ export function VerificationProgress({ version, stage, message, finished = false
   return (
     <StageLoader
       title={verifyWords.title(version)}
-      badge={verifyWords.badge}
       statusText={message ?? verifyWords.status}
       progressPct={Math.round((done / steps.length) * 100)}
       steps={steps}
@@ -46,7 +45,6 @@ export function DraftingProgress({ issueCount }: { issueCount?: number }) {
   return (
     <StageLoader
       title={draftWords.drafting}
-      badge={draftWords.draftingBadge}
       statusText={issueCount ? draftWords.draftingStatus(issueCount) : draftWords.drafting}
       steps={[
         { id: 'group', label: draftWords.stepGroup, state: 'done' },

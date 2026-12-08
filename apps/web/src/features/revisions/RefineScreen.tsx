@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import type { Clause, ClauseId, FixSuggestion, Issue, PolicyVersion, Question } from '@civic/core';
+import { readableIssueTitle, type Clause, type ClauseId, type FixSuggestion, type Issue, type PolicyVersion, type Question } from '@civic/core';
+import { ActionBar } from '@components/ActionBar/ActionBar';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
-import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { Pane } from '@components/Pane/Pane';
 import { QuestionCard, type QuestionAnswer } from '@components/QuestionCard/QuestionCard';
 import { StageLoader } from '@components/StageLoader/StageLoader';
-import { refineWords, words } from '@constants/copy';
+import { refineWords } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 import type { JobEvent } from '@domain/jobs';
 import type { VersionInput } from '@domain/revisions';
+import { ClauseDiff, DiffLegend } from './ClauseDiff';
 import { ClausePickerDrawer } from './ClausePickerDrawer';
 import { ClauseRevisionCard } from './ClauseRevisionCard';
 import { ClauseStrip, type DraftClauseTab } from './ClauseStrip';
@@ -24,9 +25,11 @@ import { useRevealMotion } from './useRefineMotion';
 
 // The Refine screen, drawn from data alone. On the left, the multi-clause drafting workbench: a live clause strip
 // with a searchable policy clause picker, per-clause before/after revision cards (with the AI suggestion integrated
-// on the issue's primary clause), and what the change should achieve. Once sent, it shows each changed clause's
-// before-and-after wording read-only, the intent summary, and any questions the reading raised inline before the
-// retest runs. On the right, who the change is for. RefineRoute feeds it and runs the jobs.
+// on the issue's primary clause), and what the change should achieve. Once sent, it shows each changed clause once,
+// with the removed words struck through and the added words underlined, the intent summary, and any questions the
+// reading raised inline before the retest runs. On the right, who the change is for; the clause being changed is not
+// quoted there again. The actions sit in the action bar pinned to the foot of the window, as on Prepare and
+// Population. RefineRoute feeds it and runs the jobs.
 
 /** What a read version is going through after Retest is pressed: its reading confirmed, then its retest. */
 export type VersionStep = 'confirming' | 'retesting';
@@ -68,11 +71,13 @@ export interface RefineScreenProps {
   onUnsavedChange?: (unsaved: boolean) => void;
   /** A move away is held: the action bar asks before leaving. */
   leave?: LeaveQuestion | null;
+  /** Issues, for Back to Issues on the left of the action bar. */
+  issuesHref?: string;
 }
 
-/** Shows the multi-clause change workbench beside who it is for. */
+/** Shows the multi-clause change workbench beside who it is for, with its actions in the pinned bar below. */
 export function RefineScreen(props: RefineScreenProps) {
-  const { issue, clause, witnesses, clauseText, phase, sentDraft, onUnsavedChange } = props;
+  const { issue, clause, otherClauses, baseVersion, witnesses, clauseText, phase, sentDraft, suiteSize, onUnsavedChange, onCreate, onRetest, leave, issuesHref } = props;
   // Coming back while a version of this clause is read starts from the words that were sent, so a failed reading
   // still has them.
   const readingThis = phase.kind === 'reading' && (
@@ -82,66 +87,50 @@ export function RefineScreen(props: RefineScreenProps) {
   );
   const draftState = useRefineDraft(clause.id, clause.text, readingThis ? sentDraft : undefined);
   const [clarifyDrafts, setClarifyDrafts] = useState<Record<string, string>>({});
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const firstQuestionRef = useRef<HTMLElement>(null);
+  const retestRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const suggestRef = useRef<HTMLButtonElement>(null);
   // Only the cards on screen count: a card that went away (its version confirmed) reports nothing more, and each
   // entry is kept under its version, so a later version reusing a question id starts clean.
   const shownVersion = phase.kind === 'read' ? phase.version.number : 0;
-  const typedClarify = openQuestions(phase).some((question) => (clarifyDrafts[`${shownVersion}:${question.id}`] ?? '').trim() !== '');
+  const questions = openQuestions(phase);
+  const typedClarify = questions.some((question) => (clarifyDrafts[`${shownVersion}:${question.id}`] ?? '').trim() !== '');
   const unsaved = (phase.kind === 'draft' && draftState.changed) || typedClarify;
+  const draftVersion = phase.kind === 'read' ? phase.version.number : baseVersion + 1;
+  const changedIds = changedClauseIdsOf(phase, clause.id, draftState.draft);
+  const primaryBefore = quoteBefore(phase, changedIds[0] ?? clause.id, clause, otherClauses, baseVersion);
 
   useEffect(() => {
     onUnsavedChange?.(unsaved);
   }, [unsaved, onUnsavedChange]);
 
+  useFocusOnceRead(phase, questions.length > 0 ? firstQuestionRef : retestRef);
+
+  // The clauses being changed are shown on the left; the citizen's journey on the right doesn't quote them again.
+  const quoteOthers = (clauseId: ClauseId) => (changedIds.includes(clauseId) ? undefined : clauseText(clauseId));
+
   const used = draftState.draft.usedSuggestion;
   return (
-    <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.8fr)_minmax(300px,360px)] design:grid-cols-[minmax(0,1fr)_360px]">
-      <ChangePanel
-        {...props}
-        draftState={draftState}
-        onClarifyDraft={(id, text) => setClarifyDrafts((all) => ({ ...all, [`${shownVersion}:${id}`]: text }))}
-      />
-      <RefineWho issue={issue} witnesses={witnesses} clauseText={clauseText} expectedEffect={used?.expectedEffect} />
-    </div>
-  );
-}
-
-interface ChangePanelProps extends RefineScreenProps {
-  draftState: ReturnType<typeof useRefineDraft>;
-  onClarifyDraft: (questionId: string, text: string) => void;
-}
-
-/** The left panel: the multi-clause draft workbench or the read version comparison, and the action bar. */
-function ChangePanel(props: ChangePanelProps) {
-  const { issue, clause, otherClauses, baseVersion, phase, draftState, suiteSize, notice, onCreate, onRetest, leave } = props;
-  const headingId = useId();
-  const firstQuestion = useRef<HTMLElement>(null);
-  const retestButton = useRef<HTMLButtonElement>(null);
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const suggestButton = useRef<HTMLButtonElement>(null);
-  const phaseBodyRef = useRef<HTMLDivElement>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
-
-  const draftVersion = phase.kind === 'read' ? phase.version.number : baseVersion + 1;
-  const questions = openQuestions(phase);
-  const unanswered = questions.filter((question) => !question.answer).length;
-  const changedIds = changedClauseIdsOf(phase, clause.id, draftState.draft);
-  const beforeQuotes = changedIds.map((id) => quoteBefore(phase, id, clause, otherClauses, baseVersion));
-  const primaryBefore = beforeQuotes[0] ?? quoteBefore(phase, clause.id, clause, otherClauses, baseVersion);
-
-  useFocusOnceRead(phase, questions.length > 0 ? firstQuestion : retestButton);
-  useRevealMotion(phaseBodyRef, phase.kind, { fromY: 8, duration: 0.22, skipInitial: true });
-
-  return (
-    <Pane
-      aria-labelledby={headingId}
-      header={
-        <>
-          <h2 id={headingId} className="text-title text-ink">{refineWords.changeTitle(changedIds)}</h2>
-          <p className="truncate text-meta text-ink-muted">{refineWords.forIssue(issue.id, issue.title)}</p>
-          {notice && <p className="mt-1 text-meta text-ink">{notice}</p>}
-        </>
-      }
-      actions={
+    <div className="flex min-w-0 flex-col gap-gutter">
+      <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.8fr)_minmax(300px,360px)] design:grid-cols-[minmax(0,1fr)_360px]">
+        <ChangePanel
+          {...props}
+          draftState={draftState}
+          draftVersion={draftVersion}
+          changedIds={changedIds}
+          questions={questions}
+          pickerOpen={pickerOpen}
+          onPickerOpenChange={setPickerOpen}
+          firstQuestionRef={firstQuestionRef}
+          editorRef={editorRef}
+          suggestRef={suggestRef}
+          onClarifyDraft={(id, text) => setClarifyDrafts((all) => ({ ...all, [`${shownVersion}:${id}`]: text }))}
+        />
+        <RefineWho issue={issue} witnesses={witnesses} clauseText={quoteOthers} expectedEffect={used?.expectedEffect} />
+      </div>
+      <ActionBar>
         <RefineActions
           clauseId={primaryBefore.clauseId}
           phase={phase}
@@ -152,7 +141,7 @@ function ChangePanel(props: ChangePanelProps) {
           modifiedCount={draftState.modifiedCount}
           hasEmptyChange={draftState.hasEmptyChange}
           intentsCount={draftState.draft.intents.length}
-          unanswered={unanswered}
+          unanswered={questions.filter((question) => !question.answer).length}
           suiteSize={suiteSize}
           onCreate={() => onCreate(draftState.draft)}
           onDiscard={() => {
@@ -160,44 +149,64 @@ function ChangePanel(props: ChangePanelProps) {
             draftState.reset();
             // A suggestion that was taken stands in place of the editor again once the draft is gone, so focus goes
             // to Suggest a wording when the editor isn't drawn.
-            requestAnimationFrame(() => (editor.current ?? suggestButton.current)?.focus());
+            requestAnimationFrame(() => (editorRef.current ?? suggestRef.current)?.focus());
           }}
           onRetest={onRetest}
           leave={leave}
-          retestRef={retestButton}
+          retestRef={retestRef}
+          issuesHref={issuesHref}
         />
+      </ActionBar>
+    </div>
+  );
+}
+
+interface ChangePanelProps extends RefineScreenProps {
+  draftState: ReturnType<typeof useRefineDraft>;
+  draftVersion: number;
+  changedIds: ClauseId[];
+  questions: Question[];
+  pickerOpen: boolean;
+  onPickerOpenChange: (open: boolean) => void;
+  /** Where focus moves: the first question, the editor and Suggest a wording. */
+  firstQuestionRef: RefObject<HTMLElement | null>;
+  editorRef: RefObject<HTMLTextAreaElement | null>;
+  suggestRef: RefObject<HTMLButtonElement | null>;
+  onClarifyDraft: (questionId: string, text: string) => void;
+}
+
+/** The left panel: the multi-clause draft workbench, or the sent version's clauses with their change marked. */
+function ChangePanel(props: ChangePanelProps) {
+  const { issue, clause, otherClauses, baseVersion, phase, notice, changedIds } = props;
+  const headingId = useId();
+  const phaseBodyRef = useRef<HTMLDivElement>(null);
+  const beforeQuotes = changedIds.map((id) => quoteBefore(phase, id, clause, otherClauses, baseVersion));
+
+  useRevealMotion(phaseBodyRef, phase.kind, { fromY: 8, duration: 0.22, skipInitial: true });
+
+  return (
+    <Pane
+      aria-labelledby={headingId}
+      header={
+        <>
+          <h2 id={headingId} className="text-title text-ink">{refineWords.changeTitle(changedIds)}</h2>
+          <p className="truncate text-meta text-ink-muted">{refineWords.forIssue(issue.id, readableIssueTitle(issue.title))}</p>
+          {notice && <p className="mt-1 text-meta text-ink">{notice}</p>}
+        </>
       }
     >
       <div ref={phaseBodyRef} className="min-w-0">
         {phase.kind === 'draft' ? (
-          <DraftBody
-            {...props}
-            draftVersion={draftVersion}
-            pickerOpen={pickerOpen}
-            onPickerOpenChange={setPickerOpen}
-            editorRef={editor}
-            suggestRef={suggestButton}
-          />
+          <DraftBody {...props} />
         ) : (
-          <SentBody
-            {...props}
-            changedIds={changedIds}
-            beforeQuotes={beforeQuotes}
-            firstQuestionRef={firstQuestion}
-          />
+          <SentBody {...props} beforeQuotes={beforeQuotes} />
         )}
       </div>
     </Pane>
   );
 }
 
-interface DraftBodyProps extends ChangePanelProps {
-  draftVersion: number;
-  pickerOpen: boolean;
-  onPickerOpenChange: (open: boolean) => void;
-  editorRef: RefObject<HTMLTextAreaElement | null>;
-  suggestRef: RefObject<HTMLButtonElement | null>;
-}
+type DraftBodyProps = ChangePanelProps;
 
 /** The draft workbench: multi-clause strip, searchable clause picker, per-clause revision cards, and intent picker. */
 function DraftBody({
@@ -380,18 +389,17 @@ interface BeforeQuote {
 }
 
 interface SentBodyProps extends ChangePanelProps {
-  changedIds: ClauseId[];
   beforeQuotes: BeforeQuote[];
-  firstQuestionRef: RefObject<HTMLElement | null>;
 }
 
-/** The sent version: each changed clause's before-and-after wording read-only, what it should do, and inline questions. */
+/** The sent version: each changed clause once, its change marked inline, what it should do, and inline questions. */
 function SentBody({
   changedIds,
   beforeQuotes,
   phase,
   draftState,
   suiteSize,
+  questions,
   answeringId,
   answerError,
   onAnswer,
@@ -410,47 +418,34 @@ function SentBody({
   const fromAi = read?.aiSuggested === true
     || sent?.suggestionIssueId !== undefined
     || (draft.primaryChanged !== false && draft.usedSuggestion !== undefined);
-  const questions = openQuestions(phase);
   const stage = buildRefineStage(phase, suiteSize);
+  const fromVersion = beforeQuotes[0]?.version ?? number - 1;
 
   useRevealMotion(questionsRef, questions.length, { fromY: 8, duration: 0.22 });
 
   return (
     <div className="grid gap-4">
       {stage && <StageLoader {...stage} variant="inline" />}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-meta font-semibold tabular-nums text-ink-muted">
           {refineWorkbenchWords.sentChangesHeading(changedIds.length, number)}
         </p>
         {fromAi && <p className="text-meta font-semibold text-draft-violet">{refineWords.editedFromAi}</p>}
       </div>
+      <DiffLegend fromVersion={fromVersion} toVersion={number} />
 
       <div className="grid gap-4">
-        {beforeQuotes.map((before) => {
-          const afterText = read?.model.clauses.find((candidate) => candidate.id === before.clauseId)?.text ?? sentText(before.clauseId);
-          return (
-            <article key={before.clauseId} className="rounded-panel border border-hairline bg-panel p-4">
-              <header className="flex flex-wrap items-center gap-2 border-b border-hairline pb-2.5">
-                <span className="inline-flex h-6 items-center rounded-tag border border-quote-frame/70 bg-clause-tab px-2 text-meta font-semibold tabular-nums text-ink">
-                  {`${words.clause} ${before.clauseId}`}
-                </span>
-                {before.page !== undefined && (
-                  <span className="text-meta tabular-nums text-ink-muted">{refineWorkbenchWords.pageMeta(before.page)}</span>
-                )}
-              </header>
-              <div className="mt-3 grid gap-3">
-                <div>
-                  <p className="text-meta font-semibold text-ink-muted">{refineWords.version(before.version)}</p>
-                  <ClauseQuote clauseId={before.clauseId} text={before.text} page={before.page} version={before.version} />
-                </div>
-                <div>
-                  <p className="text-meta font-semibold text-ink-muted">{refineWords.newWording}</p>
-                  <ClauseQuote clauseId={before.clauseId} text={afterText} version={number} />
-                </div>
-              </div>
-            </article>
-          );
-        })}
+        {beforeQuotes.map((before) => (
+          <ClauseDiff
+            key={before.clauseId}
+            clauseId={before.clauseId}
+            page={before.page}
+            before={before.text}
+            after={read?.model.clauses.find((candidate) => candidate.id === before.clauseId)?.text ?? sentText(before.clauseId)}
+            fromVersion={before.version}
+            toVersion={number}
+          />
+        ))}
       </div>
 
       <IntentSummary chosen={read?.intent ?? sent?.intents ?? draft.intents} note={read ? read.intentNote : (sent?.note ?? draft.note)} />

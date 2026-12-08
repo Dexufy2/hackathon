@@ -11,7 +11,7 @@ import { draftWords, verifyWords } from './revisionsCopy';
 // amendments and ends with the draft saved on the project. "approve" saves the approved amendments as the next version,
 // checks its rules, confirms it and retests it, reporting each stage as it starts; once it is done Results opens by
 // itself. Each job is remembered while the app is open, so coming back to Refine picks its stream up again. A used-up
-// AI budget is shown in the API's own words, since they say how to raise the limit.
+// usage limit is shown as the one plain line the API client gives it, with no wrapper around it.
 
 interface BatchFlowOptions {
   project: Project;
@@ -67,7 +67,7 @@ function doneOf(event: JobEvent | undefined): ApprovalDone | undefined {
   return typeof data.version === 'number' ? { version: data.version, needsAnswers: data.needsAnswers === true } : undefined;
 }
 
-/** Words a failed job for the officer: the API's own words for a used-up budget, else the given wrapper. */
+/** Words a failed job for the officer: the API client's plain line for a used-up usage limit, else the given wrapper. */
 function failureText(event: JobEvent | undefined, wrap: (message: string) => string): string | undefined {
   if (event?.type !== 'failed') return undefined;
   return event.kind === 'budget' ? event.message : wrap(event.message);

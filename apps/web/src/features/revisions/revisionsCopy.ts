@@ -1,6 +1,5 @@
 import type { ApprovalStage } from '@domain/revisions';
 import type { IssueVerdict, VerdictBasis } from '@civic/core';
-import { usesAiLine } from '@constants/copy';
 
 // Feature-local UI copy for the batch remediation loop: Step 5's review of proposed amendments, the automatic
 // verification between Steps 5 and 6, and Step 6's executive scorecard. Plain English, sentence case.
@@ -46,11 +45,10 @@ export const reviewWords = {
   approve: (to: number) => `Approve Version ${to} & retest`,
   includedLine: (included: number, total: number) => `${included} of ${total} ${total === 1 ? 'amendment' : 'amendments'} included`,
   approveNote: 'Saves a new version and checks it automatically against your original assessment. Earlier versions stay as they are.',
-  approveUsesAi: usesAiLine('Reading the amended clauses'),
   noneIncluded: 'Include at least one amendment to approve.',
   statusLine: (version: number) => `Reviewing the draft of version ${version}`,
   fixOpen: (count: number) => `Fix all open issues (${count})`,
-  backToIssues: 'Back to issues',
+  backToIssues: 'Back to Issues',
   aiLabel: 'Suggested by AI. Not approved yet.',
 } as const;
 
@@ -59,11 +57,7 @@ export const draftWords = {
   emptyTitle: 'No amendments proposed yet',
   emptyBody: 'Fix every open issue now, or look at them on Issues first.',
   openIssues: 'Open Issues',
-  /** After a fix has been retested, the fix loop goes on to Report instead of round again. */
-  retestedBody: 'This version has been retested. Write up the results on Report.',
-  goToReport: 'Go to Report',
   drafting: 'Drafting coordinated amendments',
-  draftingBadge: 'One AI call',
   draftingStatus: (count: number) => `Grouping ${plural(count, 'issue', 'issues')} by clause and drafting one amendment per clause.`,
   stepGroup: 'Group the issues by clause',
   stepDraft: 'Draft one amendment per clause',
@@ -76,7 +70,6 @@ export const draftWords = {
 export const verifyWords = {
   title: (version: number) => `Verifying Version ${version}`,
   status: 'Comparing the revised policy against your original assessment',
-  badge: 'No extra AI calls to retest',
   stages: {
     save: 'Save revised policy version',
     validate: 'Validate amended policy rules',
@@ -119,6 +112,19 @@ export const resultsWords = {
   },
   headlinePartial: (fixed: number, targeted: number) => `${fixed} of ${targeted} targeted issues fixed`,
   headlineNone: (version: number) => `Version ${version} did not fix the targeted issues`,
+  /** The headline when the barrier count rose: it leads, so a partial fix never reads as good news. */
+  headlineMoreHouseholds: (count: number, version: number) => `An estimated ${plural(count, 'more household faces', 'more households face')} a barrier than in version ${version}`,
+  headlineMoreScenarios: (count: number, version: number) => `${plural(count, 'more test citizen faces', 'more test citizens face')} a barrier than in version ${version}`,
+  headlineFewerHouseholds: (count: number, version: number) => `An estimated ${plural(count, 'fewer household faces', 'fewer households face')} a barrier than in version ${version}`,
+  headlineFewerScenarios: (count: number, version: number) => `${plural(count, 'fewer test citizen faces', 'fewer test citizens face')} a barrier than in version ${version}`,
+  /** What the version fixed, as a sentence under a barrier-led headline. */
+  fixedSentence: (version: number, fixed: number, targeted: number) => {
+    if (targeted === 0) return '';
+    if (fixed === 0) return `Version ${version} did not fix the ${targeted === 1 ? 'issue' : 'issues'} it set out to fix.`;
+    if (fixed === targeted) return targeted === 1 ? `Version ${version} fixed the issue it set out to fix.` : `Version ${version} fixed all ${targeted} issues it set out to fix.`;
+    return `Version ${version} fixed ${fixed} of the ${targeted} issues it set out to fix.`;
+  },
+  fewerEligible: (count: number) => `An estimated ${plural(count, 'fewer household', 'fewer households')} can claim.`,
   noRegressions: 'No regressions detected in evaluated scenarios.',
   worseIssues: (ids: readonly string[]) => (ids.length <= 3 ? `${joinNames(ids)} got worse.` : `${ids.length} issues got worse.`),
   /** How the modelled households got worse, as a clause: "an estimated 279,489 more households now face a barrier". */
@@ -134,14 +140,17 @@ export const resultsWords = {
   regressions: (count: number) => `${plural(count, 'regression', 'regressions')} detected. Review ${count === 1 ? 'it' : 'them'} below.`,
   impactTitle: 'Estimated households facing barriers',
   citizensTitle: 'Evaluated citizen scenarios facing barriers',
-  before: (version: number) => `Before · Version ${version}`,
-  after: (version: number) => `After · Version ${version}`,
+  before: (version: number) => (version === 1 ? 'Before · Version 1, as uploaded' : `Before · Version ${version}`),
+  after: (version: number) => `After · Version ${version}, amended`,
+  openLaterDraft: (later: number) => `Open version ${later}`,
   ofModelled: (pct: number) => `${pct.toLocaleString('en-GB', { maximumFractionDigits: 1 })}% of modelled households`,
   ofScenarios: (total: number) => `of ${plural(total, 'evaluated scenario', 'evaluated scenarios')}`,
   fewer: (count: number, pct: number | null) =>
     `${plural(count, 'fewer household is', 'fewer households are')} estimated to face a barrier${pct === null ? '' : ` (${pct.toLocaleString('en-GB', { maximumFractionDigits: 1 })}% reduction)`}.`,
   more: (count: number) => `${plural(count, 'more household is', 'more households are')} estimated to face a barrier.`,
   same: 'The estimated number of households facing a barrier did not change.',
+  /** Under a headline that already says how many fewer: "A 75% reduction from version 1." */
+  reduction: (pct: number, version: number) => `A ${pct.toLocaleString('en-GB', { maximumFractionDigits: 1 })}% reduction from version ${version}.`,
   fewerScenarios: (count: number) => `${plural(count, 'fewer scenario faces', 'fewer scenarios face')} a barrier.`,
   moreScenarios: (count: number) => `${plural(count, 'more scenario faces', 'more scenarios face')} a barrier.`,
   sameScenarios: 'The same number of scenarios face a barrier.',
@@ -149,10 +158,18 @@ export const resultsWords = {
     `Modelled estimate, not a count: if the 10,000 synthetic OpenDOSM profiles reflect the ${plural(households, 'household', 'households')} in the states you chose, this is how many would face a barrier. Both versions use the same profiles and weights.`,
   scenarioNote: 'The same test citizens, replayed on both versions. Population estimates are not available for this retest.',
   resolutionTitle: 'Issue resolution',
-  resolved: 'Fixed',
-  remaining: 'Remaining',
+  /** Under the section title: how many issues the table lists, and how many of them the version set out to fix. */
+  resolutionLead: (total: number, version: number, targeted: number) => {
+    const all = `${plural(total, 'issue', 'issues')} after version ${version}.`;
+    if (targeted === 0) return all;
+    if (targeted === total) return `${all} Version ${version} set out to fix all of them.`;
+    return `${all} Version ${version} set out to fix ${targeted} of them, marked Targeted.`;
+  },
+  resolved: 'Issues fixed',
+  remaining: 'Issues still open',
   newIssues: 'New issues',
-  regressionsDetected: 'Regressions detected',
+  regressionsDetected: 'Regressions',
+  targeted: 'Targeted',
   issueColumn: 'Issue',
   statusColumn: 'Status',
   evidenceColumn: 'Evidence',
@@ -161,15 +178,66 @@ export const resultsWords = {
   regressionNone: 'Nobody who could claim before loses the claim in this version.',
   regressionLead: (count: number) =>
     `${plural(count, 'test citizen who could claim before can', 'test citizens who could claim before can')} no longer claim. Decide whether each change is intended.`,
-  generateReport: 'Generate report',
+  /** The action bar's status, counted the way Issues counts its Open view: "7 open issues". */
+  openLine: (count: number) => (count === 0 ? 'No open issues' : `${plural(count, 'open issue', 'open issues')}`),
+  backToIssues: 'Back to Issues',
+  why: 'Why',
   detailsTitle: 'Details',
   changesTitle: 'Clause changes',
   transitionsTitle: 'How each test citizen moved',
   methodologyTitle: 'Methodology',
   methodology: [
-    'The retest replays every test citizen from the original assessment, including later test rounds, on both versions with the rules engine. It makes no AI calls.',
+    'The retest replays every test citizen from the original assessment, including later test rounds, on both versions with the rules engine, so the same wording always gives the same result.',
     'Population estimates use the same 10,000 synthetic OpenDOSM profiles, seed and household weights for every version, so a difference comes from the amendment, not from sampling.',
     'Each issue\'s status comes from the evidence: Fixed when its barrier no longer occurs, Open when it persists, Reopened when a fixed barrier returns, New when first found, Regression when someone who could claim before now hits it, and Unverified when the rules cannot decide.',
   ],
   rationale: (ids: readonly string[]) => `Addresses ${joinNames(ids)}`,
+} as const;
+
+/** The inline clause diff on Refine and Results: its tab and the key to its marks. */
+export const diffResultsWords = {
+  tab: (clauseId: string, page: number | undefined, from: number, to: number) =>
+    [`Clause ${clauseId}`, page === undefined ? '' : `page ${page}`, `version ${from} to ${to}`].filter(Boolean).join(' · '),
+  legendRemoved: 'Struck through',
+  legendFrom: (version: number) => `: removed from version ${version}`,
+  legendAdded: 'Underlined',
+  legendIn: (version: number) => `: added in version ${version}`,
+} as const;
+
+/** The counts on the "How each test citizen moved" tab, worded apart from the issue counts above them. */
+export const movedWords = {
+  label: 'How the test citizens moved',
+  canClaimNow: 'Can claim now',
+  stillBlocked: 'Still blocked',
+  regressions: 'Regressions',
+  newIssues: 'New issues',
+} as const;
+
+/** The warning over the regressions: who can no longer claim, naming at most three. */
+export function lostClaimTitle(names: readonly string[]): string {
+  if (names.length <= 3) return `${joinNames(names)} can no longer claim.`;
+  return `${names.slice(0, 3).join(', ')} and ${plural(names.length - 3, 'other test citizen', 'other test citizens')} can no longer claim.`;
+}
+
+/** Results before its version is retested. */
+export const pendingWords = {
+  body: 'A retest replays the same test citizens on the new wording.',
+} as const;
+
+/** Refine (step 5): the retested state, the per-issue editor's action bar and its expected effect. */
+export const refineStepWords = {
+  retestedTitle: (version: number) => `Version ${version} is retested`,
+  retestedBody: (clauseIds: readonly string[], version: number) =>
+    `${clauseIds.length === 1 ? 'Clause' : 'Clauses'} ${joinNames(clauseIds)} changed in version ${version}. See what the change fixed on Results, then write it up on Report.`,
+  retestedNoClauses: (version: number) => `See what version ${version} fixed on Results, then write it up on Report.`,
+  changedTitle: (version: number) => `What version ${version} changed`,
+  seeResults: 'See results',
+  changeYourself: 'Change a clause yourself',
+  /** In place of an expected effect when no suggestion gave one: what the retest will look at for this citizen. */
+  retestChecks: 'The retest checks',
+  getsPast: (name: string, clauseId: string) => `whether ${name} gets past clause ${clauseId}.`,
+  /** Above the confirmed wording in a draft card, which marks the officer's change as they type. */
+  wordingOf: (version: number, changed: boolean) => (changed ? `Version ${version}, your change marked` : `Version ${version}`),
+  /** Above a suggestion, marked against the confirmed wording it would replace. */
+  suggestedMarked: (version: number) => `Suggested wording, changes from version ${version} marked`,
 } as const;

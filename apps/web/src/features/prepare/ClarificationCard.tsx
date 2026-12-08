@@ -64,7 +64,7 @@ export function ClarificationCard({ ref, ...props }: ClarificationCardProps) {
           <span className="inline-flex h-6 items-center rounded-tag border border-quote-frame bg-clause-tab px-2 text-caption font-semibold whitespace-nowrap text-ink">
             {prepareWords.clauseBadge(question.clauseId, clause?.page ?? 1)}
           </span>
-          {clause?.heading && <span className="text-meta text-ink-muted">{clause.heading}</span>}
+          {clause?.heading && <span className="line-clamp-2 text-meta text-ink-muted">{clause.heading}</span>}
         </div>
         <h3 id={headingId} className="max-w-[62ch] text-section text-ink">
           {question.text}

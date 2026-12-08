@@ -2,7 +2,7 @@ import { hostedWorkspace } from '@services/auth';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { jobWords } from '@constants/copy';
 import type { JobEvent, JobStatus } from '@domain/jobs';
-import { eventsUrl, parseJobEvent, pollJob } from '@services/jobApi';
+import { eventsUrl, parseJobEvent, plainJobEvent, pollJob } from '@services/jobApi';
 
 // Follows one background job over server-sent events. The API replays a job's whole history to every new connection
 // and ends the stream after done or failed, so the hook closes it then, and starts the list again on a reconnect.
@@ -78,7 +78,7 @@ function pollEvents(jobId: string, setFeed: Dispatch<SetStateAction<Feed | null>
     if (stopped) return;
     if (result.ok) {
       failures = 0;
-      const events = result.data.events;
+      const events = result.data.events.map(plainJobEvent);
       setFeed({ jobId, events });
       if (events.length && events.at(-1)?.type !== 'progress') return;
     } else if (++failures >= MAX_FAILED_TRIES) {

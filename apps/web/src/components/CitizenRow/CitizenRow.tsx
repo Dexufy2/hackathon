@@ -4,6 +4,7 @@ import type { Citizen, FactKey, Outcome } from '@civic/core';
 import { householdTypeWords, outcomeChangeWords, stateNames } from '@constants/copy';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 
 // One test citizen on one line: the name, a muted home line (ID, age, household, state) and their outcome tag, or
 // "before → after" when a retest changed it. As a button it opens the citizen, as the witness rows on Issues do;
@@ -82,7 +83,7 @@ function HomeLine({ citizen }: { citizen: Citizen }) {
       {age !== undefined && (
         <>
           {' · '}
-          <span className="font-num tabular-nums">{String(age)}</span>
+          <span className={figureTextClass}>{String(age)}</span>
         </>
       )}
       {words.map((word) => ` · ${word}`).join('')}

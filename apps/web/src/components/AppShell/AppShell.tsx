@@ -8,7 +8,8 @@ import { cn } from '@utils/cn';
 
 // The frame every screen sits in: a sticky blue rail (workspace navigation or the seven steps) on desktop (or compact top band on narrower viewports),
 // a sticky context bar with the screen title and policy status, and a natural-scrolling workspace container.
-// Pure presentation: everything it shows arrives as props.
+// Pure presentation: everything it shows arrives as props. On a short window the policy check's rail (the one holding the
+// step rail) closes its gaps a little so Sign out stays in view; the Dashboard and How it works rails never change.
 
 export interface PolicyPill { number: number; confirmed: boolean }
 /** Who is signed in on the hosted site; the local app has no sign-in, so its rail has no account card. */
@@ -49,7 +50,7 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
     <div className="flex min-h-dvh flex-col bg-paper rail:flex-row">
       <aside
         data-surface="rail"
-        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:pt-5 rail:pb-6"
+        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:pt-5 rail:pb-6 rail:[@media(max-height:54rem)]:has-[[data-step-rail]]:gap-4"
       >
         <RailBands />
         {/* On the desktop rail the header ends exactly where the top bar does, so their two dividers run as one line. */}
@@ -136,7 +137,7 @@ function AccountCard({ account }: { account: RailAccount }) {
       <button
         type="button"
         onClick={account.onSignOut}
-        className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border border-white/35 px-3 text-table font-semibold text-white transition-colors hover:border-white hover:bg-white hover:text-signboard rail:mt-3 rail:w-full"
+        className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border border-white/35 px-3 text-table font-semibold text-white transition-[color,background-color,border-color] hover:border-white hover:bg-white hover:text-signboard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rail-focus rail:mt-3 rail:w-full"
       >
         <LogOut aria-hidden="true" className="size-4" strokeWidth={2.25} />
         {shellWords.signOut}
@@ -160,11 +161,12 @@ function StatusDot({ ok }: { ok: boolean }) {
   return <span aria-hidden="true" className={cn('-mr-0.5 size-2 shrink-0 rounded-full', ok ? 'bg-can' : 'bg-side-effect')} />;
 }
 
-/** Names the policy version the project is on, as in "Policy version 2" or "Policy version 1, not confirmed". */
+/** Names the newest policy version, as in "Latest version 2" or "Latest version 1, not confirmed", and says on hover
+ * that a step may be showing an earlier one. */
 function policyText(policy: PolicyPill | null): ReactNode {
   if (!policy) return shellWords.noPolicyYet;
   return (
-    <span>
+    <span title={shellWords.policyVersionHint}>
       {shellWords.policyVersion} <strong className="font-semibold text-ink">{policy.number}</strong>
       {!policy.confirmed && `, ${shellWords.notConfirmed}`}
     </span>

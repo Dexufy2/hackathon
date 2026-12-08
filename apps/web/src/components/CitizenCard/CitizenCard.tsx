@@ -7,7 +7,8 @@ import { factValueText } from './factValueText';
 import { JourneyStepItem, type ClauseSource } from './JourneyStepItem';
 
 // One test citizen: who they are (facts with source tags and the code's labels) beside the route they took through
-// one policy version. Stacked when its container is narrower than 560 px, two columns from 560 px.
+// one policy version. Stacked when its container is narrower than 560 px, two columns from 560 px. Neither column can
+// grow past the card: a long unbroken word, such as a URL in a quoted clause, wraps instead of pushing the page sideways.
 
 export type { ClauseSource } from './JourneyStepItem';
 
@@ -31,9 +32,9 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
     simulation && (simulation.practicalBarriers.length > 0 || (simulation.unclearClauseNote && simulation.unclearClauseNote.trim().length > 0)),
   );
   return (
-    <article aria-labelledby={nameId} className={['@container', className].filter(Boolean).join(' ')}>
-      <div className="grid gap-5 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-8">
-        <section>
+    <article aria-labelledby={nameId} className={['@container min-w-0 [overflow-wrap:anywhere]', className].filter(Boolean).join(' ')}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-8">
+        <section className="min-w-0">
           <h3 id={nameId} className="text-title text-ink">
             {citizen.name} <span className="font-num text-meta font-normal text-ink-muted tabular-nums">{citizen.id}</span>
           </h3>
@@ -64,7 +65,7 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
             </div>
           )}
         </section>
-        <section>
+        <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 id={journeyId} className="text-table font-semibold text-ink">{`${words.journeyInVersion} ${journey.version}`}</h4>
             <OutcomeTag outcome={journey.outcome} />

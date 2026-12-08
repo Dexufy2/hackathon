@@ -43,13 +43,13 @@ describe('resultsFacts', () => {
   it('headlines every critical issue resolved with no regressions as a success', () => {
     const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'fixed'), outcome('CZ-003', 'open', 'medium')];
     const headline = headlineOf(project(), result({ issueOutcomes: outcomes }), outcomes, { resolved: 2, remaining: 1, newIssues: 0, regressions: 0, worseIssueIds: [], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: false, remainingBySeverity: { critical: 0, medium: 1, low: 0 } });
-    expect(headline).toEqual({ title: 'Both critical issues fixed', detail: 'No regressions detected in evaluated scenarios.', tone: 'success' });
+    expect(headline).toEqual({ title: 'Both critical issues fixed', detail: 'No regressions detected in evaluated scenarios.', tone: 'better', barrierLed: false, regressions: undefined });
   });
 
-  it('headlines a partial fix and a regression as a warning', () => {
+  it('headlines a partial fix with the regressions on their own line, as mixed', () => {
     const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
     const headline = headlineOf(project(), result(), outcomes, { resolved: 1, remaining: 1, newIssues: 0, regressions: 2, worseIssueIds: [], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: true, remainingBySeverity: { critical: 1, medium: 0, low: 0 } });
-    expect(headline).toEqual({ title: '1 of 2 targeted issues fixed', detail: '2 regressions detected. Review them below.', tone: 'warning' });
+    expect(headline).toEqual({ title: '1 of 2 targeted issues fixed', detail: '', regressions: '2 regressions detected. Review them below.', tone: 'mixed', barrierLed: false });
   });
 
   it('never says no regressions when an open issue got worse: the SKAS run, CZ-002 from 5 to 9 test citizens', () => {
@@ -59,18 +59,41 @@ describe('resultsFacts', () => {
     expect(card.summary).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-002'], gotWorse: true });
     expect(card.headline.detail).toBe('CZ-002 got worse.');
     expect(card.headline.detail).not.toMatch(/No regressions/);
-    expect(card.headline.tone).toBe('warning');
+    expect(card.headline.tone).toBe('mixed');
   });
 
   it('never says no regressions when only the modelled households got worse: STR & SARA, Unclear to Blocked', () => {
     const { issueOutcomes, impactDelta } = strSara.retestV2;
     const steady = issueOutcomes.map((o) => ({ ...o, witnessesAfter: Math.min(o.witnessesAfter, o.witnessesBefore) }));
     const card = scorecardOf(project(), result({ issueOutcomes: steady, impactDelta }));
-    expect(card.headline.detail).toBe('No test citizen lost their claim, but an estimated 279,489 more households now face a barrier.');
-    expect(card.headline.tone).toBe('warning');
+    // More households face a barrier, so that leads the headline in the warning tone, with the fix count under it.
+    expect(card.headline).toMatchObject({ title: 'An estimated 279,489 more households face a barrier than in version 1', tone: 'worse', barrierLed: true });
+    expect(card.headline.detail).toBe('Version 2 fixed 1 of the 2 issues it set out to fix.');
     const full = scorecardOf(project(), result({ issueOutcomes, impactDelta }));
-    expect(full.headline.detail).toBe('CZ-002 got worse. An estimated 279,489 more households now face a barrier.');
+    expect(full.headline.detail).toBe('Version 2 fixed 1 of the 2 issues it set out to fix. CZ-002 got worse.');
     for (const detail of [card.headline.detail, full.headline.detail]) expect(detail).not.toMatch(/No regressions/);
+  });
+
+  it('leads with the rise and warns when more households face a barrier, even with most targeted issues fixed', () => {
+    const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
+    const summary = { resolved: 1, remaining: 1, newIssues: 0, regressions: 46, worseIssueIds: ['CZ-002'], moreBlockedHouseholds: 658271, fewerEligibleHouseholds: 1367032, gotWorse: true, remainingBySeverity: { critical: 1, medium: 0, low: 0 } };
+    const barriers = { kind: 'modelled' as const, comparison: { before: { version: 1, households: 60017, pctOfModelled: 4 }, after: { version: 2, households: 718288, pctOfModelled: 48.2 }, modelledHouseholds: 1489300, fewerHouseholds: -658271, reductionPct: -1096.8 } };
+    expect(headlineOf(project(), result(), outcomes, summary, barriers)).toEqual({
+      title: 'An estimated 658,271 more households face a barrier than in version 1',
+      detail: 'Version 2 fixed 1 of the 2 issues it set out to fix. CZ-002 got worse. An estimated 1,367,032 fewer households can claim.',
+      regressions: '46 regressions detected. Review them below.',
+      tone: 'worse',
+      barrierLed: true,
+    });
+  });
+
+  it('uses the positive tone when fewer households face a barrier, and still shows the regression', () => {
+    const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
+    const summary = { resolved: 1, remaining: 1, newIssues: 0, regressions: 1, worseIssueIds: [], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: true, remainingBySeverity: { critical: 1, medium: 0, low: 0 } };
+    const barriers = { kind: 'modelled' as const, comparison: { before: { version: 1, households: 25464, pctOfModelled: 3.9 }, after: { version: 2, households: 0, pctOfModelled: 0 }, modelledHouseholds: 656300, fewerHouseholds: 25464, reductionPct: 100 } };
+    expect(headlineOf(project(), result(), outcomes, summary, barriers)).toEqual({
+      title: '1 of 2 targeted issues fixed', detail: '', regressions: '1 regression detected. Review it below.', tone: 'better', barrierLed: false,
+    });
   });
 
   it('works verdicts out from the transitions for a retest saved before verdicts existed', () => {

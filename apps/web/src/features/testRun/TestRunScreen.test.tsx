@@ -164,9 +164,15 @@ describe('TestRunScreen while a simulation runs', () => {
 describe('TestRunScreen once the simulation has finished', () => {
   it('leads with the executive summary and the critical findings, then opens on the Overview tab', () => {
     const people = citizens();
-    renderScreen({ issues: [issueOf('CZ-001', [people[0]!.id]), issueOf('CZ-002', [], 'judgement')], run: runOf(people, { populationImpact: IMPACT }), onSeeIssues: vi.fn() });
-    expect(screen.getByRole('heading', { level: 2, name: '1 potential issue identified' })).toBeInTheDocument();
-    expect(screen.getByText('1 critical finding requires attention.')).toBeInTheDocument();
+    // Counted as every step counts them: the issues version 1's test saw, including one a later version has fixed,
+    // and not one that only version 2's retest found.
+    const fixedLater: Issue = { ...issueOf('CZ-003', []), status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] };
+    const foundLater: Issue = { ...issueOf('CZ-004', []), firstSeenVersion: 2, history: [{ version: 2, status: 'new' }] };
+    const issues = [issueOf('CZ-001', [people[0]!.id]), issueOf('CZ-002', [], 'judgement'), fixedLater, foundLater];
+    renderScreen({ issues, run: runOf(people, { populationImpact: IMPACT }), onSeeIssues: vi.fn() });
+    expect(screen.getByRole('heading', { level: 2, name: '3 potential issues found in version 1' })).toBeInTheDocument();
+    expect(screen.getByText('3 critical findings require attention.')).toBeInTheDocument();
+    expect(screen.getByText('1 fixed since in a later version.')).toBeInTheDocument();
     expect(screen.getByText('Simulation completed')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab')).toHaveLength(5);
@@ -199,7 +205,9 @@ describe('TestRunScreen once the simulation has finished', () => {
 
   it('counts coverage against testable scenarios only and discloses what was not modelled', () => {
     renderScreen();
-    expect(screen.getByText('12 of 15 testable scenarios tested')).toBeInTheDocument();
+    // Tested counts every scenario with a citizen; those whose citizens all came out Unclear are named, so this agrees
+    // with the Scenario coverage tab's 'Tested, clear outcome' figure.
+    expect(screen.getByText('12 of 15 testable scenarios tested, 1 with only Unclear outcomes')).toBeInTheDocument();
     expect(screen.getByText('5 scenarios cannot be measured with the available data')).toBeInTheDocument();
     expect(screen.getByText(/Clause 2: Recipients must be citizens living in the state\./)).toBeInTheDocument();
     expect(screen.queryByText(/Citizenship and place of residence cannot be written as checkable rules/)).not.toBeInTheDocument();
@@ -291,7 +299,8 @@ describe('TestRunScreen once the simulation has finished', () => {
     const onResume = vi.fn();
     const run = runOf(citizens(), { status: 'incomplete', rounds: 1, stoppedRound: 2, stopReason: 'Cost limit reached' });
     renderScreen({ run, events: [], onResume });
-    expect(screen.getByRole('alert')).toHaveTextContent('The AI budget limit was reached before the simulation finished.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The simulation stopped before it finished.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/budget|cost limit|AI/i);
     expect(screen.getByText(/Results from 1 completed round are kept below/)).toBeInTheDocument();
     expect(screen.getByText('Partially completed')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));

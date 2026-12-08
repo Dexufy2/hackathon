@@ -2,11 +2,16 @@ import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { outcomeIcons } from '@components/OutcomeTag/outcomeIcons';
 import { outcomeWords } from '@constants/copy';
 import { outcomeTones, statusClassNames } from '@constants/theme';
+import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import type { ReportTable } from '@domain/reports';
-import { outcomeOfWord } from './reportFormat';
+import { outcomeOfWord, readableCell } from './reportFormat';
 
 // One report table, drawn as the API gave it: its column names and rows of text. A cell or column name that is exactly
-// an outcome word also gets that outcome's sign, so the status reads by shape as well as word, on screen and in print.
+// an outcome word shows the app's word for it with that outcome's sign, so the status reads by shape as well as word,
+// on screen and in print. A short cell, such as "CZ-002", "Clause 4" or "Critical", never breaks across lines; the
+// longer text columns take the narrowing instead. A cell that is only figures, such as "11" or "9, 10", is set as
+// figures are on every step, without the slashed zero.
 
 interface ReportTableViewProps {
   table: ReportTable;
@@ -32,7 +37,10 @@ export function ReportTableView({ table, labelledBy }: ReportTableViewProps) {
           {table.rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="border-b border-hairline last:border-b-0">
               {row.map((cell, cellIndex) => (
-                <td key={cellIndex} className="px-2.5 py-2 align-top text-ink">
+                <td
+                  key={cellIndex}
+                  className={cn('px-2.5 py-2 align-top text-ink', isShortCell(cell) && 'whitespace-nowrap', isFigureCell(cell) && figureTextClass)}
+                >
                   <CellText text={cell} />
                 </td>
               ))}
@@ -57,8 +65,20 @@ function ColumnName({ text }: { text: string }) {
   );
 }
 
-/** Writes a cell's text, or its outcome tag (sign plus word) when the cell is exactly an outcome word. */
+/** Writes a cell's text in the app's words, or its outcome tag (sign plus word) when the cell is exactly an outcome word. */
 function CellText({ text }: { text: string }) {
   const outcome = outcomeOfWord(text);
-  return outcome ? <OutcomeTag outcome={outcome} /> : text;
+  return outcome ? <OutcomeTag outcome={outcome} /> : readableCell(text);
+}
+
+/** Says whether a cell is a short label that reads wrongly split, such as an ID, "Clause 4" or a count: two words or
+ * fewer and at most 16 characters. */
+function isShortCell(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length <= 16 && trimmed.split(/\s+/).length <= 2;
+}
+
+/** Says whether a cell holds only figures, such as "11", "15.4%" or "9, 10". */
+function isFigureCell(text: string): boolean {
+  return /^\d[\d.,%\s]*$/.test(text.trim());
 }

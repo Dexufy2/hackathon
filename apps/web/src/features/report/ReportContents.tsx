@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Pencil } from 'lucide-react';
 import { reportWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import { jumpToSection, type NumberedSection } from './reportFormat';
 import { useActiveSection } from './useActiveSection';
 
@@ -46,7 +47,7 @@ export function ReportContents({ sections }: ReportContentsProps) {
                   )}
                 >
                   {/* Spaces keep the spoken name "1 Summary Written by AI"; flex gap supplies visual spacing. */}
-                  <span className={cn('w-4 flex-none font-num text-caption tabular-nums', isActive ? 'text-signboard' : 'text-ink-muted')}>
+                  <span className={cn('w-4 flex-none text-caption', figureTextClass, isActive ? 'text-signboard' : 'text-ink-muted')}>
                     {number}
                   </span>{' '}
                   <span className="min-w-0 flex-1 truncate split:whitespace-normal">{section.title}</span>

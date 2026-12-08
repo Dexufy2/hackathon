@@ -8,11 +8,15 @@ import { Button } from '@components/ui/button';
 import { issuesWords, refineWords, words } from '@constants/copy';
 import type { Witness } from '@domain/issues';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
+import { refineStepWords } from './revisionsCopy';
 import { useRevealMotion } from './useRefineMotion';
 
 // Refine's reference panel, "Who this change is for": flows naturally with zero nested scrollbars. Uses a compact
 // switcher (pills up to 5 citizens, or a clean dropdown + Prev/Next arrows for 6+), surfaces the selected citizen's
-// exact blocking reason and expected effect up front, and renders the full CitizenCard unclipped below.
+// exact blocking reason up front, and renders the full CitizenCard unclipped below. Above them, the expected effect
+// from the suggestion taken; without one, what the retest checks for the citizen blocked at this issue's clause, and
+// nothing at all when neither is known, never an empty box.
 
 const COMPACT_PILL_LIMIT = 5;
 
@@ -20,7 +24,7 @@ interface RefineWhoProps {
   issue: Issue;
   witnesses: Witness[];
   clauseText: (clauseId: ClauseId) => ClauseSource | undefined;
-  /** The used suggestion's expected effect; left out, the retest will show it. */
+  /** The used suggestion's expected effect; left out, the box says what the retest checks, or isn't shown. */
   expectedEffect?: string;
 }
 
@@ -80,10 +84,19 @@ export function RefineWho({ issue, witnesses, clauseText, expectedEffect }: Refi
       }
     >
       <div ref={cardSlotRef} className="grid gap-4">
-        <div className="rounded-control border border-hairline bg-subtle/70 px-3.5 py-2.5 text-meta text-ink">
-          <span className="font-semibold">{`${refineWords.expectedEffect}: `}</span>
-          <span className="text-ink-muted">{expectedEffect ?? refineWords.willShow}</span>
-        </div>
+        {expectedEffect ? (
+          <p className="rounded-control border border-hairline bg-subtle/70 px-3.5 py-2.5 text-meta text-ink">
+            <span className="font-semibold">{`${refineWords.expectedEffect}: `}</span>
+            <span className="text-ink-muted">{expectedEffect}</span>
+          </p>
+        ) : (
+          open && blocked?.clauseId === issue.clauseId && (
+            <p className="rounded-control border border-hairline bg-subtle/70 px-3.5 py-2.5 text-meta text-ink">
+              <span className="font-semibold">{`${refineStepWords.retestChecks} `}</span>
+              <span className="text-ink-muted">{refineStepWords.getsPast(open.citizen.name, issue.clauseId)}</span>
+            </p>
+          )
+        )}
 
         {open ? (
           <>
@@ -120,7 +133,7 @@ function CitizenPager({ index, total, onPrev, onNext }: CitizenPagerProps) {
       <Button type="button" variant="outline" size="icon-xs" aria-label="Previous affected citizen" onClick={onPrev}>
         <ChevronLeft aria-hidden="true" className="size-3.5" />
       </Button>
-      <span className="min-w-[3.25rem] text-center font-num text-caption font-semibold tabular-nums text-ink-muted">
+      <span className={cn(figureTextClass, 'min-w-[3.25rem] text-center text-caption font-semibold text-ink-muted')}>
         {`${index + 1} / ${total}`}
       </span>
       <Button type="button" variant="outline" size="icon-xs" aria-label="Next affected citizen" onClick={onNext}>
