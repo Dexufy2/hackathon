@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { splitClauses } from './clauseSplitter.js';
+import { skasRun } from './skasRunFixture.js';
 
 describe('splitClauses', () => {
   it('splits numbered clauses and keeps page numbers', () => {
@@ -123,5 +124,46 @@ describe('splitClauses', () => {
     const pages = ['Bahagian ini menerangkan skop dasar.\n\nPart of the aid is paid monthly.'];
     const clauses = splitClauses(pages);
     expect(clauses.map(c => c.id)).toEqual(['P1', 'P2']);
+  });
+});
+
+describe('splitClauses on the SKAS sample run', () => {
+  const clauses = splitClauses(skasRun.pages);
+
+  it('keeps the five clauses and their pages', () => {
+    expect(clauses.map(c => [c.id, c.page])).toEqual([['1', 1], ['2', 2], ['3', 2], ['4', 3], ['5', 3]]);
+  });
+
+  it('leaves the page footers out of every clause', () => {
+    expect(clauses.filter(c => /Page \d+ of 3/.test(c.text)).map(c => c.id)).toEqual([]);
+    expect(clauses[0]?.text.endsWith('premises within Sarawak [1].')).toBe(true);
+  });
+
+  it('leaves the references list out of the last clause', () => {
+    const last = clauses.at(-1)?.text ?? '';
+    expect(last.endsWith('are ineligible to claim benefits under this policy.')).toBe(true);
+    expect(last).not.toMatch(/REFERENCES|ukas\.sarawak|Official Portal/);
+  });
+
+  it('reads the same clause words as the run, without the footer and references', () => {
+    const stored = skasRun.clausesV1.find(c => c.id === '4')?.text;
+    expect(clauses.find(c => c.id === '4')?.text).toBe(stored);
+  });
+});
+
+describe('page footers and back matter', () => {
+  it('drops Malay footers and a bare page number, but keeps body text that ends with a page', () => {
+    const pages = ['1. Tujuan\nBantuan tunai.\nHalaman 1 daripada 2', '2. Syarat\nSee the form on page 4\nPage 2'];
+    expect(splitClauses(pages).map(c => c.text)).toEqual(['1. Tujuan\nBantuan tunai.', '2. Syarat\nSee the form on page 4']);
+  });
+
+  it('drops a Rujukan list, then keeps an appendix that follows it', () => {
+    const pages = ['1. Tujuan\nBantuan tunai.\nRujukan:\n1. Laman rasmi.\n2. Garis panduan.', 'Lampiran A\nBorang permohonan.'];
+    expect(splitClauses(pages).map(c => [c.id, c.text])).toEqual([['1', '1. Tujuan\nBantuan tunai.'], ['Lampiran A', 'Lampiran A\nBorang permohonan.']]);
+  });
+
+  it('never treats a references heading inside a sentence as back matter', () => {
+    const pages = ['1. Purpose\nReferences to the STR list mean the 2026 list.\n2. Who qualifies'];
+    expect(splitClauses(pages).map(c => c.id)).toEqual(['1', '2']);
   });
 });

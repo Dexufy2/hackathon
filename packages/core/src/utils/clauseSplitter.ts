@@ -17,6 +17,13 @@ const STRUCTURAL_START =
 
 const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/;
 
+// A page footer, such as "Sarawak Basic Necessities Contribution Policy (SKAS) Page 3 of 3", "Halaman 2 daripada 5" or a
+// bare "Page 4". A line that only ends "page 3" is body text, so the count needs "of" unless the line is the page number.
+const PAGE_OF_COUNT = /\b(?:page|halaman|muka surat)\s+\d+\s+(?:of|daripada|dari)\s+\d+$/i;
+const PAGE_ONLY = /^(?:page|halaman|muka surat)\s+\d+$/i;
+// A whole-line heading that starts the back matter: everything after it, up to an appendix or schedule, is not policy.
+const BACK_MATTER = /^(?:#{1,6}\s+)?(?:references|reference list|bibliography|sources|rujukan|senarai rujukan|bibliografi|sumber)\s*:?$/i;
+
 /** Strips optional leading Markdown heading hashes for marker matching. */
 function stripHeadingHashes(text: string): string {
   return text.replace(MARKDOWN_HEADING_PREFIX, '').trim();
@@ -66,6 +73,27 @@ function startsOrContinuesTable(line: Line, nextLine: Line | undefined, inTable:
   if (inTable && line.text.includes('|')) return true;
   if (nextLine && line.text.includes('|') && TABLE_SEPARATOR.test(nextLine.text)) return true;
   return false;
+}
+
+/** Tells whether a trimmed line is a page footer or a bare page number. */
+function isPageFooter(text: string): boolean {
+  return PAGE_OF_COUNT.test(text) || PAGE_ONLY.test(text);
+}
+
+/** Drops page footers and the back matter (a references list) from each page, keeping blank lines so paragraphs
+ * still split. An appendix or schedule after the back matter is policy again. */
+function withoutFurniture(pages: string[]): string[] {
+  let inBackMatter = false;
+  return pages.map(page => {
+    const kept: string[] = [];
+    for (const raw of page.split(/\r?\n/)) {
+      const text = raw.trim();
+      if (BACK_MATTER.test(text)) inBackMatter = true;
+      else if (inBackMatter && readStructuralStart(text)) inBackMatter = false;
+      if (!inBackMatter && !isPageFooter(text)) kept.push(raw);
+    }
+    return kept.join('\n');
+  });
 }
 
 /** Flattens pages into trimmed, non-empty lines that remember their 1-based page. */
@@ -226,8 +254,10 @@ function splitParagraphs(pages: string[]): Clause[] {
   return paragraphs.map((p, index) => ({ id: `P${index + 1}`, text: p.text, page: p.page }));
 }
 
-/** Turns PDF page text into numbered clauses, or paragraphs when nothing is numbered. */
+/** Turns PDF page text into numbered clauses, or paragraphs when nothing is numbered; page footers and the back matter
+ * are never part of a clause. */
 export function splitClauses(pages: string[]): Clause[] {
-  const numbered = splitNumbered(toLines(pages));
-  return numbered.length > 0 ? numbered : splitParagraphs(pages);
+  const policy = withoutFurniture(pages);
+  const numbered = splitNumbered(toLines(policy));
+  return numbered.length > 0 ? numbered : splitParagraphs(policy);
 }
