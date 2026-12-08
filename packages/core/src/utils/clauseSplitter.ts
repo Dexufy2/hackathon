@@ -17,7 +17,7 @@ const STRUCTURAL_START =
 
 const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/;
 
-// A page footer, such as "Sarawak Basic Necessities Contribution Policy (SKAS) Page 3 of 3", "Halaman 2 daripada 5" or a
+// A page footer, such as "<policy title> Page 3 of 3", "Halaman 2 daripada 5" or a
 // bare "Page 4". A line that only ends "page 3" is body text, so the count needs "of" unless the line is the page number.
 const PAGE_OF_COUNT = /\b(?:page|halaman|muka surat)\s+\d+\s+(?:of|daripada|dari)\s+\d+$/i;
 const PAGE_ONLY = /^(?:page|halaman|muka surat)\s+\d+$/i;

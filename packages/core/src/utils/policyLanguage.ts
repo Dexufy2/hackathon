@@ -1,8 +1,8 @@
 import type { Clause } from '../types/policy.js';
 
 // Tells which language a policy is written in, English or Bahasa Melayu, from its small common words: whichever
-// language's function words occur more often wins. Malay names inside an English policy (Sumbangan Keperluan Asas,
-// Anak Sarawak) carry none of these words, so they don't tip it. A tie, or a text with neither, reads as English.
+// language's function words occur more often wins. Malay names inside an English policy (a programme or agency name
+// in Malay) carry none of these words, so they don't tip it. A tie, or a text with neither, reads as English.
 
 export type PolicyLanguage = 'en' | 'ms';
 

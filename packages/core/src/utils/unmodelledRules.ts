@@ -1,9 +1,10 @@
 import type { ClauseReading, PolicyRule } from '../types/policy.js';
 import type { RuleOfKind } from './rulesEngine.js';
 
-// Requirements no rule field can check, such as a K-status MyKad or proof of STR registration. An eligibility rule
-// with no condition would cover everyone, so it can never decide an outcome: its requirement goes to its clause's
-// "not modelled" list, which the officer sees on Prepare, on the test run and in the report, and it is never tested.
+// Requirements no rule field can check, such as a special identity card status or proof of registration in another
+// scheme. An eligibility rule with no condition would cover everyone, so it can never decide an outcome: its
+// requirement goes to its clause's "not modelled" list, which the officer sees on Prepare, on the test run and in the
+// report, and it is never tested.
 
 type Eligibility = RuleOfKind<'eligibility'>;
 export interface ModelledRules { rules: PolicyRule[]; unmodelled: Eligibility[] }

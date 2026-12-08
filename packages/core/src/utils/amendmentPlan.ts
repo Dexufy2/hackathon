@@ -100,7 +100,7 @@ export function checkAmendmentPlan(model: PolicyModel, requestedIds: string[], r
   return ok({ amendments, unaddressedIssueIds: requestedIds.filter((id) => !addressed.has(id)) });
 }
 
-/** An agency, channel or place written as an acronym, such as "JKM", "BSN" or "LHDN". */
+/** An agency, channel or place written as an acronym: two to six capitals, such as a department's initials. */
 const ACRONYM = /\b[A-Z][A-Z0-9]{1,5}\b/g;
 
 /** Lists the acronyms new wording names that the policy text never names, such as an agency the policy doesn't use. */
