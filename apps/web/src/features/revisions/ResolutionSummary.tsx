@@ -7,7 +7,7 @@ import { usePaged } from '@hooks/usePaged';
 import { cn } from '@utils/cn';
 import { basisWords, resultsWords, verdictWords } from './revisionsCopy';
 
-// The second executive answer on Step 6: the four counts (Resolved, Remaining, New issues, Regressions detected), then
+// The second executive answer on Step 6: the four counts (Fixed, Remaining, New issues, Regressions detected), then
 // every issue with its evidence-based status and the evidence behind it. No Mark fixed button: the status comes from
 // the retest itself.
 

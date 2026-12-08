@@ -41,7 +41,7 @@ export function RetestImpactDeltaCard({ delta, fresh = false, className }: Retes
           <h3 className="text-table font-semibold text-ink">
             {populationImpactWords.beforeAfterTitle(delta.fromVersion, delta.toVersion)}
           </h3>
-          <p className="mt-0.5 text-meta text-ink-muted">{populationImpactWords.subtitle}</p>
+          <p className="mt-0.5 text-meta text-ink-muted">{populationImpactWords.subtitle(delta.byStateDelta.map((row) => row.state))}</p>
         </div>
         {stateRows.length > 0 && (
           <button

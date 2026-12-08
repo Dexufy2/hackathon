@@ -60,7 +60,7 @@ test('runs the 2-click remediation loop from Issues to the Step 6 scorecard, the
   const server = await openExample(page);
   await runLoop(page, server);
 
-  await expect(page.getByRole('heading', { level: 2, name: 'Both critical issues resolved' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Both critical issues fixed' })).toBeVisible();
   await expect(page.getByText('No regressions detected in evaluated scenarios.')).toBeVisible();
   const comparison = page.getByRole('heading', { level: 3, name: 'Estimated households facing barriers' }).locator('..');
   await expect(comparison.getByText('Before · Version 1')).toBeVisible();
@@ -70,7 +70,7 @@ test('runs the 2-click remediation loop from Issues to the Step 6 scorecard, the
   await expect(page.getByText('From data')).toHaveCount(0);
 
   const resolution = page.getByRole('region', { name: 'Issue resolution' });
-  await expect(resolution.getByText('Resolved', { exact: true }).locator('..').locator('dd')).toHaveText('2');
+  await expect(resolution.locator('dt').filter({ hasText: /^Fixed$/ }).locator('..').locator('dd')).toHaveText('2');
   await expect(resolution.getByText('New issues', { exact: true }).locator('..').locator('dd')).toHaveText('1');
   await expect(resolution.getByText('Regressions detected', { exact: true }).locator('..').locator('dd')).toHaveText('0');
   await expect(resolution.getByRole('row').filter({ hasText: 'CZ-001' }).getByText('Fixed', { exact: true })).toBeVisible();
@@ -101,7 +101,7 @@ test('the remediation loop reflows at 390 px with no horizontal overflow on Step
   await page.setViewportSize({ width: 390, height: 844 });
   const server = await openExample(page);
   await runLoop(page, server);
-  await expect(page.getByRole('heading', { level: 2, name: 'Both critical issues resolved' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Both critical issues fixed' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   for (const title of ['Clause changes', 'How each test citizen moved', 'Methodology']) {
     await page.getByRole('button', { name: title }).click();

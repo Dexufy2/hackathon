@@ -3,6 +3,7 @@ import type { Clause, ClauseReading, PolicyRule, Question } from '@civic/core';
 import { Button } from '@components/ui/button';
 import { prepareWords, words } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { readingText } from '@utils/readingText';
 import { PassageLink } from './ClarificationCard';
 import { answerText, clauseStatus, type ClauseStatusKey } from './reviewFacts';
 import { RuleTable } from './RuleTable';
@@ -75,7 +76,7 @@ export function ClauseCard({ ref, ...props }: ClauseCardProps) {
         {open?.proposedReading && !confirmed && (
           <p className="max-w-policy text-table text-ink-muted">
             {`${prepareWords.proposedReading}: `}
-            <span className="text-ink">{open.proposedReading}</span>
+            <span className="text-ink">{readingText(open.proposedReading)}</span>
           </p>
         )}
         {answered.map((question) => (

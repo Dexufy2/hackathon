@@ -1232,17 +1232,24 @@ function signedPp(delta: number): string {
   return '0.0 pp';
 }
 
+/** Names the households an estimate covers: "Malaysian households" for every place, else "households in Sabah and Sarawak". */
+function householdsIn(states: readonly StateCode[]): string {
+  const names = states.map((code) => stateNames[code]);
+  const everywhere = names.length === 0 || names.length >= Object.keys(stateNames).length;
+  return everywhere ? 'Malaysian households' : `households in ${populationWords.placeList(names)}`;
+}
+
 // Weighted population impact card (Item 21 & Item 22).
 export const populationImpactWords = {
   heading: 'Weighted population impact',
   /** The microsimulation's heading: the same statistical-lens name used everywhere, as in "10,000 households (statistical estimate)". */
   microsimHeading: (sampleSize: number) => `${sampleSize.toLocaleString('en-GB')} households (statistical estimate)`,
-  subtitle: 'Estimated Malaysian households, OpenDOSM weighted',
-  microsimSubtitle: 'How many Malaysian households would be affected, estimated from DOSM data',
-  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
-    `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
-  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
-    `${sampleSize.toLocaleString('en-GB')} DOSM-based households · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  subtitle: (states: readonly StateCode[]) => `Estimated ${householdsIn(states)}, OpenDOSM weighted`,
+  microsimSubtitle: (states: readonly StateCode[]) => `How many ${householdsIn(states)} would be affected, estimated from DOSM data`,
+  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number, states: readonly StateCode[]) =>
+    `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} ${householdsIn(states)} · DOSM ${dataYear}`,
+  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number, states: readonly StateCode[]) =>
+    `${sampleSize.toLocaleString('en-GB')} DOSM-based households · weighted to ${totalHouseholds.toLocaleString('en-GB')} ${householdsIn(states)} · DOSM ${dataYear}`,
   microsimCaveat: (sampleSize: number) =>
     `Population estimates are modelled from ${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles and are conditional on the synthetic population model.`,
   eligible: 'Eligible (Can claim)',

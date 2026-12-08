@@ -77,7 +77,7 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
     expect(retestVersion).toHaveBeenCalledOnce();
     expect(retestVersion).toHaveBeenCalledWith('p1', 2);
-    expect(await screen.findByRole('heading', { level: 2, name: 'Version 2 did not resolve the targeted issues' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Version 2 did not fix the targeted issues' })).toBeInTheDocument();
     expect(screen.getByText('CZ-001 got worse. 1 regression detected. Review it below.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Siti can no longer claim.');
     await waitFor(() => expect(shell.setStatusLine).toHaveBeenLastCalledWith('Clause 10 changed'));
@@ -121,11 +121,11 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     const cleared = { ...retest, transitions: retest.transitions.filter((transition) => transition.citizenId !== 'H3') };
     shell.saved = projectWith([cleared], { issues: [{ ...ISSUE, witnessIds: ['H2'] }] });
     openStep('retest', <RetestRoute />);
-    expect(screen.getByRole('heading', { level: 2, name: 'The critical issue is resolved' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'The critical issue is fixed' })).toBeInTheDocument();
     expect(screen.getByText('No regressions detected in evaluated scenarios.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mark fixed' })).not.toBeInTheDocument();
     const resolution = screen.getByRole('region', { name: 'Issue resolution' });
-    expect(within(resolution).getByText('Resolved').nextElementSibling).toHaveTextContent('1');
+    expect(within(resolution).getByText('Fixed', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
     const row = within(resolution).getByRole('link', { name: 'CZ-001' }).closest('tr')!;
     expect(within(row).getByText('Fixed')).toBeInTheDocument();
     expect(within(row).queryByText('The barrier no longer occurs in Version 2.')).not.toBeInTheDocument();

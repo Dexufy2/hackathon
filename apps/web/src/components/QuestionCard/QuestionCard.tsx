@@ -6,6 +6,7 @@ import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { Button } from '@components/ui/button';
 import { questionWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { readingText } from '@utils/readingText';
 
 // One question the reader asks about a clause: the clause quoted, the plain question, what the reader proposes, and
 // the three answers the API takes. "Yes, that's right" accepts the proposed reading (only offered when there is one),
@@ -87,7 +88,7 @@ export function QuestionCard(props: QuestionCardProps) {
           {question.proposedReading && (
             <p className="mt-1.5 text-table text-ink-muted">
               {`${questionWords.proposedReading}: `}
-              <span className="text-ink">{question.proposedReading}</span>
+              <span className="text-ink">{readingText(question.proposedReading)}</span>
             </p>
           )}
           <div className="mt-3.5 flex flex-wrap gap-2">

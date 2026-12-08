@@ -108,12 +108,12 @@ export const basisWords: Record<VerdictBasis, (version: number) => string> = {
 export const resultsWords = {
   headlineResolved: (count: number, critical: boolean) => {
     const kind = critical ? 'critical issue' : 'targeted issue';
-    if (count === 1) return `The ${kind} is resolved`;
-    if (count === 2) return `Both ${kind}s resolved`;
-    return `All ${count} ${kind}s resolved`;
+    if (count === 1) return `The ${kind} is fixed`;
+    if (count === 2) return `Both ${kind}s fixed`;
+    return `All ${count} ${kind}s fixed`;
   },
-  headlinePartial: (resolved: number, targeted: number) => `${resolved} of ${targeted} targeted issues resolved`,
-  headlineNone: (version: number) => `Version ${version} did not resolve the targeted issues`,
+  headlinePartial: (fixed: number, targeted: number) => `${fixed} of ${targeted} targeted issues fixed`,
+  headlineNone: (version: number) => `Version ${version} did not fix the targeted issues`,
   noRegressions: 'No regressions detected in evaluated scenarios.',
   worseIssues: (ids: readonly string[]) => (ids.length <= 3 ? `${joinNames(ids)} got worse.` : `${ids.length} issues got worse.`),
   regressions: (count: number) => `${plural(count, 'regression', 'regressions')} detected. Review ${count === 1 ? 'it' : 'them'} below.`,
@@ -134,7 +134,7 @@ export const resultsWords = {
     `Modelled estimate, not a count: if the 10,000 synthetic OpenDOSM profiles reflect the ${plural(households, 'household', 'households')} in the states you chose, this is how many would face a barrier. Both versions use the same profiles and weights.`,
   scenarioNote: 'The same test citizens, replayed on both versions. Population estimates are not available for this retest.',
   resolutionTitle: 'Issue resolution',
-  resolved: 'Resolved',
+  resolved: 'Fixed',
   remaining: 'Remaining',
   newIssues: 'New issues',
   regressionsDetected: 'Regressions detected',
