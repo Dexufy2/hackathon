@@ -16,7 +16,8 @@ export interface GuardedSteps { rules: PolicyRule[]; unrouted: Step[] }
 
 const CHANNEL_WORDS: Record<CheckedChannel, RegExp> = {
   agent: /\b(?:behalf|representatives?|prox(?:y|ies)|agents?|next of kin|nominees?|guardians?|bagi pihak|wakil|waris|proksi|ejen|penama)\b/i,
-  counter: /\b(?:counters?|offices?|centres?|centers?|branch(?:es)?|in[ -]person|kiosks?|kaunter|pejabat|pusat|cawangan|bersemuka|hadir sendiri)\b/i,
+  // Phrases, not bare "office", "centre", "pejabat" or "pusat": "Kerajaan Pusat" is the Federal Government, not a counter.
+  counter: /\b(?:counters?|branch(?:es)?|in[ -]person|kiosks?|kaunter|cawangan|bersemuka|hadir sendiri|di pejabat|pusat khidmat|at (?:the |a |an |any )?(?:[\w-]+ ){0,4}(?:offices?|centres?|centers?))\b/i,
   app: /\b(?:apps?|mobile|online|portal|digital|wallets?|e-wallets?|website|internet|aplikasi|dalam talian|atas talian|dompet)\b/i,
 };
 
@@ -27,9 +28,12 @@ export function namesChannel(channel: Channel, text: string): boolean {
   return channel === 'phone' || CHANNEL_WORDS[channel].test(text);
 }
 
-/** Tells whether a text only sets a deadline: it has deadline words and names no channel at all. */
+// Phone has no guard (a phone channel is kept as read), but its words still show a quote is more than a deadline.
+const PHONE_WORDS = /\b(?:call|calls|calling|hotline|telephone|phone|talian|telefon|hubungi)\b/i;
+
+/** Tells whether a text only sets a deadline: it has deadline words and names no channel at all, phone included. */
 export function isDeadlineOnly(text: string): boolean {
-  return DEADLINE_WORDS.test(text) && !Object.values(CHANNEL_WORDS).some((words) => words.test(text));
+  return DEADLINE_WORDS.test(text) && ![...Object.values(CHANNEL_WORDS), PHONE_WORDS].some((words) => words.test(text));
 }
 
 /** Keeps the channels the evidence names; "someone may act for them" also needs words about acting for someone. */
@@ -57,7 +61,7 @@ export function guardStepChannels(rules: PolicyRule[], extra: (step: Step) => st
       continue;
     }
     const evidence = `${rule.quote}\n${extra(rule)}`;
-    if (isDeadlineOnly(evidence) && timed.has(rule.clauseId)) continue;
+    if (isDeadlineOnly(evidence) && timed.has(rule.clauseId) && !rule.channels.includes('phone')) continue;
     const step = keepNamed(rule, evidence);
     if (step.channels.length > 0) kept.push(step);
     else unrouted.push(rule);
