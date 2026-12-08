@@ -38,6 +38,7 @@ export interface FixSuggestion {
 
 export interface Project {
   id: string; name: string; createdAt: string; isExample: boolean;
+  deletedAt?: string;
   pdfName?: string; versions: PolicyVersion[]; population?: Population;
   suite: Citizen[]; runs: Run[]; issues: Issue[]; retests: RetestResult[];
   aiLog: AiCall[]; approvals: { at: string; what: string }[];
@@ -51,4 +52,4 @@ export interface Project {
 /** Project and run data exposed to end users, excluding internal AI accounting. */
 export type RunResponse = Omit<Run, 'costUsd'>;
 export type AiCallResponse = Omit<AiCall, 'costUsd'>;
-export type ProjectResponse = Omit<Project, 'runs' | 'aiLog'> & { runs: RunResponse[]; aiLog: AiCallResponse[] };
+export type ProjectResponse = Omit<Project, 'runs' | 'aiLog' | 'deletedAt'> & { runs: RunResponse[]; aiLog: AiCallResponse[] };

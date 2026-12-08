@@ -24,3 +24,8 @@ export function listProjects(): Promise<Result<ProjectSummary[]>> {
 export function getProject(projectId: string): Promise<Result<Project>> {
   return apiGet<Project>(projectPath(projectId));
 }
+
+/** Removes a saved policy from the signed-in owner's workspace. */
+export function deleteProject(projectId: string): Promise<Result<true>> {
+  return apiSend<true>('POST', `${projectPath(projectId)}/delete`, {});
+}

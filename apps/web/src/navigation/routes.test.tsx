@@ -91,25 +91,25 @@ afterEach(() => {
 describe('routes', () => {
   it('opens Home with no project: Workspace nav with Dashboard current, no Steps nav, no policy pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
     expect(screen.queryByText('Step 1 of 7')).not.toBeInTheDocument();
     expect(screen.queryByText('No policy check open')).not.toBeInTheDocument();
     expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Steps' })).not.toBeInTheDocument();
     const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
     expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
-    expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('href', '/new');
+    expect(within(workspaceNav).getByRole('link', { name: 'New Policy' })).toHaveAttribute('href', '/new');
     // Home's own screen renders inside the shell's main region.
     await screenInMain();
     expect(screen.getByRole('banner')).not.toHaveTextContent(/Spent so far|USD/);
     expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toContainEqual(expect.stringContaining('/api/spend'));
   });
 
-  it('opens /new with Workspace nav marking New Policy Check current, and no policy pill', async () => {
+  it('opens /new with Workspace nav marking New Policy current, and no policy pill', async () => {
     openAt('/new');
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Policy Check' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'New policy' })).toBeInTheDocument();
     const workspaceNav = screen.getByRole('navigation', { name: 'Workspace' });
-    expect(within(workspaceNav).getByRole('link', { name: 'New Policy Check' })).toHaveAttribute('aria-current', 'page');
+    expect(within(workspaceNav).getByRole('link', { name: 'New Policy' })).toHaveAttribute('aria-current', 'page');
     expect(within(workspaceNav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Steps' })).not.toBeInTheDocument();
@@ -164,8 +164,8 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/', 'Dashboard'],
-    ['/new', 'New Policy Check'],
+    ['/', 'Workspace'],
+    ['/new', 'New policy'],
     ['/projects/p1/prepare', 'Review policy interpretation'],
     ['/projects/p1/population', 'Define your test population'],
     ['/projects/p1/issues', 'Policy issues'],

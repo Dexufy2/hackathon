@@ -110,6 +110,10 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   if (method === 'GET' && example && (path === `/api/projects/${EXAMPLE_ID}` || path.startsWith(`/api/projects/${EXAMPLE_ID}/`))) {
     return answerExample(route, path, example);
   }
+  if (method === 'POST' && path.endsWith('/delete')) {
+    state.pastTests = state.pastTests.filter((project) => path !== `/api/projects/${project.id}/delete`);
+    return json(route, true);
+  }
   const past = method === 'GET' ? state.pastTests.find((project) => path === `/api/projects/${project.id}`) : undefined;
   if (past) return json(route, past);
   if (method === 'GET' && path === fresh) return json(route, state.project);

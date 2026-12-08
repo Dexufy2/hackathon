@@ -14,7 +14,7 @@ export function runResponse({ costUsd: _costUsd, ...run }: Run): RunResponse {
   return { ...run, stopReason: publicBudgetMessage(run.stopReason) };
 }
 
-export function projectResponse(project: Project): ProjectResponse {
+export function projectResponse({ deletedAt: _deletedAt, ...project }: Project): ProjectResponse {
   return {
     ...project,
     runs: project.runs.map(runResponse),

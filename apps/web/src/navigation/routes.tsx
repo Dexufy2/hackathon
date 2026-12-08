@@ -43,6 +43,7 @@ export const routes: RouteObject[] = [
     errorElement: shellFailed,
     children: [
       { index: true, element: screen(HomeRoute), errorElement: screenFailed },
+      { path: 'policies', element: screen(HomeRoute), errorElement: screenFailed },
       { path: 'new', element: screen(NewPolicyCheckRoute), errorElement: screenFailed },
     ],
   },

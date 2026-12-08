@@ -42,7 +42,8 @@ function parseProject(text: string): Result<Project> {
 export async function loadProject(id: string): Promise<Result<Project>> {
   if (!SAFE_ID.test(id)) return fail(NOT_FOUND, 'not_found');
   try {
-    return parseProject(await readFile(join(projectsDir(), `${id}.json`), 'utf8'));
+    const loaded = parseProject(await readFile(join(projectsDir(), `${id}.json`), 'utf8'));
+    return loaded.ok && loaded.data.deletedAt ? fail(NOT_FOUND, 'not_found') : loaded;
   } catch (cause) {
     if (errorCodeOf(cause) === 'ENOENT') return fail(NOT_FOUND, 'not_found');
     return failFromError(cause);

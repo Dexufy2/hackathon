@@ -34,7 +34,7 @@ export default function App() {
     void signIn().catch(() => setState('error'));
   }, [preview, state]);
   if (preview) return <LoginScreen state={preview} onSignIn={() => undefined} onRetry={() => location.reload()} />;
-  // Signed in, sign-out lives in the rail's account card (see features/shell/railAccount).
+  // Signed in, sign-out lives in the rail's account card (see hooks/railAccount).
   if (state === 'local' || state === 'signed-in') return <RouterProvider router={router} />;
   return <LoginScreen state={state} onSignIn={() => void signIn().catch(() => setState('error'))} onRetry={() => location.reload()} />;
 }

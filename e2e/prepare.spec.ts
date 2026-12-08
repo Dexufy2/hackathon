@@ -49,22 +49,22 @@ async function expectVisibleFocusOnEveryControl(page: Page): Promise<number> {
 test('Dashboard links to New Policy Check where upload refuses an unsupported file', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible();
   const workspaceNav = page.getByRole('navigation', { name: 'Workspace' });
   await expect(workspaceNav.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Steps' })).toHaveCount(0);
   await expect(page.getByText('No policy yet')).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 2, name: 'Saved policy checks' })).toBeVisible();
-  await expect(page.getByText('No policy checks yet')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Recent policies' })).toBeVisible();
+  await expect(page.getByText('No unfinished policy checks.')).toBeVisible();
 
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
 
-  await page.getByRole('link', { name: 'New Policy Check' }).first().click();
+  await page.getByRole('link', { name: 'New policy', exact: true }).click();
   await expect(page).toHaveURL(/\/new$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'New Policy Check' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file' })).toBeVisible();
-  await expect(page.getByText(READING_GUIDANCE).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'New policy' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose document' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore existing policies' })).toBeVisible();
   await expect(page.getByRole('button', { name: /SKAS/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /BUDI MADANI/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /STR & SARA/ })).toBeVisible();
@@ -73,20 +73,65 @@ test('Dashboard links to New Policy Check where upload refuses an unsupported fi
   await expect(page.getByRole('alert')).toHaveText('Choose a PDF, DOCX, TXT, or Markdown policy file.');
   await expect(page).toHaveURL(/\/new$/);
 
+  for (const width of [1440, 1366]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 768 });
+    await expectNoHorizontalOverflow(page);
+    await expect(page.locator('img[src^="/samples/"]')).toHaveCount(3);
+    expect(await page.locator('img[src^="/samples/"]').evaluateAll((images) =>
+      images.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`new-policy-${width}.png`) });
+  }
+  const sampleUrl = await page.getByRole('link', { name: 'View document for SKAS' }).getAttribute('href');
+  expect((await page.request.get(sampleUrl!)).headers()['content-type']).toContain('application/pdf');
+
+  const drop = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['draft policy'], 'draft.txt', { type: 'text/plain' }));
+    return transfer;
+  });
+  await page.getByRole('region', { name: 'Upload your policy' }).dispatchEvent('drop', { dataTransfer: drop });
+  await expect(page.getByText('Document ready')).toBeVisible();
+  const preview = await page.getByRole('link', { name: 'Preview document' }).getAttribute('href');
+  expect(await page.evaluate((url) => fetch(url!).then((response) => response.text()), preview)).toBe('draft policy');
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Change document' }).click();
+  await (await picker).setFiles(SAMPLE);
+  await expect(page.getByRole('heading', { name: SAMPLE.name })).toBeVisible();
+  expect(server.created).toBe(false);
+  await expect(page).toHaveURL(/\/new$/);
   await expectNoHorizontalOverflow(page);
   expect(await expectVisibleFocusOnEveryControl(page)).toBeGreaterThan(1);
   await page.screenshot({ path: testInfo.outputPath('new-policy-check.png') });
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('a long Saved policy checks list renders all 20 past tests cleanly without horizontal overflow', async ({ page }) => {
+test('Workspace shows five recent policies and opens the complete library', async ({ page }, testInfo) => {
   const server = await mockApi(page);
   server.pastTests = seedPastTests(20);
   await page.goto('/');
+  const recent = page.getByRole('region', { name: 'Recent policies' });
+  await expect(recent.getByRole('row')).toHaveCount(6);
+  await expect(page.getByRole('region', { name: 'Continue working' }).getByRole('link', { name: 'Select population' })).toBeVisible();
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }]) {
+    await page.setViewportSize(viewport);
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: testInfo.outputPath(`workspace-${viewport.width}.png`) });
+  }
+  await recent.getByRole('link', { name: 'View all policies (20)' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'All policies' })).toBeVisible();
   await expect(page.getByText('20 policy checks')).toBeVisible();
   const list = page.getByRole('region', { name: 'Saved policy checks' });
-  await expect(list.getByRole('link', { name: /Continue Past welfare policy/ })).toHaveCount(20);
+  await expect(list.getByRole('link', { name: /Past welfare policy/ })).toHaveCount(20);
   await expectNoHorizontalOverflow(page);
+  await list.getByRole('button', { name: 'Actions for Past welfare policy 20' }).click();
+  await page.getByRole('menuitem', { name: 'Delete policy' }).click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete policy?' });
+  await expect(confirmation).toBeVisible();
+  await expect(page).toHaveURL(/\/policies$/);
+  await confirmation.getByRole('button', { name: 'Delete policy' }).click();
+  await expect(list.getByRole('link', { name: 'Past welfare policy 20', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Workspace', exact: true })).toBeVisible();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
@@ -97,10 +142,9 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   await page.goto('/');
   await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
   await page.reload();
-  await expect(page.getByRole('link', { name: /SKAS 2026 example/ }).first()).toBeVisible();
-  await page.getByRole('link', { name: 'Continue SKAS 2026 example' }).click();
-  // Wait for IssuesRoute's redirect to its first open issue to settle before clicking Prepare.
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
+  await expect(page.getByRole('heading', { name: 'SKAS 2026 example' })).toBeVisible();
+  await page.getByRole('link', { name: 'Compare results' }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/retest$`));
   expect(server.examplesMade, 'examples made').toBe(1);
 
   // In the example, version 1 is already confirmed: the review opens on All clauses with nothing left to answer.
@@ -121,6 +165,7 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   // A fresh upload on /new, whose reading job is mocked, to see the questions.
   await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+  await page.getByRole('button', { name: 'Prepare policy' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare`));
   const confirm = page.getByRole('button', { name: 'Confirm & continue' });
 
@@ -224,6 +269,8 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
   await page.goto('/new');
   await page.locator('input[type="file"]').setInputFiles({ ...SAMPLE, name: 'scan.pdf' });
 
+  await page.getByRole('button', { name: 'Prepare policy' }).click();
+
   // Home hands the refusal to Prepare, which says why and offers another file, saying its reading uses AI.
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));
   await expect(page.getByText(scanned)).toBeVisible();
@@ -250,7 +297,7 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
 test('Policy Selection starts a ready-to-use Malaysian policy and Back to Workspace returns to searchable Dashboard', async ({ page }) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await page.getByRole('link', { name: 'New Policy Check' }).first().click();
+  await page.getByRole('link', { name: 'New policy', exact: true }).click();
   await expect(page).toHaveURL(/\/new$/);
 
   await page.getByRole('button', { name: /Sarawak Basic Necessities Contribution Policy \(SKAS\)/ }).click();
@@ -263,8 +310,9 @@ test('Policy Selection starts a ready-to-use Malaysian policy and Back to Worksp
 
   await rail.getByRole('link', { name: 'Back to Workspace' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible();
 
+  await page.getByRole('link', { name: 'View all policies (1)' }).click();
   const search = page.getByRole('searchbox', { name: 'Search policy checks' });
   await search.fill('skas');
   await expect(page.getByText('Showing 1 of 1 policy check')).toBeVisible();

@@ -27,6 +27,7 @@ export interface AppShellProps {
   /** Optional key that plays a subtle workspace reveal when switching steps. */
   revealKey?: string;
   rail: ReactNode;
+  headerAction?: ReactNode;
   account?: RailAccount | null;
   children?: ReactNode;
 }
@@ -39,7 +40,7 @@ const BANDS = [0.09, 0.07, 0.055, 0.045, 0.035, 0.028, 0.022].map((opacity, inde
 }));
 
 /** Lays out the sticky step rail, sticky context top bar, and naturally scrolling workspace container. */
-export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, account = null, children }: AppShellProps) {
+export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, headerAction, account = null, children }: AppShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   useScreenReveal(contentRef, revealKey ?? title);
 
@@ -75,6 +76,7 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
               {status && <p className="min-w-0 truncate text-table text-ink-muted" title={status}>{status}</p>}
             </div>
           </div>
+          {headerAction}
           {policy !== undefined && (
             <div className="rail:shrink-0">
               <Pill icon={FileText}>

@@ -52,9 +52,19 @@ function completedRun() {
 }
 
 describe('policyCheckFactsOf', () => {
+  it.each([
+    { states: ['SBH', 'SWK', 'LBN'], scope: 'East Malaysia' },
+    { states: ['JHR', 'KDH', 'SGR'], scope: 'Peninsular Malaysia' },
+    { states: ['JHR', 'KDH', 'SBH'], scope: 'National · Whole Malaysia' },
+    { states: ['SBH', 'SWK'], scope: 'Sabah, Sarawak' },
+  ] as const)('summarises the saved population as $scope', ({ states, scope }) => {
+    const project = baseProject({ population: { mode: 'public', states: [...states] } });
+    expect(policyCheckFactsOf(project).dashboard?.scope).toBe(scope);
+  });
+
   it('returns notRead and neutral tone when no policy version exists', () => {
     const facts = policyCheckFactsOf(baseProject({ pdfName: 'skas.pdf' }));
-    expect(facts).toEqual({
+    expect(facts).toMatchObject({
       step: 'prepare',
       status: 'Policy not read yet',
       pdfName: 'skas.pdf',
