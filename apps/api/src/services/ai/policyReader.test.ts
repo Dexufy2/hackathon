@@ -67,6 +67,12 @@ describe('readClauses', () => {
     expect(system).toMatch(/Bahasa Melayu/i);
     expect(system).toMatch(/plain English/i);
     expect(system).toMatch(/original language/i);
+    // How to read who is covered: one rule for everyone, household types, variants and exclusions as not modelled.
+    expect(system).toMatch(/ONE eligibility rule with requiredForAll true/);
+    expect(system).toMatch(/must have a householdType condition/);
+    expect(system).toMatch(/Never make such a variant its own category/);
+    expect(system).toMatch(/always go in notModelled/);
+    expect(system).toMatch(/Never ask a question the clause's own words already answer/);
   });
 
   it('reports a failed but billed attempt through onSpend', async () => {
