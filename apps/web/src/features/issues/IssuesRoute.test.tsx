@@ -135,6 +135,14 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002'));
   });
 
+  it('opens no issue when every issue is fixed, leaving the list empty on its own', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, { ...JUDGEMENT, status: 'fixed' }] }));
+    const router = openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: /0 of 0|issues/i })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/projects/p1/issues');
+    expect(getIssue).not.toHaveBeenCalled();
+  });
+
   it('loads the list once, and opens the issue with its impact line already in place', async () => {
     const user = userEvent.setup();
     const list = deferred<Result<{ issues: ListedIssue[] }>>();

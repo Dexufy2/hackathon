@@ -62,7 +62,8 @@ export function IssuesRoute() {
   );
 }
 
-/** The issue to open when none is asked for: the first one the list shows (fixed ones sit out), else the first. */
+/** The issue to open when none is asked for: the first one the list shows (fixed ones sit out); none when every issue
+ * is fixed, so the list's empty state shows on its own. */
 function firstShownIssue(issues: readonly ListedIssue[]): ListedIssue | undefined {
-  return issues.find((issue) => issue.status !== 'fixed') ?? issues[0];
+  return issues.find((issue) => issue.status !== 'fixed');
 }
