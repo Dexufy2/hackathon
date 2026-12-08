@@ -52,7 +52,7 @@ const DOSM_LIMIT = 'DOSM income figures come in percentile bins, so every share 
 const STRATIFIED_LIMIT = 'Projected Malaysian household figures are OpenDOSM-weighted estimates from synthetic stratified citizens, not individual claim records.';
 const AI_LIMIT = 'People the AI proposed are marked Assumed for this test. Their facts do not come from data.';
 const UNKNOWN_LIMIT = 'A fact nobody knows is marked Unknown and counted. It is never guessed.';
-const RULES_LIMIT = 'Every outcome comes from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
+const RULES_LIMIT = 'Eligibility outcomes come from the rules engine, using the confirmed reading of the policy only. Anything that reading missed was not tested.';
 
 /** Writes a count with its noun, as in "1 issue" or "2 issues". */
 export function plural(count: number, one: string, many = `${one}s`): string {
