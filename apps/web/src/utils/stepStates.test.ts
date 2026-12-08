@@ -89,6 +89,14 @@ describe('deriveStepStates', () => {
     expect(deriveStepStates(makeProject({ ...TESTED, issues: [issue('fixed')] }), 'prepare').issues).toBe('done');
   });
 
+  it('marks Issues done once the fix round is retested, even with an issue still open, as fixing ends there', () => {
+    const base = { ...TESTED, issues: [issue('open')] };
+    expect(deriveStepStates(makeProject({ ...base, versions: [version(1), version(2)] }), 'prepare').issues).toBe('ready');
+    const retested = makeProject({ ...base, versions: [version(1), version(2)], retests: [retest(2)] });
+    expect(deriveStepStates(retested, 'prepare').issues).toBe('done');
+    expect(firstOpenStep(retested)).toBe('report');
+  });
+
   it('locks Refine until an issue exists, and marks it done once a version above 1 is confirmed', () => {
     expect(deriveStepStates(makeProject(TESTED), 'prepare').refine).toBe('locked');
     expect(deriveStepStates(makeProject({ ...TESTED, issues: [issue('open')] }), 'prepare').refine).toBe('ready');

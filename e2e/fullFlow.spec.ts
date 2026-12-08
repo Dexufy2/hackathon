@@ -6,13 +6,16 @@ import { expectNoHorizontalOverflow } from './pageChecks.js';
 // reflow checks across narrow tablet and compact laptop sizes. All project reads and example creation are answered by
 // mockApi.ts from the committed fixture, with zero writes to the real server and zero AI calls.
 
-/** Seeds the SKAS 2026 example via mockApi and opens it, waiting until its initial redirect settles. */
+/**
+ * Seeds the SKAS 2026 example via mockApi and opens it, waiting until its initial redirect settles. Its fix round is
+ * already retested, so every step before the Report is done and it opens there.
+ */
 async function openExample(page: Page): Promise<MockApi> {
   const server = await mockApi(page);
   await page.goto('/');
   await page.evaluate(() => fetch('/api/projects/example', { method: 'POST' }));
   await page.goto(`/projects/${EXAMPLE_ID}`);
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/issues/CZ-001$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
   return server;
 }
 
