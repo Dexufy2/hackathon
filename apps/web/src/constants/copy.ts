@@ -1,4 +1,4 @@
-import type { ChangeIntent, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
+import type { ChangeIntent, Citizenship, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
 
 // The UI word table: the only names the screens use for core's keys (build plan, Section 1).
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
@@ -163,6 +163,8 @@ export const factValueWords = {
 export const householdTypeWords: Record<HouseholdType, string> = {
   married: 'Married', single_parent: 'Single parent', widowed: 'Widowed', divorced: 'Divorced', single: 'Single',
 };
+
+export const citizenshipWords: Record<Citizenship, string> = { citizen: 'Malaysian citizen', non_citizen: 'Not a citizen' };
 
 export const stateNames: Record<StateCode, string> = {
   JHR: 'Johor', KDH: 'Kedah', KTN: 'Kelantan', MLK: 'Melaka', NSN: 'Negeri Sembilan', PHG: 'Pahang', PRK: 'Perak',
@@ -586,14 +588,6 @@ export const retestWords = {
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
   tryAgain: shellWords.tryAgain,
-  lookForNew: 'Look for new issues',
-  lookUsesAi: usesAiLine(),
-  looking: 'Looking for new issues',
-  lookFailed: (message: string) => `We couldn't look for new issues: ${revisionClip(message)}.`,
-  lookNone: 'No new issues found.',
-  lookFound: (count: number) => `Found ${count} new ${count === 1 ? 'issue' : 'issues'}. Open Issues to see ${count === 1 ? 'it' : 'them'}.`,
-  lookStopped: 'Stopped looking. Nothing was added.',
-  lookStopFailed: (message: string) => `We couldn't stop the search: ${revisionClip(message)}.`,
   /** The one-line verdict at the top of Results: what the version fixed, then what still needs the officer. */
   verdict: (version: number, fixed: number, sideEffects: number, openIssues: number) => {
     const did = fixed === 0
@@ -610,7 +604,6 @@ export const retestWords = {
   /** Under the verdict: what the two next steps do. */
   verdictNextOpen: (next: number) => `Start version ${next} to keep fixing, or go to Report to write up where things stand.`,
   verdictNextDone: (next: number) => `You can write up the results now, or start version ${next} to change more.`,
-  stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
 } as const;
 
 /** Explains what happens after a policy document is submitted. */
@@ -760,6 +753,8 @@ export const prepareWords = {
   confirmInterpretation: 'Confirm interpretation',
   editInterpretation: 'Edit interpretation',
   proposedReading: 'Proposed reading',
+  /** Requirements of a clause no rule can check, so no test checks them. */
+  notModelled: 'Not tested, the data cannot check it',
   noRules: 'No rules were extracted from this policy.',
   ruleFrom: (clauseId: string) => `From clause ${clauseId}`,
   basedOn: 'Based on',
@@ -830,7 +825,13 @@ export const prepareWords = {
 export const ruleFactWords = {
   kinds: { eligibility: 'Eligibility', list_required: 'Recipient list', step: 'Step', deadline: 'Deadline' },
   category: 'Category',
-  fields: { householdIncome: 'Household income', age: 'Age', eligibleChildren: 'Eligible children', householdType: 'Household type' },
+  fields: {
+    householdIncome: 'Household income', age: 'Age', eligibleChildren: 'Eligible children', householdType: 'Household type',
+    citizenship: 'Citizenship', state: 'Lives in',
+  },
+  /** Shown on a rule everyone covered must meet, whatever their category. */
+  appliesTo: 'Applies to',
+  everyone: 'Everyone covered',
   onList: 'Recipient list',
   required: 'Required',
   appeal: 'Appeal allowed',
@@ -857,8 +858,11 @@ export const ruleWords = {
     '==': (value: string) => `exactly ${value}`,
   },
   householdIs: (types: string) => `household is ${types}`,
+  citizenshipIs: (values: string) => `citizenship is ${values}`,
+  livesIn: (states: string) => `lives in ${states}`,
   or: 'or',
   whoQualifies: (category: string, conditions: string) => `Who qualifies (${category}): ${conditions}.`,
+  requiredOfAll: (category: string, conditions: string) => `Everyone covered must meet (${category}): ${conditions}.`,
   onList: 'Only people on the recipient list can claim.',
   appeal: { yes: 'An appeal is allowed.', no: 'No appeal.', unknown: 'Whether an appeal is allowed is unknown.' },
   step: (order: number, name: string, channels: string) => `Step ${order}, ${name}: ${channels}.`,
@@ -1219,17 +1223,24 @@ function signedPp(delta: number): string {
   return '0.0 pp';
 }
 
+/** Names the households an estimate covers: "Malaysian households" for every place, else "households in Sabah and Sarawak". */
+function householdsIn(states: readonly StateCode[]): string {
+  const names = states.map((code) => stateNames[code]);
+  const everywhere = names.length === 0 || names.length >= Object.keys(stateNames).length;
+  return everywhere ? 'Malaysian households' : `households in ${populationWords.placeList(names)}`;
+}
+
 // Weighted population impact card (Item 21 & Item 22).
 export const populationImpactWords = {
   heading: 'Weighted population impact',
   /** The microsimulation's heading: the same statistical-lens name used everywhere, as in "10,000 households (statistical estimate)". */
   microsimHeading: (sampleSize: number) => `${sampleSize.toLocaleString('en-GB')} households (statistical estimate)`,
-  subtitle: 'Estimated Malaysian households, OpenDOSM weighted',
-  microsimSubtitle: 'How many Malaysian households would be affected, estimated from DOSM data',
-  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
-    `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
-  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number) =>
-    `${sampleSize.toLocaleString('en-GB')} DOSM-based households · weighted to ${totalHouseholds.toLocaleString('en-GB')} Malaysian households · DOSM ${dataYear}`,
+  subtitle: (states: readonly StateCode[]) => `Estimated ${householdsIn(states)}, OpenDOSM weighted`,
+  microsimSubtitle: (states: readonly StateCode[]) => `How many ${householdsIn(states)} would be affected, estimated from DOSM data`,
+  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number, states: readonly StateCode[]) =>
+    `${sampleSize.toLocaleString('en-GB')} citizens · weighted to ${totalHouseholds.toLocaleString('en-GB')} ${householdsIn(states)} · DOSM ${dataYear}`,
+  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number, states: readonly StateCode[]) =>
+    `${sampleSize.toLocaleString('en-GB')} DOSM-based households · weighted to ${totalHouseholds.toLocaleString('en-GB')} ${householdsIn(states)} · DOSM ${dataYear}`,
   microsimCaveat: (sampleSize: number) =>
     `Population estimates are modelled from ${sampleSize.toLocaleString('en-GB')} OpenDOSM synthetic profiles and are conditional on the synthetic population model.`,
   eligible: 'Eligible (Can claim)',

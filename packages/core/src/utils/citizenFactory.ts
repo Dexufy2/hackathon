@@ -1,4 +1,4 @@
-import type { Citizen, Fact, FactKey, FactValue, HouseholdType, StateCode } from '../types/citizen.js';
+import type { Citizen, Citizenship, Fact, FactKey, FactValue, HouseholdType, StateCode } from '../types/citizen.js';
 import { HouseholdTypeSchema } from '../types/citizen.js';
 import type { FactorKey } from '../types/coverage.js';
 import type { Condition, PolicyModel } from '../types/policy.js';
@@ -6,7 +6,7 @@ import { MIN_TEST_AGE, conditionsOn, numConditions } from './coverage.js';
 import { readChoice, readFlag, readNumber } from './factReader.js';
 import { pickName } from './malaysianNames.js';
 import type { NumCondition } from './rulesEngine.js';
-import { rulesOfKind } from './rulesEngine.js';
+import { splitEligibility } from './rulesEngine.js';
 
 // Turns pairwise rows ("cases") into citizens. A case sets the facts its factors test. Every other
 // fact gets a neutral value that keeps the citizen on the passing path for the rules the case doesn't
@@ -19,6 +19,7 @@ export interface CaseOptions { round: number; version: number; idPrefix: string;
 
 type Levels = Partial<Record<FactorKey, string>>;
 type TypeCondition = Extract<Condition, { field: 'householdType' }>;
+type CitizenshipCondition = Extract<Condition, { field: 'citizenship' }>;
 interface CaseContext { levels: Levels; model: PolicyModel; target: Condition[]; seed: number; states?: StateCode[] }
 
 // A band level becomes an amount: under the limit by `gap` (rounded to `unit`), on it, or just over it, never under
@@ -71,11 +72,18 @@ function passAll(conditions: NumCondition[], plausible: number): number {
   return conditions.reduce((value, condition) => PASS[condition.op](value, condition.value), plausible);
 }
 
-/** Picks the conditions neutral values aim to pass: the category with the first income condition, else the first. */
+/** Picks the conditions neutral values aim to pass: those required of everyone, and the category with the first income
+ * condition, else the first category. */
 function targetConditions(model: PolicyModel): Condition[] {
-  const categories = rulesOfKind(model.rules, 'eligibility');
+  const { required, categories } = splitEligibility(model.rules);
   const target = categories.find(rule => numConditions(rule.conditions, 'householdIncome').length > 0) ?? categories[0];
-  return target?.conditions ?? [];
+  return [...required.flatMap(rule => rule.conditions), ...(target?.conditions ?? [])];
+}
+
+/** Picks the citizenship the target's citizenship condition accepts first, else a citizen. */
+function citizenshipFor(target: Condition[]): Citizenship {
+  const condition = target.find((candidate): candidate is CitizenshipCondition => candidate.field === 'citizenship');
+  return condition?.values[0] ?? 'citizen';
 }
 
 /** Picks a banded number: the case's amount if the case tests it, else a plausible value that passes the target. */
@@ -113,7 +121,7 @@ function stateFact(levels: Levels, states: StateCode[] | undefined): Fact {
   return { key: 'state', value, source: picked ? 'data' : 'unknown' };
 }
 
-/** Builds all ten facts for one case, in the fixed fact order. */
+/** Builds all eleven facts for one case, in the fixed fact order. */
 function buildFacts(context: CaseContext): Fact[] {
   const { levels, target, seed } = context;
   return [
@@ -127,6 +135,7 @@ function buildFacts(context: CaseContext): Fact[] {
     testFact('counterReachable', flagValue(levels.counterReachable, true)),
     testFact('hasHelper', flagValue(levels.hasHelper, false)),
     testFact('actsOnDay', levels.actsOnDay ?? 'in_window'),
+    testFact('citizenship', citizenshipFor(target)),
   ];
 }
 

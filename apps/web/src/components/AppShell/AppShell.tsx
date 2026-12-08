@@ -89,8 +89,9 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
           )}
         </header>
 
-        <main className="relative flex-1 px-4 py-5 sm:px-6 sm:py-6 design:px-8 design:py-8">
-          <div ref={contentRef} className="mx-auto w-full max-w-[var(--workspace-max-width)]">
+        {/* A column down to the window's foot, so a screen (or a loading stage) can fill the height that is left. */}
+        <main className="relative flex flex-1 flex-col px-4 py-5 sm:px-6 sm:py-6 design:px-8 design:py-8">
+          <div ref={contentRef} className="mx-auto flex w-full max-w-[var(--workspace-max-width)] flex-1 flex-col">
             {children}
           </div>
         </main>

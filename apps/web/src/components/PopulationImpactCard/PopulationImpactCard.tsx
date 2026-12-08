@@ -40,10 +40,11 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
   const visibleGroups = impact.vulnerableGroups.filter((group) => group.sampleSize > 0);
   const showStates = impact.byState.length > 1;
   const isMicrosim = impact.method === 'statistical_microsimulation';
-  const subtitle = isMicrosim ? populationImpactWords.microsimSubtitle : populationImpactWords.subtitle;
+  const states = impact.statesIncluded;
+  const subtitle = isMicrosim ? populationImpactWords.microsimSubtitle(states) : populationImpactWords.subtitle(states);
   const sampleBadge = isMicrosim
-    ? populationImpactWords.microsimSampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear)
-    : populationImpactWords.sampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear);
+    ? populationImpactWords.microsimSampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear, states)
+    : populationImpactWords.sampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear, states);
   const caveat = impact.caveat ?? (isMicrosim ? populationImpactWords.microsimCaveat(impact.sampleSize) : undefined);
 
   return (

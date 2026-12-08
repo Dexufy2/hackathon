@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, type ImpactDelta, type PopulationImpact } from '@civic/core';
+import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, StateCodeSchema, type ImpactDelta, type PopulationImpact } from '@civic/core';
 import { PopulationImpactCard } from './PopulationImpactCard';
 
 function makeImpact(overrides: Partial<PopulationImpact> = {}): PopulationImpact {
@@ -88,17 +88,23 @@ const DELTA: ImpactDelta = {
 };
 
 describe('PopulationImpactCard', () => {
-  it('renders projected percentages, Malaysian household counts, and zero h3 headings', () => {
+  it('renders projected percentages, household counts for the chosen states, and zero h3 headings', () => {
     render(<PopulationImpactCard impact={makeImpact()} />);
     const region = screen.getByRole('region', { name: 'Weighted population impact' });
     expect(region).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
     expect(within(region).getByText('From data')).toBeInTheDocument();
-    expect(within(region).getByText('100 citizens · weighted to 1,250,000 Malaysian households · DOSM 2024')).toBeInTheDocument();
+    expect(within(region).getByText('100 citizens · weighted to 1,250,000 households in Selangor and Sarawak · DOSM 2024')).toBeInTheDocument();
     expect(within(region).getByText('42.5%')).toBeInTheDocument();
     expect(within(region).getByText('531,250 households')).toBeInTheDocument();
     expect(within(region).getByText('31.0%')).toBeInTheDocument();
     expect(within(region).getByText('387,500 households')).toBeInTheDocument();
+  });
+
+  it('says Malaysian households only when every state was chosen', () => {
+    render(<PopulationImpactCard impact={makeImpact({ statesIncluded: [...StateCodeSchema.options] })} />);
+    expect(screen.getByText('Estimated Malaysian households, OpenDOSM weighted')).toBeInTheDocument();
+    expect(screen.getByText('100 citizens · weighted to 1,250,000 Malaysian households · DOSM 2024')).toBeInTheDocument();
   });
 
   it('renders vulnerable groups with sampleSize > 0 and omits empty groups', () => {
@@ -140,10 +146,10 @@ describe('PopulationImpactCard', () => {
     const region = screen.getByRole('region', { name: '10,000 households (statistical estimate)' });
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
     expect(
-      within(region).getByText('How many Malaysian households would be affected, estimated from DOSM data'),
+      within(region).getByText('How many households in Selangor and Sarawak would be affected, estimated from DOSM data'),
     ).toBeInTheDocument();
     expect(
-      within(region).getByText('10,000 DOSM-based households · weighted to 1,250,000 Malaysian households · DOSM 2024'),
+      within(region).getByText('10,000 DOSM-based households · weighted to 1,250,000 households in Selangor and Sarawak · DOSM 2024'),
     ).toBeInTheDocument();
     expect(within(region).getByText(MICROSIM_CAVEAT)).toBeInTheDocument();
   });

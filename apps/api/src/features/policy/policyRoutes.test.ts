@@ -508,12 +508,20 @@ describe('POST /:id/policy/confirm', () => {
     expect(saved.approvals).toEqual([]);
   });
 
-  it('refuses to confirm with 422 when the rewrite of a clarified clause has no valid rule left', async () => {
+  it('refuses to confirm with 422 when the rewrite of a clarified clause has no rule and nothing listed as not modelled', async () => {
+    const { project, res } = await confirmWithRewrite([]);
+    expect(res.status).toBe(422);
+    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+  });
+
+  it('confirms a clarified clause whose only rule checks nothing, listing it as not modelled instead of asking to reword', async () => {
     const step = fixtureModel(['app']).rules.find((r) => r.clauseId === '10') as PolicyRule;
     const everyone: PolicyRule = { id: 'R10', clauseId: '10', quote: step.quote, source: 'officer', kind: 'eligibility', category: 'Everyone', conditions: [] };
     const { project, res } = await confirmWithRewrite([everyone]);
-    expect(res.status).toBe(422);
-    expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+    expect(res.status).toBe(200);
+    const model = (await reload(project.id)).versions[0]?.model;
+    expect(model?.rules.some((rule) => rule.clauseId === '10')).toBe(false);
+    expect(model?.readings.find((reading) => reading.clauseId === '10')).toMatchObject({ status: 'no_rule', notModelled: [step.quote] });
   });
 
   it('locks Confirm on a clause marked unclear for a bad quote until its question is answered', async () => {

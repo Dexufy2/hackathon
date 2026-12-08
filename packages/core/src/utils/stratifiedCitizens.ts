@@ -612,6 +612,7 @@ export function generateStratifiedCitizens(options: StratifiedOptions): Citizen[
         { key: 'counterReachable', value: counterReachable, source: 'assumed' },
         { key: 'hasHelper', value: hasHelper, source: 'assumed' },
         { key: 'actsOnDay', value: actsOnDay, source: 'assumed' },
+        { key: 'citizenship', value: draft.citizenship, source: demoSource, ...(ageEvidenceRef ? { evidenceRef: ageEvidenceRef } : {}) },
       ];
 
       const profile: CitizenProfile = lightweight

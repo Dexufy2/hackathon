@@ -46,7 +46,8 @@ export interface StageLoaderProps {
   ticker?: string;
   /** Optional bottom action bar (such as Stop with inline confirmation). */
   actions?: ReactNode;
-  /** "stage" fills a calm centered viewport with no clutter below; "inline" fits cleanly inside a panel. */
+  /** "stage" fills the height left in its column (the shell's content area is a full-height column) and centres the
+   * card there, between whatever sits above and below it; "inline" fits cleanly inside a panel. */
   variant?: 'stage' | 'inline';
   className?: string;
 }
@@ -212,7 +213,7 @@ export function StageLoader(props: StageLoaderProps) {
   return (
     <div
       ref={rootRef}
-      className="flex min-h-[calc(100dvh-var(--spacing-topbar)-5rem)] w-full items-center justify-center py-4"
+      className="flex w-full flex-1 items-center justify-center py-4"
     >
       {card}
     </div>

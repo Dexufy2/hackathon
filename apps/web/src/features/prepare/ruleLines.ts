@@ -1,5 +1,5 @@
 import type { Condition, PolicyRule } from '@civic/core';
-import { factValueWords, householdTypeWords, ruleWords } from '@constants/copy';
+import { citizenshipWords, factValueWords, householdTypeWords, ruleWords, stateNames } from '@constants/copy';
 
 // One plain line per rule the reader found, so the officer can check what the app will test without reading the
 // rule's fields: "Who qualifies (Household): household income RM5,000 or less." Pure.
@@ -10,11 +10,14 @@ function joinWithOr(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} ${ruleWords.or} ${items.at(-1)}`;
 }
 
-/** Writes one eligibility condition, such as "household income RM5,000 or less" or "household is Married or Widowed". */
+/** Writes one eligibility condition, such as "household income RM5,000 or less", "household is Married or Widowed",
+ * "citizenship is Malaysian citizen" or "lives in Sabah or Sarawak". */
 function conditionText(condition: Condition): string {
   if (condition.field === 'householdType') {
     return ruleWords.householdIs(joinWithOr(condition.values.map((type) => householdTypeWords[type])));
   }
+  if (condition.field === 'citizenship') return ruleWords.citizenshipIs(joinWithOr(condition.values.map((value) => citizenshipWords[value])));
+  if (condition.field === 'state') return ruleWords.livesIn(joinWithOr(condition.values.map((code) => stateNames[code])));
   const digits = condition.value.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const value = condition.field === 'householdIncome' ? `${factValueWords.ringgit}${digits}` : digits;
   return `${ruleWords.fields[condition.field]} ${ruleWords.limits[condition.op](value)}`;
@@ -29,8 +32,10 @@ function yesNo<T extends { yes: string; no: string; unknown: string }>(value: bo
 /** Writes one rule as a plain sentence or two. */
 export function ruleLine(rule: PolicyRule): string {
   switch (rule.kind) {
-    case 'eligibility':
-      return ruleWords.whoQualifies(rule.category, rule.conditions.map(conditionText).join(', '));
+    case 'eligibility': {
+      const conditions = rule.conditions.map(conditionText).join(', ');
+      return rule.requiredForAll ? ruleWords.requiredOfAll(rule.category, conditions) : ruleWords.whoQualifies(rule.category, conditions);
+    }
     case 'list_required':
       return `${ruleWords.onList} ${yesNo(rule.appealAvailable, ruleWords.appeal)}`;
     case 'step': {

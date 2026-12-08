@@ -129,6 +129,20 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(context.setStatusLine).toHaveBeenCalledWith('2 open issues in version 1');
   });
 
+  it('opens the first issue the list shows, never a fixed one the list hides', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, JUDGEMENT] }));
+    const router = openAt('/projects/p1/issues');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002'));
+  });
+
+  it('opens no issue when every issue is fixed, leaving the list empty on its own', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, { ...JUDGEMENT, status: 'fixed' }] }));
+    const router = openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: /0 of 0|issues/i })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/projects/p1/issues');
+    expect(getIssue).not.toHaveBeenCalled();
+  });
+
   it('loads the list once, and opens the issue with its impact line already in place', async () => {
     const user = userEvent.setup();
     const list = deferred<Result<{ issues: ListedIssue[] }>>();
@@ -385,27 +399,22 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.getByText('Report page')).toBeInTheDocument();
   });
 
-  it('opens Refine with the critical issues to fix from the batch button, without opening Refine per issue', async () => {
+  it('opens Refine with every open issue from the one batch button, without opening Refine per issue', async () => {
     const router = openAt('/projects/p1/issues');
-    await userEvent.click(await screen.findByRole('button', { name: 'Fix all critical issues (1)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Fix all open issues (2)' }));
     expect(router.state.location.pathname).toBe('/projects/p1/refine');
-    expect(router.state.location.state).toEqual({ amend: ['CZ-001'] });
+    expect(router.state.location.state).toEqual({ amend: ['CZ-001', 'CZ-002'] });
     expect(screen.getByText('Refine page')).toBeInTheDocument();
   });
 
-  it('starts with the issues Results sent selected, across the redirect to the first issue', async () => {
-    const router = createMemoryRouter(
-      [{
-        path: '/projects/:id',
-        element: <Outlet context={context} />,
-        children: [{ path: 'issues', element: <IssuesRoute />, children: [{ path: ':issueId', element: <IssueDetailRoute /> }] }],
-      }],
-      { initialEntries: [{ pathname: '/projects/p1/issues', state: { select: ['CZ-002'] } }] },
-    );
-    render(<RouterProvider router={router} />);
-    expect(await screen.findByRole('button', { name: 'Fix selected issues (1)' })).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001'));
-    expect(screen.getByRole('checkbox', { name: 'Include CZ-002 in the fix' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Include CZ-001 in the fix' })).not.toBeChecked();
+  it('hides the fix panel once a fix has been retested, since the next step is Report', async () => {
+    const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+    const project = context.project;
+    const v2 = { ...project.versions[0]!, number: 2 };
+    context = { ...context, project: { ...project, versions: [...project.versions, v2], retests: [{ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts }] } };
+    openAt('/projects/p1/issues');
+    expect(await screen.findByRole('heading', { level: 2, name: CRITICAL.title })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Decide what to fix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Fix all/ })).not.toBeInTheDocument();
   });
 });

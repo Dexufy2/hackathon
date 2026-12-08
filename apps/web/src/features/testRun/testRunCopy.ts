@@ -240,7 +240,6 @@ export const overviewWords = {
   limitsHeading: 'Not modelled in this run',
   limitsLead: 'These requirements could not be written as checkable rules, so no outcome above applies them.',
   clauseLimit: (clauseId: string, summary: string) => `Clause ${clauseId}: ${summary}`,
-  schemaLimit: 'Citizenship and place of residence cannot be written as checkable rules in this version. No one is counted as Not covered for either reason.',
   incomplete: {
     cancelled: 'The simulation was stopped before it finished.',
     budget: 'The AI budget limit was reached before the simulation finished.',

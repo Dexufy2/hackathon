@@ -37,6 +37,10 @@ export const reviewWords = {
   viewEvidence: 'View supporting evidence',
   hideEvidence: 'Hide supporting evidence',
   evidenceAffects: (count: number) => `Affects ${plural(count, 'test citizen', 'test citizens')}`,
+  /** Under the reason: how many test citizens the amendment's issues reach, each person once. */
+  covers: (count: number) => `Covers ${plural(count, 'test citizen', 'test citizens')}`,
+  /** The AI's one-line trade-off of the change. */
+  tradeoff: (line: string) => `Trade-off: ${line}`,
   openIssue: 'Open issue',
   excluded: 'Left out of this version',
   approve: (to: number) => `Approve Version ${to} & retest`,
@@ -44,9 +48,7 @@ export const reviewWords = {
   approveNote: 'Saves a new version and checks it automatically against your original assessment. Earlier versions stay as they are.',
   approveUsesAi: usesAiLine('Reading the amended clauses'),
   noneIncluded: 'Include at least one amendment to approve.',
-  manual: 'Write amendments manually',
   statusLine: (version: number) => `Reviewing the draft of version ${version}`,
-  fixCritical: (count: number) => `Fix all critical issues (${count})`,
   fixOpen: (count: number) => `Fix all open issues (${count})`,
   backToIssues: 'Back to issues',
   aiLabel: 'Suggested by AI. Not approved yet.',
@@ -55,8 +57,11 @@ export const reviewWords = {
 /** Step 5 before any amendments exist, and while the AI drafts them. */
 export const draftWords = {
   emptyTitle: 'No amendments proposed yet',
-  emptyBody: 'Choose the issues to fix on Issues, or fix every critical issue now.',
-  openIssues: 'Choose issues',
+  emptyBody: 'Fix every open issue now, or look at them on Issues first.',
+  openIssues: 'Open Issues',
+  /** After a fix has been retested, the fix loop goes on to Report instead of round again. */
+  retestedBody: 'This version has been retested. Write up the results on Report.',
+  goToReport: 'Go to Report',
   drafting: 'Drafting coordinated amendments',
   draftingBadge: 'One AI call',
   draftingStatus: (count: number) => `Grouping ${plural(count, 'issue', 'issues')} by clause and drafting one amendment per clause.`,
@@ -108,13 +113,24 @@ export const basisWords: Record<VerdictBasis, (version: number) => string> = {
 export const resultsWords = {
   headlineResolved: (count: number, critical: boolean) => {
     const kind = critical ? 'critical issue' : 'targeted issue';
-    if (count === 1) return `The ${kind} is resolved`;
-    if (count === 2) return `Both ${kind}s resolved`;
-    return `All ${count} ${kind}s resolved`;
+    if (count === 1) return `The ${kind} is fixed`;
+    if (count === 2) return `Both ${kind}s fixed`;
+    return `All ${count} ${kind}s fixed`;
   },
-  headlinePartial: (resolved: number, targeted: number) => `${resolved} of ${targeted} targeted issues resolved`,
-  headlineNone: (version: number) => `Version ${version} did not resolve the targeted issues`,
+  headlinePartial: (fixed: number, targeted: number) => `${fixed} of ${targeted} targeted issues fixed`,
+  headlineNone: (version: number) => `Version ${version} did not fix the targeted issues`,
   noRegressions: 'No regressions detected in evaluated scenarios.',
+  worseIssues: (ids: readonly string[]) => (ids.length <= 3 ? `${joinNames(ids)} got worse.` : `${ids.length} issues got worse.`),
+  /** How the modelled households got worse, as a clause: "an estimated 279,489 more households now face a barrier". */
+  householdsWorse: (moreBlocked: number, fewerEligible: number) => {
+    const parts = [
+      moreBlocked > 0 ? `${plural(moreBlocked, 'more household now faces', 'more households now face')} a barrier` : '',
+      fewerEligible > 0 ? `${plural(fewerEligible, 'fewer household', 'fewer households')} can claim` : '',
+    ].filter(Boolean);
+    return `an estimated ${parts.join(', and ')}`;
+  },
+  onlyHouseholdsWorse: (clause: string) => `No test citizen lost their claim, but ${clause}.`,
+  sentence: (clause: string) => `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`,
   regressions: (count: number) => `${plural(count, 'regression', 'regressions')} detected. Review ${count === 1 ? 'it' : 'them'} below.`,
   impactTitle: 'Estimated households facing barriers',
   citizensTitle: 'Evaluated citizen scenarios facing barriers',
@@ -133,7 +149,7 @@ export const resultsWords = {
     `Modelled estimate, not a count: if the 10,000 synthetic OpenDOSM profiles reflect the ${plural(households, 'household', 'households')} in the states you chose, this is how many would face a barrier. Both versions use the same profiles and weights.`,
   scenarioNote: 'The same test citizens, replayed on both versions. Population estimates are not available for this retest.',
   resolutionTitle: 'Issue resolution',
-  resolved: 'Resolved',
+  resolved: 'Fixed',
   remaining: 'Remaining',
   newIssues: 'New issues',
   regressionsDetected: 'Regressions detected',
@@ -145,28 +161,11 @@ export const resultsWords = {
   regressionNone: 'Nobody who could claim before loses the claim in this version.',
   regressionLead: (count: number) =>
     `${plural(count, 'test citizen who could claim before can', 'test citizens who could claim before can')} no longer claim. Decide whether each change is intended.`,
-  nextTitle: 'Next actions',
-  fixRemaining: (count: number) => `Fix remaining issues (${count})`,
-  fixRemainingHint: 'Opens Issues with the remaining issues selected, for the next version. Prepare and Population stay as they are.',
-  nothingRemaining: 'No issues remain open. Write up the results.',
   generateReport: 'Generate report',
-  historyTitle: 'Version history',
-  historyCaption: 'Open issues in each confirmed version, compared with Version 1 and with the version before.',
-  version: 'Version',
-  criticalOpen: 'Critical open',
-  mediumOpen: 'Medium open',
-  lowOpen: 'Low open',
-  regressionsColumn: 'Regressions',
-  vsBaseline: 'vs Version 1',
-  vsPrevious: 'vs previous',
-  baseline: 'Baseline',
-  notRetested: 'Not retested',
-  changeTotal: (delta: number) => (delta === 0 ? 'No change' : `${delta > 0 ? '+' : '−'}${Math.abs(delta)} open`),
   detailsTitle: 'Details',
   changesTitle: 'Clause changes',
   transitionsTitle: 'How each test citizen moved',
   methodologyTitle: 'Methodology',
-  moreChecksTitle: 'More checks',
   methodology: [
     'The retest replays every test citizen from the original assessment, including later test rounds, on both versions with the rules engine. It makes no AI calls.',
     'Population estimates use the same 10,000 synthetic OpenDOSM profiles, seed and household weights for every version, so a difference comes from the amendment, not from sampling.',

@@ -161,7 +161,7 @@ describe('runReading', () => {
     expect(r.data.questions).toEqual([{ id: 'Q1', clauseId: '7', text: "We couldn't read clause 7. What does it require?" }]);
   });
 
-  it('drops an eligibility rule with no conditions, which would cover everyone, and marks its clause unclear', async () => {
+  it('lists an eligibility rule with no conditions, which would cover everyone, as not modelled instead of asking', async () => {
     mockReadClauses.mockImplementation(async (chunk) => {
       const reading = honestReading(chunk);
       return answer({ ...reading, rules: reading.rules.map((rule) => (rule.clauseId === '2' ? { ...rule, conditions: [] } : rule)) });
@@ -169,7 +169,8 @@ describe('runReading', () => {
     const r = await runReading(policyPages(3), noop, noop);
     if (!r.ok) throw new Error(r.error);
     expect(r.data.rules.map((rule) => rule.id)).toEqual(['R1', 'R3']);
-    expect(r.data.readings.find((x) => x.clauseId === '2')).toMatchObject({ status: 'unclear', ruleIds: [] });
+    expect(r.data.readings.find((x) => x.clauseId === '2')).toMatchObject({ status: 'no_rule', ruleIds: [], notModelled: [expect.any(String)] });
+    expect(r.data.questions).toEqual([]);
   });
 
   it('drops readings, rules and questions about clauses outside the chunk', async () => {

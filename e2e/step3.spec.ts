@@ -123,7 +123,7 @@ test.describe('Step 3 completed overview', () => {
     await page.getByRole('tab', { name: 'Population impact' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: /Citizen journeys/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByText(/124 simulated citizens/)).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Outcome' }).locator('option').first()).toHaveText('All outcomes (124)');
     await expectNoHorizontalOverflow(page);
 
     await page.getByRole('tab', { name: 'Scenario coverage' }).click();

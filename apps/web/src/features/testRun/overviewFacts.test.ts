@@ -68,6 +68,13 @@ describe('overview facts', () => {
     expect(unmodelledClauses(model)).toContainEqual({ clauseId: '2', summary: 'Must be a citizen.' });
   });
 
+  it('lists each requirement a reading marked not modelled, even beside a rule', () => {
+    const reading = { clauseId: '2', status: 'rule' as const, plainSummary: 'Sarawakians.', quotes: [], ruleIds: ['R2'], notModelled: ['K-status MyKad', 'STR proof'] };
+    expect(unmodelledClauses({ ...MODEL, readings: [reading] })).toEqual([
+      { clauseId: '2', summary: 'K-status MyKad' }, { clauseId: '2', summary: 'STR proof' },
+    ]);
+  });
+
   it('names places and the run’s regions from the estimate first', () => {
     expect(placesText(['SBH', 'SWK', 'LBN'])).toBe('Sabah, Sarawak and Labuan');
     expect(runStates(undefined, [], { population: { mode: 'public', states: ['SBH'] } })).toEqual(['SBH']);

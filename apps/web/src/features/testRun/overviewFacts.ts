@@ -63,15 +63,17 @@ export function runStates(run: Run | undefined, citizenStates: StateCode[], proj
   return project.population?.mode === 'public' ? project.population.states : [];
 }
 
-/** A requirement the reading could not turn into a checkable rule: clauses marked unclear that set no rule. */
+/** A requirement the reading could not turn into a checkable rule: clauses marked unclear that set no rule, and each
+ * requirement the reading listed as not modelled. */
 export interface UnmodelledClause { clauseId: string; summary: string }
 
-/** Lists the clauses whose requirements no outcome applies, because the reading set no rule for them. */
+/** Lists the requirements no outcome applies, because the reading set no rule for them or no fact can check them. */
 export function unmodelledClauses(model: PolicyModel | undefined): UnmodelledClause[] {
   if (!model) return [];
-  return model.readings
-    .filter((reading) => reading.status === 'unclear' && reading.ruleIds.length === 0)
-    .map((reading) => ({ clauseId: reading.clauseId, summary: reading.plainSummary }));
+  return model.readings.flatMap((reading) => [
+    ...(reading.status === 'unclear' && reading.ruleIds.length === 0 ? [{ clauseId: reading.clauseId, summary: reading.plainSummary }] : []),
+    ...(reading.notModelled ?? []).map((item) => ({ clauseId: reading.clauseId, summary: item })),
+  ]);
 }
 
 /** Who a run tested, counted by where they came from: round 1's base profiles and each later round's additions. */

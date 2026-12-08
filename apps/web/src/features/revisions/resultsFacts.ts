@@ -1,23 +1,15 @@
 import {
-  compareBarriers, resolveIssueOutcomes, summarizeOutcomes,
+  compareBarriers, retestOutcomes, summarizeOutcomes,
   type BarrierComparison, type IssueOutcome, type IssueVerdict, type OutcomeSummary, type ProjectResponse as Project, type RetestResult,
 } from '@civic/core';
 import { resultsWords } from './revisionsCopy';
 
 // What Step 6's executive scorecard reads from the project and its latest retest: each issue's evidence-based verdict
-// (saved with the retest, or worked out the same way for a retest saved before verdicts were), the issues the version
+// and the one summary core gives every screen and the report (retestOutcomes, summarizeOutcomes), the issues the version
 // set out to fix, the headline, and the before-and-after barrier comparison against the baseline (version 1), from the
 // modelled population when the retest has it, else from the evaluated test citizens.
 
 const REMAINING: readonly IssueVerdict[] = ['open', 'reopened', 'unverified', 'new', 'regression'];
-
-/** Gives each issue's verdict for the retest: as saved, or worked out from its transitions for an older retest. */
-export function outcomesOf(project: Project, result: RetestResult): IssueOutcome[] {
-  if (result.issueOutcomes) return result.issueOutcomes;
-  const model = project.versions.find((version) => version.number === result.toVersion)?.model;
-  if (!model) return [];
-  return resolveIssueOutcomes({ issues: project.issues, previous: project.issues, result, model });
-}
 
 /** The issues the retested version set out to fix: the ones its amendments address, else the ones on its changed clauses. */
 export function targetedIssueIds(project: Project, result: RetestResult): string[] {
@@ -34,7 +26,7 @@ export function remainingIssueIds(outcomes: readonly IssueOutcome[]): string[] {
 
 export interface Headline { title: string; detail: string; tone: 'success' | 'warning' }
 
-/** Writes the headline: how many targeted issues the version resolved, then whether any regression was found. */
+/** Writes the headline: how many targeted issues the version resolved, then whether anything got worse. */
 export function headlineOf(project: Project, result: RetestResult, outcomes: readonly IssueOutcome[], summary: OutcomeSummary): Headline {
   const targeted = targetedIssueIds(project, result);
   const fixed = targeted.filter((id) => outcomes.find((outcome) => outcome.issueId === id)?.verdict === 'fixed');
@@ -43,9 +35,31 @@ export function headlineOf(project: Project, result: RetestResult, outcomes: rea
   if (targeted.length > 0 && fixed.length === targeted.length) title = resultsWords.headlineResolved(fixed.length, allCritical);
   else if (fixed.length > 0) title = resultsWords.headlinePartial(fixed.length, targeted.length);
   else title = resultsWords.headlineNone(result.toVersion);
-  const detail = summary.regressions === 0 ? resultsWords.noRegressions : resultsWords.regressions(summary.regressions);
-  const tone = targeted.length > 0 && fixed.length === targeted.length && summary.regressions === 0 ? 'success' : 'warning';
-  return { title, detail, tone };
+  const tone = targeted.length > 0 && fixed.length === targeted.length && !summary.gotWorse ? 'success' : 'warning';
+  return { title, detail: worseDetail(summary), tone };
+}
+
+/** Says how the modelled households got worse, as a clause, or undefined when they didn't. */
+function householdsWorse(summary: OutcomeSummary): string | undefined {
+  const { moreBlockedHouseholds, fewerEligibleHouseholds } = summary;
+  return moreBlockedHouseholds > 0 || fewerEligibleHouseholds > 0 ? resultsWords.householdsWorse(moreBlockedHouseholds, fewerEligibleHouseholds) : undefined;
+}
+
+/** The modelled households' change as a sentence of its own, for the section on what got worse. */
+export function householdsLine(summary: OutcomeSummary): string | undefined {
+  const clause = householdsWorse(summary);
+  return clause ? resultsWords.sentence(clause) : undefined;
+}
+
+/** Says what got worse in the retest, or that nothing did; when only the modelled households moved, it says so plainly. */
+function worseDetail(summary: OutcomeSummary): string {
+  const households = householdsWorse(summary);
+  const others = [
+    summary.worseIssueIds.length > 0 ? resultsWords.worseIssues(summary.worseIssueIds) : '',
+    summary.regressions > 0 ? resultsWords.regressions(summary.regressions) : '',
+  ].filter(Boolean);
+  if (others.length === 0) return households ? resultsWords.onlyHouseholdsWorse(households) : resultsWords.noRegressions;
+  return households ? [...others, resultsWords.sentence(households)].join(' ') : others.join(' ');
 }
 
 /** The evaluated test citizens facing a barrier in the baseline and the retested version, over the same citizens. */
@@ -90,7 +104,7 @@ export interface Scorecard {
 
 /** Works out the scorecard for a retest. */
 export function scorecardOf(project: Project, result: RetestResult): Scorecard {
-  const outcomes = outcomesOf(project, result);
+  const outcomes = retestOutcomes(project, result);
   const summary = summarizeOutcomes(outcomes, result);
   return {
     outcomes, summary, headline: headlineOf(project, result, outcomes, summary),

@@ -10,12 +10,11 @@ import { RetestPending } from './RetestPending';
 import { ResultsScreen } from './ResultsScreen';
 import { arrivedFresh, latestConfirmed, needsRetest, retestChangeOf } from './retestFacts';
 import type { DecideHandler } from './SideEffectBanner';
-import { useDiscovery } from './useDiscovery';
 
 // The Results step's route element (step 6, "Policy improvement results", still at /retest so links keep working). It
 // reads the open project from the shell and shows the latest retest as an executive scorecard (ResultsScreen): what
 // improved against version 1, each issue's evidence-based status (no Mark fixed: the retest decides), regressions with
-// the officer's call on each, and the two ways on, Fix remaining issues and Generate report. When the
+// the officer's call on each, and the one way on, Generate report. When the
 // latest confirmed version has no retest yet, it offers the one press that runs it; a retest is never run by itself,
 // since each run adds a record, and never twice at once, even when Refine's retest of it is still on its way. The top
 // bar says which clauses changed.
@@ -43,7 +42,6 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
   const result = pending ? undefined : project.retests.at(-1);
   const toVersion = result?.toVersion ?? latest;
   const editedKey = (project.versions.find((version) => version.number === toVersion)?.editedClauseIds ?? []).join('|');
-  const discovery = useDiscovery({ project, version: latest, reload });
 
   // Arriving from Refine's retest: play the motion once, and drop the note so a page reload doesn't play it again.
   useEffect(() => {
@@ -100,7 +98,6 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
       change={retestChangeOf(project, result.fromVersion, result.toVersion)}
       fresh={fresh}
       onDecide={onDecide}
-      discovery={discovery}
       onOpenReport={openReport}
       issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
     />

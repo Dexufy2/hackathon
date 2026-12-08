@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  checkAmendmentPlan, cleanIntents, groupIssuesByClause, ok,
+  checkAmendmentPlan, cleanIntents, groupIssuesByClause, namesNotInPolicy, ok,
   type AiCall, type ChangeIntent, type Clause, type ClauseGroup, type Issue, type IssueKind, type PolicyModel,
   type ProposedAmendment, type Result,
 } from '@civic/core';
@@ -24,6 +24,7 @@ const PlanSchema = z.object({
     newText: z.string(),
     addressesIssueIds: z.array(z.string()),
     rationale: z.string().min(1),
+    tradeoff: z.string().optional(),
   })),
   suggestedIntents: z.array(z.enum(INTENTS)),
 });
@@ -39,10 +40,20 @@ const SYSTEM = `You propose one coordinated set of amendments to a government ho
 Hard rules:
 1. Amend each clause at most once. If several issues sit on one clause, one amendment fixes all of them. clauseId is the clause number and newText is its full new wording, written as policy text. Never invent a clause number.
 2. A related clause may be amended only when it would otherwise contradict the fix (for example a clause that says no appeals are accepted when the fix adds an appeal). Its addressesIssueIds names the issues it supports.
-3. Make the smallest change that fixes each issue. Preserve the policy's objectives, intended eligibility restrictions (income limits, categories, residency), verification and anti-fraud controls, and every provision the issues do not touch.
-4. addressesIssueIds lists the given issue ids each amendment fixes. rationale says in one or two plain-English sentences why the change fixes them and what it keeps.
-5. suggestedIntents lists what the set of changes does: add_route adds another way to complete a step, change_eligibility changes who qualifies, clarify_wording makes the wording clearer.
-6. You never decide whether anyone gets the aid, and the officer decides whether to use your wording. Answer only by calling the tool.`;
+3. Before you answer, read every other clause for a requirement that would still block the same people after your fix (for example the fix adds a counter for signing up, but another clause still says recipients must have the app to receive the money). Amend that clause too, as in rule 2, or, if changing it would alter the policy's intended restrictions, name the clause and the barrier in the rationale so the officer can decide. Never let the barrier simply move to another clause.
+4. Make the smallest change that fixes each issue. Preserve the policy's objectives, intended eligibility restrictions (income limits, categories, residency), verification and anti-fraud controls, and every provision the issues do not touch.
+5. newText rewrites only the provision being changed. Copy every other sentence, list item, heading and reference of the clause word for word. Never delete or shorten text outside the provision you change.
+6. Name only agencies, offices, channels, apps and places that the policy text already names. Never bring in a new one (for example another government department's counters) unless an issue asks for it.
+7. addressesIssueIds lists the given issue ids each amendment fixes. rationale says in one or two plain-English sentences why the change fixes them and what it keeps, and names any other clause that still blocks the same people. tradeoff says in one plain sentence what the change costs or risks (for example more counter staff or a slower check), or "None found."
+8. suggestedIntents lists what the set of changes does: add_route adds another way to complete a step, change_eligibility changes who qualifies, clarify_wording makes the wording clearer.
+9. You never decide whether anyone gets the aid, and the officer decides whether to use your wording. Answer only by calling the tool.`;
+
+/** Adds a note to an amendment that names an agency, channel or place the policy never names, for the officer to check. */
+function flagNewNames(amendment: ProposedAmendment, model: PolicyModel): ProposedAmendment {
+  const names = namesNotInPolicy(amendment.newText, model);
+  if (names.length === 0) return amendment;
+  return { ...amendment, rationale: `${amendment.rationale} Check before approving: it names ${names.join(', ')}, which the policy text does not.` };
+}
 
 /** Formats clauses as labelled blocks of text for a prompt. */
 function formatClauses(clauses: Clause[]): string {
@@ -67,6 +78,7 @@ function buildPrompt({ issues, model }: AmendmentInput, groups: ClauseGroup[]): 
     `Rules a computer checks, read from those clauses:\n${JSON.stringify(model.rules)}`,
     `Issues to fix, grouped by clause:\n${groups.map((group) => describeGroup(group, byId)).join('\n\n')}`,
     `Propose at most one amendment per clause (${groups.length} ${groups.length === 1 ? 'clause has' : 'clauses have'} issues).`,
+    'Then check the other clauses for a requirement that still blocks the same people, and amend it or name it in the rationale.',
   ].join('\n\n');
 }
 
@@ -84,5 +96,6 @@ export async function proposeAmendments(input: AmendmentInput, onSpend?: SpendLo
     onSpend?.({ ...call, output: { failed: checked.kind ?? 'invalid_output', raw: data } });
     return checked;
   }
-  return ok({ data: { ...checked.data, intents: cleanIntents(data.suggestedIntents) }, call });
+  const amendments = checked.data.amendments.map((amendment) => flagNewNames(amendment, input.model));
+  return ok({ data: { ...checked.data, amendments, intents: cleanIntents(data.suggestedIntents) }, call });
 }
