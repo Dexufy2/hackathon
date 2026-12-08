@@ -31,7 +31,6 @@ export function VerificationProgress({ version, stage, message, finished = false
       statusText={message ?? verifyWords.status}
       progressPct={Math.round((done / steps.length) * 100)}
       steps={steps}
-      ticker={verifyWords.status}
       actions={error ? (
         <>
           <ProblemLine>{error}</ProblemLine>

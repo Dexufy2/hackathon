@@ -89,7 +89,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
                 ))}
               </ul>
             )}
-            <div className="grid gap-4">
+            <div className="grid min-w-0 grid-cols-1 gap-4">
               {change.clauses.map((clause) => (
                 <ClauseDiff
                   key={clause.clauseId}
@@ -163,7 +163,7 @@ function Disclosure({ title, children }: { title: string; children: ReactNode })
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
-    <section className="rounded-panel border border-hairline bg-panel">
+    <section className="min-w-0 rounded-panel border border-hairline bg-panel">
       <h2>
         <button
           type="button"
@@ -176,7 +176,7 @@ function Disclosure({ title, children }: { title: string; children: ReactNode })
           <ChevronDown aria-hidden="true" className={cn('size-4.5 shrink-0 text-ink-muted transition-transform', open && 'rotate-180')} />
         </button>
       </h2>
-      <div id={bodyId} hidden={!open} className="border-t border-hairline px-5 py-5 design:px-6">
+      <div id={bodyId} hidden={!open} className="min-w-0 border-t border-hairline px-5 py-5 design:px-6">
         {open && children}
       </div>
     </section>
