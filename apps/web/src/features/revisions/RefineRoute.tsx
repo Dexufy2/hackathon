@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import type { AmendmentDraft, Issue, ProjectResponse as Project } from '@civic/core';
+import { fixRetested, type AmendmentDraft, type Issue, type ProjectResponse as Project } from '@civic/core';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
@@ -63,11 +63,6 @@ function openIssueIds(project: Project): string[] {
   return project.issues.filter((issue) => issue.status !== 'fixed').map((issue) => issue.id);
 }
 
-/** Says whether the latest version was made by a fix and has been retested: the fix loop then goes on to Report. */
-function fixLoopClosed(project: Project): boolean {
-  const latest = latestConfirmed(project)?.number ?? 0;
-  return latest >= 2 && project.retests.some((retest) => retest.toVersion === latest);
-}
 
 /** Chooses what Refine shows and runs the batch loop's two jobs. */
 function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
@@ -132,7 +127,7 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
       />
     );
   }
-  if (fixLoopClosed(project)) {
+  if (fixRetested(project)) {
     const report = (
       <Button asChild>
         <Link to={`${projectPath}/report`} className="no-underline">{draftWords.goToReport}</Link>

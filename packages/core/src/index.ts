@@ -93,7 +93,7 @@ export { compareVersions } from './utils/retestCompare.js';
 export type { ClauseGroup, RawAmendment, CheckedPlan } from './utils/amendmentPlan.js';
 export { groupIssuesByClause, checkAmendmentPlan, cleanIntents, namesNotInPolicy } from './utils/amendmentPlan.js';
 export type { ResolveInput, OutcomeSummary } from './utils/issueResolution.js';
-export { resolveIssueOutcomes, applyIssueOutcomes, countRegressions, isWorse, retestOutcomes, retestSummary, summarizeOutcomes } from './utils/issueResolution.js';
+export { resolveIssueOutcomes, applyIssueOutcomes, countRegressions, fixRetested, isWorse, retestOutcomes, retestSummary, summarizeOutcomes } from './utils/issueResolution.js';
 export type { VersionRow, BarrierSide, BarrierComparison } from './utils/versionHistory.js';
 export { statusInVersion, versionHistory, compareBarriers } from './utils/versionHistory.js';
 export { CITIZENSHIP_NAMES, FACT_LABELS, STATE_NAMES } from './utils/factLabels.js';

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
+import { fixRetested } from '@civic/core';
 import { Navigate, Outlet, useNavigate, useParams } from 'react-router';
 import { issuesWords } from '@constants/copy';
 import type { ListedIssue } from '@domain/issues';
@@ -14,7 +15,8 @@ import { useIssueList } from './useIssueData';
 // context on, so the detail can reach the project, and the list goes down beside it through IssueListContext, so it is
 // fetched once. Opening an issue keeps this list mounted, with its filters, scroll and focus. With no issue in the
 // address, the first (most severe) one the list shows opens, never a fixed one the list hides, so the address can
-// always be shared. The batch fix opens Refine with the open issue ids in the location state ({ amend }).
+// always be shared. The batch fix opens Refine with the open issue ids in the location state ({ amend }); once a fix
+// has been retested it is hidden, since the fix loop goes on to Report (A1).
 
 /** Loads the issues, fills the top bar's status line, and draws the list beside the open issue. */
 export function IssuesRoute() {
@@ -53,7 +55,7 @@ export function IssuesRoute() {
       citizensInTest={citizensInTest}
       onOpenUntested={() => navigate(`/projects/${encodeURIComponent(project.id)}/report?section=${REPORT_UNTESTED_SECTION}`)}
       onReload={() => window.location.reload()}
-      onFix={(issueIds) => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`, { state: { amend: issueIds } })}
+      onFix={fixRetested(project) ? undefined : (issueIds) => void navigate(`/projects/${encodeURIComponent(project.id)}/refine`, { state: { amend: issueIds } })}
     >
       {detail}
     </IssuesScreen>

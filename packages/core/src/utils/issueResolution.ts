@@ -150,3 +150,10 @@ export function retestOutcomes(project: Pick<Project, 'versions' | 'issues'>, re
 export function retestSummary(project: Pick<Project, 'versions' | 'issues'>, result: RetestResult): OutcomeSummary {
   return summarizeOutcomes(retestOutcomes(project, result), result);
 }
+
+/** Says whether the latest confirmed version came from a fix (version 2 or later) and has been retested: the fix loop
+ * then goes on to the report instead of round again. */
+export function fixRetested(project: Pick<Project, 'versions' | 'retests'>): boolean {
+  const latest = project.versions.filter((version) => version.confirmedAt).at(-1)?.number ?? 0;
+  return latest >= 2 && project.retests.some((retest) => retest.toVersion === latest);
+}
