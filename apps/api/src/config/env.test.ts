@@ -40,4 +40,12 @@ describe('config.models and config.pricesPerMTok', () => {
     expect(config.models.sim).toBe('global.amazon.nova-2-lite-v1:0');
     expect(config.pricesPerMTok.sim).toEqual({ in: 0.30, out: 2.50 });
   });
+
+  it('reads the policy with Sonnet 5.5, priced high so the spend cap errs safe, and lets it choose the tool', async () => {
+    vi.resetModules();
+    const { config } = await import('./env.js');
+    expect(config.models.reading).toBe('global.anthropic.claude-sonnet-5-5');
+    expect(config.pricesPerMTok.reading).toEqual({ in: 3, out: 15 });
+    expect(config.autoToolChoiceModels).toContain(config.models.reading);
+  });
 });

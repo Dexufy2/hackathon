@@ -91,7 +91,7 @@ export async function readClauses(chunk: Clause[], context: ReadingContext, onSp
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy reading',
-    tier: 'fast',
+    tier: 'reading',
     system: READ_SYSTEM,
     cacheSystem: true,
     cachedContext: buildReadCachedContext(context),
@@ -125,7 +125,7 @@ export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpen
   Promise<Result<{ data: ReadingChunk; call: AiCall }>> {
   return callForJson({
     purpose: 'policy rereading',
-    tier: 'fast',
+    tier: 'reading',
     system: READ_SYSTEM,
     cacheSystem: true,
     cachedContext: buildRereadCachedContext(model, edited),
@@ -186,7 +186,7 @@ export async function applyAnswers(model: PolicyModel, answered: Question[], onS
   Promise<Result<{ data: AnswerUpdate; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'policy answers',
-    tier: 'fast',
+    tier: 'reading',
     system: APPLY_SYSTEM,
     cacheSystem: true,
     prompt: buildApplyPrompt(model, answered),
