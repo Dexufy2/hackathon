@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Navigate, Outlet, useNavigate, useParams } from 'react-router';
 import { issuesWords } from '@constants/copy';
+import type { ListedIssue } from '@domain/issues';
 import { REPORT_UNTESTED_SECTION } from '@constants/reportSections';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { IssuesScreen } from './IssuesScreen';
@@ -12,8 +13,8 @@ import { useIssueList } from './useIssueData';
 // (issues/:issueId, IssueDetailRoute) drawn in this route's <Outlet> beside it. The Outlet hands the project shell's
 // context on, so the detail can reach the project, and the list goes down beside it through IssueListContext, so it is
 // fetched once. Opening an issue keeps this list mounted, with its filters, scroll and focus. With no issue in the
-// address, the first (most severe) one opens, so the address can always be shared. The batch fix opens Refine with the
-// open issue ids in the location state ({ amend }).
+// address, the first (most severe) one the list shows opens, never a fixed one the list hides, so the address can
+// always be shared. The batch fix opens Refine with the open issue ids in the location state ({ amend }).
 
 /** Loads the issues, fills the top bar's status line, and draws the list beside the open issue. */
 export function IssuesRoute() {
@@ -38,8 +39,9 @@ export function IssuesRoute() {
         <Outlet context={outlet} />
       </IssueListContext>
     );
-  } else if (issues?.[0]) {
-    detail = <Navigate to={encodeURIComponent(issues[0].id)} replace />;
+  } else {
+    const first = issues && firstShownIssue(issues);
+    if (first) detail = <Navigate to={encodeURIComponent(first.id)} replace />;
   }
 
   return (
@@ -56,4 +58,9 @@ export function IssuesRoute() {
       {detail}
     </IssuesScreen>
   );
+}
+
+/** The issue to open when none is asked for: the first one the list shows (fixed ones sit out), else the first. */
+function firstShownIssue(issues: readonly ListedIssue[]): ListedIssue | undefined {
+  return issues.find((issue) => issue.status !== 'fixed') ?? issues[0];
 }

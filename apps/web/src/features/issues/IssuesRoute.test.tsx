@@ -129,6 +129,12 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(context.setStatusLine).toHaveBeenCalledWith('2 open issues in version 1');
   });
 
+  it('opens the first issue the list shows, never a fixed one the list hides', async () => {
+    vi.mocked(listIssues).mockResolvedValue(ok({ issues: [{ ...CRITICAL, status: 'fixed' }, JUDGEMENT] }));
+    const router = openAt('/projects/p1/issues');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-002'));
+  });
+
   it('loads the list once, and opens the issue with its impact line already in place', async () => {
     const user = userEvent.setup();
     const list = deferred<Result<{ issues: ListedIssue[] }>>();
