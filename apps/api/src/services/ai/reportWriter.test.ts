@@ -19,6 +19,7 @@ function promptsOf(input: ConverseCommandInput): { system: string; prompt: strin
 }
 
 const facts: ReportFacts = {
+  language: 'ms',
   versions: [{ number: 1, confirmed: true, changes: [], clausesChanged: [] }],
   evidence: { version: 1, citizensTested: 7, outcomes: { 'Can claim': 2, Blocked: 2, 'Not covered by this policy': 2, Unknown: 1 } },
   coverage: { situations: 12, tested: 9, notTested: 1, couldNotMeasure: 2 },
@@ -77,6 +78,47 @@ describe('writeReport', () => {
     expect(system).toContain('CZ-001');
     expect(prompt).toContain(JSON.stringify(facts, null, 2));
     expect(prompt).toContain('Bahasa Melayu');
+  });
+
+  it('writes in English for an English policy, with the app\'s own outcome words and no Malay instruction', async () => {
+    const english = { summary: 'Clause 10 blocks 2 of 7 test citizens in version 1 (CZ-001).', recommendations: ['Add a counter to Clause 10 to fix CZ-001.'] };
+    const send = vi.fn().mockResolvedValue(reply(english));
+    setSendForTests(send);
+    expect(await writeReport({ ...facts, language: 'en' })).toMatchObject({ ok: true, data: { data: english } });
+    const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toContain('formal English');
+    expect(system).toContain('"Not covered by this policy" (never "ineligible")');
+    expect(system).not.toContain('Bahasa Melayu');
+    expect(prompt).toContain('in formal English');
+    expect(prompt).not.toContain('Bahasa Melayu');
+  });
+
+  it('tells both languages to call an issue critical or new only as the facts do', async () => {
+    const send = vi.fn().mockResolvedValue(reply(TEXT));
+    setSendForTests(send);
+    await writeReport(facts);
+    await writeReport({ ...facts, language: 'en' });
+    for (const [input] of send.mock.calls as [ConverseCommandInput][]) {
+      expect(promptsOf(input).system).toContain('Call an issue critical only when its severity in the facts is "Critical"');
+      expect(promptsOf(input).system).toContain('Call an issue new only when its status in the facts is "New"');
+    }
+  });
+
+  it('asks again when the AI calls a Medium issue critical, in English or Malay', async () => {
+    const withMedium: ReportFacts = {
+      ...facts, language: 'en',
+      issues: [...facts.issues, { id: 'CZ-005', title: 'Clause 5 deadline is unclear', clauseId: '5', severity: 'Medium', status: 'Open', peopleAffected: 1 }],
+    };
+    const fair = { summary: 'The critical issue CZ-001 and the Medium issue CZ-005 remain open.', recommendations: [] };
+    const send = vi.fn()
+      .mockResolvedValueOnce(reply({ summary: 'CZ-005 on Clause 5 is critical.', recommendations: [] }))
+      .mockResolvedValueOnce(reply(fair));
+    setSendForTests(send);
+    expect(await writeReport(withMedium)).toMatchObject({ ok: true, data: { data: fair } });
+    expect(promptsOf(send.mock.calls[1]?.[0] as ConverseCommandInput).prompt).toContain('These issues are not Critical in the facts: CZ-005.');
+
+    setSendForTests(vi.fn().mockResolvedValue(reply({ summary: 'Isu kritikal CZ-005 pada Fasal 5 masih terbuka.', recommendations: [] })));
+    expect(await writeReport({ ...withMedium, language: 'ms' })).toMatchObject({ ok: false, kind: 'invalid_output' });
   });
 
   it('refuses an empty summary, and still reports the billed call', async () => {

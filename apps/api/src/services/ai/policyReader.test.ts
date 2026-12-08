@@ -216,6 +216,7 @@ describe('reasoning tier regression guard', () => {
     expect(fix.ok).toBe(true);
 
     const report = await writeReport({
+      language: 'ms',
       versions: [{ number: 1, confirmed: true, changes: [], clausesChanged: [] }],
       evidence: { version: 1, citizensTested: 10, outcomes: { eligible: 8, blocked: 2 } },
       coverage: null,

@@ -4,7 +4,7 @@ import {
   type Project, type RetestResult, type Run, type Severity, type Situation,
 } from '@civic/core';
 import {
-  INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, STATUS_WORDS,
+  INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, statusFact,
   buildLimits, changeName, countMoves, countOutcomes, latestConfirmed, plural, signOffs, sortIssues, untestedClauses, type ReportContext,
 } from './reportFacts.js';
 
@@ -172,10 +172,10 @@ function testedSection(project: Project, context: ReportContext): ReportSection 
 }
 
 /** Describes one issue as a table row; a judgement issue says it needs the officer's judgement. */
-function issueRow(issue: Issue): string[] {
+function issueRow(issue: Issue, currentVersion: number | undefined): string[] {
   const judgement = issue.type === 'judgement' ? ' (Needs your judgement)' : '';
   const clause = issue.clauseId ? `Clause ${issue.clauseId}` : NONE;
-  return [issue.id, SEVERITY_WORDS[issue.severity], clause, `${issue.title}${judgement}`, STATUS_WORDS[issue.status], String(issue.witnessIds.length)];
+  return [issue.id, SEVERITY_WORDS[issue.severity], clause, `${issue.title}${judgement}`, statusFact(issue, currentVersion), String(issue.witnessIds.length)];
 }
 
 /** Issues by severity: how many of each severity and how many are fixed, then every issue, most severe first. */
@@ -187,7 +187,8 @@ function issuesSection(project: Project): ReportSection {
   const fixed = issues.filter((issue) => issue.status === 'fixed').length;
   const body = `${plural(issues.length, 'issue')}: ${bySeverity.join(', ')}. ${fixed} ${fixed === 1 ? 'is' : 'are'} fixed.`;
   const columns = ['Issue', 'Severity', 'Clause', 'What happens', 'Status', 'People affected'];
-  return { title, aiWritten: false, body, table: { columns, rows: sortIssues(issues).map(issueRow) } };
+  const current = latestConfirmed(project)?.number;
+  return { title, aiWritten: false, body, table: { columns, rows: sortIssues(issues).map((issue) => issueRow(issue, current)) } };
 }
 
 /** Pairs each open issue, most severe first, with its first witness still in the suite; at most 3. */

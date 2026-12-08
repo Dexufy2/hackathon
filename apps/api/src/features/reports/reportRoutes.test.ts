@@ -232,12 +232,12 @@ describe('GET /api/projects/:id/report', () => {
     });
   });
 
-  it('lists the issues most severe first, with their counts', async () => {
+  it('lists the issues most severe first, with their counts, calling an issue New only in the version that found it', async () => {
     const section = sectionOf(await getReport((await makeTestedProject()).id), 'Issues by severity');
     expect(section.body).toBe('3 issues: 1 critical, 1 medium, 1 low. 1 is fixed.');
     expect(section.table?.rows).toEqual([
       ['CZ-001', 'Critical', 'Clause 10', 'No way to complete acknowledge without the app or a counter', 'Open', '1'],
-      ['CZ-003', 'Medium', 'Clause 10', "Clause 10 can't decide this case: app access unknown (Needs your judgement)", 'New', '1'],
+      ['CZ-003', 'Medium', 'Clause 10', "Clause 10 can't decide this case: app access unknown (Needs your judgement)", 'Open', '1'],
       ['CZ-002', 'Low', 'Clause 4', 'Clause 4 wording is unclear', 'Fixed', '0'],
     ]);
   });
@@ -488,6 +488,17 @@ describe('the report prompt', () => {
       ],
     };
   }
+
+  it('sends the policy language and calls an issue New only in the version that found it', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const fresh = makeIssue({ id: 'CZ-004', key: 'fresh', firstSeenVersion: 2, status: 'new', history: [{ version: 2, status: 'new' }] });
+    const project = await makeTestedProject({ issues: [...threeIssues(), fresh] });
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const facts = factsSent(sent[0]);
+    expect(facts.language).toBe('en');
+    expect(facts.issues.map((issue) => [issue.id, issue.status])).toEqual([['CZ-001', 'Open'], ['CZ-004', 'New'], ['CZ-003', 'Open'], ['CZ-002', 'Fixed']]);
+  });
 
   it('gives the limits of a private list: real figures under made-up names, never synthetic, and no DOSM line', async () => {
     const sent: ConverseCommandInput[] = [];

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  MICROSIM_CAVEAT,
+  MICROSIM_CAVEAT, policyLanguage,
   type ChangeIntent, type ImpactDelta, type Issue, type IssueStatus, type Journey, type Outcome, type PolicyVersion,
   type PopulationImpact, type Project, type RetestResult, type Severity, type TransitionKind,
 } from '@civic/core';
@@ -125,11 +125,16 @@ export function signOffs(project: Project): SignOff[] {
   return [...project.approvals, ...confirmations].sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** Words an issue's status: "New" only when it was first seen in the current version, else "Open". */
+export function statusFact(issue: Issue, currentVersion: number | undefined): string {
+  return issue.status === 'new' && issue.firstSeenVersion !== currentVersion ? STATUS_WORDS.open : STATUS_WORDS[issue.status];
+}
+
 /** Gives the facts of one issue: its title, clause, severity, status and how many test citizens it affects. */
-function issueFact(issue: Issue): ReportFacts['issues'][number] {
+function issueFact(issue: Issue, currentVersion: number | undefined): ReportFacts['issues'][number] {
   return {
     id: issue.id, title: issue.title, clauseId: issue.clauseId, severity: SEVERITY_WORDS[issue.severity],
-    status: STATUS_WORDS[issue.status], peopleAffected: issue.witnessIds.length,
+    status: statusFact(issue, currentVersion), peopleAffected: issue.witnessIds.length,
   };
 }
 
@@ -159,8 +164,11 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     number: version.number, confirmed: Boolean(version.confirmedAt),
     changes: (version.intent ?? []).map((intent) => INTENT_WORDS[intent]), clausesChanged: version.editedClauseIds,
   }));
+  const current = latestConfirmed(project);
   return {
-    versions, ...runFacts(project), clausesNotTested: untestedClauses(project), issues: sortIssues(project.issues).map(issueFact),
+    language: policyLanguage(current?.model.clauses ?? project.versions.at(-1)?.model.clauses ?? []),
+    versions, ...runFacts(project), clausesNotTested: untestedClauses(project),
+    issues: sortIssues(project.issues).map((issue) => issueFact(issue, current?.number)),
     retests: project.retests.map(retestFact), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
     limits: buildLimits(project, context),

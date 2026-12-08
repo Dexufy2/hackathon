@@ -67,6 +67,8 @@ export { runJourney } from './utils/journeyRunner.js';
 export { fixtureModel, fixtureCitizens } from './utils/testFixtures.js';
 export type { SkasRun, SkasRunAnswer, SkasRunIssue } from './utils/skasRunFixture.js';
 export { skasRun } from './utils/skasRunFixture.js';
+export type { PolicyLanguage } from './utils/policyLanguage.js';
+export { detectLanguage, policyLanguage } from './utils/policyLanguage.js';
 export type { ModelledRules } from './utils/unmodelledRules.js';
 export { noteNotModelled, settleStatus, splitUnmodelled } from './utils/unmodelledRules.js';
 export type { GuardedSteps } from './utils/channelEvidence.js';
