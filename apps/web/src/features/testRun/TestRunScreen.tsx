@@ -204,10 +204,8 @@ function CompletedView(props: CompletedProps) {
               coverage={facts.coverage}
               mix={facts.mix}
               places={facts.places}
-              privateList={privateList}
               unmodelled={facts.unmodelled}
               onViewMethodology={viewMethodology}
-              onReviewIssues={props.onSeeIssues}
             />
           )}
           {tab === 'population' && (

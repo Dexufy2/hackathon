@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react';
 import type { Outcome, PopulationImpact, RunResponse as Run } from '@civic/core';
 import { Button } from '@components/ui/button';
 import { outcomeTones, statusClassNames } from '@constants/theme';
@@ -20,10 +19,8 @@ export interface OverviewTabProps {
   coverage: CoverageSummary;
   mix: CitizenMix;
   places: string;
-  privateList: boolean;
   unmodelled: UnmodelledClause[];
   onViewMethodology: () => void;
-  onReviewIssues?: () => void;
 }
 
 const IMPACT_KEYS: Record<Outcome, keyof PopulationImpact['overall']> = {
@@ -32,14 +29,14 @@ const IMPACT_KEYS: Record<Outcome, keyof PopulationImpact['overall']> = {
 
 /** Shows the Overview tab. */
 export function OverviewTab(props: OverviewTabProps) {
-  const { run, impact, issues, sample, coverage, mix, places, privateList, unmodelled, onViewMethodology, onReviewIssues } = props;
+  const { run, impact, issues, sample, coverage, mix, places, unmodelled, onViewMethodology } = props;
   return (
     <div className="grid gap-8">
-      {impact ? <ImpactSummary impact={impact} places={places} /> : <SampleSummary sample={sample} privateList={privateList} />}
+      {impact ? <ImpactSummary impact={impact} places={places} /> : <SampleSummary sample={sample} />}
       {impact && <AffectedGroups impact={impact} />}
-      <Section title={w.coverageHeading} aside={<EvidenceLabel kind="simulated" />}>
-        <dl className="grid overflow-hidden rounded-panel border border-hairline sm:grid-cols-3 sm:divide-x sm:divide-hairline max-sm:divide-y max-sm:divide-hairline">
-          <Figure value={impact ? formatCount(impact.sampleSize) : '—'} label={w.coverageHouseholds} note={impact ? undefined : w.noEstimate} />
+      <Section title={w.coverageHeading}>
+        <dl className={cn('grid overflow-hidden rounded-panel border border-hairline sm:divide-x sm:divide-hairline max-sm:divide-y max-sm:divide-hairline', impact ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+          {impact && <Figure value={formatCount(impact.sampleSize)} label={w.coverageHouseholds} />}
           <Figure value={formatCount(mix.total)} label={w.coverageCitizens} note={mixNote(mix)} />
           <Figure value={`${run.rounds}`} label={w.coverageRounds} note={roundsNote(run)} />
         </dl>
@@ -52,18 +49,11 @@ export function OverviewTab(props: OverviewTabProps) {
         <ul className="grid gap-1 text-table text-ink">
           <li>{w.evidenceConfirmed(issues.confirmed)}</li>
           <li>{w.evidenceJudgement(issues.judgement)}</li>
-          <li className="text-ink-muted">{w.evidenceReviewed}</li>
         </ul>
       </Section>
       <Limits unmodelled={unmodelled} />
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
+      <div className="border-t border-hairline pt-5">
         <Button type="button" variant="outline" onClick={onViewMethodology}>{w.viewMethodology}</Button>
-        {onReviewIssues && issues.total > 0 && (
-          <Button type="button" onClick={onReviewIssues}>
-            {w.reviewIssues}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Button>
-        )}
       </div>
     </div>
   );
@@ -101,18 +91,17 @@ function ImpactSummary({ impact, places }: { impact: PopulationImpact; places: s
           );
         })}
       </dl>
-      <DistributionBar shares={shares} label={w.distributionLabel} />
+      <DistributionBar shares={shares} label={w.distributionLabel} compact />
       <p className="max-w-[72ch] text-table text-ink">{w.blockedSentence(impact.overall.blocked.households, impact.overall.blocked.pct)}</p>
     </Section>
   );
 }
 
 /** Outcomes across the simulated citizens, when there is no population estimate. */
-function SampleSummary({ sample, privateList }: { sample: Record<Outcome, number>; privateList: boolean }) {
+function SampleSummary({ sample }: { sample: Record<Outcome, number> }) {
   const total = OUTCOME_ORDER.reduce((sum, outcome) => sum + sample[outcome], 0);
   return (
     <Section title={w.sampleHeading} aside={<EvidenceLabel kind="simulated" />}>
-      <p className="text-meta text-ink-muted">{`${w.noEstimate} ${privateList ? w.noEstimateWhy.private : w.noEstimateWhy.missing}`}</p>
       <dl className="grid grid-cols-2 overflow-hidden rounded-panel border border-hairline sm:grid-cols-4 sm:divide-x sm:divide-hairline max-sm:gap-px max-sm:bg-hairline">
         {OUTCOME_ORDER.map((outcome) => (
           <div key={outcome} className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
@@ -122,7 +111,7 @@ function SampleSummary({ sample, privateList }: { sample: Record<Outcome, number
           </div>
         ))}
       </dl>
-      <DistributionBar shares={sample} label={w.distributionLabel} />
+      <DistributionBar shares={sample} label={w.distributionLabel} compact />
       <p className="text-meta text-ink-muted">{w.sampleBasis(total)}</p>
     </Section>
   );

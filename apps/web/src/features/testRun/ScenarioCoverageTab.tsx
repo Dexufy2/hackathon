@@ -29,8 +29,6 @@ const STATUS_LOOK: Record<ScenarioStatus, { Icon: LucideIcon; cell: string; ink:
   inconclusive: { Icon: CircleHelp, cell: 'border-dashed border-unknown/50 bg-unknown-tint', ink: 'text-unknown', label: w.inconclusive },
 };
 
-const STATUS_ORDER: ScenarioStatus[] = ['tested', 'not_tested', 'insufficient', 'not_applicable', 'inconclusive'];
-
 /** Names a state code for level words. */
 function stateName(code: string): string {
   return stateNames[code as keyof typeof stateNames] ?? code;
@@ -49,9 +47,7 @@ export function ScenarioCoverageTab({ model, factors, cases, coverage, summary }
   return (
     <div className="grid gap-8">
       <Section title={w.heading} aside={<EvidenceLabel kind="simulated" />}>
-        <p className="max-w-[72ch] text-meta text-ink-muted">{w.lead}</p>
         <SummaryStrip summary={summary} />
-        <Legend />
       </Section>
 
       {factors.length === 0 && <p className="text-table text-ink-muted">{w.noFactors}</p>}
@@ -110,7 +106,7 @@ function SummaryStrip({ summary }: { summary: CoverageSummary }) {
 function SummaryFigure({ value, label, note, status }: { value: string; label: string; note?: string; status: ScenarioStatus }) {
   const look = STATUS_LOOK[status];
   return (
-    <div className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
+    <div title={w.definitions[status]} className="grid min-w-0 content-start gap-1 bg-panel px-4 py-4">
       <dt className="order-2 inline-flex items-center gap-1.5 text-meta text-ink">
         <look.Icon aria-hidden="true" className={cn('size-3.5 shrink-0', look.ink)} />
         {label}
@@ -118,27 +114,6 @@ function SummaryFigure({ value, label, note, status }: { value: string; label: s
       <dd className="order-1 font-num text-count tabular-nums text-ink">{value}</dd>
       {note && <dd className="order-3 text-meta text-ink-muted">{note}</dd>}
     </div>
-  );
-}
-
-/** The five statuses and what each means. */
-function Legend() {
-  return (
-    <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-      {STATUS_ORDER.map((status) => {
-        const look = STATUS_LOOK[status];
-        const meaning = status === 'not_applicable' ? `${w.definitions.not_applicable} ${w.notApplicableNone}` : w.definitions[status];
-        return (
-          <div key={status} className="flex items-start gap-2">
-            <look.Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', look.ink)} />
-            <div>
-              <dt className="text-table font-semibold text-ink">{look.label}</dt>
-              <dd className="text-meta text-ink-muted">{meaning}</dd>
-            </div>
-          </div>
-        );
-      })}
-    </dl>
   );
 }
 

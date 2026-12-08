@@ -238,7 +238,7 @@ describe('TestRunScreen once the simulation has finished', () => {
     const blocked = run.journeys.find((journey) => journey.outcome === 'blocked')!;
     renderScreen({ run, issues: [issueOf('CZ-001', [blocked.citizenId])], onOpenIssue });
     await userEvent.click(screen.getByRole('tab', { name: /Citizen journeys/ }));
-    expect(screen.getByText(/Every citizen here is synthetic/)).toBeInTheDocument();
+    expect(screen.getAllByText('Simulated scenario').length).toBeGreaterThan(0);
     await userEvent.selectOptions(screen.getByLabelText('Outcome'), 'blocked');
     const blockedRows = screen.getAllByRole('button', { name: /^View / });
     expect(blockedRows.length).toBe(run.journeys.filter((journey) => journey.outcome === 'blocked').length);
