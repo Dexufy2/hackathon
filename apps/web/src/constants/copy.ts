@@ -1285,3 +1285,12 @@ export const loginWords = {
   builtWith: 'Built on AWS',
   services: ['Amazon Bedrock', 'Amazon Cognito', 'AWS Lambda', 'Amazon API Gateway', 'Amazon DynamoDB', 'Amazon S3', 'Amazon CloudFront'],
 } as const;
+
+// The pager under a long list or table: one page at a time instead of a long scroll or a "Show all" fold.
+export const pagerWords = {
+  label: (what: string) => `${what}, pages`,
+  previous: 'Previous page',
+  next: 'Next page',
+  page: (page: number) => `Page ${page}`,
+  range: (first: number, last: number, total: number) => `${first}–${last} of ${total}`,
+} as const;

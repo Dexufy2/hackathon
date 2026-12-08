@@ -1,18 +1,13 @@
-import { useId, useState } from 'react';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { issuesWords } from '@constants/copy';
 import type { ListedIssue } from '@domain/issues';
 import { cn } from '@utils/cn';
 import { IssueFilters } from './IssueFilters';
-import {
-  NO_FILTERS, activeFilterCount, isFiltering, summarizeIssues, type IssueFilters as Filters,
-} from './issueFilterRules';
+import { NO_FILTERS, isFiltering, summarizeIssues, type IssueFilters as Filters } from './issueFilterRules';
 import { issuesUiWords } from './issuesCopy';
 
 // Full-width triage bar above the Issues workspace: a one-line overview ("7 issues · 2 critical · 3 need your
-// judgement"), then the quick chips with live counts (All, Critical, Needs judgement, Open, Fixed). The finer
-// severity, type and status dropdowns sit behind "More filters", whose badge counts the dropdown filters set beyond what
-// a chip already shows, so a hidden filter is never a mystery.
+// judgement"), then two quick chips with live counts on the left (All, which leaves out fixed issues, and Fixed) and the
+// severity, type and status filters straight on the right, with no fold to open first.
 
 interface IssueTriageBarProps {
   issues: readonly ListedIssue[];
@@ -33,46 +28,16 @@ interface ChipConfig {
 export function IssueTriageBar({ issues, filters, onChange }: IssueTriageBarProps) {
   const summary = summarizeIssues(issues);
   const filtering = isFiltering(filters);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreId = useId();
-
   const toggle = (active: boolean, next: Filters) => onChange(active ? NO_FILTERS : next);
-  const isCritical = filters.severity === 'critical' && filters.type === 'all' && filters.status === 'all';
-  const isJudgement = filters.type === 'judgement' && filters.severity === 'all' && filters.status === 'all';
-  const isOpen = filters.status === 'open_all' && filters.severity === 'all' && filters.type === 'all';
   const isFixed = filters.status === 'fixed' && filters.severity === 'all' && filters.type === 'all';
 
   const chips: ChipConfig[] = [
     {
       id: 'all',
       label: issuesUiWords.all,
-      count: summary.total,
+      count: summary.total - summary.fixed,
       active: !filtering,
       onClick: () => onChange(NO_FILTERS),
-    },
-    {
-      id: 'critical',
-      label: issuesUiWords.critical,
-      count: summary.critical,
-      active: isCritical,
-      dotClass: 'bg-blocked',
-      onClick: () => toggle(isCritical, { ...NO_FILTERS, severity: 'critical' }),
-    },
-    {
-      id: 'judgement',
-      label: issuesUiWords.judgement,
-      count: summary.judgement,
-      active: isJudgement,
-      dotClass: 'bg-draft-violet',
-      onClick: () => toggle(isJudgement, { ...NO_FILTERS, type: 'judgement' }),
-    },
-    {
-      id: 'open',
-      label: issuesUiWords.open,
-      count: summary.open,
-      active: isOpen,
-      dotClass: 'bg-signboard',
-      onClick: () => toggle(isOpen, { ...NO_FILTERS, status: 'open_all' }),
     },
     {
       id: 'fixed',
@@ -83,10 +48,6 @@ export function IssueTriageBar({ issues, filters, onChange }: IssueTriageBarProp
       onClick: () => toggle(isFixed, { ...NO_FILTERS, status: 'fixed' }),
     },
   ];
-
-  // A dropdown filter counts on the badge only when no chip already shows it.
-  const chipShown = chips.some((chip) => chip.active);
-  const hiddenCount = chipShown ? 0 : activeFilterCount(filters);
 
   return (
     <section aria-label={issuesUiWords.triageLabel} className="flex flex-col gap-3 border-b border-hairline pb-3.5">
@@ -126,26 +87,7 @@ export function IssueTriageBar({ issues, filters, onChange }: IssueTriageBarProp
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          aria-expanded={moreOpen}
-          aria-controls={moreId}
-          onClick={() => setMoreOpen((open) => !open)}
-          className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control border border-hairline bg-panel px-3 py-1.5 text-meta font-semibold text-ink transition-colors hover:border-control hover:bg-panel-hover"
-        >
-          <SlidersHorizontal aria-hidden="true" className="size-3.5 shrink-0 text-ink-muted" />
-          {issuesUiWords.moreFilters}
-          {hiddenCount > 0 && (
-            <span className="inline-flex min-w-5 items-center justify-center rounded-tag bg-signboard px-1.5 py-0.5 font-num text-caption text-panel tabular-nums">
-              <span className="sr-only">{issuesUiWords.activeFilters(hiddenCount)}</span>
-              <span aria-hidden="true">{hiddenCount}</span>
-            </span>
-          )}
-          <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 text-ink-muted transition-transform', moreOpen && 'rotate-180')} />
-        </button>
-      </div>
-      <div id={moreId} hidden={!moreOpen}>
-        {moreOpen && <IssueFilters filters={filters} onChange={onChange} />}
+        <IssueFilters filters={filters} onChange={onChange} />
       </div>
     </section>
   );

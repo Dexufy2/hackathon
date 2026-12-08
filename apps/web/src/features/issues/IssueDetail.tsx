@@ -1,6 +1,5 @@
 import { useId } from 'react';
-import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { MessageSquareText } from 'lucide-react';
 import type { Clause, Issue } from '@civic/core';
 import { AiSuggestion } from '@components/AiSuggestion/AiSuggestion';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
@@ -13,10 +12,11 @@ import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
 import { Button } from '@components/ui/button';
 import { issueTypeHelp, issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
+import { issuesUiWords } from './issuesCopy';
 import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
 
-// Hero issue summary and policy clause evidence panel. "Suggest a fix" (a secondary action: the batch fix above the
-// list is the primary one) and "Copy link" sit in the hero header, followed by the highlighted Impact Callout + evidence limit,
+// Hero issue summary and policy clause evidence panel. "Ask about this issue" (it opens the Ask card at the foot of the
+// issue) and "Copy link" sit in the hero header; issues are fixed in one batch from the list, never one by one here, followed by the highlighted Impact Callout + evidence limit,
 // the warm policy-paper ClauseQuote, and any AI judgement note.
 
 export interface IssueDetailProps {
@@ -33,13 +33,13 @@ export interface IssueDetailProps {
   evidenceLimit: string;
   /** The issue's full address, for Copy link. */
   link: string;
-  /** Where Suggest a fix goes: Refine with this issue preloaded. */
-  refineHref: string;
+  /** Opens the Ask about this issue card; left out, the header has no Ask button. */
+  onAsk?: () => void;
 }
 
 /** Shows the open issue's hero header with primary actions, impact callout, offending policy clause, and AI note. */
 export function IssueDetail(props: IssueDetailProps) {
-  const { issue, reach, clause, version, impact, evidenceLimit, link, refineHref } = props;
+  const { issue, reach, clause, version, impact, evidenceLimit, link, onAsk } = props;
   const headingId = useId();
 
   return (
@@ -52,7 +52,7 @@ export function IssueDetail(props: IssueDetailProps) {
           reach={reach}
           headingId={headingId}
           link={link}
-          refineHref={refineHref}
+          onAsk={onAsk}
         />
       }
     >
@@ -77,11 +77,11 @@ interface IssueHeroHeaderProps {
   reach: number;
   headingId: string;
   link: string;
-  refineHref: string;
+  onAsk?: () => void;
 }
 
 /** Hero header: issue badges, clause pill, the plain line saying what the issue's type means, bold title, reach, and up-front Suggest a fix + Copy link actions. */
-function IssueHeroHeader({ issue, reach, headingId, link, refineHref }: IssueHeroHeaderProps) {
+function IssueHeroHeader({ issue, reach, headingId, link, onAsk }: IssueHeroHeaderProps) {
   return (
     <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
@@ -101,12 +101,12 @@ function IssueHeroHeader({ issue, reach, headingId, link, refineHref }: IssueHer
         <p className="mt-1.5 text-table font-semibold text-ink-muted">{issuesWords.affects(reach)}</p>
       </div>
       <div className="grid grid-cols-[auto_auto] items-center justify-start gap-2 sm:justify-end">
-        <Button asChild variant="outline">
-          <Link to={refineHref} className="no-underline">
-            {issuesWords.suggestFix}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </Button>
+        {onAsk && (
+          <Button variant="outline" onClick={onAsk}>
+            <MessageSquareText aria-hidden="true" className="size-4" />
+            {issuesUiWords.askJump}
+          </Button>
+        )}
         <CopyLinkButton key={issue.id} link={link} />
       </div>
     </div>

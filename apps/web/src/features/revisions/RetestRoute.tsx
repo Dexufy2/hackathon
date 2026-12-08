@@ -89,8 +89,6 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
   };
 
   const projectPath = `/projects/${encodeURIComponent(project.id)}`;
-  /** Opens Issues with the remaining issues selected, for the next version. */
-  const fixRemaining = (issueIds: string[]) => void navigate(`${projectPath}/issues`, { state: { select: issueIds } });
   /** Leaves the fix loop for the Report. */
   const openReport = () => void navigate(`${projectPath}/report`);
 
@@ -115,7 +113,6 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
       fresh={fresh}
       onDecide={onDecide}
       discovery={discovery}
-      onFixRemaining={fixRemaining}
       onOpenReport={openReport}
       issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
     />

@@ -83,14 +83,14 @@ export function AmendmentCard({ amendment, heading, choice, onChange, issues, is
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <WordingSide label={reviewWords.original} parts={diffWords(amendment.originalText, choice.text)} show="removed" />
           {editing ? (
-            <div className="grid min-w-0 content-start gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <label htmlFor={editorId} className="text-meta font-semibold text-ink">{reviewWords.wordingLabel(amendment.clauseId)}</label>
               <textarea
                 id={editorId}
                 value={choice.text}
                 rows={7}
                 onChange={(event) => onChange({ ...choice, text: event.target.value })}
-                className="min-h-40 w-full rounded-control border border-control bg-panel px-3 py-2.5 font-policy text-policy-compact text-ink"
+                className="min-h-40 w-full flex-1 rounded-control border border-control bg-panel px-3 py-2.5 font-policy text-policy-compact text-ink"
               />
               {empty && <ProblemLine>{reviewWords.emptyWording}</ProblemLine>}
             </div>
@@ -148,14 +148,15 @@ export function AmendmentCard({ amendment, heading, choice, onChange, issues, is
 }
 
 /** One side of the comparison on policy paper: the original with its dropped words struck, or the new wording with its
- * added words underlined. */
+ * added words underlined. Side by side, both papers run to the taller one's height and the wording is justified, so the
+ * pair reads as one block with no empty corner. */
 function WordingSide({ label, parts, show }: { label: string; parts: DiffPart[]; show: 'removed' | 'added' }) {
   const shown = parts.filter((part) => part.kind === 'same' || part.kind === show);
   return (
-    <figure className="min-w-0">
+    <figure className="flex min-w-0 flex-col">
       <figcaption className="mb-1.5 text-meta font-semibold text-ink-muted">{label}</figcaption>
-      <blockquote className="rounded-control border border-quote-frame bg-policy-paper px-4 py-3">
-        <p className="font-policy text-policy-compact break-words text-ink">
+      <blockquote className="flex-1 rounded-control border border-quote-frame bg-policy-paper px-4 py-3">
+        <p className="font-policy text-policy-compact break-words text-ink hyphens-auto md:text-justify">
           {shown.map((part, index) => {
             const space = index === 0 ? '' : ' ';
             if (part.kind === 'same') return <span key={index}>{`${space}${part.text}`}</span>;

@@ -185,15 +185,21 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.queryByText("This is the AI's view. Rules couldn't decide this case.")).not.toBeInTheDocument();
   });
 
-  it('promotes Suggest a fix into the hero header and places Who this affects ahead of Ask about this issue', async () => {
+  it('puts Ask AI in the hero header, with no Suggest a fix, and places Who this affects ahead of Ask about this issue', async () => {
+    const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
-    const suggestFix = await screen.findByRole('link', { name: 'Suggest a fix' });
+    const suggestFix = await screen.findByRole('button', { name: 'Ask AI' });
+    expect(screen.queryByRole('link', { name: 'Suggest a fix' })).not.toBeInTheDocument();
     const clauseTab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
     const whoHeading = screen.getByRole('heading', { level: 2, name: 'Who this affects' });
     const askButton = screen.getByRole('button', { name: 'Ask about this issue' });
     expect(suggestFix.compareDocumentPosition(clauseTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(clauseTab.compareDocumentPosition(whoHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(whoHeading.compareDocumentPosition(askButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Ask AI opens the card below with the cursor in its question box.
+    await user.click(suggestFix);
+    expect(screen.getByRole('button', { name: 'Ask about this issue' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('textbox')).toHaveFocus();
   });
 
   it('lists who the issue affects and shows the chosen citizen’s card', async () => {
@@ -214,7 +220,6 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const router = openAt('/projects/p1/issues/CZ-001');
     await screen.findByRole('heading', { level: 2, name: CRITICAL.title });
     const list = screen.getByRole('list', { name: '2 issues' });
-    await user.click(screen.getByRole('button', { name: /More filters/ }));
     const typeFilter = screen.getByRole('combobox', { name: 'Filter by type' });
     await user.selectOptions(typeFilter, 'Needs your judgement');
     await user.click(screen.getByRole('link', { name: /CZ-002/ }));
@@ -236,10 +241,10 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.getByText('1 test citizen')).toBeInTheDocument();
   });
 
-  it('sends Suggest a fix to Refine with this issue preloaded, and copies the issue’s own link', async () => {
+  it('copies the issue’s own link', async () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
-    expect(await screen.findByRole('link', { name: 'Suggest a fix' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
     expect(screen.getByText('Your confirmed reading of clause 10 in Prepare blocks these citizens.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mark/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
