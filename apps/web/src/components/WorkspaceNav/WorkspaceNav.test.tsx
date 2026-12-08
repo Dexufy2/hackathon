@@ -14,7 +14,7 @@ describe('WorkspaceNav', () => {
     const dashboard = screen.getByRole('link', { name: 'Dashboard' });
     const newCheck = screen.getByRole('link', { name: 'New Policy' });
     expect(nav).toHaveAttribute('data-surface', 'rail');
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Dashboard', 'New Policy', 'All Policy']);
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Dashboard', 'New Policy', 'All Policy', 'How it works']);
     expect(screen.getByRole('link', { name: 'All Policy' })).toHaveAttribute('href', '/policies');
     expect(dashboard).toHaveAttribute('href', '/');
     expect(dashboard).toHaveAttribute('aria-current', 'page');

@@ -28,6 +28,7 @@ export interface AppShellProps {
   revealKey?: string;
   rail: ReactNode;
   headerAction?: ReactNode;
+  headerCenter?: ReactNode;
   account?: RailAccount | null;
   children?: ReactNode;
 }
@@ -40,7 +41,7 @@ const BANDS = [0.09, 0.07, 0.055, 0.045, 0.035, 0.028, 0.022].map((opacity, inde
 }));
 
 /** Lays out the sticky step rail, sticky context top bar, and naturally scrolling workspace container. */
-export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, headerAction, account = null, children }: AppShellProps) {
+export function AppShell({ projectName, eyebrow, title, status, policy, revealKey, rail, headerAction, headerCenter, account = null, children }: AppShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   useScreenReveal(contentRef, revealKey ?? title);
 
@@ -76,6 +77,7 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
               {status && <p className="min-w-0 truncate text-table text-ink-muted" title={status}>{status}</p>}
             </div>
           </div>
+          {headerCenter && <div className="absolute left-1/2 -translate-x-1/2">{headerCenter}</div>}
           {headerAction}
           {policy !== undefined && (
             <div className="rail:shrink-0">

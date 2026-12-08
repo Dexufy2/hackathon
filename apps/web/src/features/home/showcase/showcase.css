@@ -1,0 +1,10 @@
+@keyframes showcase-demo-enter {
+  0%, 20% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .showcase-demo-enter {
+    animation: showcase-demo-enter 620ms cubic-bezier(.2, .75, .25, 1) both;
+  }
+}
