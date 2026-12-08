@@ -73,6 +73,8 @@ describe('readClauses', () => {
     expect(system).toMatch(/Never make such a variant its own category/);
     expect(system).toMatch(/always go in notModelled/);
     expect(system).toMatch(/Never ask a question the clause's own words already answer/);
+    expect(system).toMatch(/Peninsular Malaysia \(Semenanjung\) is JHR KDH/);
+    expect(system).toMatch(/quote one cell at a time/);
   });
 
   it('reports a failed but billed attempt through onSpend', async () => {

@@ -25,7 +25,7 @@ A reading gives one clause's status: "rule" when it sets one or more rules above
 // How to read who is covered, shared by the first reading and the update after answers. General wording only; the
 // examples are made up and must not echo any real policy.
 const COVERAGE_RULES = `How to read who is covered:
-- Requirements for everyone. A sentence that applies to every applicant (such as "Applicants must be citizens living in the State of X") or a clause that limits where the policy applies (a geographical scope that names states or regions included or excluded) gives ONE eligibility rule with requiredForAll true, quoting those words, with the citizenship and state conditions it sets. For a scope that excludes states, list the states left in. Never copy such a requirement into only some categories.
+- Requirements for everyone. A sentence that applies to every applicant (such as "Applicants must be citizens living in the State of X") or a clause that limits where the policy applies (a geographical scope that names states or regions included or excluded) gives ONE eligibility rule with requiredForAll true, quoting those words, with the citizenship and state conditions it sets. For a scope that excludes states, list every state left in. Peninsular Malaysia (Semenanjung) is JHR KDH KTN MLK NSN PHG PRK PLS PNG SGR TRG KUL PJY; East Malaysia is SBH SWK LBN. Never copy such a requirement into only some categories.
 - Household type. When a category's words name a marital or household status (spouse, married, single, unmarried, widow or widower, divorced, single parent; in Bahasa Melayu pasangan, berkahwin, bujang, janda, duda, balu, ibu tunggal), that category must have a householdType condition. "Without a spouse" means single, widowed or divorced. "Single individuals" means single unless the words also name widowed or divorced people.
 - Variants that need a fact you cannot check. Words such as "(or aged 18 to 65 for people with a disability)" describe a variant of the same category that depends on disability, student status, vehicle ownership, an occupation or registration with an agency or registry. Never make such a variant its own category and never widen the main category's conditions to fit it: keep the main category as written and put the variant in notModelled.
 - Exclusions and rejections you cannot check (such as "full-time students are excluded" or "records that do not match are rejected") always go in notModelled, so nothing is silently left out.
@@ -35,7 +35,8 @@ const COVERAGE_RULES = `How to read who is covered:
 const LANGUAGE_CONTRACT = `Language and formatting contract:
 - Source clauses may be written in English or Bahasa Melayu, and may include Markdown pipe tables (| ... |) and visual notes ([Diagram: ...]).
 - Write ALL extracted outputs — plainSummary, rule category, stepName, officer questions, and proposedReading — in plain English.
-- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.`;
+- Copy every quote word for word (verbatim) from the clause text in its original language (Bahasa Melayu or English). Never translate or paraphrase inside a quote.
+- In a table, quote one cell at a time: never join words from different cells or add punctuation between them. A rule may quote the cell that names its category.`;
 
 const READ_SYSTEM = `You read a government household cash-aid policy for a programme officer and turn each clause into rules a computer can check.
 
