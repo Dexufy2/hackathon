@@ -89,7 +89,7 @@ export {
 export { severityFor, issueKeyOf, groupIssues } from './utils/issueGrouping.js';
 export { compareVersions } from './utils/retestCompare.js';
 export type { ClauseGroup, RawAmendment, CheckedPlan } from './utils/amendmentPlan.js';
-export { groupIssuesByClause, checkAmendmentPlan, cleanIntents } from './utils/amendmentPlan.js';
+export { groupIssuesByClause, checkAmendmentPlan, cleanIntents, namesNotInPolicy } from './utils/amendmentPlan.js';
 export type { ResolveInput, OutcomeSummary } from './utils/issueResolution.js';
 export { resolveIssueOutcomes, applyIssueOutcomes, countRegressions, isWorse, summarizeOutcomes } from './utils/issueResolution.js';
 export type { VersionRow, BarrierSide, BarrierComparison } from './utils/versionHistory.js';

@@ -100,6 +100,16 @@ export function checkAmendmentPlan(model: PolicyModel, requestedIds: string[], r
   return ok({ amendments, unaddressedIssueIds: requestedIds.filter((id) => !addressed.has(id)) });
 }
 
+/** An agency, channel or place written as an acronym, such as "JKM", "BSN" or "LHDN". */
+const ACRONYM = /\b[A-Z][A-Z0-9]{1,5}\b/g;
+
+/** Lists the acronyms new wording names that the policy text never names, such as an agency the policy doesn't use. */
+export function namesNotInPolicy(newText: string, model: PolicyModel): string[] {
+  const policyText = model.clauses.map((clause) => `${clause.heading ?? ''} ${clause.text}`).join(' ').toUpperCase();
+  const named = new Set(policyText.match(/[A-Z0-9]+/g) ?? []);
+  return [...new Set(newText.match(ACRONYM) ?? [])].filter((name) => !named.has(name));
+}
+
 /** Keeps the known intents, once each; with none, the amendment adds a route, the usual fix for a blocked claim. */
 export function cleanIntents(intents: readonly string[]): ChangeIntent[] {
   const known = INTENTS.filter((intent) => intents.includes(intent));
