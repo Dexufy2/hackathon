@@ -6,6 +6,7 @@ import { allPlaces, eastPlaces, westPlaces } from './placeGroups';
 // text names: a state or federal territory by name, Peninsular or East Malaysia, the federal territories, or a
 // nationwide phrase. A place named right after "except" or "kecuali" is taken out instead. Each finding keeps the
 // clause and the sentence it came from, so the screen can show its evidence rather than ask to be trusted.
+// A rule required for everyone with a state condition wins over the text; a place followed by "are excluded" is taken out too.
 // Nothing named means nothing is said: the screen then invents no restriction.
 
 /** One sentence of the policy that names a place, and the clause it is in. */
@@ -47,7 +48,7 @@ const STATE_PATTERNS: readonly PlacePattern[] = [
 const REGION_PATTERNS: readonly PlacePattern[] = [
   { pattern: /\b(?:Peninsular Malaysia|West Malaysia|Semenanjung(?: Malaysia)?|Malaysia Barat)\b/gi, places: westPlaces },
   { pattern: /\b(?:East Malaysia|Malaysia Timur)\b/gi, places: eastPlaces },
-  { pattern: /\b(?:Federal Territor(?:y|ies)|Wilayah Persekutuan)\b/gi, places: ['KUL', 'PJY', 'LBN'] },
+  { pattern: /\b(?:Federal Territor(?:y|ies)|Wilayah Persekutuan)\b(?!\s+(?:of|di)\s+[A-Z])/gi, places: ['KUL', 'PJY', 'LBN'] },
 ];
 
 const NATIONAL_PATTERN =
@@ -55,6 +56,10 @@ const NATIONAL_PATTERN =
 
 /** "except Sabah", "excluding the states of Sabah", "kecuali Sabah": a place named just after these is left out. */
 const EXCEPT_BEFORE = /(?:\bexcept(?:\s+for|\s+in)?|\bexcluding|\bother than|\bnot including|\bkecuali|\bselain(?:\s+daripada)?)\s+(?:[\w-]+\s+){0,3}$/i;
+
+/** "Sabah, Sarawak and Labuan are excluded": the rest of a sentence that lists places, then an exclusion phrase. */
+const EXCLUDED_AFTER =
+  /^(?:[\s,]+|\b(?:and|or|dan|atau|the|of|di)\b|[A-Z][\w-]*)*(?:(?:are|is|were)\s+(?:excluded|ineligible|not\s+(?:eligible|covered|included))|(?:do|does)\s+not\s+qualify|dikecualikan|tidak\s+layak)/;
 
 /** Words that make a sentence the clearest evidence: who lives where. */
 const RESIDENCE = /\b(?:live|lives|living|resident|residents|reside|domicile|born|menetap|bermastautin|tinggal)\b/i;
@@ -65,6 +70,8 @@ const MAX_EXCERPT = 160;
 /** Reads where the confirmed policy applies from its clauses and readings, or null when it names no place. */
 export function detectPolicyScope(model: PolicyModel | null): PolicyScope | null {
   if (!model) return null;
+  const required = requiredStateScope(model);
+  if (required) return required.length === allPlaces.length ? { kind: 'national', evidence: [] } : { kind: 'regional', places: required, evidence: requiredEvidence(model) };
   const included = new Set<StateCode>();
   const excluded = new Set<StateCode>();
   const evidence: (ScopeEvidence & { strong: boolean })[] = [];
@@ -76,7 +83,9 @@ export function detectPolicyScope(model: PolicyModel | null): PolicyScope | null
       for (const match of text.matchAll(pattern)) {
         named = true;
         const before = text.slice(Math.max(0, match.index - 48), match.index);
-        for (const code of places) (EXCEPT_BEFORE.test(before) ? excluded : included).add(code);
+        const after = text.slice(match.index + match[0].length).split(/[.;]/, 1)[0] ?? '';
+        const isExcluded = EXCEPT_BEFORE.test(before) || EXCLUDED_AFTER.test(after);
+        for (const code of places) (isExcluded ? excluded : included).add(code);
         addEvidence(evidence, clauseId, sentenceAround(text, match.index));
       }
     }
@@ -96,6 +105,22 @@ export function detectPolicyScope(model: PolicyModel | null): PolicyScope | null
   if (places.length === 0) return null;
   if (places.length === allPlaces.length) return { kind: 'national', evidence: shown };
   return { kind: 'regional', places, evidence: shown };
+}
+
+/** The states every covered household must be in, from rules required for everyone with a state condition, or null. */
+function requiredStateScope(model: PolicyModel): StateCode[] | null {
+  const rules = (model.rules as PolicyModel['rules'] | undefined) ?? [];
+  const sets = rules.flatMap((rule) => (rule.kind === 'eligibility' && rule.requiredForAll ? rule.conditions : []))
+    .flatMap((condition) => (condition.field === 'state' ? [condition.values] : []));
+  if (sets.length === 0) return null;
+  const places = allPlaces.filter((code) => sets.every((values) => values.includes(code)));
+  return places.length > 0 ? places : null;
+}
+
+/** Shows the rule's own quote as the evidence for a scope taken from its state condition. */
+function requiredEvidence(model: PolicyModel): ScopeEvidence[] {
+  const rule = model.rules.find((item) => item.kind === 'eligibility' && item.requiredForAll && item.conditions.some((c) => c.field === 'state'));
+  return rule ? [{ clauseId: rule.clauseId, excerpt: rule.quote }] : [];
 }
 
 /** The places the scope recommends: its own places, or all 16 for a nationwide policy. */
