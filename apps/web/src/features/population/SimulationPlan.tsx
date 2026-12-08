@@ -30,7 +30,6 @@ export function SimulationPlan({ mode, places, rows, summaryId }: SimulationPlan
     <section aria-labelledby={headingId} data-simulation-plan className="rounded-panel border border-hairline bg-panel px-5 py-5 design:px-6">
       <div id={summaryId}>
         <h2 id={headingId} className="text-section text-ink">{w.planHeading}</h2>
-        <p className="mt-1 text-body text-ink-muted">{w.planLead}</p>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           {own ? (

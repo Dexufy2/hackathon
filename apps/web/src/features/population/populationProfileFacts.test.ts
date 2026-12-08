@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataPack, StateCode, StateData } from '@civic/core';
 import { allPlaces } from './placeGroups';
-import { buildPopulationProfile, formatValue, type PopulationProfile } from './populationProfile';
+import { buildPopulationProfile, formatValue, type PopulationProfile } from './populationProfileFacts';
 
 const SRC = 'https://open.dosm.gov.my/data-catalogue';
 

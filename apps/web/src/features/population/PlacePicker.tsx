@@ -41,7 +41,6 @@ export function PlacePicker({ selected, onChange, scope }: PlacePickerProps) {
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 max-w-[46ch]">
             <h2 id={headingId} className="text-title text-ink">{w.places}</h2>
-            <p className="mt-0.5 text-table text-ink-muted">{w.placesLine}</p>
           </div>
           <div role="group" aria-labelledby={presetsId} className="flex flex-wrap items-center gap-2">
             <span id={presetsId} className="sr-only">{w.presetsLabel}</span>

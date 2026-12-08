@@ -77,7 +77,7 @@ describe('PopulationScreen', () => {
 
   it('leads with who the test is for, and offers official DOSM data or a custom population', () => {
     render(<PopulationScreen {...props()} />);
-    expect(screen.getByText('Choose who will be affected by your policy.')).toBeInTheDocument();
+    expect(screen.queryByText('Choose who will be affected by your policy.')).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Official DOSM data/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Upload custom population/ })).not.toBeChecked();
   });
@@ -127,7 +127,7 @@ describe('PopulationScreen', () => {
       expect(within(profile()).getByText('Population').closest('[data-figure]')).toHaveTextContent('11,500,000');
       expect(within(profile()).getByText('Households').closest('[data-figure]')).toHaveTextContent('3,329,499');
       expect(within(profile()).getByText('Households with internet access')).toBeVisible();
-      expect(within(profile()).getByText('Key figures, with those for digital access brought forward for this policy.')).toBeInTheDocument();
+      expect(within(profile()).queryByText(/Key figures/)).not.toBeInTheDocument();
       // No repeated "From data" badges.
       expect(within(profile()).queryByText('From data')).not.toBeInTheDocument();
     });

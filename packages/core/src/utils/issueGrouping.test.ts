@@ -45,7 +45,7 @@ describe('groupIssues', () => {
     const issues = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [] });
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ id: 'CZ-001', key: '10:step:channel', severity: 'critical', type: 'confirmed', witnessIds: ['H2', 'H3'], status: 'new' });
-    expect(issues[0]?.title).toBe('No way to complete acknowledge without the app');
+    expect(issues[0]?.title).toBe('“Acknowledge” can only be done through the app');
   });
   it('keeps the same issue id across versions', () => {
     const v1 = groupIssues({ journeys: run(['app'], 1), model: fixtureModel(['app']), version: 1, previous: [] });
@@ -68,12 +68,12 @@ describe('groupIssues', () => {
       id: 'CZ-001',
       key: '10:step:channel',
       status: 'open',
-      title: 'No way to complete activate without the app',
+      title: '“Activate” can only be done through the app',
     });
   });
   it('titles a two-channel step', () => {
     const issues = groupIssues({ journeys: run(['app', 'counter'], 2), model: fixtureModel(['app', 'counter']), version: 2, previous: [] });
-    expect(issues[0]?.title).toBe('No way to complete acknowledge without the app or a counter');
+    expect(issues[0]?.title).toBe('“Acknowledge” can only be done through the app or a counter');
   });
   it('turns a policy_unclear journey into a medium unclear_rule issue', () => {
     const model = fixtureModel(['app']);
