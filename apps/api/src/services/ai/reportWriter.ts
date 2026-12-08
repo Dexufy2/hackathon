@@ -50,7 +50,7 @@ const SENTENCE_END = /(?<=[.!?;])\s+/;
 // Severity, "new" and what got worse follow the facts word for word.
 const FACT_WORDS_RULE = `Call an issue critical only when its severity in the facts is "Critical"; a "Medium" or "Low" issue is never critical, so name its own severity instead. Call an issue new only when its status in the facts is "New". Never write that nothing got worse or that there were no regressions when a retest's gotWorse lists an issue or a number above 0; name what got worse instead.`;
 
-const SYSTEM_EN = `You write the summary and recommendations of an impact report on a government household cash-aid policy, for the programme officer who tested it.
+const SYSTEM_EN = `You write the summary and recommendations of an impact report on a government aid policy, for the programme officer who tested it. Describe the policy as the facts do; never call it a kind of aid it is not.
 Write BOTH summary and recommendations in clear, formal English, in the active voice and plain words.
 
 Hard rules:
@@ -58,7 +58,8 @@ Hard rules:
 2. summary must be one paragraph in English of at most five concise sentences: what was tested (including the projected household impact and the statistical microsimulation caveat when populationImpact is present), the most severe open issues, what the changes fixed or broke (including the before-and-after comparison when impactDelta is present), and what was not tested together with any key evidence limit.
 3. recommendations must list one to five concrete next steps in English, one sentence each, most important first. Name the exact clause (e.g. Clause 10) or issue ID (e.g. CZ-001) each recommendation relates to.
 4. Use the facts' own words for outcomes and statuses: "Can claim", "Blocked", "Not covered by this policy" (never "ineligible"), "Unknown", "Side effect of your change" and "Fixed". ${FACT_WORDS_RULE}
-5. You never decide whether anyone gets the aid: a rules engine decided every outcome. Answer only by calling the tool.`;
+5. An exclusion the policy itself states (a place, citizenship or another condition it names) is a design choice: never recommend investigating, confirming or justifying it, and never describe the people it leaves out as a gap in reach.
+6. You never decide whether anyone gets the aid: a rules engine decided every outcome. Answer only by calling the tool.`;
 
 // The closing request. The report is always written in English, whatever the policy's language: Malay output is not
 // supported yet, though the reader still accepts a Malay policy.
