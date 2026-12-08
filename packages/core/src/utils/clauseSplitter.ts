@@ -164,13 +164,17 @@ function itemNumber(line: string): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** Tells whether a line that could start a clause is the next item of the list open inside the current clause: it
- * continues that list's numbers, looks like its earlier items, and doesn't look like the document's clause headings. */
-function isNestedItem(line: string, list: ListState, headings: HeadingStyle | undefined): boolean {
+/** Tells whether a line continues an open numbered list: it has the list's next number and looks like its earlier
+ * items. */
+function continuesList(line: string, list: ListState): boolean {
   if (WORD_START.test(stripHeadingHashes(line)) || list.nested === undefined) return false;
-  if (itemNumber(line) !== list.nested + 1) return false;
-  const style = headingStyle(line);
-  return (list.itemStyles ?? []).includes(style) && style !== headings;
+  return itemNumber(line) === list.nested + 1 && (list.itemStyles ?? []).includes(headingStyle(line));
+}
+
+/** Tells whether a line that could start a clause is the next item of the list open inside the current clause: it
+ * continues that list and doesn't look like the document's clause headings. */
+function isNestedItem(line: string, list: ListState, headings: HeadingStyle | undefined): boolean {
+  return continuesList(line, list) && headingStyle(line) !== headings;
 }
 
 /** Follows the list inside the current clause after a body line: "1." opens it, the next number continues it, and
@@ -197,14 +201,13 @@ function nextClauseNumbers(previous: string): string[] {
 }
 
 /** Tells whether a line inside the back matter ends it: an appendix or other structural heading, or the line that
- * starts the next expected clause. Reference lists are numbered too, so a line that is the next item of the
- * references' own list stays a reference. */
-function endsBackMatter(line: string, previous: string | undefined, references: ListState,
-  headings: HeadingStyle | undefined): boolean {
+ * starts the next expected clause. Reference lists are numbered too, so a line that continues the references' own
+ * list stays a reference, even when it also looks like a clause heading. */
+function endsBackMatter(line: string, previous: string | undefined, references: ListState): boolean {
   if (readStructuralStart(line)) return true;
   if (previous === undefined) return false;
   const number = readClauseStart(line, previous);
-  return number !== undefined && nextClauseNumbers(previous).includes(number) && !isNestedItem(line, references, headings);
+  return number !== undefined && nextClauseNumbers(previous).includes(number) && !continuesList(line, references);
 }
 
 /** Returns a unique clause ID, disambiguating collisions with the active section context. */
@@ -259,7 +262,7 @@ function splitNumbered(lines: Line[]): Clause[] {
     const line = lines[i]!;
     const nextLine = lines[i + 1];
 
-    if (backMatter && !endsBackMatter(line.text, previousNumber, backMatter, documentHeadingStyle(headings))) {
+    if (backMatter && !endsBackMatter(line.text, previousNumber, backMatter)) {
       backMatter = followList(line.text, backMatter);
       continue;
     }

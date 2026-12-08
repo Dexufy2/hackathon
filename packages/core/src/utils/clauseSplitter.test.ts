@@ -260,6 +260,17 @@ describe('page footers and back matter', () => {
     expect(clauses[2]?.text).toBe('3. PAYMENT\nPaid monthly.');
   });
 
+  it('keeps a numbered references list out when the clauses are sentences like the references', () => {
+    const pages = [[
+      '1. The applicant must be a Malaysian citizen.', '2. Household income must not exceed RM5,000.',
+      '3. Aid is paid monthly.', 'References', '1. Ministry of Finance (2025). Budget 2026.',
+      '2. DOSM (2023). Household Income Survey.', '3. LHDN (2026). STR portal.', '4. BSN (2026). Branch list.',
+    ].join('\n')];
+    const clauses = splitClauses(pages);
+    expect(clauses.map(c => c.id)).toEqual(['1', '2', '3']);
+    expect(clauses[2]?.text).toBe('3. Aid is paid monthly.');
+  });
+
   it('reads a Rujukan letterhead field before the first clause as heading text, not back matter', () => {
     const pages = ['Rujukan:\nMOF.600-2/1/3\n1. TUJUAN\nBantuan tunai.\n2. SYARAT\nWarganegara Malaysia.'];
     const clauses = splitClauses(pages);
