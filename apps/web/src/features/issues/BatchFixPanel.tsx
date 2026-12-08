@@ -1,7 +1,6 @@
 import { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@components/ui/button';
-import { usesAiLine } from '@constants/copy';
 import type { ListedIssue } from '@domain/issues';
 import { cn } from '@utils/cn';
 import { fixAllAction, openCounts } from './batchSelection';
@@ -32,13 +31,10 @@ export function BatchFixPanel({ issues, onFix }: BatchFixPanelProps) {
   ] as const;
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="grid gap-x-8 gap-y-5 rounded-panel border border-hairline bg-panel px-5 py-5 design:px-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
-    >
-      <div className="min-w-0">
-        <h2 id={headingId} className="text-section text-ink">{batchFixWords.heading}</h2>
-        <dl aria-label={batchFixWords.countsLabel} className="mt-3 grid grid-cols-4 gap-2 sm:max-w-md">
+    <section aria-labelledby={headingId} className="rounded-panel border border-hairline bg-panel px-5 py-5 design:px-6">
+      <h2 id={headingId} className="text-section text-ink">{batchFixWords.heading}</h2>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <dl aria-label={batchFixWords.countsLabel} className="grid w-full min-w-0 grid-cols-4 gap-2 sm:max-w-md">
           {cells.map((cell) => (
             <div key={cell.key} className="min-w-0 border-l border-hairline pl-3 first:border-l-0 first:pl-0">
               <dt className="flex items-center gap-1.5 text-meta text-ink-muted">
@@ -49,18 +45,15 @@ export function BatchFixPanel({ issues, onFix }: BatchFixPanelProps) {
             </div>
           ))}
         </dl>
-      </div>
-      {action ? (
-        <div className="grid min-w-0 gap-2 lg:max-w-sm lg:justify-items-end lg:text-right">
-          <Button size="lg" className="h-11 px-5 text-body" onClick={() => onFix(action.issueIds)}>
+        {action ? (
+          <Button size="lg" className="h-11 shrink-0 px-5 text-body" onClick={() => onFix(action.issueIds)}>
             {action.label}
             <ArrowRight aria-hidden="true" className="size-4" />
           </Button>
-          <p className="text-meta text-ink-muted">{usesAiLine()}</p>
-        </div>
-      ) : (
-        <p className="text-body text-ink">{batchFixWords.allSettled}</p>
-      )}
+        ) : (
+          <p className="text-body text-ink">{batchFixWords.allSettled}</p>
+        )}
+      </div>
     </section>
   );
 }

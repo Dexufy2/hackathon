@@ -45,7 +45,7 @@ describe('batchSelection', () => {
 });
 
 describe('IssuesScreen batch fix', () => {
-  it('shows truthful open counts and one fix button with the AI note, and no critical button or checkboxes', () => {
+  it('shows truthful open counts and one fix button, with no AI note, critical button or checkboxes', () => {
     renderScreen();
     const panel = screen.getByRole('region', { name: 'Decide what to fix' });
     const counts = panel.querySelector('dl')!;
@@ -53,7 +53,7 @@ describe('IssuesScreen batch fix', () => {
     expect([...counts.querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual(['3', '2', '1', '0']);
     expect(counts.querySelector('dd')).toHaveClass('tabular-nums');
     expect(within(panel).getAllByRole('button').map((button) => button.textContent)).toEqual(['Fix all open issues (3)']);
-    expect(within(panel).getByText('Uses AI.')).toBeInTheDocument();
+    expect(within(panel).queryByText('Uses AI.')).not.toBeInTheDocument();
     expect(screen.queryByText('Select critical')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
