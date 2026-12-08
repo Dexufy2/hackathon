@@ -104,7 +104,7 @@ export function cleanChunk(chunk: Clause[], raw: ReadingChunk, answers: Question
   const kept = guarded.rules.map(markUnchecked);
   const misread = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
   const doubtful = new Set([...misread, ...guarded.unrouted.map((step) => step.clauseId)]);
-  const readings = noteUncheckable(firstPerClause(inChunk(chunk, raw.readings)), kept, chunk)
+  const readings = noteUncheckable(firstPerClause(inChunk(chunk, raw.readings)), guarded.rules, chunk)
     .map((reading) => withUnmodelled(reading, modelled.unmodelled, kept))
     .map((reading) => doubtReading(reading, check.badQuotes, doubtful));
   const questions = inChunk(chunk, raw.questions).map(({ answer: _answer, ...question }) => question);

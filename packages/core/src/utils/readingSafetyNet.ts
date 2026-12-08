@@ -51,11 +51,14 @@ export function uncheckableFacts(text: string): string[] {
   return UNCHECKABLE_FACTS.filter((fact) => fact.words.test(text)).map((fact) => fact.label);
 }
 
-/** Marks a category whose own words need a fact no field can check, so it can never make someone covered. */
+/** Marks a category whose own words need a fact no field can check, so it can never make someone covered. Whatever
+ * the AI wrote in "unchecked" is replaced: only code decides it (noteUncheckable keeps the AI's words as notes). */
 export function markUnchecked(rule: PolicyRule): PolicyRule {
-  if (rule.kind !== 'eligibility' || rule.requiredForAll === true) return rule;
-  const facts = uncheckableFacts(`${rule.category}\n${mainWords(rule.quote)}`);
-  return facts.length > 0 ? { ...rule, unchecked: facts } : rule;
+  if (rule.kind !== 'eligibility') return rule;
+  const { unchecked: _fromAi, ...own } = rule;
+  if (own.requiredForAll === true) return own;
+  const facts = uncheckableFacts(`${own.category}\n${mainWords(own.quote)}`);
+  return facts.length > 0 ? { ...own, unchecked: facts } : own;
 }
 
 /** Adds the uncheckable facts to a not-modelled list, skipping any the list already names in its own words. */
@@ -76,7 +79,8 @@ export function noteUncheckable(readings: ClauseReading[], rules: PolicyRule[], 
     const decidesCover = own.some((rule) => rule.kind === 'eligibility');
     const text = clauses.find((clause) => clause.id === reading.clauseId)?.text ?? '';
     const named = [...own.map((rule) => rule.quote), decidesCover ? text : ''].flatMap(uncheckableFacts);
-    return addFacts(reading, [...new Set(named)]);
+    const fromAi = own.flatMap((rule) => (rule.kind === 'eligibility' ? rule.unchecked ?? [] : []));
+    return noteNotModelled(addFacts(reading, [...new Set(named)]), fromAi);
   });
 }
 

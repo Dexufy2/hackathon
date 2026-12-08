@@ -55,6 +55,18 @@ describe('uncheckable facts', () => {
     expect(evaluateEligibility(rules, person({ citizenship: 'citizen', age: 19, householdIncome: 4000 })).result).toBe('fail');
   });
 
+  it('never trusts an "unchecked" list the AI wrote: code decides it, and the AI words become not-modelled notes', () => {
+    // Live Haiku put the bracketed disability variant and an identity-card status in "unchecked" itself.
+    const fromAi = { ...single, unchecked: ['Registered Persons with Disabilities / OKU (aged 19 to 59 instead of 21 to 59)'] };
+    const required = { ...allCitizens, unchecked: ['MyKad bearing the "K" status (Anak Sarawak)'] };
+    expect(markUnchecked(fromAi)).toEqual(single);
+    expect(markUnchecked(required)).toEqual(allCitizens);
+    const reading: ClauseReading = { clauseId: '2', status: 'rule', plainSummary: 'Who is covered.', quotes: [], ruleIds: [] };
+    const [noted] = noteUncheckable([reading], [required, fromAi], [nationalClause]);
+    expect(noted?.notModelled).toEqual(['Disability (OKU) status', 'Student status', 'MyKad bearing the "K" status (Anak Sarawak)',
+      'Registered Persons with Disabilities / OKU (aged 19 to 59 instead of 21 to 59)']);
+  });
+
   it('only notes a disability variant written in brackets, and keeps the main category checkable', () => {
     expect(markUnchecked(single)).toEqual(single);
     const reading: ClauseReading = { clauseId: '2', status: 'rule', plainSummary: 'Who is covered.', quotes: [], ruleIds: [] };
