@@ -58,11 +58,15 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id) => b.includes(id));
 }
 
-/** Lists the ids of the open critical issues, else of every open issue. */
-function defaultFixIds(project: Project): { ids: string[]; critical: boolean } {
-  const open = project.issues.filter((issue) => issue.status !== 'fixed');
-  const critical = open.filter((issue) => issue.severity === 'critical');
-  return critical.length > 0 ? { ids: critical.map((issue) => issue.id), critical: true } : { ids: open.map((issue) => issue.id), critical: false };
+/** Lists the ids of every open issue, as Issues' one fix button does. */
+function openIssueIds(project: Project): string[] {
+  return project.issues.filter((issue) => issue.status !== 'fixed').map((issue) => issue.id);
+}
+
+/** Says whether the latest version was made by a fix and has been retested: the fix loop then goes on to Report. */
+function fixLoopClosed(project: Project): boolean {
+  const latest = latestConfirmed(project)?.number ?? 0;
+  return latest >= 2 && project.retests.some((retest) => retest.toVersion === latest);
 }
 
 /** Chooses what Refine shows and runs the batch loop's two jobs. */
@@ -128,7 +132,15 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
       />
     );
   }
-  const fix = defaultFixIds(project);
+  if (fixLoopClosed(project)) {
+    const report = (
+      <Button asChild>
+        <Link to={`${projectPath}/report`} className="no-underline">{draftWords.goToReport}</Link>
+      </Button>
+    );
+    return <MessagePane heading={draftWords.emptyTitle} title={draftWords.retestedBody} action={report} />;
+  }
+  const fixIds = openIssueIds(project);
   return (
     <MessagePane
       heading={draftWords.emptyTitle}
@@ -136,11 +148,7 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
       action={
         <div className="grid justify-items-center gap-3">
           <div className="flex flex-wrap justify-center gap-2">
-            {fix.ids.length > 0 && (
-              <Button onClick={() => startAmend(fix.ids)}>
-                {fix.critical ? reviewWords.fixCritical(fix.ids.length) : reviewWords.fixOpen(fix.ids.length)}
-              </Button>
-            )}
+            {fixIds.length > 0 && <Button onClick={() => startAmend(fixIds)}>{reviewWords.fixOpen(fixIds.length)}</Button>}
             <Button asChild variant="outline">
               <Link to={`${projectPath}/issues`} className="no-underline">{draftWords.openIssues}</Link>
             </Button>

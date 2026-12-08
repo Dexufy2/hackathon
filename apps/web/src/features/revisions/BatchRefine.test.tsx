@@ -161,12 +161,24 @@ describe('batch Refine', { timeout: 20000 }, () => {
     vi.mocked(startAmendments).mockResolvedValue(ok({ jobId: 'amend-2' }));
     openStep('refine', <RefineRoute />);
     expect(screen.getByRole('heading', { level: 2, name: 'No amendments proposed yet' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Choose issues' })).toHaveAttribute('href', '/projects/p1/issues');
-    await userEvent.click(screen.getByRole('button', { name: 'Fix all critical issues (2)' }));
-    expect(startAmendments).toHaveBeenCalledWith('p1', ['CZ-001', 'CZ-002']);
+    expect(screen.getByRole('link', { name: 'Open Issues' })).toHaveAttribute('href', '/projects/p1/issues');
+    expect(screen.queryByRole('button', { name: /Fix all critical issues/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Fix all open issues (3)' }));
+    expect(startAmendments).toHaveBeenCalledWith('p1', ['CZ-001', 'CZ-002', 'CZ-003']);
     expect(await screen.findByRole('heading', { level: 2, name: 'Drafting coordinated amendments' })).toBeInTheDocument();
     openStream().send({ type: 'failed', message: 'The AI took too long.', kind: 'timeout' });
     expect(await screen.findByText("We couldn't draft the amendments: The AI took too long.")).toBeInTheDocument();
+  });
+
+  it('goes on to Report after a fix was retested, with no fix button to go round again', () => {
+    shell.saved = projectWith({
+      versions: [V1, { number: 2, model: MODEL, editedClauseIds: ['10'], confirmedAt: '2026-12-06T03:00:00.000Z' }],
+      retests: [{ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts: { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 } }],
+    });
+    openStep('refine', <RefineRoute />);
+    expect(screen.getByText('This version has been retested. Write up the results on Report.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Report' })).toHaveAttribute('href', '/projects/p1/report');
+    expect(screen.queryByRole('button', { name: /^Fix all/ })).not.toBeInTheDocument();
   });
 
   it('ignores a draft made against an older version', () => {
