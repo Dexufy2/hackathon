@@ -64,8 +64,9 @@ describe('answerAboutIssue', () => {
     setSendForTests(send);
     await answerAboutIssue(input);
     const { system } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
-    expect(system).toMatch(/how to fix the issue, suggest one or two changes to the clause's wording/i);
+    expect(system).toMatch(/how to fix the issue and a journey is Blocked or Unknown at this clause, suggest one or two changes/i);
     expect(system).toMatch(/retest/i);
+    expect(system).toMatch(/no journey is Blocked or Unknown at this clause, say plainly/i);
     expect(system).toMatch(/clause text and a journey step disagree, say so/i);
   });
 

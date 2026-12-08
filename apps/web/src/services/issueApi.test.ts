@@ -37,6 +37,29 @@ describe('issueApi', () => {
     expect(init?.body).toBe(body === undefined ? undefined : JSON.stringify(body));
   });
 
+  it('follows a queued question (the hosted path) until its job is done, and gives the answer', async () => {
+    vi.useFakeTimers();
+    const answer = { answer: 'They cannot reach a counter.', clauseIds: ['4'] };
+    const replies = [
+      { jobId: 'j-1' },
+      { events: [{ type: 'progress', message: 'Thinking' }] },
+      { events: [{ type: 'progress', message: 'Thinking' }, { type: 'done', data: answer }] },
+    ];
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(replies.shift()), { status: 200 }));
+    const pending = askAboutIssue('p1', 'CZ-001', 'Who is blocked?');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await pending).toEqual({ ok: true, data: answer });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${apiUrl}/api/projects/p1/issues/CZ-001/ask`, `${apiUrl}/api/jobs/j-1`, `${apiUrl}/api/jobs/j-1`,
+    ]);
+  });
+
+  it('gives a queued question\'s failure with its kind', async () => {
+    const replies = [{ jobId: 'j-2' }, { events: [{ type: 'failed', message: 'The AI budget is spent.', kind: 'budget' }] }];
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(replies.shift()), { status: 200 }));
+    expect(await askAboutIssue('p1', 'CZ-001', 'Why?')).toMatchObject({ ok: false, error: 'The AI budget is spent.', kind: 'budget' });
+  });
+
   it('gives askAboutIssue 90 seconds before timing out', async () => {
     vi.useFakeTimers();
     fetchMock.mockImplementation(hangingFetch);
