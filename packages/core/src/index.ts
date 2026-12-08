@@ -71,8 +71,6 @@ export type { BudiMadaniSample } from './utils/budiMadaniFixture.js';
 export { budiMadani } from './utils/budiMadaniFixture.js';
 export type { StrSaraSample } from './utils/strSaraFixture.js';
 export { strSara } from './utils/strSaraFixture.js';
-export type { PolicyLanguage } from './utils/policyLanguage.js';
-export { detectLanguage, policyLanguage } from './utils/policyLanguage.js';
 export type { ModelledRules } from './utils/unmodelledRules.js';
 export { noteNotModelled, settleStatus, splitUnmodelled } from './utils/unmodelledRules.js';
 export type { GuardedSteps } from './utils/channelEvidence.js';

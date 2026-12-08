@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fail, ok, type AiCall, type ImpactDelta, type PolicyLanguage, type PopulationImpact, type Result } from '@civic/core';
+import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type Result } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
 
 // The AI Report Writer: writes the impact report's summary and recommendations from facts code has already built from
@@ -17,8 +17,6 @@ export interface ReportStateIndicator {
 }
 
 export interface ReportFacts {
-  /** The policy's language, which the summary and recommendations are written in: 'en' English, 'ms' Bahasa Melayu. */
-  language: PolicyLanguage;
   versions: { number: number; confirmed: boolean; changes: string[]; clausesChanged: string[] }[];
   evidence: { version: number; citizensTested: number; outcomes: Record<string, number> } | null;
   coverage: { situations: number; tested: number; notTested: number; couldNotMeasure: number } | null;
@@ -49,7 +47,7 @@ const ISSUE_ID = /CZ-\d+/g;
 const CRITICAL_WORD = /\b(?:critical|kritikal)\b/gi;
 const SENTENCE_END = /(?<=[.!?;])\s+/;
 
-// Both languages: severity and "new" follow the facts word for word.
+// Severity, "new" and what got worse follow the facts word for word.
 const FACT_WORDS_RULE = `Call an issue critical only when its severity in the facts is "Critical"; a "Medium" or "Low" issue is never critical, so name its own severity instead. Call an issue new only when its status in the facts is "New". Never write that nothing got worse or that there were no regressions when a retest's gotWorse lists an issue or a number above 0; name what got worse instead.`;
 
 const SYSTEM_EN = `You write the summary and recommendations of an impact report on a government household cash-aid policy, for the programme officer who tested it.
@@ -62,34 +60,13 @@ Hard rules:
 4. Use the facts' own words for outcomes and statuses: "Can claim", "Blocked", "Not covered by this policy" (never "ineligible"), "Unknown", "Side effect of your change" and "Fixed". ${FACT_WORDS_RULE}
 5. You never decide whether anyone gets the aid: a rules engine decided every outcome. Answer only by calling the tool.`;
 
-const SYSTEM_MS = `You write the summary and recommendations of an impact report on a government household cash-aid policy, for the programme officer who tested it.
-Write BOTH summary and recommendations in clear, formal Bahasa Melayu using active voice and official Malaysian public-policy terminology.
+// The closing request. The report is always written in English, whatever the policy's language: Malay output is not
+// supported yet, though the reader still accepts a Malay policy.
+const ASK = 'Write the summary and recommendations in formal English, using only numbers present in the facts.';
 
-Hard rules:
-1. Use only the facts given. Every number and digit sequence you write must appear in the facts (write numbers using the exact digit sequences from the facts without adding thousands-separator commas). Never invent a number, a person, or a clause ID. Preserve exact figures, exact clause citations (e.g. "Fasal 10" keeping the exact clause number), and exact issue IDs (e.g. "CZ-001"). When stateIndicators are present in the facts, you may cite relevant official state context figures and their year, preserving the exact numbers as given. When populationImpact is present in the facts, cite the weighted projected Malaysian household counts (isi rumah), percentages, key state impacts, and vulnerable-group impacts (Miskin Tegar, Warga Emas, Tiada Internet, Penganggur, Bukan Warganegara) using ONLY exact numbers from the facts. When populationImpact.method is "statistical_microsimulation", note that the projection is modelled through mikrosimulasi statistik using populationImpact.sampleSize profil sintetik (write the exact digit sequence from facts without commas) and include the methodological caveat from populationImpact.caveat (anggapan tertakluk kepada model populasi sintetik rasmi). When impactDelta is present, cite the perbandingan sebelum dan selepas perubahan dasar (projected household and percentage changes) using ONLY exact numbers from the facts.
-2. summary must be one paragraph in Bahasa Melayu of at most five concise sentences: what was tested (including projected isi rumah impact and the mikrosimulasi statistik methodological caveat when populationImpact is present), the most severe open issues, what the changes fixed or broke (including perbandingan sebelum dan selepas perubahan dasar when impactDelta is present), and what was not tested together with any key evidence limit.
-3. recommendations must list one to five concrete next steps in Bahasa Melayu, one sentence each, most important first. Name the exact clause (e.g. Fasal 10) or issue ID (e.g. CZ-001) each recommendation relates to.
-4. Translate English status/outcome terms in the facts using these exact official Bahasa Melayu terms:
-   - "Can claim" -> "Boleh menuntut"
-   - "Blocked" -> "Disekat"
-   - "Not covered by this policy" -> "Tidak diliputi dasar ini" (never use "tidak layak")
-   - "Unknown" -> "Tidak diketahui"
-   - "Issue" -> "Isu"
-   - "Side effect of your change" -> "Kesan sampingan perubahan"
-   - "Fixed" -> "Diperbaiki"
-   - "Critical" -> "Kritikal", "Medium" -> "Sederhana", "Low" -> "Rendah"
-   ${FACT_WORDS_RULE}
-5. You never decide whether anyone gets the aid: a rules engine decided every outcome. Answer only by calling the tool.`;
-
-// The system prompt and the closing request for each language the policy can be written in.
-const WRITERS: Record<PolicyLanguage, { system: string; ask: string }> = {
-  en: { system: SYSTEM_EN, ask: 'Write the summary and recommendations in formal English, using only numbers present in the facts.' },
-  ms: { system: SYSTEM_MS, ask: 'Write the summary and recommendations in formal Bahasa Melayu, using only numbers present in the facts.' },
-};
-
-/** Builds the prompt: the facts as JSON, then the request in the policy's language. */
+/** Builds the prompt: the facts as JSON, then the request in English. */
 function buildPrompt(facts: ReportFacts): string {
-  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\n${WRITERS[facts.language].ask}`;
+  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\n${ASK}`;
 }
 
 /** Finds the issue id nearest a character position, or undefined when the sentence names none. */
@@ -135,7 +112,7 @@ function cleanText(text: ReportText): Result<ReportText> {
 /** Asks the reasoning model for the report's summary and recommendations; a refused answer is still reported through onSpend. */
 export async function writeReport(facts: ReportFacts, onSpend?: SpendLog): Promise<Result<{ data: ReportText; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'impact report', tier: 'reasoning', system: WRITERS[facts.language].system, prompt: buildPrompt(facts),
+    purpose: 'impact report', tier: 'reasoning', system: SYSTEM_EN, prompt: buildPrompt(facts),
     schema: reportSchema(facts), toolName: 'write_report', maxTokens: 2000, onSpend,
   });
   if (!asked.ok) return asked;

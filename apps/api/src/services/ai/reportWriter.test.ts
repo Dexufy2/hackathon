@@ -19,7 +19,6 @@ function promptsOf(input: ConverseCommandInput): { system: string; prompt: strin
 }
 
 const facts: ReportFacts = {
-  language: 'ms',
   versions: [{ number: 1, confirmed: true, changes: [], clausesChanged: [] }],
   evidence: { version: 1, citizensTested: 7, outcomes: { 'Can claim': 2, Blocked: 2, 'Not covered by this policy': 2, Unknown: 1 } },
   coverage: { situations: 12, tested: 9, notTested: 1, couldNotMeasure: 2 },
@@ -58,55 +57,35 @@ describe('writeReport', () => {
     expect(sent.inferenceConfig).toEqual({ maxTokens: 2000 });
   });
 
-  it('sends the facts as JSON, requires Bahasa Melayu official terminology, and says the AI never decides an outcome', async () => {
-    const send = vi.fn().mockResolvedValue(reply(TEXT));
-    setSendForTests(send);
-    await writeReport(facts);
-    const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
-    expect(system).toMatch(/never decide/i);
-    expect(system).toMatch(/never invent a number/i);
-    expect(system).toContain('Bahasa Melayu');
-    expect(system).toContain('Boleh menuntut');
-    expect(system).toContain('Disekat');
-    expect(system).toContain('Tidak diliputi dasar ini');
-    expect(system).toMatch(/never use "tidak layak"/i);
-    expect(system).toContain('Tidak diketahui');
-    expect(system).toContain('Isu');
-    expect(system).toContain('Kesan sampingan perubahan');
-    expect(system).toContain('Diperbaiki');
-    expect(system).toContain('Fasal 10');
-    expect(system).toContain('CZ-001');
-    expect(prompt).toContain(JSON.stringify(facts, null, 2));
-    expect(prompt).toContain('Bahasa Melayu');
-  });
-
-  it('writes in English for an English policy, with the app\'s own outcome words and no Malay instruction', async () => {
+  it('sends the facts as JSON in English, with the app\'s own outcome words, and says the AI never decides an outcome', async () => {
     const english = { summary: 'Clause 10 blocks 2 of 7 test citizens in version 1 (CZ-001).', recommendations: ['Add a counter to Clause 10 to fix CZ-001.'] };
     const send = vi.fn().mockResolvedValue(reply(english));
     setSendForTests(send);
-    expect(await writeReport({ ...facts, language: 'en' })).toMatchObject({ ok: true, data: { data: english } });
+    expect(await writeReport(facts)).toMatchObject({ ok: true, data: { data: english } });
     const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toMatch(/never decide/i);
+    expect(system).toMatch(/never invent a number/i);
     expect(system).toContain('formal English');
     expect(system).toContain('"Not covered by this policy" (never "ineligible")');
     expect(system).not.toContain('Bahasa Melayu');
+    expect(prompt).toContain(JSON.stringify(facts, null, 2));
     expect(prompt).toContain('in formal English');
     expect(prompt).not.toContain('Bahasa Melayu');
   });
 
-  it('tells both languages to call an issue critical or new only as the facts do', async () => {
+  it('tells the writer to call an issue critical or new only as the facts do, and never to deny what got worse', async () => {
     const send = vi.fn().mockResolvedValue(reply(TEXT));
     setSendForTests(send);
     await writeReport(facts);
-    await writeReport({ ...facts, language: 'en' });
-    for (const [input] of send.mock.calls as [ConverseCommandInput][]) {
-      expect(promptsOf(input).system).toContain('Call an issue critical only when its severity in the facts is "Critical"');
-      expect(promptsOf(input).system).toContain('Call an issue new only when its status in the facts is "New"');
-    }
+    const { system } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    expect(system).toContain('Call an issue critical only when its severity in the facts is "Critical"');
+    expect(system).toContain('Call an issue new only when its status in the facts is "New"');
+    expect(system).toContain("Never write that nothing got worse or that there were no regressions when a retest's gotWorse lists");
   });
 
-  it('asks again when the AI calls a Medium issue critical, in English or Malay', async () => {
+  it('asks again when the AI calls a Medium issue critical', async () => {
     const withMedium: ReportFacts = {
-      ...facts, language: 'en',
+      ...facts,
       issues: [...facts.issues, { id: 'CZ-005', title: 'Clause 5 deadline is unclear', clauseId: '5', severity: 'Medium', status: 'Open', peopleAffected: 1 }],
     };
     const fair = { summary: 'The critical issue CZ-001 and the Medium issue CZ-005 remain open.', recommendations: [] };
@@ -116,9 +95,6 @@ describe('writeReport', () => {
     setSendForTests(send);
     expect(await writeReport(withMedium)).toMatchObject({ ok: true, data: { data: fair } });
     expect(promptsOf(send.mock.calls[1]?.[0] as ConverseCommandInput).prompt).toContain('These issues are not Critical in the facts: CZ-005.');
-
-    setSendForTests(vi.fn().mockResolvedValue(reply({ summary: 'Isu kritikal CZ-005 pada Fasal 5 masih terbuka.', recommendations: [] })));
-    expect(await writeReport({ ...withMedium, language: 'ms' })).toMatchObject({ ok: false, kind: 'invalid_output' });
   });
 
   it('refuses an empty summary, and still reports the billed call', async () => {
@@ -282,9 +258,8 @@ describe('writeReport', () => {
     expect(res).toMatchObject({ ok: true, data: { data: validText } });
 
     const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
-    expect(system).toContain('Miskin Tegar');
-    expect(system).toContain('Warga Emas');
-    expect(system).toContain('perbandingan sebelum dan selepas perubahan dasar');
+    expect(system).toContain("vulnerable-group impacts by each group's label");
+    expect(system).toContain('before-and-after comparison of the policy change');
     expect(prompt).toContain('"totalHouseholds": 682400');
     expect(prompt).toContain('"labelBm": "Miskin Tegar"');
     expect(prompt).toContain('"eligibleHouseholdsDelta": 68240');
@@ -344,8 +319,8 @@ describe('writeReport', () => {
     expect(res).toMatchObject({ ok: true, data: { data: validMicrosimText } });
 
     const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
-    expect(system).toContain('mikrosimulasi statistik');
-    expect(system).toContain('anggapan tertakluk kepada model populasi sintetik');
+    expect(system).toContain('statistical microsimulation of populationImpact.sampleSize modelled profiles');
+    expect(system).toContain('include the methodological caveat from populationImpact.caveat');
     expect(prompt).toContain('"sampleSize": 10000');
     expect(prompt).toContain('"method": "statistical_microsimulation"');
     expect(prompt).toContain(MICROSIM_CAVEAT);

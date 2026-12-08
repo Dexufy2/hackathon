@@ -504,14 +504,31 @@ describe('the report prompt', () => {
     };
   }
 
-  it('sends the policy language and calls an issue New only in the version that found it', async () => {
+  it('asks for the report in English even when the policy is written in Bahasa Melayu', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const malay = (model: PolicyModel): PolicyModel => ({
+      ...model,
+      clauses: model.clauses.map((clause) => ({ ...clause, text: 'Pemohon hendaklah warganegara Malaysia dan pendapatan isi rumah bulanan tidak melebihi RM2,500.' })),
+    });
+    const versions = twoVersions().map((version) => ({ ...version, model: malay(version.model) }));
+    const project = await makeTestedProject({ versions });
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const system = sent[0]?.system?.[0]?.text ?? '';
+    const prompt = sent[0]?.messages?.[0]?.content?.[0]?.text ?? '';
+    expect(system).toContain('formal English');
+    expect(system).not.toContain('Bahasa Melayu');
+    expect(prompt.endsWith('Write the summary and recommendations in formal English, using only numbers present in the facts.')).toBe(true);
+    expect(factsSent(sent[0])).not.toHaveProperty('language');
+  });
+
+  it('calls an issue New only in the version that found it', async () => {
     const sent: ConverseCommandInput[] = [];
     bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
     const fresh = makeIssue({ id: 'CZ-004', key: 'fresh', firstSeenVersion: 2, status: 'new', history: [{ version: 2, status: 'new' }] });
     const project = await makeTestedProject({ issues: [...threeIssues(), fresh] });
     expect(await runReport(project.id)).toMatchObject({ type: 'done' });
     const facts = factsSent(sent[0]);
-    expect(facts.language).toBe('en');
     expect(facts.issues.map((issue) => [issue.id, issue.status])).toEqual([['CZ-001', 'Open'], ['CZ-004', 'New'], ['CZ-003', 'Open'], ['CZ-002', 'Fixed']]);
   });
 

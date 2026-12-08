@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  MICROSIM_CAVEAT, policyLanguage, retestSummary,
+  MICROSIM_CAVEAT, retestSummary,
   type ChangeIntent, type ImpactDelta, type Issue, type IssueStatus, type Journey, type Outcome, type PolicyVersion,
   type PopulationImpact, type Project, type RetestResult, type Severity, type TransitionKind,
 } from '@civic/core';
@@ -175,7 +175,6 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
   }));
   const current = latestConfirmed(project);
   return {
-    language: policyLanguage(current?.model.clauses ?? project.versions.at(-1)?.model.clauses ?? []),
     versions, ...runFacts(project), clausesNotTested: untestedClauses(project),
     issues: sortIssues(project.issues).map((issue) => issueFact(issue, current?.number)),
     retests: project.retests.map((result) => retestFact(project, result)), dataSources: context.dataSources,
