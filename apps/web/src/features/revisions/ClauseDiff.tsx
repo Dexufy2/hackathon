@@ -9,7 +9,9 @@ import { diffWords } from './wordDiff';
 // struck through, words it added are underlined, and the rest reads as the clause did. So the clause is shown once,
 // with its change marked, instead of as two walls of text to compare by eye. The look matches ClauseQuote (frame, tab,
 // hanging quote mark), because ClauseQuote takes plain text only. Table markup is tidied into rows (tidyClauseText),
-// and the box hugs its text, so a short clause leaves no empty strip inside the frame. Screen readers hear "Removed:"
+// and the box hugs its text, so a short clause leaves no empty strip inside the frame. On Refine (fill) the text runs
+// the full width of the card instead of stopping at the reading measure, so the box fills the card and lines up with
+// the editor under it, rather than leaving the right half of the card empty. Screen readers hear "Removed:"
 // and "Added:" before each changed run, since <del> and <ins> are often read without saying so. MarkedWording is the
 // marked text alone, for a place that has its own frame, such as the Suggested-by-AI box.
 
@@ -24,11 +26,13 @@ interface ClauseDiffProps {
   caption?: string | null;
   /** The smaller 15/22 policy size, for a narrow column. */
   compact?: boolean;
+  /** Fills the card's width, frame and text, instead of hugging the text at the reading measure. For Refine. */
+  fill?: boolean;
   className?: string;
 }
 
 /** Shows a clause's new wording with the removed words struck through and the added words underlined. */
-export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, page, caption, compact = false, className }: ClauseDiffProps) {
+export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, page, caption, compact = false, fill = false, className }: ClauseDiffProps) {
   const tab = caption === undefined ? diffResultsWords.tab(clauseId, page, fromVersion, toVersion) : caption;
   const captionId = useId();
   return (
@@ -36,7 +40,8 @@ export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, pa
       <figure
         aria-labelledby={captionId}
         className={cn(
-          'relative w-fit max-w-full rounded-control border border-quote-frame bg-policy-paper',
+          'relative rounded-control border border-quote-frame bg-policy-paper',
+          fill ? 'w-full' : 'w-fit max-w-full',
           compact ? 'pt-4 pr-4 pb-3 pl-8' : 'pt-4.5 pr-4.5 pb-3.5 pl-8.5',
         )}
       >
@@ -50,7 +55,7 @@ export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, pa
           <span aria-hidden="true" className={cn('absolute font-policy text-quote-frame select-none', compact ? 'top-2.5 left-2.5 text-[1.625rem] leading-8' : 'top-3 left-3 text-[2rem] leading-10')}>
             “
           </span>
-          <MarkedWording before={before} after={after} className={compact ? 'text-policy-compact' : 'text-policy'} />
+          <MarkedWording before={before} after={after} fill={fill} className={compact ? 'text-policy-compact' : 'text-policy'} />
         </blockquote>
       </figure>
     </div>
@@ -58,11 +63,12 @@ export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, pa
 }
 
 /** The new wording as policy text, the words removed from the old wording struck through and the added ones
- * underlined, with table markup tidied into rows. Give it a policy size class (text-policy or text-policy-compact). */
-export function MarkedWording({ before, after, className }: { before: string; after: string; className?: string }) {
+ * underlined, with table markup tidied into rows. Give it a policy size class (text-policy or text-policy-compact).
+ * fill lets the text run the full width of its box instead of stopping at the reading measure. */
+export function MarkedWording({ before, after, fill = false, className }: { before: string; after: string; fill?: boolean; className?: string }) {
   const parts = diffWords(tidyClauseText(before), tidyClauseText(after));
   return (
-    <p className={cn('max-w-policy font-policy break-words whitespace-pre-line text-ink', className)}>
+    <p className={cn(!fill && 'max-w-policy', 'font-policy break-words whitespace-pre-line text-ink', className)}>
       {parts.map((part, index) => (
         <DiffRun key={index} kind={part.kind} text={part.text} first={index === 0} />
       ))}

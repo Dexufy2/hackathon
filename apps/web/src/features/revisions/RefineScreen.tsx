@@ -444,6 +444,7 @@ function SentBody({
             after={read?.model.clauses.find((candidate) => candidate.id === before.clauseId)?.text ?? sentText(before.clauseId)}
             fromVersion={before.version}
             toVersion={number}
+            fill
           />
         ))}
       </div>

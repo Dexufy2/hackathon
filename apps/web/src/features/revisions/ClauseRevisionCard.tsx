@@ -152,6 +152,7 @@ export function ClauseRevisionCard({
               fromVersion={baseVersion}
               toVersion={draftVersion}
               caption={null}
+              fill
             />
           </div>
         )}

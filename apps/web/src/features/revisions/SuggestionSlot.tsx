@@ -108,7 +108,7 @@ function ShownSuggestion({ suggestion, before, fromVersion, replacesTyping, onTa
   return (
     <AiSuggestion notApprovedYet className={className}>
       <p className="text-meta font-semibold text-ink-muted">{refineStepWords.suggestedMarked(fromVersion)}</p>
-      <MarkedWording before={before} after={suggestion.newText} className="mt-1 text-policy" />
+      <MarkedWording before={before} after={suggestion.newText} fill className="mt-1 text-policy" />
       <dl className="mt-3 grid gap-1.5 text-table">
         <div>
           <dt className="inline font-semibold text-ink">{`${refineWords.expectedEffect}: `}</dt>

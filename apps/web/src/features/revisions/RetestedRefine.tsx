@@ -54,6 +54,7 @@ export function RetestedRefine({ version, change, issuesHref, resultsHref, repor
                 after={clause.after}
                 fromVersion={change.fromVersion}
                 toVersion={change.toVersion}
+                fill
               />
             ))}
           </section>
