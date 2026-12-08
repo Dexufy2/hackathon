@@ -588,14 +588,6 @@ export const retestWords = {
   replaying: (count: number, number: number) => `Replaying ${revisionCitizens(count)} on version ${number}`,
   retestFailed: (message: string) => `The retest stopped: ${revisionClip(message)}. Press Try again.`,
   tryAgain: shellWords.tryAgain,
-  lookForNew: 'Look for new issues',
-  lookUsesAi: usesAiLine(),
-  looking: 'Looking for new issues',
-  lookFailed: (message: string) => `We couldn't look for new issues: ${revisionClip(message)}.`,
-  lookNone: 'No new issues found.',
-  lookFound: (count: number) => `Found ${count} new ${count === 1 ? 'issue' : 'issues'}. Open Issues to see ${count === 1 ? 'it' : 'them'}.`,
-  lookStopped: 'Stopped looking. Nothing was added.',
-  lookStopFailed: (message: string) => `We couldn't stop the search: ${revisionClip(message)}.`,
   /** The one-line verdict at the top of Results: what the version fixed, then what still needs the officer. */
   verdict: (version: number, fixed: number, sideEffects: number, openIssues: number) => {
     const did = fixed === 0
@@ -612,7 +604,6 @@ export const retestWords = {
   /** Under the verdict: what the two next steps do. */
   verdictNextOpen: (next: number) => `Start version ${next} to keep fixing, or go to Report to write up where things stand.`,
   verdictNextDone: (next: number) => `You can write up the results now, or start version ${next} to change more.`,
-  stopLooking: { title: 'Stop looking for new issues?', body: 'Nothing is added if it stops before the AI answers.', confirmLabel: 'Stop looking', cancelLabel: 'Keep looking' },
 } as const;
 
 /** Explains what happens after a policy document is submitted. */

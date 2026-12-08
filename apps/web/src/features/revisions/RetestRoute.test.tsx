@@ -5,10 +5,9 @@ import {
   compareVersions, fail, fixtureCitizens, fixtureModel, ok, runJourney,
   type Channel, type Issue, type PolicyVersion, type ProjectResponse as Project, type RetestResult,
 } from '@civic/core';
-import { startDiscovery } from '@services/runApi';
 import { decideChange, retestVersion } from '@services/revisionApi';
 import { claimFinish, releaseFinish } from './jobMemory';
-import { fakeBrowser, openStep, openStream, realBrowser, shell } from './routeTestKit';
+import { fakeBrowser, openStep, realBrowser, shell } from './routeTestKit';
 import { RetestRoute } from './RetestRoute';
 
 // Every service is mocked and EventSource is a fake the test drives, so no test ever retests or searches for real.
@@ -159,59 +158,16 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.queryByText('From data')).not.toBeInTheDocument();
   });
 
-  it('tabulates the version history and offers Generate report but no Fix remaining issues', async () => {
+  it('offers Generate report, with no Version history, More checks or Fix remaining issues', async () => {
     const issue = { ...ISSUE, history: [{ version: 1, status: 'new' as const }, { version: 2, status: 'open' as const }] };
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])], { issues: [issue] });
     const router = openStep('retest', <RetestRoute />);
-    const history = screen.getByRole('region', { name: 'Version history' });
-    const rows = within(history).getAllByRole('row');
-    expect(rows.map((row) => row.textContent)).toEqual([
-      'VersionCritical openMedium openLow openRegressionsvs Version 1vs previous',
-      'V1100–Baseline–',
-      'V21001No changeNo change',
-    ]);
+    expect(screen.queryByRole('region', { name: 'Version history' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'More checks' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Look for new issues' })).not.toBeInTheDocument();
     // The fix loop ends on Results: no Fix remaining issues, only Generate report.
     expect(screen.queryByRole('button', { name: /Fix remaining issues/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Generate report' }));
     expect(router.state.location.pathname).toBe('/projects/p1/report');
-  });
-
-  it('looks for new issues on the retested version, then says what it found', async () => {
-    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
-    vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
-    openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
-    expect(startDiscovery).toHaveBeenCalledWith('p1', 2);
-    const stream = openStream();
-    stream.send({ type: 'progress', message: 'Looking for new issues.' });
-    expect(screen.getByText('Looking for new issues.')).toBeInTheDocument();
-
-    const found: Issue = { ...ISSUE, id: 'CZ-002', clauseId: '4' };
-    const run = { id: 'run-2', version: 2, status: 'done' as const, rounds: 1, journeys: [], coverage: { total: 0, covered: 0, noData: 0, uncovered: [] }, stopReason: '', startedAt: '' };
-    shell.saved = { ...shell.saved, issues: [ISSUE, found], runs: [run] };
-    stream.send({ type: 'done', data: { runId: 'run-2' } });
-    expect(await screen.findByText('Found 1 new issue. Open Issues to see it.')).toBeInTheDocument();
-  });
-
-  it('shows a used-up AI budget in the API words', async () => {
-    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
-    vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
-    openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
-    const budget = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
-    openStream().send({ type: 'failed', message: budget, kind: 'budget' });
-    expect(await screen.findByText(budget)).toBeInTheDocument();
-  });
-
-  it('shows when a search was stopped', async () => {
-    shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])]);
-    vi.mocked(startDiscovery).mockResolvedValue(ok({ jobId: 'job-9' }));
-    openStep('retest', <RetestRoute />);
-    await userEvent.click(screen.getByRole('tab', { name: 'More checks' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Look for new issues' }));
-    openStream().send({ type: 'failed', message: 'Cancelled', kind: 'cancelled' });
-    expect(await screen.findByText('Stopped looking. Nothing was added.')).toBeInTheDocument();
   });
 });
