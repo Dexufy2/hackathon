@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PolicyRule } from '../types/policy.js';
-import { guardStepChannels, isDeadlineOnly, namesChannel } from './channelEvidence.js';
+import { guardStepChannels, isDeadlineOnly, namesChannel, quotedItem } from './channelEvidence.js';
 import type { RuleOfKind } from './rulesEngine.js';
 import { skasRun } from './skasRunFixture.js';
 
@@ -98,6 +98,50 @@ describe('guardStepChannels', () => {
     const phone = step('Applicants must sign the form.', ['phone']);
     const rules = [phone, ruleOf(skasRun.rulesV1, 'R3a')];
     expect(guardStepChannels(rules).rules).toEqual(rules);
+  });
+});
+
+describe('evidence from the clause item that holds the quote', () => {
+  // An amended clause: item 1's later sentences add a counter and a proxy, item 2 names neither.
+  const text = '7. HOW TO CLAIM\n1. Confirmation: Recipients must confirm their details in the\nmobile app to receive payment. '
+    + 'Recipients who cannot use the app may confirm in person at a service counter.\n'
+    + '   a. A family member may confirm on the recipient\'s behalf as a proxy.\n'
+    + '2. Spending: Credits may only be spent at registered shops.';
+  const clause = { id: '7', page: 1, text };
+  const confirmStep: Step = { ...step('Recipients must confirm their details in the mobile app to receive payment', ['app', 'counter', 'agent'], true), clauseId: '7', stepName: 'confirm' };
+  const spendStep: Step = { ...step('Credits may only be spent at registered shops', ['counter']), clauseId: '7', stepName: 'spend' };
+
+  it('finds the numbered item that holds a quote, with its wrapped and lettered lines', () => {
+    expect(quotedItem(confirmStep.quote, text)).toContain('as a proxy');
+    expect(quotedItem(confirmStep.quote, text)).not.toContain('Spending');
+    expect(quotedItem(spendStep.quote, text)).toBe('2. Spending: Credits may only be spent at registered shops.');
+  });
+
+  it('uses the whole clause when the quote sits in no single item', () => {
+    expect(quotedItem('Recipients must live here', 'Recipients must live\nhere and apply online.')).toBe('Recipients must live\nhere and apply online.');
+  });
+
+  it('keeps a counter and a proxy that a later sentence of the same item adds, though the quote names only the app', () => {
+    const kept = guardStepChannels([confirmStep], undefined, [clause]).rules[0];
+    expect(kept).toMatchObject({ channels: ['app', 'counter', 'agent'], proxyAllowed: true });
+  });
+
+  it('still strips a channel named only in another item of the clause', () => {
+    const guarded = guardStepChannels([spendStep], undefined, [clause]);
+    expect(guarded.unrouted).toEqual([spendStep]);
+  });
+
+  it('still strips a channel and a proxy the clause names nowhere', () => {
+    const plain = { id: '8', page: 1, text: '8. Recipients must confirm their details in the mobile app.' };
+    const invented: Step = { ...step('Recipients must confirm their details in the mobile app', ['app', 'counter'], true), clauseId: '8' };
+    expect(guardStepChannels([invented], undefined, [plain]).rules[0]).toMatchObject({ channels: ['app'], proxyAllowed: 'unknown' });
+  });
+
+  it('still drops a deadline-only step when its item names a channel elsewhere', () => {
+    const timedText = '9. Recipients must claim in the mobile app. Recipients must claim before 31 March.';
+    const dated: Step = { ...step('Recipients must claim before 31 March', ['app']), clauseId: '9' };
+    const deadline: PolicyRule = { id: 'R9b', clauseId: '9', quote: 'before 31 March', source: 'document', kind: 'deadline', stepName: 'claim', lateOutcome: 'excluded' };
+    expect(guardStepChannels([dated, deadline], undefined, [{ id: '9', page: 1, text: timedText }]).rules).toEqual([deadline]);
   });
 });
 
