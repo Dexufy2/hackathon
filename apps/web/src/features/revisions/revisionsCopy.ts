@@ -116,6 +116,16 @@ export const resultsWords = {
   headlineNone: (version: number) => `Version ${version} did not fix the targeted issues`,
   noRegressions: 'No regressions detected in evaluated scenarios.',
   worseIssues: (ids: readonly string[]) => (ids.length <= 3 ? `${joinNames(ids)} got worse.` : `${ids.length} issues got worse.`),
+  /** How the modelled households got worse, as a clause: "an estimated 279,489 more households now face a barrier". */
+  householdsWorse: (moreBlocked: number, fewerEligible: number) => {
+    const parts = [
+      moreBlocked > 0 ? `${plural(moreBlocked, 'more household now faces', 'more households now face')} a barrier` : '',
+      fewerEligible > 0 ? `${plural(fewerEligible, 'fewer household', 'fewer households')} can claim` : '',
+    ].filter(Boolean);
+    return `an estimated ${parts.join(', and ')}`;
+  },
+  onlyHouseholdsWorse: (clause: string) => `No test citizen lost their claim, but ${clause}.`,
+  sentence: (clause: string) => `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`,
   regressions: (count: number) => `${plural(count, 'regression', 'regressions')} detected. Review ${count === 1 ? 'it' : 'them'} below.`,
   impactTitle: 'Estimated households facing barriers',
   citizensTitle: 'Evaluated citizen scenarios facing barriers',

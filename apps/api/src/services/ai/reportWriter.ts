@@ -24,13 +24,21 @@ export interface ReportFacts {
   coverage: { situations: number; tested: number; notTested: number; couldNotMeasure: number } | null;
   clausesNotTested: string[];
   issues: { id: string; title: string; clauseId: string; severity: string; status: string; peopleAffected: number }[];
-  retests: { change: string; counts: Record<string, number>; newIssues: number }[];
+  /** gotWorse: what one retest made worse, from the same shared fact as the Results screen. */
+  retests: { change: string; counts: Record<string, number>; newIssues: number; gotWorse: RetestWorse }[];
   dataSources: string[];
   approvals: string[];
   limits: string[];
   stateIndicators?: ReportStateIndicator[];
   populationImpact?: PopulationImpact;
   impactDelta?: ImpactDelta;
+}
+// What one retest made worse: issues hit by more people or back, test citizens who lost their claim, and modelled households.
+export interface RetestWorse {
+  issues: string[];
+  citizensWhoLostTheirClaim: number;
+  moreBlockedHouseholds: number;
+  fewerEligibleHouseholds: number;
 }
 export interface ReportText { summary: string; recommendations: string[] }
 type SpendLog = (call: AiCall) => void;
@@ -42,7 +50,7 @@ const CRITICAL_WORD = /\b(?:critical|kritikal)\b/gi;
 const SENTENCE_END = /(?<=[.!?;])\s+/;
 
 // Both languages: severity and "new" follow the facts word for word.
-const FACT_WORDS_RULE = `Call an issue critical only when its severity in the facts is "Critical"; a "Medium" or "Low" issue is never critical, so name its own severity instead. Call an issue new only when its status in the facts is "New".`;
+const FACT_WORDS_RULE = `Call an issue critical only when its severity in the facts is "Critical"; a "Medium" or "Low" issue is never critical, so name its own severity instead. Call an issue new only when its status in the facts is "New". Never write that nothing got worse or that there were no regressions when a retest's gotWorse lists an issue or a number above 0; name what got worse instead.`;
 
 const SYSTEM_EN = `You write the summary and recommendations of an impact report on a government household cash-aid policy, for the programme officer who tested it.
 Write BOTH summary and recommendations in clear, formal English, in the active voice and plain words.

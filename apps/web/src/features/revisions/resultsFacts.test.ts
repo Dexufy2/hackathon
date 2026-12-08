@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureModel, skasRun, type Issue, type IssueOutcome, type ProjectResponse as Project, type RetestResult } from '@civic/core';
-import { barrierViewOf, headlineOf, outcomesOf, remainingIssueIds, scorecardOf, targetedIssueIds } from './resultsFacts';
+import { fixtureModel, retestOutcomes, skasRun, strSara, type Issue, type IssueOutcome, type ProjectResponse as Project, type RetestResult } from '@civic/core';
+import { barrierViewOf, headlineOf, remainingIssueIds, scorecardOf, targetedIssueIds } from './resultsFacts';
 
 const model = fixtureModel(['app']);
 
@@ -42,13 +42,13 @@ describe('resultsFacts', () => {
 
   it('headlines every critical issue resolved with no regressions as a success', () => {
     const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'fixed'), outcome('CZ-003', 'open', 'medium')];
-    const headline = headlineOf(project(), result({ issueOutcomes: outcomes }), outcomes, { resolved: 2, remaining: 1, newIssues: 0, regressions: 0, worseIssueIds: [], gotWorse: false, remainingBySeverity: { critical: 0, medium: 1, low: 0 } });
+    const headline = headlineOf(project(), result({ issueOutcomes: outcomes }), outcomes, { resolved: 2, remaining: 1, newIssues: 0, regressions: 0, worseIssueIds: [], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: false, remainingBySeverity: { critical: 0, medium: 1, low: 0 } });
     expect(headline).toEqual({ title: 'Both critical issues fixed', detail: 'No regressions detected in evaluated scenarios.', tone: 'success' });
   });
 
   it('headlines a partial fix and a regression as a warning', () => {
     const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
-    const headline = headlineOf(project(), result(), outcomes, { resolved: 1, remaining: 1, newIssues: 0, regressions: 2, worseIssueIds: [], gotWorse: true, remainingBySeverity: { critical: 1, medium: 0, low: 0 } });
+    const headline = headlineOf(project(), result(), outcomes, { resolved: 1, remaining: 1, newIssues: 0, regressions: 2, worseIssueIds: [], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: true, remainingBySeverity: { critical: 1, medium: 0, low: 0 } });
     expect(headline).toEqual({ title: '1 of 2 targeted issues fixed', detail: '2 regressions detected. Review them below.', tone: 'warning' });
   });
 
@@ -62,11 +62,22 @@ describe('resultsFacts', () => {
     expect(card.headline.tone).toBe('warning');
   });
 
+  it('never says no regressions when only the modelled households got worse: STR & SARA, Unclear to Blocked', () => {
+    const { issueOutcomes, impactDelta } = strSara.retestV2;
+    const steady = issueOutcomes.map((o) => ({ ...o, witnessesAfter: Math.min(o.witnessesAfter, o.witnessesBefore) }));
+    const card = scorecardOf(project(), result({ issueOutcomes: steady, impactDelta }));
+    expect(card.headline.detail).toBe('No test citizen lost their claim, but an estimated 279,489 more households now face a barrier.');
+    expect(card.headline.tone).toBe('warning');
+    const full = scorecardOf(project(), result({ issueOutcomes, impactDelta }));
+    expect(full.headline.detail).toBe('CZ-002 got worse. An estimated 279,489 more households now face a barrier.');
+    for (const detail of [card.headline.detail, full.headline.detail]) expect(detail).not.toMatch(/No regressions/);
+  });
+
   it('works verdicts out from the transitions for a retest saved before verdicts existed', () => {
     const legacy = result({
       transitions: [{ citizenId: 'A', before: 'blocked', after: 'route_open', kind: 'fixed', issueKeyBefore: '10:step:channel' }],
     });
-    expect(outcomesOf(project(), legacy).map((o) => [o.issueId, o.verdict])).toEqual([['CZ-001', 'fixed'], ['CZ-002', 'fixed'], ['CZ-003', 'fixed']]);
+    expect(retestOutcomes(project(), legacy).map((o) => [o.issueId, o.verdict])).toEqual([['CZ-001', 'fixed'], ['CZ-002', 'fixed'], ['CZ-003', 'fixed']]);
     expect(remainingIssueIds([outcome('CZ-001', 'fixed'), outcome('CZ-002', 'regression'), outcome('CZ-003', 'unverified')])).toEqual(['CZ-002', 'CZ-003']);
   });
 

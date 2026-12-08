@@ -7,6 +7,7 @@ import { compareVersions } from './retestCompare.js';
 import { groupIssues } from './issueGrouping.js';
 import { applyIssueOutcomes, countRegressions, resolveIssueOutcomes, summarizeOutcomes } from './issueResolution.js';
 import { skasRun } from './skasRunFixture.js';
+import { strSara } from './strSaraFixture.js';
 
 const model = fixtureModel(['app', 'counter']);
 
@@ -115,7 +116,7 @@ describe('summarizeOutcomes and countRegressions', () => {
     const retest = result([fixedT('A', a.key), stuckT('B', b.key), brokeT('C', c.key), brokeT('D', c.key)]);
     const outcomes = resolveIssueOutcomes({ issues: [a, b, c], previous: [a, b], model, result: retest });
     expect(summarizeOutcomes(outcomes, retest)).toEqual({
-      resolved: 1, remaining: 2, newIssues: 1, regressions: 2, worseIssueIds: ['CZ-003'], gotWorse: true,
+      resolved: 1, remaining: 2, newIssues: 1, regressions: 2, worseIssueIds: ['CZ-003'], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: true,
       remainingBySeverity: { critical: 1, medium: 1, low: 0 },
     });
     const decided = { ...retest, decisions: [{ citizenId: 'C', decision: 'approve' as const, at: 'now' }] };
@@ -137,6 +138,20 @@ describe('summarizeOutcomes and countRegressions', () => {
     const outcomes = resolveIssueOutcomes({ issues: [fresh], previous: [], model, result: retest });
     expect(outcomes[0]?.verdict).toBe('regression');
     expect(summarizeOutcomes(outcomes, retest)).toMatchObject({ regressions: 0, worseIssueIds: ['CZ-005'], gotWorse: true });
+  });
+
+  it('counts more blocked modelled households as worse even when no test citizen lost a claim: STR & SARA, Unclear to Blocked', () => {
+    const { issueOutcomes, impactDelta } = strSara.retestV2;
+    const summary = summarizeOutcomes(issueOutcomes, { ...result([]), impactDelta });
+    expect(summary).toMatchObject({ resolved: 3, remaining: 7, newIssues: 0, regressions: 0, moreBlockedHouseholds: 279489, fewerEligibleHouseholds: 0, gotWorse: true });
+    expect(summary.worseIssueIds).toEqual(['CZ-002']);
+    const steady = issueOutcomes.map((o) => (o.issueId === 'CZ-002' ? { ...o, witnessesAfter: o.witnessesBefore } : o));
+    expect(summarizeOutcomes(steady, { ...result([]), impactDelta })).toMatchObject({ worseIssueIds: [], gotWorse: true });
+  });
+
+  it('counts fewer modelled households who can claim as worse', () => {
+    const impactDelta = { ...strSara.retestV2.impactDelta, blockedHouseholdsDelta: -402390, eligibleHouseholdsDelta: -772978.4 };
+    expect(summarizeOutcomes([], { ...result([]), impactDelta })).toMatchObject({ moreBlockedHouseholds: 0, fewerEligibleHouseholds: 772978, gotWorse: true });
   });
 
   it('finds nothing worse when every issue holds or improves', () => {

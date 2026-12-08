@@ -6,7 +6,7 @@ import { cn } from '@utils/cn';
 import { DiscoveryBar, type DiscoveryState } from './DiscoveryBar';
 import { ResolutionSummary, VerdictTag } from './ResolutionSummary';
 import { ResultsHeadline } from './ResultsHeadline';
-import { scorecardOf } from './resultsFacts';
+import { householdsLine, scorecardOf } from './resultsFacts';
 import { ClauseDiff } from './ClauseDiff';
 import { RetestCounts } from './RetestCounts';
 import { RetestImpactDeltaCard } from './RetestImpactDeltaCard';
@@ -39,6 +39,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
   const { project, result, change, fresh, onDecide, discovery, onOpenReport, issueHref } = props;
   const card = scorecardOf(project, result);
   const worseIssues = card.outcomes.filter((outcome) => card.summary.worseIssueIds.includes(outcome.issueId));
+  const households = householdsLine(card.summary);
   const version = project.versions.find((candidate) => candidate.number === result.toVersion);
 
   return (
@@ -51,6 +52,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
         <Section title={resultsWords.regressionTitle}>
           <div className="grid gap-4">
             {card.summary.regressions > 0 && <p className="text-body text-ink">{resultsWords.regressionLead(card.summary.regressions)}</p>}
+            {households && <p className="text-body text-ink tabular-nums">{households}</p>}
             <SideEffectBanner result={result} citizens={project.suite} onDecide={onDecide} />
             {worseIssues.length > 0 && (
               <ul className="grid gap-2">

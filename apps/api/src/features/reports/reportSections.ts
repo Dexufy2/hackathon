@@ -5,7 +5,8 @@ import {
 } from '@civic/core';
 import {
   INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, statusFact,
-  buildLimits, changeName, countMoves, countOutcomes, latestConfirmed, plural, signOffs, sortIssues, untestedClauses, type ReportContext,
+  buildLimits, changeName, countMoves, countOutcomes, latestConfirmed, plural, retestWorse, signOffs, sortIssues, untestedClauses,
+  type ReportContext,
 } from './reportFacts.js';
 
 // The impact report's 9 sections, built by code from the project each time it is read, so every number comes from the
@@ -229,6 +230,18 @@ function decisionLines(result: RetestResult): string[] {
   return [`${changeName(result)}: ${kept} marked as intended, ${decisions.length - kept} asked to undo, ${waiting} waiting for your decision.`];
 }
 
+/** Says what one retest made worse, in the words the Results screen uses, or that nothing did. */
+function worseLine(project: Project, result: RetestResult): string {
+  const worse = retestWorse(project, result);
+  const parts = [
+    worse.issues.length > 0 ? `${worse.issues.join(', ')} got worse` : '',
+    worse.citizensWhoLostTheirClaim > 0 ? `${plural(worse.citizensWhoLostTheirClaim, 'test citizen')} lost their claim` : '',
+    worse.moreBlockedHouseholds > 0 ? `an estimated ${worse.moreBlockedHouseholds.toLocaleString('en-US')} more households now face a barrier` : '',
+    worse.fewerEligibleHouseholds > 0 ? `${worse.fewerEligibleHouseholds.toLocaleString('en-US')} fewer households can claim` : '',
+  ].filter(Boolean);
+  return `${changeName(result)}: ${parts.length > 0 ? parts.join('; ') : 'nothing got worse'}.`;
+}
+
 /** Counts one retest's moves in the UI words, as a table row ending with its new issues. */
 function retestRow(result: RetestResult): string[] {
   const moves = countMoves(result);
@@ -247,7 +260,7 @@ function retestsSection(project: Project, context: ReportContext): ReportSection
   const body = 'Each change was retested by replaying every test citizen on the old and the new version, with no AI.';
   const columns = ['Change', ...MOVES.map((move) => MOVE_WORDS[move]), 'New issues'];
   const rows = project.retests.map(retestRow);
-  return { title, aiWritten: false, body, ...listOf([...project.retests.flatMap(decisionLines), ...deltaLines]), table: { columns, rows } };
+  return { title, aiWritten: false, body, ...listOf([...project.retests.map((result) => worseLine(project, result)), ...project.retests.flatMap(decisionLines), ...deltaLines]), table: { columns, rows } };
 }
 
 /** Describes one level of a factor as it follows "Someone who". */

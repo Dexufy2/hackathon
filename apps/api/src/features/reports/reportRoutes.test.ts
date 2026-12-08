@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, compareVersions, fixtureCitizens, fixtureModel, ok, runJourney,
+  DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, compareVersions, fixtureCitizens, fixtureModel, ok, runJourney, strSara,
   type Citizen, type Fact, type ImpactDelta, type Issue, type PolicyModel, type PolicyVersion, type Population,
   type PopulationImpact, type Project, type Run, type Transition,
 } from '@civic/core';
@@ -274,13 +274,28 @@ describe('GET /api/projects/:id/report', () => {
       ],
       rows: [['V1 to V2', '1', '1', '2', '1', '2', '0', '0', '1']],
     });
-    expect(section.list).toEqual(['V1 to V2: 1 marked as intended, 1 asked to undo, 1 waiting for your decision.']);
+    expect(section.list).toEqual(['V1 to V2: nothing got worse.', 'V1 to V2: 1 marked as intended, 1 asked to undo, 1 waiting for your decision.']);
   });
 
   it('counts a real retest of the tested project', async () => {
     const section = sectionOf(await getReport((await makeTestedProject()).id), 'Changes and retest results');
     expect(section.table?.rows).toEqual([['V1 to V2', '1', '1', '0', '0', '2', '3', '0', '0']]);
-    expect(section).not.toHaveProperty('list');
+    expect(section.list).toEqual(['V1 to V2: nothing got worse.']);
+  });
+
+  it('says what a retest made worse from the shared fact, here and in the AI facts, never that nothing did', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const counts = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+    const retest = { fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts, ...strSara.retestV2 };
+    const project = await makeTestedProject({ retests: [retest] });
+    const section = sectionOf(await getReport(project.id), 'Changes and retest results');
+    expect(section.list?.[0]).toBe('V1 to V2: CZ-002 got worse; an estimated 279,489 more households now face a barrier.');
+    expect(section.list?.join(' ')).not.toMatch(/nothing got worse|no regressions/i);
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    expect(factsSent(sent[0]).retests[0]?.gotWorse).toEqual({
+      issues: ['CZ-002'], citizensWhoLostTheirClaim: 0, moreBlockedHouseholds: 279489, fewerEligibleHouseholds: 0,
+    });
   });
 
   it('counts a move such as Unknown to Blocked as Other change, never No change, here and in the AI facts', async () => {

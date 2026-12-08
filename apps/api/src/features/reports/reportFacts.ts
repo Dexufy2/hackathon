@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import {
-  MICROSIM_CAVEAT, policyLanguage,
+  MICROSIM_CAVEAT, policyLanguage, retestSummary,
   type ChangeIntent, type ImpactDelta, type Issue, type IssueStatus, type Journey, type Outcome, type PolicyVersion,
   type PopulationImpact, type Project, type RetestResult, type Severity, type TransitionKind,
 } from '@civic/core';
-import type { ReportFacts, ReportStateIndicator } from '../../services/ai/reportWriter.js';
+import type { ReportFacts, ReportStateIndicator, RetestWorse } from '../../services/ai/reportWriter.js';
 
 export type { ReportStateIndicator };
 
@@ -138,11 +138,20 @@ function issueFact(issue: Issue, currentVersion: number | undefined): ReportFact
   };
 }
 
-/** Gives the facts of one retest: its change and the count of each kind of move, in the UI words. */
-function retestFact(result: RetestResult): ReportFacts['retests'][number] {
+/** Says what one retest made worse, from core's shared summary that the Results screen also reads. */
+export function retestWorse(project: Project, result: RetestResult): RetestWorse {
+  const summary = retestSummary(project, result);
+  return {
+    issues: summary.worseIssueIds, citizensWhoLostTheirClaim: summary.regressions,
+    moreBlockedHouseholds: summary.moreBlockedHouseholds, fewerEligibleHouseholds: summary.fewerEligibleHouseholds,
+  };
+}
+
+/** Gives the facts of one retest: its change, the count of each kind of move in the UI words, and what got worse. */
+function retestFact(project: Project, result: RetestResult): ReportFacts['retests'][number] {
   const moves = countMoves(result);
   const counts = Object.fromEntries(MOVES.map((move) => [MOVE_WORDS[move], moves[move]]));
-  return { change: changeName(result), counts, newIssues: result.newIssueKeys.length };
+  return { change: changeName(result), counts, newIssues: result.newIssueKeys.length, gotWorse: retestWorse(project, result) };
 }
 
 /** Gives the facts of the latest run: how many citizens it tested on which version, by outcome, and its coverage. */
@@ -169,7 +178,7 @@ export function buildFacts(project: Project, context: ReportContext): ReportFact
     language: policyLanguage(current?.model.clauses ?? project.versions.at(-1)?.model.clauses ?? []),
     versions, ...runFacts(project), clausesNotTested: untestedClauses(project),
     issues: sortIssues(project.issues).map((issue) => issueFact(issue, current?.number)),
-    retests: project.retests.map(retestFact), dataSources: context.dataSources,
+    retests: project.retests.map((result) => retestFact(project, result)), dataSources: context.dataSources,
     approvals: signOffs(project).map((record) => record.what.replace(PRIVATE_ROW_ID, 'a person from your list')),
     limits: buildLimits(project, context),
     ...(context.stateIndicators && context.stateIndicators.length > 0 ? { stateIndicators: context.stateIndicators } : {}),
