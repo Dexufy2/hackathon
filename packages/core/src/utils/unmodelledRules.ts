@@ -2,11 +2,13 @@ import type { ClauseReading, PolicyRule } from '../types/policy.js';
 import type { RuleOfKind } from './rulesEngine.js';
 
 // Requirements no rule field can check, such as a special identity card status or proof of registration in another
-// scheme. An eligibility rule with no condition would cover everyone, so it can never decide an outcome: its
-// requirement goes to its clause's "not modelled" list, which the officer sees on Prepare, on the test run and in the
-// report, and it is never tested.
+// scheme. A rule required of everyone with no condition is dropped: what can't be checked doesn't restrict anyone. A
+// category with no condition stays among the categories, where the rules engine can only make it unknown, never a
+// pass: dropping it would wrongly exclude its people, keeping it as a pass would cover everyone. Both are listed on
+// their clause's "not modelled" list, which the officer sees on Prepare, on the test run and in the report.
 
 type Eligibility = RuleOfKind<'eligibility'>;
+/** The rules that stay, and the condition-less eligibility rules whose requirements go on the not-modelled list. */
 export interface ModelledRules { rules: PolicyRule[]; unmodelled: Eligibility[] }
 
 /** Tells whether a rule is an eligibility rule that checks nothing. */
@@ -14,9 +16,10 @@ function checksNothing(rule: PolicyRule): rule is Eligibility {
   return rule.kind === 'eligibility' && rule.conditions.length === 0;
 }
 
-/** Splits rules into those that can decide an outcome and the eligibility rules that check nothing. */
+/** Splits off the eligibility rules that check nothing: a required one is dropped, a category is kept. */
 export function splitUnmodelled(rules: PolicyRule[]): ModelledRules {
-  return { rules: rules.filter((rule) => !checksNothing(rule)), unmodelled: rules.filter(checksNothing) };
+  const dropped = (rule: PolicyRule): boolean => checksNothing(rule) && rule.requiredForAll === true;
+  return { rules: rules.filter((rule) => !dropped(rule)), unmodelled: rules.filter(checksNothing) };
 }
 
 /** Adds requirements to a reading's not-modelled list, each once, keeping the list off a reading that has none. */

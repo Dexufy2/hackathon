@@ -46,6 +46,9 @@ export const PolicyRuleSchema = z.discriminatedUnion('kind', [
     conditions: z.array(ConditionSchema),
     // true: everyone covered must also meet this rule, whichever category they are in (such as citizenship or state).
     requiredForAll: z.boolean().optional(),
+    // Set by code, never trusted from the AI: facts this category also needs that no field can check, such as a
+    // disability or student status. Someone who meets its conditions is Unclear through it, never covered.
+    unchecked: z.array(z.string()).optional(),
   }),
   RuleBaseSchema.extend({
     kind: z.literal('list_required'),

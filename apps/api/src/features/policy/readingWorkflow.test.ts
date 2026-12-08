@@ -127,7 +127,7 @@ describe('runReading', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.data.questions).toEqual([
       { id: 'Q1', clauseId: '2', text: 'Is clause 2 monthly?' },
-      { id: 'Q2', clauseId: '3', text: "We couldn't match our reading of clause 3 to its words. What does it require?" },
+      { id: 'Q2', clauseId: '3', text: "Some words we relied on for clause 3 aren't in it. We read it as: \"Clause 3 sets an income limit.\" Is that what it requires?", proposedReading: 'Clause 3 sets an income limit.' },
       { id: 'Q3', clauseId: '5', text: "We couldn't read clause 5. What does it require?" },
     ]);
     const unclear = r.data.readings.filter((x) => x.status === 'unclear').map((x) => x.clauseId);
@@ -161,15 +161,15 @@ describe('runReading', () => {
     expect(r.data.questions).toEqual([{ id: 'Q1', clauseId: '7', text: "We couldn't read clause 7. What does it require?" }]);
   });
 
-  it('lists an eligibility rule with no conditions, which would cover everyone, as not modelled instead of asking', async () => {
+  it('keeps an eligibility rule with no conditions as a category that can only be unknown, and lists it as not modelled', async () => {
     mockReadClauses.mockImplementation(async (chunk) => {
       const reading = honestReading(chunk);
       return answer({ ...reading, rules: reading.rules.map((rule) => (rule.clauseId === '2' ? { ...rule, conditions: [] } : rule)) });
     });
     const r = await runReading(policyPages(3), noop, noop);
     if (!r.ok) throw new Error(r.error);
-    expect(r.data.rules.map((rule) => rule.id)).toEqual(['R1', 'R3']);
-    expect(r.data.readings.find((x) => x.clauseId === '2')).toMatchObject({ status: 'no_rule', ruleIds: [], notModelled: [expect.any(String)] });
+    expect(r.data.rules.map((rule) => rule.id)).toEqual(['R1', 'R2', 'R3']);
+    expect(r.data.readings.find((x) => x.clauseId === '2')).toMatchObject({ status: 'rule', ruleIds: ['R2'], notModelled: [expect.any(String)] });
     expect(r.data.questions).toEqual([]);
   });
 
@@ -225,9 +225,9 @@ describe('runReading', () => {
     if (!r.ok) throw new Error(r.error);
     expect(mockReadClauses.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(new Set(r.data.rules.map((rule) => rule.id)).size).toBe(16);
-    expect(r.data.questions.map((q) => q.id)).toEqual(
-      Array.from({ length: mockReadClauses.mock.calls.length }, (_, i) => `Q${i + 1}`),
-    );
+    // One question per chunk, plus the safety net's: the filler names Sarawak, which no rule checks.
+    expect(r.data.questions.filter((q) => q.text.endsWith('monthly?'))).toHaveLength(mockReadClauses.mock.calls.length);
+    expect(r.data.questions.map((q) => q.id)).toEqual(Array.from({ length: r.data.questions.length }, (_, i) => `Q${i + 1}`));
   });
 
   it('sends every AI call to the spend log, including failed attempts reported through onSpend', async () => {
@@ -426,7 +426,8 @@ describe('runReading', () => {
         ruleIds: [],
       });
     }
-    expect(r.data.questions).toEqual([]);
+    // Only the safety net asks: the kept clauses name citizenship, a state and a household type no fake rule checks.
+    expect(r.data.questions.filter((q) => !q.proposedReading?.startsWith('Our '))).toEqual([]);
 
     // Progress events emit skipped notice followed by Found <kept> matching frontend ^Found (\d+) clauses?\b regex
     const progressMessages = events

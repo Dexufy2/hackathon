@@ -104,9 +104,9 @@ describe('test citizens', () => {
 describe('requirements no fact can check', () => {
   const reading: ClauseReading = { clauseId: '2', status: 'rule', plainSummary: 'Sarawakians on the STR list.', quotes: [], ruleIds: [] };
 
-  it('moves an eligibility rule with no condition out of the rules (the SKAS clause 2 answer)', () => {
+  it('keeps a category with no condition, so it can only be unknown, and lists it as not modelled (the SKAS clause 2 answer)', () => {
     const split = splitUnmodelled(skasRun.answersClause2.rules);
-    expect(split.rules.map((rule) => rule.id)).toEqual(['R2b']);
+    expect(split.rules.map((rule) => rule.id)).toEqual(['R2a', 'R2b']);
     expect(split.unmodelled.map((rule) => rule.id)).toEqual(['R2a']);
   });
 
