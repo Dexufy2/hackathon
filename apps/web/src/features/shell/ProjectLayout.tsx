@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Outlet, useParams } from 'react-router';
 import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
@@ -8,9 +8,11 @@ import {
 } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
+import { accountEmail } from '@services/auth';
+import { recordProjectAccess } from '@utils/projectAccess';
 import { deriveStepStates } from '@utils/stepStates';
 import { ProjectMessage } from './ProjectMessage';
-import { railAccount } from './railAccount';
+import { railAccount } from '@hooks/railAccount';
 import { policyPillOf } from './topBarFacts';
 import { useCurrentStep } from './useCurrentStep';
 import { useTopBarSlots } from './useTopBarSlots';
@@ -34,6 +36,10 @@ export function ProjectLayout() {
   const projectId = useParams().id ?? null;
   const current = useCurrentStep();
   const { project, error, reload } = useProject(projectId);
+  const loadedId = project?.id;
+  useEffect(() => {
+    if (loadedId && loadedId === projectId) recordProjectAccess(accountEmail(), loadedId);
+  }, [loadedId, projectId]);
   const { statusLine, setStatusLine, title: screenTitle, setScreenTitle } = useTopBarSlots(`${projectId ?? ''}/${current}`);
   const steps = useMemo(() => deriveStepStates(project, current), [project, current]);
 

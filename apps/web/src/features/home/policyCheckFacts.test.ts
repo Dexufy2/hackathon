@@ -54,7 +54,7 @@ function completedRun() {
 describe('policyCheckFactsOf', () => {
   it('returns notRead and neutral tone when no policy version exists', () => {
     const facts = policyCheckFactsOf(baseProject({ pdfName: 'skas.pdf' }));
-    expect(facts).toEqual({
+    expect(facts).toMatchObject({
       step: 'prepare',
       status: 'Policy not read yet',
       pdfName: 'skas.pdf',

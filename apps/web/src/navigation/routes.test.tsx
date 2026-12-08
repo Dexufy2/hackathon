@@ -91,7 +91,7 @@ afterEach(() => {
 describe('routes', () => {
   it('opens Home with no project: Workspace nav with Dashboard current, no Steps nav, no policy pill', async () => {
     openAt('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
     expect(screen.queryByText('Step 1 of 7')).not.toBeInTheDocument();
     expect(screen.queryByText('No policy check open')).not.toBeInTheDocument();
     expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
@@ -164,7 +164,7 @@ describe('routes', () => {
   });
 
   it.each([
-    ['/', 'Dashboard'],
+    ['/', 'Workspace'],
     ['/new', 'New Policy Check'],
     ['/projects/p1/prepare', 'Review policy interpretation'],
     ['/projects/p1/population', 'Define your test population'],

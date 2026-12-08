@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { accountEmail } from '@services/auth';
+import { lastProjectAccess } from '@utils/projectAccess';
 import { getProject, listProjects } from '@services/projectApi';
 import { policyCheckFactsOf, type PolicyCheckFacts } from './policyCheckFacts';
 
@@ -12,6 +14,7 @@ export interface TestRow {
   name: string;
   createdAt: string;
   /** 'loading' until the project is opened, then 'ready' with its facts, or 'failed'. */
+  lastOpened?: string;
   detail: 'loading' | 'ready' | 'failed';
   facts?: PolicyCheckFacts;
 }
@@ -25,19 +28,20 @@ interface TestListState {
 }
 
 /** Loads every saved project as a row, then fills in each row's facts. */
-export function useTestList(): TestListState {
+export function useTestList(enabled = true): TestListState {
   const [status, setStatus] = useState<TestListStatus>('loading');
   const [tests, setTests] = useState<TestRow[]>([]);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     const load = async () => {
       const listed = await listProjects();
       if (!live) return;
       if (!listed.ok) return setStatus('failed');
       const rows = [...listed.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      setTests(rows.map(({ id, name, createdAt }) => ({ id, name, createdAt, detail: 'loading' })));
+      setTests(rows.map(({ id, name, createdAt }) => ({ id, name, createdAt, lastOpened: lastProjectAccess(accountEmail(), id), detail: 'loading' })));
       setStatus('ready');
       for (const row of rows) {
         void getProject(row.id).then((opened) => {
@@ -51,7 +55,7 @@ export function useTestList(): TestListState {
     return () => {
       live = false;
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
 
   const reload = useCallback(() => {
     setStatus('loading');
