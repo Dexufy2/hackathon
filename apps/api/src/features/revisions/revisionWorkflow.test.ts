@@ -410,6 +410,35 @@ describe('the SKAS sample run, reread after its amendment', () => {
   });
 });
 
+describe('the reread of an amendment that adds a route in a later sentence', () => {
+  // The amended clause keeps its first sentence word for word and adds the counter and the proxy after it, in the same
+  // item; a second item names a different step with no way to do it.
+  const firstSentence = 'Recipients must acknowledge the claim once in the mobile app';
+  const amended = `10. HOW TO ACKNOWLEDGE\n1. Acknowledgement: ${firstSentence}. Recipients who cannot use the app may acknowledge\n`
+    + 'in person at a service counter. A family member may act on the recipient\'s behalf as a proxy.\n'
+    + '2. Spending: Credits may only be spent at registered shops.';
+
+  /** The AI's reread: it quotes only the unchanged first sentence, yet reads the added counter and proxy. */
+  function rereadOf(edited: Clause[]): ReadingChunk {
+    const rules: ReadingChunk['rules'] = [
+      { id: 'R10', clauseId: '10', quote: firstSentence, source: 'document', kind: 'step', stepName: 'acknowledge', order: 1, channels: ['app', 'counter', 'agent'], proxyAllowed: true },
+      { id: 'R10b', clauseId: '10', quote: 'Credits may only be spent at registered shops', source: 'document', kind: 'step', stepName: 'spend', order: 2, channels: ['counter'], proxyAllowed: 'unknown' },
+    ];
+    const readings = edited.map((clause) => ({ clauseId: clause.id, status: 'rule' as const, plainSummary: 'Acknowledge in the app or at a counter.', quotes: [firstSentence], ruleIds: ['R10', 'R10b'] }));
+    return { readings, rules, questions: [] };
+  }
+
+  it('keeps the counter and the proxy the amendment added, and still strips a counter only another item names', async () => {
+    mockReread.mockImplementation(async (_model, edited) => ok({ data: rereadOf(edited), call: fakeCall() }));
+    const project = await makeProject();
+    const made = await createVersion(project.id, { edits: [{ clauseId: '10', newText: amended }], intents: ADD_ROUTE }, noop);
+    if (!made.ok) throw new Error(made.error);
+    const rules = made.data.model.rules.filter((rule) => rule.clauseId === '10');
+    expect(rules.find((rule) => rule.id === 'R10')).toMatchObject({ channels: ['app', 'counter', 'agent'], proxyAllowed: true });
+    expect(rules.map((rule) => rule.id)).toEqual(['R10']);
+  });
+});
+
 describe('POST /api/projects/:id/versions', () => {
   const edit = { clauseId: '10', newText: APP_OR_COUNTER };
   it.each([

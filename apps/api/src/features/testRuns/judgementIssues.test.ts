@@ -51,6 +51,13 @@ describe('unclearCases', () => {
   it('leaves out journeys that are not policy_unclear', () => {
     expect(casesOf(fixtureCitizens())).toEqual([]);
   });
+
+  it('leaves out Unclear journeys behind a fact the app cannot check, which are no fault in the policy', () => {
+    const vehicle: PolicyModel = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
+    const tested = [bobWithHelper('A1', 3000), bobWithHelper('B1', 3000, false)].map((citizen) => ({ citizen, journey: runJourney(vehicle, 1, citizen) }));
+    expect(tested.map(({ journey }) => journey.unknownCause?.kind)).toEqual(['not_checkable', 'not_checkable']);
+    expect(unclearCases(vehicle, tested)).toEqual([]);
+  });
 });
 
 describe('pickUnclear', () => {

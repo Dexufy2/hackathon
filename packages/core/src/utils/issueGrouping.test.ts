@@ -83,6 +83,15 @@ describe('groupIssues', () => {
     expect(issues[0]).toMatchObject({ key: '10:unclear:R10', kind: 'unclear_rule', severity: 'medium', witnessIds: ['A', 'B'] });
     expect(issues[0]?.title).toBe("Clause 10 doesn't say whether someone can act for the recipient");
   });
+  it('raises no issue for Unclear outcomes the app just cannot check', () => {
+    const model = fixtureModel(['app']);
+    const income = model.rules.find(r => r.id === 'R4');
+    if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
+    const journeys = fixtureCitizens().map(c => runJourney(model, 1, c));
+    expect(journeys.filter(j => j.unknownCause?.kind === 'not_checkable').length).toBeGreaterThan(0);
+    expect(journeys.map(issueKeyOf).filter(Boolean)).toEqual([]);
+    expect(groupIssues({ journeys, model, version: 1, previous: [] })).toEqual([]);
+  });
   it('raises a low wording issue for a not_sure unclear clause', () => {
     const issues = groupIssues({ journeys: [], model: wordingModel('not_sure'), version: 1, previous: [] });
     expect(issues[0]).toMatchObject({ key: '7:wording', kind: 'wording', severity: 'low', type: 'confirmed', witnessIds: [], title: 'Clause 7 wording is unclear' });
