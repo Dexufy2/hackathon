@@ -87,7 +87,6 @@ export function PrepareScreen(props: PrepareScreenProps) {
 
   return (
     <div className="flex flex-col gap-gutter">
-      <p className="max-w-policy text-body text-ink-muted">{prepareWords.pageLead}</p>
       <ReadingStatus job={job} onRetry={retry} />
       {version && <SummaryStrip counts={reviewCounts(version.model)} confirmed={Boolean(confirmed)} />}
       <Notices {...props} uploadError={refusal} />

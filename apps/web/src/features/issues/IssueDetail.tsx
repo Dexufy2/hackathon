@@ -10,7 +10,7 @@ import { Pane } from '@components/Pane/Pane';
 import { RecordChange } from '@components/RecordChange/RecordChange';
 import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
 import { Button } from '@components/ui/button';
-import { issueTypeHelp, issuesWords, words } from '@constants/copy';
+import { issuesWords, words } from '@constants/copy';
 import { CopyLinkButton } from './CopyLinkButton';
 import { issuesUiWords } from './issuesCopy';
 import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
@@ -29,8 +29,6 @@ export interface IssueDetailProps {
   version?: number;
   /** The impact line from the issue list, in public mode only. */
   impact?: string;
-  /** What this test can't show. */
-  evidenceLimit: string;
   /** The issue's full address, for Copy link. */
   link: string;
   /** Opens the Ask about this issue card; left out, the header has no Ask button. */
@@ -39,7 +37,7 @@ export interface IssueDetailProps {
 
 /** Shows the open issue's hero header with primary actions, impact callout, offending policy clause, and AI note. */
 export function IssueDetail(props: IssueDetailProps) {
-  const { issue, reach, clause, version, impact, evidenceLimit, link, onAsk } = props;
+  const { issue, reach, clause, version, impact, link, onAsk } = props;
   const headingId = useId();
 
   return (
@@ -56,7 +54,7 @@ export function IssueDetail(props: IssueDetailProps) {
         />
       }
     >
-      <ImpactCallout impact={impact} evidenceLimit={evidenceLimit} />
+      {impact && <ImpactCallout impact={impact} />}
       {clause ? (
         <ClauseQuote clauseId={clause.id} text={clause.text} page={clause.page} version={version} />
       ) : (
@@ -80,7 +78,7 @@ interface IssueHeroHeaderProps {
   onAsk?: () => void;
 }
 
-/** Hero header: issue badges, clause pill, the plain line saying what the issue's type means, bold title, reach, and up-front Suggest a fix + Copy link actions. */
+/** Hero header: issue badges, clause pill, bold title, reach, and the Ask AI and Copy link actions. */
 function IssueHeroHeader({ issue, reach, headingId, link, onAsk }: IssueHeroHeaderProps) {
   return (
     <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -94,7 +92,6 @@ function IssueHeroHeader({ issue, reach, headingId, link, onAsk }: IssueHeroHead
           <IssueTypeTag type={issue.type} />
           <ClauseChip clauseId={issue.clauseId} />
         </div>
-        <p className="mt-1.5 text-meta text-ink-muted">{issueTypeHelp[issue.type](issue.clauseId)}</p>
         <h2 id={headingId} className="mt-2.5 text-section tracking-[-0.02em] text-ink">
           {issue.title}
         </h2>
@@ -114,14 +111,12 @@ function IssueHeroHeader({ issue, reach, headingId, link, onAsk }: IssueHeroHead
 }
 
 /** Highlighted summary callout presenting real-world population stakes alongside the scope of test evidence. */
-function ImpactCallout({ impact, evidenceLimit }: { impact?: string; evidenceLimit: string }) {
-  if (!impact) return <p className="text-table text-ink-muted">{evidenceLimit}</p>;
+function ImpactCallout({ impact }: { impact: string }) {
   return (
     <div className="rounded-control border border-hairline bg-subtle px-4 py-3.5">
       <p className="text-body leading-relaxed text-ink">
         {impact} <FactTag source="data" className="ml-1 align-[-1px]" />
       </p>
-      <p className="mt-2 border-t border-hairline/70 pt-2 text-meta text-ink-muted">{evidenceLimit}</p>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { AskAboutIssue } from './AskAboutIssue';
 import { IssueDetail, IssueDetailFailed, IssueDetailLoading } from './IssueDetail';
 import { IssueWitnesses, IssueWitnessesLoading } from './IssueWitnesses';
 import { useListedIssues } from './issueListContext';
-import { clauseSourceOf, latestConfirmedVersion, testedPlace } from './issueProjectFacts';
+import { clauseSourceOf, latestConfirmedVersion } from './issueProjectFacts';
 import { useAskAboutIssue } from './useAskAboutIssue';
 import { useIssueDetail } from './useIssueData';
 import { useContentReveal } from './useIssuesMotion';
@@ -71,7 +71,6 @@ export function IssueDetailRoute() {
         clause={clause}
         version={version?.number}
         impact={impact}
-        evidenceLimit={issuesWords.evidenceLimit(testedPlace(project))}
         link={`${window.location.origin}${issuePath}`}
         onAsk={() => setAskOpened((count) => count + 1)}
       />

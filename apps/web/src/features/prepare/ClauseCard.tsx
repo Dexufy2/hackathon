@@ -71,7 +71,6 @@ export function ClauseCard({ ref, ...props }: ClauseCardProps) {
       </header>
 
       <section className="grid gap-1">
-        <h4 className="text-meta font-semibold text-ink-muted">{prepareWords.interpretation}</h4>
         <p className="max-w-policy text-body leading-relaxed text-ink">{reading?.plainSummary || prepareWords.notInterpreted}</p>
         {open?.proposedReading && !confirmed && (
           <p className="max-w-policy text-table text-ink-muted">

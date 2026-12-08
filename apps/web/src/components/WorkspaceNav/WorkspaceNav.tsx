@@ -2,6 +2,7 @@ import { ArrowLeft, FilePlus2, LayoutDashboard, type LucideIcon } from 'lucide-r
 import { Link } from 'react-router';
 import { shellWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { readableName } from '@utils/readableName';
 
 // The rail's two modes. In the global workspace (the Dashboard and Policy Selection) the rail holds the workspace's own
 // navigation, never the seven steps: Dashboard and New Policy Check, with the page on screen marked. Inside an open
@@ -67,7 +68,7 @@ export function OpenCheckName({ name }: { name: string | null }) {
       {name === null ? (
         <span aria-hidden="true" className="mt-1.5 block h-4 w-4/5 rounded-tag bg-white/15" />
       ) : (
-        <p className="mt-0.5 text-table leading-5 font-semibold text-pretty break-words text-white">{name}</p>
+        <p className="mt-0.5 text-table leading-5 font-semibold text-pretty break-words text-white">{readableName(name)}</p>
       )}
     </div>
   );

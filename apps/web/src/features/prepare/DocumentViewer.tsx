@@ -60,7 +60,6 @@ export function DocumentViewer(props: DocumentViewerProps) {
             <ZoomControls zoom={zoom} onZoom={props.onZoom} />
             {props.onReplace && <ReplacePdf onReplace={props.onReplace} />}
           </div>
-          <p className="text-caption text-ink-muted">{prepareWords.documentNote}</p>
         </div>
       }
       bodyLabel={prepareWords.pageText(shown)}

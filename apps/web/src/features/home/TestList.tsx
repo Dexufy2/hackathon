@@ -11,6 +11,7 @@ import { NewCheckButton } from './NewCheckButton';
 import { stepBadgeText } from './policyCheckFacts';
 import { filterPolicyChecks } from './policyCheckSearch';
 import type { TestListStatus, TestRow } from './useTestList';
+import { readableName } from '@utils/readableName';
 
 // The Dashboard's "Saved policy checks" table: a search above it that filters live by name, step or status, then one
 // row per saved policy check with its current step, an honest status line, the day it was made, and Continue. Below
@@ -172,7 +173,7 @@ function CheckRow({ row }: { row: TestRow }) {
     <tr className="transition-colors hover:bg-panel-hover max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:px-4 max-md:py-4">
       <td className={cn(CELL, 'max-md:basis-full md:w-[38%]')}>
         <Link to={href} className="block text-body font-semibold text-pretty break-words text-ink no-underline hover:text-signboard hover:underline hover:underline-offset-3">
-          {row.name}
+          {readableName(row.name)}
         </Link>
         {row.facts?.pdfName && (
           <span className="mt-1 flex min-w-0 items-center gap-1.5 text-meta text-ink-muted">

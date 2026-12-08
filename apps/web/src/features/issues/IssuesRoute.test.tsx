@@ -172,14 +172,13 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     expect(screen.queryByText('Affects 3 test citizens')).not.toBeInTheDocument();
   });
 
-  it('reads the issue in the layout order: impact, the limit of the evidence, then the clause', async () => {
+  it('reads the issue in the layout order: impact, then the clause, with no extra explanation lines', async () => {
     openAt('/projects/p1/issues/CZ-001');
     const impact = await screen.findByText(/About 40% of Sarawak households/);
     expect(impact).toHaveTextContent('From data');
-    const limit = screen.getByText("This shows the problem can happen to people like these. It doesn't show how many Sarawak households it affects.");
+    expect(screen.queryByText(/This shows the problem can happen/)).not.toBeInTheDocument();
     const tab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
-    expect(impact.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(limit.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(impact.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText('Affects 2 test citizens').length).toBeGreaterThan(0);
     expect(screen.queryByText("This is the AI's view. Rules couldn't decide this case.")).not.toBeInTheDocument();
   });
@@ -236,7 +235,6 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const frame = note.closest('[role="group"]');
     expect(frame).toHaveAccessibleName('Suggested by AI');
     expect(within(frame as HTMLElement).getByText("This is the AI's view. Rules couldn't decide this case.")).toBeInTheDocument();
-    expect(screen.getByText('The policy wording is unclear, so the AI made a call for you to review.')).toBeInTheDocument();
     expect(screen.getByText('1 test citizen')).toBeInTheDocument();
   });
 
@@ -244,7 +242,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const user = userEvent.setup();
     openAt('/projects/p1/issues/CZ-001');
     expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
-    expect(screen.getByText('Your confirmed reading of clause 10 in Prepare blocks these citizens.')).toBeInTheDocument();
+    expect(screen.queryByText('Your confirmed reading of clause 10 in Prepare blocks these citizens.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mark/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
