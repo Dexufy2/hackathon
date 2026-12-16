@@ -10,12 +10,14 @@ export type ErrorKind =
   | 'invalid_output'
   | 'max_tokens'
   | 'budget'
+  | 'blocked'
   | 'unknown';
 export interface ParsedError { message: string; kind: ErrorKind }
 
-// invalid_output, max_tokens and budget are never thrown: bedrockService raises invalid_output when an AI answer is
-// malformed, max_tokens when it is cut off at the token limit, and budget when AI spend has reached the cap.
-type ThrownKind = Exclude<ErrorKind, 'invalid_output' | 'max_tokens' | 'budget'>;
+// invalid_output, max_tokens, budget and blocked are never thrown: bedrockService raises invalid_output when an AI answer
+// is malformed, max_tokens when it is cut off at the token limit, budget when AI spend has reached the cap, and blocked
+// when the Bedrock guardrail stopped the request or its answer.
+type ThrownKind = Exclude<ErrorKind, 'invalid_output' | 'max_tokens' | 'budget' | 'blocked'>;
 
 // Error names from Bedrock and from the SDK's SSO credential and token providers.
 const KIND_BY_NAME = new Map<string, ThrownKind>([
@@ -49,10 +51,19 @@ function readErrorName(cause: unknown): string {
   return typeof name === 'string' ? name : '';
 }
 
-/** Logs the raw error once and returns a plain message with its kind. */
+/** Reads the message of a thrown value: an error's message, a thrown string itself, or an empty string. */
+function readErrorMessage(cause: unknown): string {
+  if (typeof cause === 'string') return cause;
+  if (typeof cause !== 'object' || cause === null) return '';
+  const message = (cause as { message?: unknown }).message;
+  return typeof message === 'string' ? message : '';
+}
+
+/** Logs the error's name, message and kind once, never the whole error object, and returns a plain message with its kind. */
 export function parseError(cause: unknown): ParsedError {
-  console.error('[civic-zero] raw error:', cause);
-  const kind = KIND_BY_NAME.get(readErrorName(cause)) ?? 'unknown';
+  const name = readErrorName(cause);
+  const kind = KIND_BY_NAME.get(name) ?? 'unknown';
+  console.error('[civic-zero] raw error:', { name, message: readErrorMessage(cause), kind });
   return { message: MESSAGES[kind], kind };
 }
 
