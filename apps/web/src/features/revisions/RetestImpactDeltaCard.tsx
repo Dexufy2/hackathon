@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import type { ImpactDelta } from '@civic/core';
-import { populationImpactWords } from '@constants/copy';
+import { assumedCoverageWords, populationImpactWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { figureTextClass } from '@utils/figure';
 import { useRevealMotion } from './useRefineMotion';
@@ -30,6 +30,9 @@ export function RetestImpactDeltaCard({ delta, fresh = false, className }: Retes
     .filter((row) => Math.round(row.eligibleHouseholdsDelta) !== 0 || Math.round(row.blockedHouseholdsDelta) !== 0)
     .sort((a, b) => Math.abs(b.eligibleHouseholdsDelta) + Math.abs(b.blockedHouseholdsDelta) - (Math.abs(a.eligibleHouseholdsDelta) + Math.abs(a.blockedHouseholdsDelta)));
   const stateRows = movedStates.length > 0 ? movedStates : delta.byStateDelta;
+  // Households assumed to qualify are never Can claim, so Can claim can't be compared and Blocked is an upper bound.
+  const assumed = delta.assumedCoverage === true;
+  const blockedChange = populationImpactWords.blockedDelta(delta.blockedHouseholdsDelta, delta.blockedPctDelta);
 
   return (
     <section
@@ -62,21 +65,26 @@ export function RetestImpactDeltaCard({ delta, fresh = false, className }: Retes
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <DeltaTile
-          label={populationImpactWords.eligible}
-          value={populationImpactWords.eligibleDelta(delta.eligibleHouseholdsDelta, delta.eligiblePctDelta)}
-          direction={signOf(delta.eligibleHouseholdsDelta)}
-          favorable={delta.eligibleHouseholdsDelta > 0 ? 'good' : delta.eligibleHouseholdsDelta < 0 ? 'warn' : 'neutral'}
-        />
+        {assumed ? (
+          <DeltaTile label={populationImpactWords.eligible} value={assumedCoverageWords.changeCanClaim} direction={0} favorable="neutral" />
+        ) : (
+          <DeltaTile
+            label={populationImpactWords.eligible}
+            value={populationImpactWords.eligibleDelta(delta.eligibleHouseholdsDelta, delta.eligiblePctDelta)}
+            direction={signOf(delta.eligibleHouseholdsDelta)}
+            favorable={delta.eligibleHouseholdsDelta > 0 ? 'good' : delta.eligibleHouseholdsDelta < 0 ? 'warn' : 'neutral'}
+          />
+        )}
         <DeltaTile
           label={populationImpactWords.blocked}
-          value={populationImpactWords.blockedDelta(delta.blockedHouseholdsDelta, delta.blockedPctDelta)}
+          value={assumed ? assumedCoverageWords.upperBoundOf(blockedChange) : blockedChange}
           direction={signOf(delta.blockedHouseholdsDelta)}
           favorable={delta.blockedHouseholdsDelta < 0 ? 'good' : delta.blockedHouseholdsDelta > 0 ? 'warn' : 'neutral'}
         />
       </div>
+      {assumed && <p className="mt-2 text-meta text-ink-muted">{assumedCoverageWords.changeNote}</p>}
 
-      {showStates && stateRows.length > 0 && <StateDeltaTable rows={stateRows} />}
+      {showStates && stateRows.length > 0 && <StateDeltaTable rows={stateRows} showEligible={!assumed} />}
     </section>
   );
 }
@@ -109,8 +117,9 @@ function DeltaTile({ label, value, direction, favorable }: DeltaTileProps) {
   );
 }
 
-/** Shows state-by-state eligible and blocked household deltas in a horizontally-safe table. */
-function StateDeltaTable({ rows }: { rows: ImpactDelta['byStateDelta'] }) {
+/** Shows state-by-state eligible and blocked household deltas in a horizontally-safe table; without the eligible
+ * column when Can claim can't be compared. */
+function StateDeltaTable({ rows, showEligible }: { rows: ImpactDelta['byStateDelta']; showEligible: boolean }) {
   const tableRef = useRef<HTMLDivElement>(null);
   useRevealMotion(tableRef, true, { fromY: -6, duration: 0.18 });
 
@@ -120,7 +129,7 @@ function StateDeltaTable({ rows }: { rows: ImpactDelta['byStateDelta'] }) {
         <thead>
           <tr className="border-b border-hairline bg-subtle text-ink-muted">
             <th scope="col" className="px-3 py-2 font-semibold">{populationImpactWords.stateColumn}</th>
-            <th scope="col" className="px-3 py-2 text-right font-semibold">{populationImpactWords.eligible}</th>
+            {showEligible && <th scope="col" className="px-3 py-2 text-right font-semibold">{populationImpactWords.eligible}</th>}
             <th scope="col" className="px-3 py-2 text-right font-semibold">{populationImpactWords.blocked}</th>
           </tr>
         </thead>
@@ -128,9 +137,11 @@ function StateDeltaTable({ rows }: { rows: ImpactDelta['byStateDelta'] }) {
           {rows.map((row) => (
             <tr key={row.state}>
               <td className="px-3 py-2 font-semibold text-ink">{row.stateName}</td>
-              <td className={cn(figureTextClass, 'px-3 py-2 text-right text-ink')}>
-                {formatSignedCount(row.eligibleHouseholdsDelta)}
-              </td>
+              {showEligible && (
+                <td className={cn(figureTextClass, 'px-3 py-2 text-right text-ink')}>
+                  {formatSignedCount(row.eligibleHouseholdsDelta)}
+                </td>
+              )}
               <td className={cn(figureTextClass, 'px-3 py-2 text-right text-ink')}>
                 {formatSignedCount(row.blockedHouseholdsDelta)}
               </td>

@@ -11,7 +11,7 @@ import { ClauseDiff, DiffLegend } from './ClauseDiff';
 import { IntentSummary } from './IntentPicker';
 import { ResolutionSummary, VerdictTag } from './ResolutionSummary';
 import { ResultsHeadline } from './ResultsHeadline';
-import { householdsLine, scorecardOf, type Scorecard } from './resultsFacts';
+import { assumedIn, householdsLine, scorecardOf, type Scorecard } from './resultsFacts';
 import { RetestCounts } from './RetestCounts';
 import { RetestImpactDeltaCard } from './RetestImpactDeltaCard';
 import type { RetestChange } from './retestFacts';
@@ -48,7 +48,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
   const { project, result, change, fresh, onDecide, onOpenReport, issueHref, issuesHref, refineHref } = props;
   const card = scorecardOf(project, result);
   const worseIssues = card.outcomes.filter((outcome) => card.summary.worseIssueIds.includes(outcome.issueId));
-  const households = householdsLine(card.summary);
+  const households = householdsLine(card.summary, assumedIn(result));
   const version = project.versions.find((candidate) => candidate.number === result.toVersion);
   const latest = Math.max(...project.versions.map((candidate) => candidate.number));
   const newer = latest > result.toVersion ? latest : undefined;

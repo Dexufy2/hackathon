@@ -40,6 +40,10 @@ const BARRIER_WORDS: Record<Channel, string> = {
   app: 'use the app', counter: 'reach a counter', phone: 'use the phone line', agent: 'get a helper to act for them',
 };
 
+// Built once: toLocaleString with options builds a new formatter on every call, which made the household estimate's
+// 10,000 journeys about 30 times slower. Same output.
+const NUMBER_WORDS = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
 /** Builds one journey step for a checked rule. */
 function stepFor(rule: PolicyRule, step: Pick<JourneyStep, 'label' | 'result' | 'detail'>): JourneyStep {
   return { label: step.label, clauseId: rule.clauseId, ruleId: rule.id, result: step.result, detail: step.detail };
@@ -47,7 +51,7 @@ function stepFor(rule: PolicyRule, step: Pick<JourneyStep, 'label' | 'result' | 
 
 /** Writes a number the way the UI shows it: RM with thousands separators for income. */
 function formatValue(field: FactKey, value: number): string {
-  const digits = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const digits = NUMBER_WORDS.format(value);
   return field === 'householdIncome' ? `RM${digits}` : digits;
 }
 

@@ -1,4 +1,6 @@
-import type { FactorKey, Outcome } from '@civic/core';
+import type { FactorKey, Outcome, PopulationImpact } from '@civic/core';
+import { assumedCoverageWords } from '@constants/copy';
+import { canClaimUnknown, factList, isUpperBound } from '@utils/assumedCoverage';
 
 // Feature-local words for Step 3 (Test): the simulation-in-progress panel, the completed overview and its five tabs.
 // Kept here rather than in constants/copy.ts so Step 3 can change without touching shared copy. Modelled outcomes are
@@ -20,17 +22,8 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
 
-/** Lists facts mid-sentence, the first three then a count, as in "vehicle ownership, occupation, age and 2 more". */
-export function factList(facts: string[]): string {
-  const named = facts.slice(0, 3).map(lowerFirstWord);
-  const more = facts.length - named.length;
-  return more > 0 ? `${named.join(', ')} and ${formatCount(more)} more` : named.join(', ');
-}
-
-/** Lower-cases the first letter of an ordinary word ("Vehicle ownership"), leaving names such as "BUDI" or "MyKad". */
-function lowerFirstWord(text: string): string {
-  return /^[A-Z][a-z]*(?=[\s,-]|$)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
-}
+// The facts are listed by the one helper the household estimate's wording uses too.
+export { factList };
 
 /** Writes an elapsed time in seconds as "45 s", "2 min 05 s" or "1 h 02 min". */
 export function formatElapsed(seconds: number): string {
@@ -76,6 +69,14 @@ export const outcomeDefinitions: Record<Outcome, { label: string; definition: st
 
 /** Outcome order on every Step 3 screen. */
 export const OUTCOME_ORDER: Outcome[] = ['route_open', 'blocked', 'excluded', 'unknown'];
+
+/** The bar legend's words for shares that rest on households assumed to qualify; empty when none was. */
+export function assumedShareTexts(impact: PopulationImpact): Partial<Record<Outcome, string>> {
+  return {
+    ...(canClaimUnknown(impact) ? { route_open: assumedCoverageWords.canClaimShort } : {}),
+    ...(isUpperBound(impact) ? { blocked: assumedCoverageWords.shareUpTo(impact.overall.blocked.pct) } : {}),
+  };
+}
 
 /** Plain words for one factor level, as in "Income below RM5,000" or "Cannot use the app". */
 export function levelWords(factor: FactorKey, level: string, limits: { income?: number; age?: number }, stateName: (code: string) => string): string {

@@ -845,5 +845,50 @@ describe('stratified populationImpact and impactDelta', () => {
     expect(sentFacts.populationImpact?.method).toBe('statistical_microsimulation');
     expect(sentFacts.populationImpact?.caveat).toBe(MICROSIM_CAVEAT);
     expect(sentFacts.limits).toContain(MICROSIM_CAVEAT);
+    expect(JSON.stringify(report.sections)).not.toContain('upper bound');
+    expect(sentFacts.limits.join(' ')).not.toContain("can't check");
+  });
+
+  it('says plainly, in the report and in the facts the AI gets, that Blocked is an upper bound when who qualifies was assumed', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(AI_TEXT); });
+    const outcomes = {
+      eligible: { pct: 0, households: 0, sampleCount: 0 },
+      blocked: { pct: 7.3, households: 553_652, sampleCount: 727 },
+      notCovered: { pct: 0, households: 0, sampleCount: 0 },
+      unclear: { pct: 92.7, households: 7_061_647, sampleCount: 9273 },
+    };
+    const assumedImpact: PopulationImpact = {
+      sampleSize: DEFAULT_MICROSIM_COUNT, totalHouseholds: 7_615_299, statesIncluded: ['SWK'], dataYear: 2024,
+      method: 'statistical_microsimulation', caveat: MICROSIM_CAVEAT, overall: outcomes,
+      byState: [{ state: 'SWK', stateName: 'Sarawak', totalHouseholds: 7_615_299, sampleSize: DEFAULT_MICROSIM_COUNT, outcomes }],
+      vulnerableGroups: [],
+      assumedCoverage: { unchecked: ['Vehicle ownership', 'Occupation'], households: 7_615_299, pct: 100, blockedHouseholds: 553_652 },
+    };
+    const assumedDelta: ImpactDelta = {
+      fromVersion: 1, toVersion: 2, eligibleHouseholdsDelta: 0, eligiblePctDelta: 0, blockedHouseholdsDelta: 553_652, blockedPctDelta: 7.3,
+      notCoveredHouseholdsDelta: 0, notCoveredPctDelta: 0, unclearHouseholdsDelta: -553_652, unclearPctDelta: -7.3, byStateDelta: [],
+      assumedCoverage: true,
+    };
+    const suite = [stratifiedCitizen('SWK-S1', true, false)];
+    const run: Run = { ...makeRun(suite, V1_MODEL), id: 'run-assumed', version: 1, populationImpact: assumedImpact, impactDelta: assumedDelta };
+    const project = await saveProject({ versions: twoVersions(), population: SWK, suite, runs: [run], issues: [makeIssue()] });
+
+    const report = await getReport(project.id);
+    const line = "Who qualifies depends on facts the app can't check: Vehicle ownership, Occupation. The estimate assumed 7,615,299 households (100%) qualify, to test their later steps. So Blocked is an upper bound: up to 553,652 of the Blocked households are Blocked only if they qualify, and how many households Can claim can't be estimated.";
+    expect(sectionOf(report, 'Who was tested').list).toContain(line);
+    expect(sectionOf(report, 'Limits of the evidence').list).toContain(line);
+    expect(sectionOf(report, 'Changes and retest results').list).toContain(
+      "Who qualifies depends on facts the app can't check, so the Blocked changes are upper bounds: they hold only for households that qualify.",
+    );
+
+    expect(await runReport(project.id)).toMatchObject({ type: 'done' });
+    const facts = factsSent(sent[0]);
+    expect(facts.limits).toContain(line);
+    expect(facts.populationImpact?.assumedCoverage).toEqual(assumedImpact.assumedCoverage);
+    expect(facts.impactDelta?.assumedCoverage).toBe(true);
+    const system = sent[0]?.system?.[0]?.text ?? '';
+    expect(system).toContain('7. When populationImpact.assumedCoverage is present');
+    expect(system).toContain('never state these figures as certain');
   });
 });

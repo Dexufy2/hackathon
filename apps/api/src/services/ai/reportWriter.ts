@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type Result } from '@civic/core';
+import { withThousandsCommas } from '../../utils/numberText.js';
 import { callForJson } from '../bedrockService.js';
 import { REPORT_WRITER_SYSTEM } from './prompts.js';
 
@@ -90,10 +91,11 @@ function reportSchema(facts: ReportFacts): z.ZodType<ReportText> {
   });
 }
 
-/** Trims the summary and each recommendation and drops empty recommendations; an empty summary is refused. */
+/** Trims the summary and each recommendation, drops empty recommendations and adds thousands commas to long numbers
+ * (only after the schema checked every number against the facts); an empty summary is refused. */
 function cleanText(text: ReportText): Result<ReportText> {
-  const summary = text.summary.trim();
-  const recommendations = text.recommendations.map((line) => line.trim()).filter((line) => line !== '');
+  const summary = withThousandsCommas(text.summary.trim());
+  const recommendations = text.recommendations.map((line) => withThousandsCommas(line.trim())).filter((line) => line !== '');
   return summary ? ok({ summary, recommendations }) : fail(NO_SUMMARY, 'invalid_output');
 }
 

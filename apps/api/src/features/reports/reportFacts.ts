@@ -77,8 +77,21 @@ export function countOutcomes(journeys: Journey[]): Record<Outcome, number> {
   return counts;
 }
 
+/** Says, when the estimate had to assume who qualifies, which facts the app can't check, that Blocked is an upper bound
+ * and that Can claim can't be estimated; nothing when it assumed nobody, so other reports keep their words and hash. */
+export function assumedCoverageLines(impact: PopulationImpact | undefined): string[] {
+  const assumed = impact?.assumedCoverage;
+  if (!assumed) return [];
+  return [
+    `Who qualifies depends on facts the app can't check: ${assumed.unchecked.join(', ')}. ` +
+    `The estimate assumed ${assumed.households.toLocaleString('en-US')} households (${assumed.pct}%) qualify, to test their later steps. ` +
+    `So Blocked is an upper bound: up to ${assumed.blockedHouseholds.toLocaleString('en-US')} of the Blocked households are Blocked ` +
+    "only if they qualify, and how many households Can claim can't be estimated.",
+  ];
+}
+
 /** Lists the limits that hold for the project: who its test citizens are, whether DOSM data was used, whether the AI
- * proposed anyone, and how unknown facts and outcomes were handled. */
+ * proposed anyone, whether the estimate assumed who qualifies, and how unknown facts and outcomes were handled. */
 export function buildLimits(project: Project, context?: Pick<ReportContext, 'populationImpact'>): string[] {
   const mode = project.population?.mode;
   const hasStratified = project.suite.some((citizen) => citizen.origin === 'stratified');
@@ -88,7 +101,7 @@ export function buildLimits(project: Project, context?: Pick<ReportContext, 'pop
     ?? (impact?.method === 'statistical_microsimulation' ? MICROSIM_CAVEAT : undefined);
   return [
     mode === 'private' ? LIST_LIMIT : SYNTHETIC_LIMIT, ...(mode === 'public' ? [DOSM_LIMIT] : []),
-    ...(microsimCaveat ? [microsimCaveat] : hasStratified ? [STRATIFIED_LIMIT] : []),
+    ...(microsimCaveat ? [microsimCaveat] : hasStratified ? [STRATIFIED_LIMIT] : []), ...assumedCoverageLines(impact),
     ...(aiProposed ? [AI_LIMIT] : []), UNKNOWN_LIMIT, RULES_LIMIT,
   ];
 }
@@ -139,7 +152,7 @@ function issueFact(issue: Issue, currentVersion: number | undefined): ReportFact
 }
 
 /** Gives the retest its modelled change: its own, else the report's delta when that covers the same two versions. */
-function withDelta(result: RetestResult, delta?: ImpactDelta): RetestResult {
+export function withDelta(result: RetestResult, delta?: ImpactDelta): RetestResult {
   if (result.impactDelta || !delta) return result;
   return delta.fromVersion === result.fromVersion && delta.toVersion === result.toVersion ? { ...result, impactDelta: delta } : result;
 }

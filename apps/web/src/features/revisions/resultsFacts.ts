@@ -47,11 +47,23 @@ export function barrierShift(barriers: BarrierView | undefined): number | undefi
   return barriers.comparison.after - barriers.comparison.before;
 }
 
+/** Says whether either estimate the retest compares assumed households qualify, so its Blocked figures are upper
+ * bounds and its Can claim figures can't be compared. */
+export function assumedIn(result: RetestResult): boolean {
+  if (result.impactDelta?.assumedCoverage) return true;
+  const sides = result.impacts ? [result.impacts.baseline, result.impacts.before, result.impacts.after] : [];
+  return sides.some((side) => side.impact.assumedCoverage !== undefined);
+}
+
 /** The headline when the barrier change leads: more or fewer households, or test citizens, than in the baseline. */
 function barrierTitle(barriers: BarrierView | undefined, shift: number, summary: OutcomeSummary, result: RetestResult): string {
-  if (!barriers || barrierShift(barriers) === undefined) return resultsWords.headlineMoreHouseholds(summary.moreBlockedHouseholds, result.fromVersion);
+  if (!barriers || barrierShift(barriers) === undefined) {
+    const more = summary.moreBlockedHouseholds;
+    return assumedIn(result) ? resultsWords.headlineBoundHigher(more, result.fromVersion) : resultsWords.headlineMoreHouseholds(more, result.fromVersion);
+  }
   const baseline = barriers.kind === 'modelled' ? barriers.comparison.before.version : barriers.comparison.baselineVersion;
   const count = Math.abs(shift);
+  if (barriers.kind === 'modelled' && barriers.upperBound) return shift > 0 ? resultsWords.headlineBoundHigher(count, baseline) : resultsWords.headlineBoundLower(count, baseline);
   if (barriers.kind === 'modelled') return shift > 0 ? resultsWords.headlineMoreHouseholds(count, baseline) : resultsWords.headlineFewerHouseholds(count, baseline);
   return shift > 0 ? resultsWords.headlineMoreScenarios(count, baseline) : resultsWords.headlineFewerScenarios(count, baseline);
 }
@@ -77,18 +89,22 @@ export function headlineOf(project: Project, result: RetestResult, outcomes: rea
   else if (fixed.length > 0) title = resultsWords.headlinePartial(fixed.length, targeted.length);
   else title = resultsWords.headlineNone(result.toVersion);
   const regressions = summary.regressions > 0 ? resultsWords.regressions(summary.regressions) : undefined;
-  return { title, detail: detailOf(summary, barrierLed, { version: result.toVersion, fixed: fixed.length, targeted: targeted.length }, regressions !== undefined), regressions, tone, barrierLed };
+  const fix = { version: result.toVersion, fixed: fixed.length, targeted: targeted.length };
+  return { title, detail: detailOf(summary, barrierLed, fix, { hasRegressions: regressions !== undefined, assumed: assumedIn(result) }), regressions, tone, barrierLed };
 }
 
-/** Says how the modelled households got worse, as a clause, or undefined when they didn't. */
-function householdsWorse(summary: OutcomeSummary): string | undefined {
+/** Says how the modelled households got worse, as a clause, or undefined when they didn't. When households were
+ * assumed to qualify, the Blocked rise is a rise in the upper bound, and a fall in Can claim is left out: those
+ * households are never counted as Can claim, so it is no lost claim. */
+function householdsWorse(summary: OutcomeSummary, assumed: boolean): string | undefined {
   const { moreBlockedHouseholds, fewerEligibleHouseholds } = summary;
+  if (assumed) return moreBlockedHouseholds > 0 ? resultsWords.boundWorse(moreBlockedHouseholds) : undefined;
   return moreBlockedHouseholds > 0 || fewerEligibleHouseholds > 0 ? resultsWords.householdsWorse(moreBlockedHouseholds, fewerEligibleHouseholds) : undefined;
 }
 
 /** The modelled households' change as a sentence of its own, for the section on what got worse. */
-export function householdsLine(summary: OutcomeSummary): string | undefined {
-  const clause = householdsWorse(summary);
+export function householdsLine(summary: OutcomeSummary, assumed = false): string | undefined {
+  const clause = householdsWorse(summary, assumed);
   return clause ? resultsWords.sentence(clause) : undefined;
 }
 
@@ -96,15 +112,16 @@ export function householdsLine(summary: OutcomeSummary): string | undefined {
  * Says what the version fixed (when the barrier change took the title) and what got worse, or that nothing did. The
  * regressions are left out: the headline shows them on their own line.
  */
-function detailOf(summary: OutcomeSummary, barrierLed: boolean, fix: { version: number; fixed: number; targeted: number }, hasRegressions: boolean): string {
+function detailOf(summary: OutcomeSummary, barrierLed: boolean, fix: { version: number; fixed: number; targeted: number }, flags: { hasRegressions: boolean; assumed: boolean }): string {
+  const { hasRegressions, assumed } = flags;
   const parts = [
     barrierLed ? resultsWords.fixedSentence(fix.version, fix.fixed, fix.targeted) : '',
     summary.worseIssueIds.length > 0 ? resultsWords.worseIssues(summary.worseIssueIds) : '',
   ].filter(Boolean);
-  const households = householdsWorse(summary);
+  const households = householdsWorse(summary, assumed);
   if (barrierLed) {
-    // The title already gives the barrier change; only the lost claims are new here.
-    if (summary.fewerEligibleHouseholds > 0) parts.push(resultsWords.fewerEligible(summary.fewerEligibleHouseholds));
+    // The title already gives the barrier change; only the lost claims are new here, and none when Can claim can't be compared.
+    if (!assumed && summary.fewerEligibleHouseholds > 0) parts.push(resultsWords.fewerEligible(summary.fewerEligibleHouseholds));
     return parts.join(' ');
   }
   if (households) parts.push(parts.length === 0 && !hasRegressions ? resultsWords.onlyHouseholdsWorse(households) : resultsWords.sentence(households));
@@ -115,7 +132,8 @@ function detailOf(summary: OutcomeSummary, barrierLed: boolean, fix: { version: 
 /** The evaluated test citizens facing a barrier in the baseline and the retested version, over the same citizens. */
 export interface ScenarioComparison { baselineVersion: number; before: number; after: number; total: number }
 
-export type BarrierView = { kind: 'modelled'; comparison: BarrierComparison } | { kind: 'scenarios'; comparison: ScenarioComparison };
+/** A modelled comparison's upperBound is set when households were assumed to qualify, so both sides are upper bounds. */
+export type BarrierView = { kind: 'modelled'; comparison: BarrierComparison; upperBound?: true } | { kind: 'scenarios'; comparison: ScenarioComparison };
 
 /** The baseline outcome of each test citizen: the first retest out of version 1, else the version 1 run. */
 function baselineOutcomes(project: Project): Map<string, string> | undefined {
@@ -127,7 +145,10 @@ function baselineOutcomes(project: Project): Map<string, string> | undefined {
 
 /** Compares barriers before (version 1) and after: modelled households when the retest has them, else test citizens. */
 export function barrierViewOf(project: Project, result: RetestResult): BarrierView | undefined {
-  if (result.impacts) return { kind: 'modelled', comparison: compareBarriers(result.impacts.baseline, result.impacts.after) };
+  if (result.impacts) {
+    const comparison = compareBarriers(result.impacts.baseline, result.impacts.after);
+    return assumedIn(result) ? { kind: 'modelled', comparison, upperBound: true } : { kind: 'modelled', comparison };
+  }
   const baseline = baselineOutcomes(project);
   if (!baseline) return undefined;
   // Only the citizens in both the baseline and this retest count, so both sides share one denominator.

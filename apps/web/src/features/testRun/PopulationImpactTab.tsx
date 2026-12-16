@@ -2,12 +2,14 @@ import { useState, type Ref } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { Outcome, OutcomeBreakdown, PopulationImpact, VulnerableGroupImpact } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
+import { assumedCoverageWords } from '@constants/copy';
+import { assumedBarriersSentence, assumedReason, assumedTableNote, canClaimUnknown, isUpperBound } from '@utils/assumedCoverage';
 import { cn } from '@utils/cn';
 import { figureTextClass } from '@utils/figure';
 import { allHouseholdsUnclear, type UnmodelledClause } from './overviewFacts';
 import { Limits } from './OverviewTab';
 import { DistributionBar, EvidenceLabel, Facts, OutcomeWord, Section } from './Step3Parts';
-import { OUTCOME_ORDER, formatCount, formatPct, outcomeDefinitions, overviewWords, populationWords as w } from './testRunCopy';
+import { OUTCOME_ORDER, assumedShareTexts, formatCount, formatPct, outcomeDefinitions, overviewWords, populationWords as w } from './testRunCopy';
 
 // The Population impact tab: the statistical engine's analysis. The outcome distribution with the one set of
 // definitions (Blocked meets, or is assumed to meet, the conditions but faces a barrier; Not covered falls outside the policy), the vulnerable
@@ -38,10 +40,13 @@ export function PopulationImpactTab({ impact, places, unmodelled, noEstimateReas
     );
   }
   const shares = Object.fromEntries(OUTCOME_ORDER.map((outcome) => [outcome, impact.overall[KEYS[outcome]].pct])) as Record<Outcome, number>;
+  const barriers = assumedBarriersSentence(impact);
+  const reason = assumedReason(impact);
+  const tableNote = assumedTableNote(impact);
   return (
     <div className="grid gap-8">
       <Section title={w.distributionHeading} aside={<EvidenceLabel kind="modelled" />}>
-        <DistributionBar shares={shares} label={`${formatCount(impact.totalHouseholds)} households · ${places} · DOSM ${impact.dataYear}`} />
+        <DistributionBar shares={shares} label={`${formatCount(impact.totalHouseholds)} households · ${places} · DOSM ${impact.dataYear}`} values={assumedShareTexts(impact)} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[34rem] border-collapse text-left text-table">
             <thead>
@@ -55,21 +60,30 @@ export function PopulationImpactTab({ impact, places, unmodelled, noEstimateReas
             <tbody>
               {OUTCOME_ORDER.map((outcome) => {
                 const count = impact.overall[KEYS[outcome]];
+                const upTo = outcome === 'blocked' && isUpperBound(impact) ? `${assumedCoverageWords.upTo} ` : '';
                 return (
                   <tr key={outcome} className="border-b border-hairline/70 align-top last:border-b-0">
                     <th scope="row" className="py-2.5 pr-4 text-left font-normal whitespace-nowrap"><OutcomeWord outcome={outcome} /></th>
                     <td className="py-2.5 pr-4 text-ink-muted">{outcomeDefinitions[outcome].definition}</td>
-                    <td className={cn(figureTextClass, 'py-2.5 pr-4 text-right text-ink')}>{formatCount(count.households)}</td>
-                    <td className={cn(figureTextClass, 'py-2.5 text-right text-ink')}>{formatPct(count.pct)}</td>
+                    {outcome === 'route_open' && canClaimUnknown(impact) ? (
+                      <td colSpan={2} className="py-2.5 text-right text-ink">{assumedCoverageWords.canClaim}</td>
+                    ) : (
+                      <>
+                        <td className={cn(figureTextClass, 'py-2.5 pr-4 text-right text-ink')}>{`${upTo}${formatCount(count.households)}`}</td>
+                        <td className={cn(figureTextClass, 'py-2.5 text-right text-ink')}>{`${upTo}${formatPct(count.pct)}`}</td>
+                      </>
+                    )}
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+        {barriers && <p className="max-w-[72ch] text-table text-ink">{barriers}</p>}
+        {reason && <p className="max-w-[72ch] text-table text-ink-muted">{reason}</p>}
       </Section>
-      <GroupTable groups={impact.vulnerableGroups.filter((group) => group.sampleSize > 0)} undecided={allHouseholdsUnclear(impact)} />
-      <StateTable impact={impact} />
+      <GroupTable groups={impact.vulnerableGroups.filter((group) => group.sampleSize > 0)} undecided={allHouseholdsUnclear(impact)} note={tableNote} />
+      <StateTable impact={impact} note={tableNote} />
       <section ref={methodologyRef} tabIndex={-1} aria-labelledby="test-methodology" className="grid gap-3 outline-none">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="test-methodology" className="text-title text-ink">{w.methodHeading}</h3>
@@ -102,8 +116,8 @@ function sortValue(group: VulnerableGroupImpact, key: SortKey): string | number 
 
 /** The vulnerable groups, sortable by name, households, Can claim or Blocked; there is deliberately no total row. One
  * note instead when every household in the estimate is Unclear (undecided), since rows of 0.0% would read as no one
- * facing barriers. */
-function GroupTable({ groups, undecided }: { groups: VulnerableGroupImpact[]; undecided: boolean }) {
+ * facing barriers. The note, when given, says which columns rest on households assumed to qualify. */
+function GroupTable({ groups, undecided, note }: { groups: VulnerableGroupImpact[]; undecided: boolean; note?: string }) {
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'blocked', descending: true });
   if (groups.length === 0) return null;
   if (undecided) {
@@ -129,6 +143,7 @@ function GroupTable({ groups, undecided }: { groups: VulnerableGroupImpact[]; un
   return (
     <Section title={w.groupsHeading} aside={<EvidenceLabel kind="modelled" />}>
       <p className="text-meta text-ink-muted">{w.groupsLead}</p>
+      {note && <p className="text-table text-ink">{note}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[30rem] border-collapse text-left text-table">
           <thead>
@@ -173,11 +188,13 @@ function GroupTable({ groups, undecided }: { groups: VulnerableGroupImpact[]; un
   );
 }
 
-/** The state-level estimates: households, profiles drawn and the four outcome shares per state. */
-function StateTable({ impact }: { impact: PopulationImpact }) {
+/** The state-level estimates: households, profiles drawn and the four outcome shares per state, with the note on
+ * columns that rest on households assumed to qualify. */
+function StateTable({ impact, note }: { impact: PopulationImpact; note?: string }) {
   return (
     <Section title={w.geographyHeading} aside={<EvidenceLabel kind="modelled" />}>
       <p className="text-meta text-ink-muted">{w.geographyLead}</p>
+      {note && <p className="text-table text-ink">{note}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[40rem] border-collapse text-left text-table">
           <thead>

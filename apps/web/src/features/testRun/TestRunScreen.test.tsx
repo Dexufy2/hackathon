@@ -430,6 +430,46 @@ describe('TestRunScreen when every household in the estimate is Unclear', () => 
   });
 });
 
+describe('TestRunScreen when the estimate assumed every household qualifies', () => {
+  // As in BUDI MADANI after the change: who is covered rests on facts the app can't check, so every household is
+  // assumed to qualify only to test the later steps. None counts as Can claim, and Blocked is an upper bound.
+  const ASSUMED_IMPACT: PopulationImpact = {
+    ...IMPACT,
+    overall: breakdown(0, 15, 0, 85),
+    byState: IMPACT.byState.map((state) => ({ ...state, outcomes: breakdown(0, 15, 0, 85) })),
+    vulnerableGroups: IMPACT.vulnerableGroups.map((group) => ({ ...group, outcomes: breakdown(0, group.outcomes.blocked.pct, 0, 100 - group.outcomes.blocked.pct) })),
+    assumedCoverage: { unchecked: ['Vehicle ownership', 'Registration with an agency or registry', 'Occupation'], households: 1_000, pct: 100, blockedHouseholds: 150 },
+  };
+  const REASON = "Who qualifies depends on facts the app can't check: vehicle ownership, registration with an agency or registry, occupation. "
+    + 'Those households are assumed to qualify only to test the later steps, so none is counted as Can claim.';
+  const TABLE_NOTE = "Can claim can't be estimated, because who qualifies can't be checked. Blocked shares include households assumed to qualify, so each is the most it could be.";
+
+  it('words Blocked as an upper bound and never shows 0.0% Can claim as a finding on the Overview tab', () => {
+    renderScreen({ run: runOf(citizens(), { populationImpact: ASSUMED_IMPACT }) });
+    const impact = screen.getByRole('heading', { name: 'Estimated population impact' }).closest('section')!;
+    expect(within(impact).getByText('Up to 150 households (15.0%) could face barriers if they qualify.')).toBeInTheDocument();
+    expect(within(impact).getByText(REASON)).toBeInTheDocument();
+    expect(within(impact).queryByText(/An estimated .* households .* could face barriers/)).not.toBeInTheDocument();
+    const canClaim = within(impact).getByText('Can claim', { selector: 'dt *' }).closest('div')!;
+    expect(within(canClaim).getByText("Can't be estimated: who qualifies can't be checked")).toBeInTheDocument();
+    expect(within(canClaim).queryByText('0.0%')).not.toBeInTheDocument();
+    const groups = screen.getByRole('heading', { name: 'Most affected groups' }).closest('section')!;
+    const list = within(groups).getAllByRole('listitem').map((item) => item.textContent);
+    expect(list[0]).toMatch(/^No internet access.*Up to 60\.0% could face barriers if they qualify$/);
+  });
+
+  it('notes the upper bound beside the outcome table and under the group and state tables on the Population impact tab', async () => {
+    renderScreen({ run: runOf(citizens(), { populationImpact: ASSUMED_IMPACT }) });
+    await userEvent.click(screen.getByRole('tab', { name: 'Population impact' }));
+    const distribution = screen.getByRole('heading', { name: 'Outcome distribution' }).closest('section')!;
+    expect(within(distribution).getByRole('cell', { name: "Can't be estimated: who qualifies can't be checked" })).toBeInTheDocument();
+    expect(within(distribution).getByText('Up to 15.0%')).toBeInTheDocument();
+    expect(within(distribution).getByText('Up to 150 households (15.0%) could face barriers if they qualify.')).toBeInTheDocument();
+    expect(within(distribution).getByText(REASON)).toBeInTheDocument();
+    expect(screen.getAllByText(TABLE_NOTE)).toHaveLength(2);
+  });
+});
+
 describe('TestRunScreen for a citizen assumed to qualify', () => {
   /** A run whose first citizen went on as if they qualify under clause 3, then met a barrier at clause 4. */
   function assumedRun(people: Citizen[]): Run {

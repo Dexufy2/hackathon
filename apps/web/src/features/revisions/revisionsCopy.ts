@@ -141,6 +141,16 @@ export const resultsWords = {
   regressions: (count: number) => `${plural(count, 'regression', 'regressions')} detected. Review ${count === 1 ? 'it' : 'them'} below.`,
   impactTitle: 'Estimated households facing barriers',
   citizensTitle: 'Evaluated citizen scenarios facing barriers',
+  /** When households were assumed to qualify, each side is an upper bound, so the change is said as a change in the
+   * bounds, never as households that now face, or no longer face, a barrier. */
+  upperBoundTitle: 'Upper bound of households facing barriers',
+  headlineBoundLower: (count: number, version: number) => `The upper bound of households facing a barrier is ${count.toLocaleString('en-GB')} lower than in version ${version}`,
+  headlineBoundHigher: (count: number, version: number) => `The upper bound of households facing a barrier is ${count.toLocaleString('en-GB')} higher than in version ${version}`,
+  boundLower: (count: number) => `The upper bound is ${count.toLocaleString('en-GB')} lower.`,
+  boundHigher: (count: number) => `The upper bound is ${count.toLocaleString('en-GB')} higher.`,
+  boundSame: 'The upper bound did not change.',
+  /** How the modelled households got worse, as a clause, when households were assumed to qualify. */
+  boundWorse: (count: number) => `the upper bound of households facing a barrier rose by ${count.toLocaleString('en-GB')}`,
   before: (version: number) => (version === 1 ? 'Before · Version 1, as uploaded' : `Before · Version ${version}`),
   after: (version: number) => `After · Version ${version}, amended`,
   openLaterDraft: (later: number) => `Open version ${later}`,
