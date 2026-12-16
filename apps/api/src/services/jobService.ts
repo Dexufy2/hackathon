@@ -6,7 +6,8 @@ import { parseError } from '../utils/errorParser.js';
 
 export type JobEvent =
   | { type: 'progress'; message: string; data?: unknown }
-  | { type: 'done'; data?: unknown }
+  // fault is the kind of system failure behind a job that still saved a partial result, such as an incomplete test run.
+  | { type: 'done'; data?: unknown; fault?: string }
   | { type: 'failed'; message: string; kind: string };
 export type JobListener = (e: JobEvent) => void;
 export type JobWork = (emit: JobListener, signal: AbortSignal) => Promise<void>;
