@@ -110,4 +110,10 @@ describe('config.guardrail', () => {
     expect(requireGuardrail({})).toBe(false);
     expect(requireGuardrail({ AWS_LAMBDA_FUNCTION_NAME: 'smoke', AWS_EXECUTION_ENV: ' ', CIVIC_REQUIRE_GUARDRAIL: 'false' })).toBe(false);
   });
+
+  it('needs no id on another AWS host, such as the CodeBuild runner that runs the Lambda smoke test', async () => {
+    const { requireGuardrail } = await import('./env.js');
+    expect(requireGuardrail({ AWS_LAMBDA_FUNCTION_NAME: 'smoke', AWS_EXECUTION_ENV: 'AWS_ECS_EC2' })).toBe(false);
+    expect(requireGuardrail({ AWS_EXECUTION_ENV: 'CodeBuild' })).toBe(false);
+  });
 });

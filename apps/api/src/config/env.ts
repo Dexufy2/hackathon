@@ -48,10 +48,13 @@ const origins = originText.split(',').map((entry) => {
   if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value || value.includes('*')) throw new Error('Invalid web origin');
   return value;
 });
-/** Checks whether the API must run with the guardrail: on AWS Lambda, which always sets AWS_EXECUTION_ENV and
- * AWS_LAMBDA_RUNTIME_API (the Lambda smoke test sets neither), or when CIVIC_REQUIRE_GUARDRAIL is true. */
+/** Checks whether the API must run with the guardrail: on AWS Lambda, which always sets AWS_LAMBDA_RUNTIME_API and an
+ * AWS_EXECUTION_ENV starting "AWS_Lambda_", or when CIVIC_REQUIRE_GUARDRAIL is true. Other AWS hosts set
+ * AWS_EXECUTION_ENV too (the CodeBuild deploy runner, where the Lambda smoke test loads the API), so any other value
+ * there does not count. */
 export function requireGuardrail(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env.AWS_EXECUTION_ENV?.trim() || env.AWS_LAMBDA_RUNTIME_API?.trim())
+  return Boolean(env.AWS_LAMBDA_RUNTIME_API?.trim())
+    || Boolean(env.AWS_EXECUTION_ENV?.trim().startsWith('AWS_Lambda_'))
     || env.CIVIC_REQUIRE_GUARDRAIL?.trim() === 'true';
 }
 const guardrailId = required('CIVIC_GUARDRAIL_ID', requireGuardrail(process.env));
