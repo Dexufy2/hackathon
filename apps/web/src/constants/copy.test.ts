@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { apiErrorWords, apiOutcomeWords, outcomeWords, plainDatasetNames, retestWords, shellWords, transitionWords, words } from './copy';
+import {
+  apiErrorWords, apiOutcomeWords, homeWords, jobWords, newCheckWords, outcomeWords,
+  plainDatasetNames, prepareWords, retestWords, shellWords, transitionWords, words,
+} from './copy';
 
 describe('shared words', () => {
   it('says Unclear for the unknown outcome on screen, while still reading the API\'s "Unknown"', () => {
@@ -16,6 +19,19 @@ describe('shared words', () => {
   });
   it('never tells the officer about AI use or spend in shared notices', () => {
     expect(apiErrorWords.budget).not.toMatch(/\bAI\b|spend|cost|token|credit/i);
+  });
+  it('never tells the officer to check whether a local server or app is running', () => {
+    const messages = [
+      apiErrorWords.network,
+      jobWords.connectionLost,
+      homeWords.listFailed,
+      homeWords.uploadFailed,
+      newCheckWords.sampleFailed('SKAS'),
+      prepareWords.confirmUnknown,
+    ];
+    for (const message of messages) {
+      expect(message).not.toMatch(/check that it's running|check the app is running/i);
+    }
   });
   it('names the step and the policy check in the browser tab', () => {
     expect(shellWords.tabTitle('Issues', 'SKAS 2026')).toBe('Issues · SKAS 2026 · Civic Zero');

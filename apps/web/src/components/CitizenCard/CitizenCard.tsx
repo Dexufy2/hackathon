@@ -28,7 +28,7 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
   const labels = describeCitizen(citizen);
   const endIndex = endingStepIndex(journey);
   const simulation = journey.simulation;
-  const showStory = citizen.story.trim().length > 0 && (simulation !== undefined || citizen.origin === 'stratified');
+  const showStory = citizen.story.trim().length > 0 && (simulation !== undefined || citizen.origin === 'stratified' || citizen.origin === 'architect');
   const hasBarriers = Boolean(
     simulation && (simulation.practicalBarriers.length > 0 || (simulation.unclearClauseNote && simulation.unclearClauseNote.trim().length > 0)),
   );
@@ -65,7 +65,7 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
               <p className="mt-1 text-table text-ink">{citizen.story}</p>
             </div>
           )}
-          {simulation && <AiNotice about="simulation" className="mt-2" />}
+          {(simulation || citizen.origin === 'architect') && <AiNotice about="simulation" className="mt-2" />}
         </section>
         <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">

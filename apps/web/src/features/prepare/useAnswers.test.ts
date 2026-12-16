@@ -88,7 +88,7 @@ describe('useAnswers confirm', () => {
     expect(await done).toBe(false);
     expect(result.current.stillConfirming).toBe(false);
     expect(result.current.confirming).toBe(false);
-    expect(result.current.confirmError).toBe("We couldn't tell whether the reading was confirmed. Check the app is running, then try again.");
+    expect(result.current.confirmError).toBe("We couldn't tell whether the reading was confirmed. Check your connection, then try again.");
   });
 
   it('passes usesAi to confirmReading only when Confirm will call the AI', async () => {

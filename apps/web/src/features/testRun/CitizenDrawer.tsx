@@ -207,13 +207,13 @@ export function CitizenDrawer({ row, model, onClose, onOpenIssue }: CitizenDrawe
             <p className="text-table text-ink">{consequenceOf(journey)}</p>
           </DrawerSection>
 
-          {citizen.story.trim() && (citizen.origin === 'stratified' || simulation) && (
+          {citizen.story.trim() && (citizen.origin === 'stratified' || citizen.origin === 'architect' || simulation) && (
             <DrawerSection title={w.story}>
               <p className="text-table text-ink">{citizen.story}</p>
             </DrawerSection>
           )}
 
-          {simulation && <AiNotice about="simulation" />}
+          {(simulation || citizen.origin === 'architect') && <AiNotice about="simulation" />}
         </div>
 
         <footer className="flex flex-none flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle/60 px-5 py-4">

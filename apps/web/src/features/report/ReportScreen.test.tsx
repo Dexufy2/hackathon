@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { reportWords } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
 import { ReportScreen } from './ReportScreen';
 
@@ -59,7 +60,11 @@ describe('ReportScreen', () => {
     const marked = screen.getByRole('group', { name: 'Suggested by AI' });
     expect(marked).toHaveTextContent('Written by the AI.');
     expect(marked).not.toHaveTextContent('Written by code.');
-    expect(within(marked).getByText('Written by AI from the verified results in this report')).toBeInTheDocument();
+    const printLine = within(marked).getByText(reportWords.aiPrintLine);
+    expect(printLine).toBeInTheDocument();
+    expect(printLine).toHaveClass('report-print-only');
+    expect(printLine).toHaveTextContent(/may be wrong/i);
+    expect(printLine).toHaveTextContent(/original policy/i);
     const contents = screen.getByRole('navigation', { name: 'Report contents' });
     expect(within(contents).getByRole('button', { name: '1 Summary' })).toBeInTheDocument();
     expect(within(contents).getByRole('button', { name: '2 Limits Written by AI' })).toBeInTheDocument();

@@ -143,4 +143,20 @@ describe('CitizenCard', () => {
     expect(screen.getByText('Built by the code.')).toBeInTheDocument();
     expect(screen.queryByText(aiNoticeWords.simulation)).not.toBeInTheDocument();
   });
+
+  it('shows lived context and the AI simulation notice for an AI-architect citizen even without simulation notes', () => {
+    const citizen: Citizen = {
+      ...household('H2'),
+      origin: 'architect',
+      story: 'Works irregular shifts and shares one basic phone across the household.',
+    };
+    const journey = runJourney(v1, 1, citizen);
+    expect(journey.simulation).toBeUndefined();
+    render(<CitizenCard citizen={citizen} journey={journey} />);
+    expect(screen.getByText('Lived context')).toBeInTheDocument();
+    expect(screen.getByText(citizen.story)).toBeInTheDocument();
+    const notice = screen.getByText(aiNoticeWords.simulation);
+    expect(notice).toBeInTheDocument();
+    expect(notice).toHaveTextContent(/may be wrong/i);
+  });
 });

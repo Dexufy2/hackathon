@@ -74,7 +74,7 @@ export const shellWords = {
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
 export const jobWords = {
-  connectionLost: "Lost touch with the server, so this job stopped updating. Check that it's running, then reload the page.",
+  connectionLost: 'Lost touch with Civic Zero, so this job stopped updating. Check your connection, then reload the page.',
   /** A job's failure line when the job failed without saying why. */
   stoppedEarly: 'The job stopped before it finished.',
 } as const;
@@ -152,7 +152,7 @@ export const words = {
 // What the officer sees when a call to the API fails without the server's own message. Each says what to do next.
 export const apiErrorWords = {
   timeout: 'The server took too long to answer. Try again.',
-  network: "Can't reach the Civic Zero server. Check that it's running, then try again.",
+  network: "Can't reach Civic Zero right now. Check your connection, then try again.",
   serverError: 'The server ran into a problem and sent no details. Try again.',
   badResponse: "Couldn't read the server's answer. Try again.",
   unsendable: "Couldn't send this, because the app couldn't package it. Reload the page and try again.",
@@ -248,7 +248,7 @@ export const reportWords = {
   /** Said only to screen readers beside the pencil on an AI-written section in the contents. */
   writtenByAi: 'Written by AI',
   /** Printed under each AI-written section. */
-  aiPrintLine: 'Written by AI from the verified results in this report',
+  aiPrintLine: 'Written by AI from the verified results in this report. AI wording may be wrong — check against the original policy.',
   /** Printed under an AI-written section whose results changed after it was written. */
   staleOnPaper: 'Out of date: the results changed after this summary was written.',
   sheetTitle: (projectName: string) => `Impact report for ${projectName}`,
@@ -325,7 +325,7 @@ export const issuesWords = {
   /** What a test can't show. With one place tested it names it, as the approved mock does for Sarawak. */
   evidenceLimit: (place?: string) =>
     `This shows the problem can happen to people like these. It doesn't show how many ${place ? `${place} ` : ''}households it affects.`,
-  judgementNote: "This is the AI's view. Rules couldn't decide this case.",
+  judgementNote: "This is the AI's view. Rules couldn't decide this case, and the AI may be wrong — check the original clause.",
   clauseGone: 'This clause is no longer in the policy.',
   copyLink: 'Copy link',
   linkCopied: 'Link copied',
@@ -655,7 +655,7 @@ export const homeWords = {
   noMatchBody: 'Try a different name, a step such as Issues, or a status such as Ready to test.',
   emptyTitle: 'No policy checks yet',
   emptyBody: 'Upload a policy document or choose a ready-to-use Malaysian policy to start your first policy check.',
-  listFailed: "We couldn't load your policy checks. Check the app is running, then try again.",
+  listFailed: "We couldn't load your policy checks. Check your connection, then try again.",
   columns: { name: 'Policy check', step: 'Current step', status: 'Status', created: 'Created', action: 'Action' },
   /** A row's current step badge, as in "Step 4 · Issues". */
   stepBadge: (number: number, name: string) => `Step ${number} · ${name}`,
@@ -680,7 +680,7 @@ export const homeWords = {
   dropPrompt: 'Drop your policy document here (PDF, DOCX, TXT, or MD), or choose a file',
   wrongType: 'Choose a PDF, DOCX, TXT, or Markdown policy file.',
   uploading: (fileName: string) => `Uploading ${fileName}`,
-  uploadFailed: "We couldn't upload this file. Check the app is running, then try again.",
+  uploadFailed: "We couldn't upload this file. Check your connection, then try again.",
   readingGuidance: READING_GUIDANCE,
 } as const;
 
@@ -696,7 +696,7 @@ export const newCheckWords = {
   use: 'Use this policy',
   opening: 'Opening',
   pages: (count: number) => `PDF · ${count} ${count === 1 ? 'page' : 'pages'}`,
-  sampleFailed: (title: string) => `We couldn't open ${title}. Check the app is running, then try again.`,
+  sampleFailed: (title: string) => `We couldn't open ${title}. Check your connection, then try again.`,
 } as const;
 
 /** Joins clause numbers in plain words for Prepare: "6", "6 and 10", "2, 6 and 10". */
@@ -792,7 +792,7 @@ export const prepareWords = {
       : `Save or clear your answers for clauses ${prepareClauseList(clauseIds)} first.`,
   /** Confirm's answer didn't arrive in time; the screen checks the project again for a while. */
   stillConfirming: 'Still confirming the reading…',
-  confirmUnknown: "We couldn't tell whether the reading was confirmed. Check the app is running, then try again.",
+  confirmUnknown: "We couldn't tell whether the reading was confirmed. Check your connection, then try again.",
   waitForReading: 'Wait for the reading to finish.',
   noPdfYet: 'Upload a policy document first.',
   reading: 'Reading the policy',
