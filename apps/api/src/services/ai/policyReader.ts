@@ -3,7 +3,7 @@ import {
   ClauseReadingSchema, PolicyRuleSchema, ReadingChunkSchema, ok,
   type AiCall, type Clause, type ClauseId, type PolicyModel, type PolicyRule, type Question, type ReadingChunk, type Result,
 } from '@civic/core';
-import { callForJson } from '../bedrockService.js';
+import { callForJson, type OfficerText, type Prompt } from '../bedrockService.js';
 
 // The AI policy reader: reads clauses into rules in the fixed format, rereads clauses the officer rewrote, and
 // rewrites clauses the officer clarified. Uses Bedrock prompt caching on system prompts, tool schemas, and static context.
@@ -137,24 +137,32 @@ export async function rereadClauses(model: PolicyModel, edited: Clause[], onSpen
   });
 }
 
-/** Describes one answered question for the update prompt. */
-function describeAnswer(question: Question): string {
+type PromptPart = string | OfficerText;
+
+/** Joins prompt pieces with a separator, as Array.join does for plain strings. */
+function joinParts(pieces: PromptPart[][], separator: string): PromptPart[] {
+  return pieces.flatMap((piece, i) => (i === 0 ? piece : [separator, ...piece]));
+}
+
+/** Describes one answered question for the update prompt; a Clarify answer's words are marked as the officer's, so the
+ * guardrail checks them and not the clause. */
+function describeAnswer(question: Question): PromptPart[] {
   const proposed = question.proposedReading ? ` Proposed reading: ${question.proposedReading}` : '';
-  const words = question.answer?.text ? `: "${question.answer.text}"` : '';
-  return `- ${question.text}${proposed} Officer's answer: ${question.answer?.kind ?? 'none'}${words}`;
+  const line = `- ${question.text}${proposed} Officer's answer: ${question.answer?.kind ?? 'none'}`;
+  return question.answer?.text ? [`${line}: "`, { officer: question.answer.text }, '"'] : [line];
 }
 
 /** Builds the update prompt: each answered clause with its text, current reading, current rules and answers. */
-function buildApplyPrompt(model: PolicyModel, answered: Question[]): string {
+function buildApplyPrompt(model: PolicyModel, answered: Question[]): Prompt {
   const clauseIds = [...new Set(answered.map((question) => question.clauseId))];
   const blocks = clauseIds.map((id) => {
     const clause = model.clauses.filter((c) => c.id === id);
     const reading = model.readings.find((r) => r.clauseId === id);
     const rules = model.rules.filter((rule) => rule.clauseId === id);
-    const answers = answered.filter((question) => question.clauseId === id).map(describeAnswer).join('\n');
-    return `${formatClauses(clause)}\nCurrent reading: ${JSON.stringify(reading ?? null)}\nCurrent rules: ${JSON.stringify(rules)}\nQuestions and answers:\n${answers}`;
+    const answers = joinParts(answered.filter((question) => question.clauseId === id).map(describeAnswer), '\n');
+    return [`${formatClauses(clause)}\nCurrent reading: ${JSON.stringify(reading ?? null)}\nCurrent rules: ${JSON.stringify(rules)}\nQuestions and answers:\n`, ...answers];
   });
-  return `Update the reading of these clauses, ${clauseIds.join(', ')}, from the officer's answers.\n\n${blocks.join('\n\n')}`;
+  return [`Update the reading of these clauses, ${clauseIds.join(', ')}, from the officer's answers.\n\n`, ...joinParts(blocks, '\n\n')];
 }
 
 /** Serialises a rule without its id and source, so two rules that say the same thing compare equal. */

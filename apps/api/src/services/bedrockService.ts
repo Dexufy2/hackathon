@@ -5,6 +5,7 @@ import {
   type ContentBlock,
   type ConverseCommandInput,
   type ConverseCommandOutput,
+  type GuardrailAssessment,
   type SystemContentBlock,
   type Tool,
   type ToolChoice,
@@ -23,9 +24,16 @@ import { recordSpend, spentSoFar } from './spendLedger.js';
 // Every send first checks the app-wide AI budget, and every billed attempt is added to its running total.
 // When a tier's model is down (throttled, refused or timed out) the request goes to the tier's backup model from
 // config.backups, and the tier keeps using the backup for config.backupCooldownMs before trying its main model again.
+// With config.guardrail on, every request carries the Bedrock guardrail, and only the officer's own words are checked
+// as input (see promptBlocks).
 
 export type ModelTier = 'reasoning' | 'reading' | 'fast' | 'sim';
 export type ConverseSend = (input: ConverseCommandInput, options?: { abortSignal?: AbortSignal }) => Promise<ConverseCommandOutput>;
+
+/** Words the officer typed, such as a chat question or a Clarify answer. With the guardrail on, they are the only input it checks. */
+export interface OfficerText { officer: string }
+/** A prompt: app text, or app text and the officer's own words in order, read by the model as one text. */
+export type Prompt = string | readonly (string | OfficerText)[];
 
 export interface BedrockDocument {
   name: string;
@@ -38,7 +46,7 @@ export interface JsonRequest<T> {
   purpose: string;
   tier: ModelTier;
   system: string;
-  prompt: string;
+  prompt: Prompt;
   schema: z.ZodType<T>;
   toolName: string;
   maxTokens: number;
@@ -62,6 +70,7 @@ type ToolJsonSchema = ToolInputSchema.JsonMember['json'];
 
 const CUT_OFF = 'The AI answer was cut off';
 const MALFORMED = 'The AI answer did not match the expected format.';
+const BLOCKED = 'The AI safety check stopped this request. Keep what you type about the policy and its test results, then try again.';
 const MAX_DOC_NAME_LENGTH = 100;
 const TOKENS_PER_PDF_PAGE_ESTIMATE = 1600;
 const BYTES_PER_PDF_PAGE_FALLBACK = 50_000;
@@ -151,8 +160,39 @@ export function toolChoiceFor(modelId: string, toolName: string): ToolChoice {
   return config.autoToolChoiceModels.includes(modelId) ? { auto: {} } : { tool: { name: toolName } };
 }
 
-/** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, and the answer tool. */
-function buildInput<T>(req: JsonRequest<T>, route: Route, prompt: string, useCache: boolean): ConverseCommandInput {
+/** Joins a prompt into the one text the model reads, for the input token estimate. */
+function promptText(prompt: Prompt): string {
+  return typeof prompt === 'string' ? prompt : prompt.map((part) => (typeof part === 'string' ? part : part.officer)).join('');
+}
+
+/** Turns the prompt into content blocks. With the guardrail on, the officer's words go in guardContent blocks, so its
+ * content filters check only them as input: real policy wording can read like a prompt attack (GR-FP-010). A prompt
+ * with no officer words gets one fixed guardContent line naming the request, because with no such block the guardrail
+ * checks every message. (Its word filter still reads the other text.) App text between the officer's words stays one
+ * text block, so with the guardrail off the request is the same as a plain string prompt. */
+function promptBlocks(prompt: Prompt, purpose: string): ContentBlock[] {
+  const guarded = config.guardrail.enabled;
+  const blocks: ContentBlock[] = [];
+  let text = '';
+  const flush = (): void => {
+    if (text.trim()) blocks.push({ text });
+    text = '';
+  };
+  for (const part of typeof prompt === 'string' ? [prompt] : prompt) {
+    if (typeof part === 'string' || !guarded) {
+      text += typeof part === 'string' ? part : part.officer;
+      continue;
+    }
+    flush();
+    if (part.officer.trim()) blocks.push({ guardContent: { text: { text: part.officer } } });
+  }
+  flush();
+  if (guarded && !blocks.some((block) => block.guardContent)) blocks.push({ guardContent: { text: { text: `Request: ${purpose}.` } } });
+  return blocks;
+}
+
+/** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, the answer tool and the guardrail. */
+function buildInput<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, useCache: boolean): ConverseCommandInput {
   const inputSchema = z.toJSONSchema(req.schema, { target: 'draft-07' }) as ToolJsonSchema;
 
   const system: SystemContentBlock[] = [{ text: req.system }];
@@ -177,7 +217,7 @@ function buildInput<T>(req: JsonRequest<T>, route: Route, prompt: string, useCac
     content.push({ text: req.cachedContext });
     if (useCache) content.push({ cachePoint: { type: 'default' } });
   }
-  content.push({ text: prompt });
+  content.push(...promptBlocks(prompt, req.purpose));
 
   return {
     modelId: route.modelId,
@@ -188,6 +228,10 @@ function buildInput<T>(req: JsonRequest<T>, route: Route, prompt: string, useCac
       tools,
       toolChoice: toolChoiceFor(route.modelId, req.toolName),
     },
+    // The trace names which filter blocked a request, for the log line in askOnce.
+    ...(config.guardrail.enabled
+      ? { guardrailConfig: { guardrailIdentifier: config.guardrail.id, guardrailVersion: config.guardrail.version, trace: 'enabled' as const } }
+      : {}),
   };
 }
 
@@ -200,12 +244,12 @@ function isCacheValidationError(cause: unknown): boolean {
 }
 
 /** Estimates input tokens safely without JSON.stringify-ing binary document bytes. */
-function estimateReservedInputTokens<T>(req: JsonRequest<T>, prompt: string): number {
+function estimateReservedInputTokens<T>(req: JsonRequest<T>, prompt: Prompt): number {
   const schemaJson = JSON.stringify(z.toJSONSchema(req.schema, { target: 'draft-07' }));
   const textBytes =
     Buffer.byteLength(req.system) +
     Buffer.byteLength(req.cachedContext ?? '') +
-    Buffer.byteLength(prompt) +
+    Buffer.byteLength(promptText(prompt)) +
     Buffer.byteLength(schemaJson) +
     Buffer.byteLength(req.toolName) +
     Buffer.byteLength(req.purpose);
@@ -352,7 +396,7 @@ async function invokeWithinDeadline(
 /** Sends one request and times it; falls back once without cachePoints on cache ValidationException, and retries
  * up to 3 times after 1, 2 and 4 s on throttling or service-unavailable errors without exceeding deadline. A main
  * model that has a backup is not retried: the backup is its retry, so the request switches without waiting. */
-async function sendOnce<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Result<Attempt>> {
+async function sendOnce<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, deadline: number): Promise<Result<Attempt>> {
   const started = Date.now();
   const jobSignal = identity.getStore()?.signal;
   let useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier, route.modelId);
@@ -381,7 +425,7 @@ async function sendOnce<T>(req: JsonRequest<T>, route: Route, prompt: string, de
 }
 
 /** Within a slot: checks the budget, sends one request, and records what the reply cost, so the next caller sees it. */
-async function sendTimed<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Result<Attempt>> {
+async function sendTimed<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, deadline: number): Promise<Result<Attempt>> {
   if (!(await takeSlot(deadline))) return failFromError(timeoutError(config.aiTimeoutMs));
   try {
     if (config.storage === 'aws') {
@@ -434,18 +478,47 @@ function judgeReply<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): O
   }
 }
 
-/** Sends one request and judges its reply; a cut-off answer fails at once with kind max_tokens instead of retrying. */
-async function askOnce<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Ask<T>> {
+/** Names the guardrail filters that blocked a request, from its trace: filter types and policy names, never the matched text. */
+function blockedFilters(response: ConverseCommandOutput): string {
+  const trace = response.trace?.guardrail;
+  const checks: [string, GuardrailAssessment][] = [
+    ...Object.values(trace?.inputAssessment ?? {}).map((check): [string, GuardrailAssessment] => ['input', check]),
+    ...Object.values(trace?.outputAssessments ?? {}).flat().map((check): [string, GuardrailAssessment] => ['output', check]),
+  ];
+  const names = checks.flatMap(([source, check]) => {
+    const findings: { action?: string; type?: string; name?: string }[] = [
+      ...(check.contentPolicy?.filters ?? []),
+      ...(check.topicPolicy?.topics ?? []),
+      ...(check.wordPolicy?.customWords ?? []).map(({ action }) => ({ action, type: 'CUSTOM_WORDS' })),
+      ...(check.wordPolicy?.managedWordLists ?? []).map(({ action, type }) => ({ action, type })),
+      ...(check.sensitiveInformationPolicy?.piiEntities ?? []).map(({ action, type }) => ({ action, type })),
+      ...(check.sensitiveInformationPolicy?.regexes ?? []).map(({ action, name }) => ({ action, name })),
+      ...(check.contextualGroundingPolicy?.filters ?? []),
+    ];
+    return findings.filter((finding) => finding.action === 'BLOCKED').map((finding) => `${source} ${finding.name ?? finding.type ?? 'unknown'}`);
+  });
+  return names.length > 0 ? [...new Set(names)].join(', ') : 'no trace';
+}
+
+/** Sends one request and judges its reply. A cut-off answer fails at once with kind max_tokens, and a guardrail block
+ * with kind blocked, instead of retrying: a block replaces the answer with the guardrail's message, so no tool call
+ * comes back. When the guardrail only masked details, the tool call is still there and is judged as usual. */
+async function askOnce<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, deadline: number): Promise<Ask<T>> {
   const sent = await sendTimed(req, route, prompt, deadline);
   if (!sent.ok) return { verdict: sent };
   const attempt = sent.data;
   if (attempt.response.stopReason === 'max_tokens') return { attempt, verdict: fail(CUT_OFF, 'max_tokens') };
+  if (attempt.response.stopReason === 'guardrail_intervened' && toolInputOf(attempt.response) === undefined) {
+    console.warn(`[civic-zero] The guardrail blocked the ${req.purpose} request (${blockedFilters(attempt.response)}).`);
+    return { attempt, verdict: fail(BLOCKED, 'blocked') };
+  }
   return { attempt, ...judgeReply(attempt.response, req.schema) };
 }
 
 /** Adds the validation problem to the prompt so the model can correct its answer. */
-function addRetryNote(prompt: string, issue: string): string {
-  return `${prompt}\n\nYour last answer did not match the required format:\n${issue}\nCall the tool again with a corrected answer.`;
+function addRetryNote(prompt: Prompt, issue: string): Prompt {
+  const note = `\n\nYour last answer did not match the required format:\n${issue}\nCall the tool again with a corrected answer.`;
+  return typeof prompt === 'string' ? `${prompt}${note}` : [...prompt, note];
 }
 
 /** Estimates the USD cost of a call from its token counts and the tier's list price, including prompt cache rates. */
@@ -513,7 +586,7 @@ function settle<T>(req: JsonRequest<T>, earlier: Ask<T>[], last: Ask<T>): Result
 }
 
 /** Asks once on the route; when the main model is down, marks it down and asks the tier's backup instead. */
-async function askWithBackup<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Ask<T>> {
+async function askWithBackup<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, deadline: number): Promise<Ask<T>> {
   const ask = await askOnce(req, route, prompt, deadline);
   const backup = backupRoute(req.tier);
   if (ask.verdict.ok || route.backup || !backup || !OUTAGE_KINDS.has(ask.verdict.kind ?? '')) return ask;

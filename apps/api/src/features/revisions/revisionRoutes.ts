@@ -9,9 +9,9 @@ import { startVersion } from './revisionWorkflow.js';
 // then approve them into a version that is retested at once.
 
 // Kinds a workflow can fail with. An unconfirmed reading, an empty suite or a version already being read is a step to
-// wait for: 409.
+// wait for: 409. A request the AI guardrail blocked is 422.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
-  invalid_input: 400, not_found: 404, conflict: 409, budget: 429, damaged: 500,
+  invalid_input: 400, not_found: 404, conflict: 409, blocked: 422, budget: 429, damaged: 500,
   auth_expired: 503, throttled: 503, model_denied: 503, timeout: 503, invalid_output: 503,
 };
 

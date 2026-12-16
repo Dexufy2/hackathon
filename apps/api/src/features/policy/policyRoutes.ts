@@ -15,7 +15,8 @@ const CLARIFY_TOO_LONG = 'Keep your answer under 1,000 characters.';
 const AnswerSchema = QuestionSchema.shape.answer.unwrap();
 
 // Kinds a workflow can fail with. AI and AWS problems are 503: nothing is wrong with the request, so try again.
-// A used-up AI budget is 429: no AI call runs until the limit is raised.
+// A used-up AI budget is 429: no AI call runs until the limit is raised. A request the AI guardrail blocked, such as a
+// Clarify answer, is 422: reword it, then try again.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
   invalid_input: 400,
   unsupported_file: 400,
@@ -30,6 +31,7 @@ const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
   not_found: 404,
   conflict: 409,
   unapplied: 422,
+  blocked: 422,
   budget: 429,
   damaged: 500,
   auth_expired: 503,

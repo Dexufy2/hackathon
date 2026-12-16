@@ -4,7 +4,7 @@ import {
   type AiCall, type Citizen, type Clause, type ClauseId, type Issue, type Journey, type JourneyStep, type Outcome, type PolicyModel,
   type Result,
 } from '@civic/core';
-import { callForJson } from '../bedrockService.js';
+import { callForJson, type Prompt } from '../bedrockService.js';
 import { describeForJudge } from './judgeDescription.js';
 
 // "Ask about this issue": the fast model answers the officer's question from the issue's clause and at most 5 of its
@@ -70,15 +70,16 @@ function describeWitness(model: PolicyModel, witness: Witness, n: number): strin
   ].join('\n');
 }
 
-/** Builds the prompt: the issue title, its clause, at most 5 test citizens and the officer's question. */
-function buildPrompt(input: AskInput): string {
+/** Builds the prompt: the issue title, its clause, at most 5 test citizens and the officer's question. The question is
+ * marked as the officer's words, so the guardrail checks it and not the clause. */
+function buildPrompt(input: AskInput): Prompt {
   const witnesses = input.witnesses.slice(0, MAX_WITNESSES).map((witness, i) => describeWitness(input.model, witness, i + 1));
-  return [
+  const context = [
     `Issue: ${input.issue.title}`,
     `Clause ${input.clause.id}:\n${input.clause.text}`,
     `Test citizens this issue affects:\n${witnesses.length > 0 ? witnesses.join('\n\n') : 'None.'}`,
-    `The officer's question:\n${input.question}`,
   ].join('\n\n');
+  return [`${context}\n\nThe officer's question:\n`, { officer: input.question }];
 }
 
 /** Asks the fast model about one issue; clause numbers the policy doesn't have are dropped from the answer. */
