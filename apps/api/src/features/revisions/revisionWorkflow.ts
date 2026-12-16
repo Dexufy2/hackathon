@@ -23,6 +23,9 @@ export const VERSION_JOB = 'version';
 /** The approval job also makes a version, so neither may start while the other runs. */
 export const APPROVE_JOB = 'approve';
 const INTENTS = ['add_route', 'change_eligibility', 'clarify_wording'] as const satisfies readonly ChangeIntent[];
+// 50, as an amendment draft covers at most 50 issues, one amendment per clause, and approving it makes one version.
+// With at most 4,000 characters each, a version's edited wording is capped at 200,000 characters.
+const MAX_EDITS = 50;
 const MAX_WORDING = 4000;
 const MAX_NOTE = 500;
 const NOT_CONFIRMED = 'Confirm the policy reading first.';
@@ -31,6 +34,7 @@ const CHANGED = 'The policy changed while your edit was being read. Check it, th
 const CHANGE_A_CLAUSE = 'Change at least one clause.';
 const EDIT_SHAPE = 'Give each change a clause number and its new wording.';
 const CHANGE_ONCE = 'Change each clause only once.';
+const TOO_MANY_EDITS = 'Change at most 50 clauses in one version.';
 const PICK_INTENT = 'Choose what the change does: add a way to claim, change who is covered, or clarify the wording.';
 const NOTE_TEXT = 'Write the note as plain text.';
 const NOTE_TOO_LONG = 'Keep the note to 500 characters or fewer.';
@@ -54,10 +58,11 @@ function wordingProblem(edit: ClauseEdit): string | undefined {
   return edit.newText.length > MAX_WORDING ? `Keep the new wording for clause ${edit.clauseId} to 4,000 characters or fewer.` : undefined;
 }
 
-/** Finds the first problem with a well-shaped request: no edits, a clause twice, bad wording, no intent, or a long note. */
+/** Finds the first problem with a well-shaped request: no edits or over 50, a clause twice, bad wording, no intent, or a long note. */
 function findProblem(input: VersionInput): string | undefined {
   const ids = input.edits.map((edit) => edit.clauseId);
   if (ids.length === 0) return CHANGE_A_CLAUSE;
+  if (ids.length > MAX_EDITS) return TOO_MANY_EDITS;
   if (new Set(ids).size !== ids.length) return CHANGE_ONCE;
   const wording = input.edits.map(wordingProblem).find((problem) => problem !== undefined);
   if (wording) return wording;

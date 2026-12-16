@@ -42,6 +42,12 @@ describe('projectStore', () => {
   it('refuses a blank project name', async () =>
     expect(await store.createProject('   ')).toMatchObject({ ok: false, kind: 'invalid_input' }));
 
+  it('accepts a 255-character name, as long as any file name, and refuses a longer one', async () => {
+    expect(await store.createProject(` ${'a'.repeat(255)} `)).toMatchObject({ ok: true, data: { name: 'a'.repeat(255) } });
+    expect(await store.createProject('a'.repeat(256)))
+      .toEqual({ ok: false, error: 'Keep the project name to 255 characters or fewer.', kind: 'invalid_input' });
+  });
+
   it('reads a wrong-shaped project file as damaged, and the list skips it', async () => {
     const good = await store.createProject('Still listed');
     if (!good.ok) throw new Error(good.error);

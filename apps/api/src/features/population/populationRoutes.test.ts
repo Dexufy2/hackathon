@@ -248,11 +248,11 @@ describe('POST /api/projects/:id/population/csv', () => {
     expect((await uploadCsv(id, messyCsv, 'MESSY.CSV')).status).toBe(200);
   });
 
-  it('refuses a file over 5 MB', async () => {
+  it('refuses a file over 4 MB with its own message, past the upload body limit', async () => {
     const { id } = await makeConfirmedProject();
-    const res = await uploadCsv(id, `income\n${'1'.repeat(5 * 1024 * 1024)}\n`);
+    const res = await uploadCsv(id, `income\n${'1'.repeat(4 * 1024 * 1024)}\n`);
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'This file is too large. The limit is 5 MB.' });
+    expect(await res.json()).toEqual({ error: 'This file is too large. The limit is 4 MB.' });
   });
 
   it('refuses more than 20,000 rows and accepts exactly 20,000, not counting blank lines', async () => {

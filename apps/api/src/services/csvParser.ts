@@ -6,14 +6,19 @@ import { failFromError } from '../utils/errorParser.js';
 // officer's mapping and @civic/core decide what each cell means. Blank lines between rows are kept, so data
 // row N is always the Nth row after the header; @civic/core skips them. Blank lines at the end are dropped.
 // A broken quote refuses the whole file, since papaparse would otherwise merge or drop the rows after it.
+// A cell a spreadsheet would run as a formula, such as "=HYPERLINK(...)", is stored with a ' in front, so the rows stay
+// inert if they are ever opened in a spreadsheet. The quote never changes how @civic/core reads a cell: it reads no
+// sign before a number, so such a cell was never a number, and it drops punctuation from words, so "+ya" is still yes.
 
 export interface CsvFile { name: string; bytes: Uint8Array }
 export interface CsvTable { headers: string[]; rows: string[][] }
 
-const MAX_CSV_BYTES = 5 * 1024 * 1024;
+// 4 MB like every other upload: the deployed Lambda takes a 6 MB request, and the upload arrives base64-encoded.
+const MAX_CSV_BYTES = 4 * 1024 * 1024;
 const MAX_DATA_ROWS = 20_000;
+const FORMULA_START = /^[=+\-@]/;
 const NOT_CSV = 'Please upload a CSV file.';
-const TOO_LARGE = 'This file is too large. The limit is 5 MB.';
+const TOO_LARGE = 'This file is too large. The limit is 4 MB.';
 const TOO_MANY_ROWS = 'This file has more than 20,000 rows. Please split it.';
 const NO_ROWS = 'This file has no rows to test.';
 const BROKEN_QUOTE = 'has a quote mark that is not closed. Fix it in your spreadsheet and upload again.';
@@ -49,10 +54,18 @@ function toTable(parsed: ParseResult<string[]>): Result<CsvTable> {
   const filled = rows.filter((row) => !isBlankRow(row)).length;
   if (!headerRow || filled === 0) return fail(NO_ROWS, 'no_rows');
   if (filled > MAX_DATA_ROWS) return fail(TOO_MANY_ROWS, 'too_many_rows');
-  return ok({ headers: headerRow.map((cell) => cell.trim()), rows });
+  return ok({ headers: headerRow.map((cell) => neutraliseFormula(cell.trim())), rows: rows.map((row) => row.map(neutraliseFormula)) });
 }
 
-/** Reads an uploaded CSV; refuses other file names, files over 5 MB, broken quotes, empty files and over 20,000 rows. Never throws. */
+/** Puts a ' before a cell a spreadsheet would run as a formula, such as "=SUM(A1)"; a lone "-", a blank cell and
+ * numbers such as "-50", "+12.5" or "-2,500" stay as they are. The check skips leading spaces and tabs. */
+function neutraliseFormula(cell: string): string {
+  const text = cell.trim();
+  if (text.length < 2 || !FORMULA_START.test(text)) return cell;
+  return Number.isFinite(Number(text.replace(/,/g, ''))) ? cell : `'${cell}`;
+}
+
+/** Reads an uploaded CSV; refuses other file names, files over 4 MB, broken quotes, empty files and over 20,000 rows. Never throws. */
 export function parseCsv(file: CsvFile): Result<CsvTable> {
   if (!file.name.toLowerCase().endsWith('.csv')) return fail(NOT_CSV, 'not_csv');
   if (file.bytes.byteLength > MAX_CSV_BYTES) return fail(TOO_LARGE, 'too_large');

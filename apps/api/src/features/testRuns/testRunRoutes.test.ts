@@ -198,3 +198,13 @@ describe('GET /api/projects/:id/runs/:runId', () => {
     expect(await res.json()).toEqual({ error: 'This test run no longer exists.' });
   });
 });
+
+describe('POST /api/projects/:id/versions/:v/discover', () => {
+  it.each(['0', 'abc', '1.5', '2e0', '-2'])('returns 400 for the version number %s, and starts no job', async (v) => {
+    const project = await makeProject([version()], SWK);
+    const res = await app.request(`/api/projects/${project.id}/versions/${v}/discover`, { method: 'POST', headers: { origin: WEB_ORIGIN } });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid version number.' });
+    expect(mockArchitect).not.toHaveBeenCalled();
+  });
+});

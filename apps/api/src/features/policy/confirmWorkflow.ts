@@ -18,6 +18,9 @@ const NO_POLICY = 'Upload a policy PDF first.';
 const QUESTION_GONE = 'This question no longer exists.';
 const ANSWER_ALL = 'Answer every question first.';
 const CHANGED = 'This reading changed while you were confirming. Check it, then press Confirm again.';
+// Confirm sends every clarify answer to the AI in one call; each is at most 1,000 characters, so this allows 20 in full.
+const MAX_TOTAL_CLARIFY_CHARS = 20_000;
+const CLARIFY_TOO_LONG = 'Keep the combined length of your clarifications under 20,000 characters.';
 
 /** Finds a project's latest version, which must exist and still be open for answers. */
 function openVersion(project: Project): Result<PolicyVersion> {
@@ -44,11 +47,21 @@ export async function answerQuestion(projectId: string, questionId: string, answ
   return question ? ok(question) : fail(QUESTION_GONE, 'not_found');
 }
 
-/** Finds the version Confirm acts on: the open latest version, with every question answered. */
+/** Checks that a version's clarify answers, which Confirm sends to the AI together, total at most 20,000 characters. */
+export function checkClarifyLength(version: PolicyVersion): Result<PolicyVersion> {
+  let total = 0;
+  for (const question of version.model.questions) {
+    if (question.answer?.kind === 'clarify') total += question.answer.text?.length ?? 0;
+  }
+  return total > MAX_TOTAL_CLARIFY_CHARS ? fail(CLARIFY_TOO_LONG, 'invalid_input') : ok(version);
+}
+
+/** Finds the version Confirm acts on: the open latest version, with every question answered and clarifications in length. */
 function readyToConfirm(project: Project): Result<PolicyVersion> {
   const open = openVersion(project);
   if (!open.ok) return open;
-  return open.data.model.questions.some((question) => !question.answer) ? fail(ANSWER_ALL, 'conflict') : open;
+  if (open.data.model.questions.some((question) => !question.answer)) return fail(ANSWER_ALL, 'conflict');
+  return checkClarifyLength(open.data);
 }
 
 /** Lists the clauses a clarify answer is about. */

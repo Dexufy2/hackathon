@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { runResponse } from '../../utils/projectResponse.js';
+import { parsePositiveInt } from '../../utils/routeParams.js';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { startDiscovery } from './discoveryRound.js';
 import { loadRun, startTestRun } from './testRunLoop.js';
@@ -10,6 +11,7 @@ import { currentRunJob, NO_RUN_RUNNING } from './testJobs.js';
 
 // Kinds a workflow can fail with. A missing reading, a missing population or a run already going is a step to wait for: 409.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = { not_found: 404, conflict: 409, damaged: 500 };
+const BAD_VERSION = 'Invalid version number.';
 
 export const testRunRoutes = new Hono();
 
@@ -35,6 +37,8 @@ testRunRoutes.get('/:id/runs/:runId', async (c) => {
 });
 
 testRunRoutes.post('/:id/versions/:v/discover', async (c) => {
-  const started = await startDiscovery(c.req.param('id'), Number(c.req.param('v')));
+  const version = parsePositiveInt(c.req.param('v'));
+  if (version === undefined) return c.json({ error: BAD_VERSION }, 400);
+  const started = await startDiscovery(c.req.param('id'), version);
   return started.ok ? c.json({ jobId: started.data }) : c.json({ error: started.error }, statusFor(started.kind));
 });

@@ -34,7 +34,7 @@ const MIN_VISIBLE_CHARS = 40;
 
 const UNSUPPORTED_FILE = 'Unsupported file type. Please upload a PDF (.pdf), Word (.docx), text (.txt), or Markdown (.md) file.';
 const NOT_PDF = 'Please upload a PDF.';
-const PDF_TOO_LARGE = 'This PDF is too large. The limit is 10 MB.';
+const PDF_TOO_LARGE = 'This PDF is too large. The limit is 4 MB.';
 const DOCX_TOO_LARGE = 'This document is too large. The limit is 4 MB.';
 const TEXT_TOO_LARGE = 'This text file is too large. The limit is 4 MB.';
 const TOO_MUCH_TEXT = 'This document has too much text to read. The limit is 300,000 characters, far more than a policy needs. Upload the policy on its own.';
