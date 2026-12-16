@@ -10,8 +10,8 @@
         "logs:PutLogEvents"
       ],
       "Resource": [
-        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/codebuild/civic-zero-deploy",
-        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/codebuild/civic-zero-deploy:*"
+        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/codebuild/civic-zero-sandbox-193-deploy",
+        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/codebuild/civic-zero-sandbox-193-deploy:*"
       ]
     },
     {
