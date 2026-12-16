@@ -1,12 +1,12 @@
 # Civic Zero
 
-Civic Zero is a live web application on AWS (Malaysia, `ap-southeast-5`) where a Malaysian policy officer uploads a draft aid policy (PDF, Word, text, or Markdown), reviews how the AI read each clause, and tests it against synthetic citizens grounded in official DOSM public data or their own private CSV list. Officers investigate who gets blocked and why, revise policy clauses and replay the exact same citizens to catch fixes and side effects, and export an A4 impact report.
+Civic Zero is a live web application on AWS (Malaysia, `ap-southeast-5`) where a Malaysian policy officer uploads a draft aid policy (PDF, Word, text, or Markdown), reviews how the AI read each clause, and tests it against synthetic citizens grounded in official DOSM public data or their own private CSV list. Officers investigate who gets blocked and why, revise policy clauses and replay the same citizens to catch fixes and side effects, and export an A4 impact report.
 
 The AI (Amazon Bedrock) reads the PDF, proposes edge cases, explains issues, suggests alternative wording, and writes the report summary. It never decides an outcome: every outcome comes from the deterministic rules engine in `@civic/core`, so replaying the same citizens makes no AI calls and gives repeatable results. Only the clauses an officer edits are read again by the AI.
 
 - **Production:** https://d1rivuayqi1a5o.cloudfront.net (`main` → stack `civic-zero`)
 - **Development:** https://d26n52rcciw7gb.cloudfront.net (`development` → stack `civic-zero-dev`)
-- **Docs:** [Architecture](docs/architecture.md) · [AWS deployment](docs/deployment/aws-deployment.md) · [Readiness setup](docs/deployment/readiness-setup.md)
+- **Docs:** [Architecture](docs/architecture.md) · [Model choice](docs/model-choice.md) · [Blind grading rubric](docs/model-choice-rubric.md) · [AWS deployment](docs/deployment/aws-deployment.md) · [Readiness setup](docs/deployment/readiness-setup.md) · [Incident runbook](docs/deployment/readiness-setup.md#7-demo-day-troubleshooting-and-incident-runbook) · [Evidence](docs/evidence/README.md)
 
 ## Architecture at a glance
 
@@ -62,15 +62,15 @@ Merging a reviewed PR into `development` or `main` runs `CI`, then automatically
 - **Trigger manually via GitHub Actions:**
   ```sh
   gh workflow run deploy-dev.yml --ref development -f waf=false
-  gh workflow run deploy.yml --ref main -f waf=false
+  gh workflow run deploy.yml --ref main -f waf=true
   ```
-- **Manual local SSO fallback:** Build and package (`npm ci && npm run build && npm run smoke:prod && bash scripts/packageLambda.sh`), run `sam build -t infra/template.yaml`, deploy with `--profile civic-zero-sandbox-193`, then sync `apps/web/dist/` to `FrontendBucket` and invalidate CloudFront. Full commands are in [AWS deployment](docs/deployment/aws-deployment.md).
-- **Bedrock guardrail (on every AI call):** Every Bedrock call passes the guardrail `civic-zero-dev-ai-guardrail` (`dyrceqp95huc`, version 1), which both deploy workflows set through `AiGuardrailId` and `AiGuardrailVersion`. As input it checks only what the officer types (the "Ask about this issue" question and Clarify answers), so policy wording is not blocked as an attack. A blocked request shows a plain message and is not retried. See [Readiness setup](docs/deployment/readiness-setup.md) for the guardrail, the manual budget, SNS, alarm, and 7-day log retention setup.
-- **Temporary deploy credentials:** All deployment credentials are temporary IAM roles (no static AWS keys) and will be removed after the event on **18 January 2027** (one month after the finale). Two old unused roles (`civic-zero-codebuild-deployer` and `civic-zero-dev-codebuild-deployer`) are also to be removed manually by an operator with account access.
+- **Manual local SSO fallback:** Build and package (`npm ci && npm run build && npm run smoke:prod && bash scripts/packageLambda.sh`), run `sam build -t infra/template.yaml`, deploy with `--profile civic-zero-sandbox-193` (passing `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2` and `AlertTopicArn`), then sync `apps/web/dist/` to `FrontendBucket` and invalidate CloudFront. Full commands are in [AWS deployment](docs/deployment/aws-deployment.md).
+- **Bedrock guardrail (on every AI call):** In the code and in both deploy workflows, every Bedrock call passes guardrail `civic-zero-dev-ai-guardrail` (`dyrceqp95huc`, version 2), enforced fail-closed in `infra/template.yaml` and on AWS Lambda. It checks officer-typed inputs (Ask AI questions, Clarify answers, and Refine clause edits), runs an uploaded-document `INPUT` pre-scan (`guardrailService.ts`), and screens post-tool-call free-text outputs (`issueExplainer` and `reportWriter`). A blocked request shows a plain message and is not retried. See [Readiness setup](docs/deployment/readiness-setup.md) for the guardrail, budget, 11 alarms, 7-day log retention, and incident runbook.
+- **Temporary deploy credentials:** All deployment credentials are temporary IAM roles (no static AWS keys) and will be removed after the event on **18 January 2027** (one month after the finale).
 
 ## Roll back
 
-**In one sentence:** open a pull request that puts the files of tag `last-working-2026-12-17` back on `main`, and the deploy workflow redeploys them. The tag is made on 17 December, after the last check of production.
+**In one sentence:** open a pull request that puts the files of tag `last-working-2026-12-17` back on `main`, and the deploy workflow redeploys them. The tag marks the last production release the team checked.
 
 ```sh
 git fetch origin --tags
@@ -84,7 +84,7 @@ gh pr create --base main --title "Roll back to last-working-2026-12-17" --body "
 1. Merge the pull request. `CI` runs, then `Deploy Civic Zero` updates production by itself.
 2. Check that the production link opens, sign in, and open one saved policy.
 
-Do not open the pull request from the tag itself: `main` already contains it, so there would be nothing to merge. A rollback changes the code only. Saved policies and results stay as they are.
+Do not open the pull request from the tag itself: `main` already contains it, so there would be nothing to merge. A rollback changes the code only. Saved policies and results stay as they are (verified in a 220 s dev drill: [T3 rollback drill](docs/evidence/t3-rollback-drill.md)).
 
 ## Folder map
 
@@ -113,6 +113,7 @@ A test run on the local Node server follows these steps.
 
 - **A rule or calculation that decides an outcome:** `packages/core/src/utils`, exported by name from `packages/core/src/index.ts`, with a `.test.ts` file beside it.
 - **A Bedrock, file, PDF, or HTTP call:** a service in `apps/api/src/services` returning `Result` (never throwing to callers), with timeouts and input validation.
+- **AI prompts:** `apps/api/src/services/ai/prompts.ts` centralises all 11 system prompts and 4 shared rule constants; per-service user-prompt formatters live beside their Zod schemas in `apps/api/src/services/ai/*.ts`.
 - **A new API endpoint:** the feature folder it belongs to under `apps/api/src/features/<name>`, exported only through that feature's `index.ts`.
 - **A new screen or step:** `apps/web/src/features/<name>`, exported through its `index.ts` and wired in `apps/web/src/navigation`.
 - **UI copy:** `apps/web/src/constants/copy.ts` holds all screen words in plain English, except words shared by both API and web (such as `EVIDENCE_UNKNOWNS`), which live in `@civic/core`.
