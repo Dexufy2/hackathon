@@ -57,7 +57,13 @@ const BAR_FILL: Record<Outcome, string> = {
 
 /** A flat stacked bar of outcome shares, directly labelled underneath; the bar itself is hidden from screen readers
  * because the labels carry every figure. Compact, under tiles that already show each figure, it is the bar alone. */
-export function DistributionBar({ shares, label, compact = false }: { shares: Record<Outcome, number>; label: string; compact?: boolean }) {
+export function DistributionBar({ shares, label, compact = false, values = {} }: {
+  shares: Record<Outcome, number>;
+  label: string;
+  compact?: boolean;
+  /** Words shown in place of a share, such as "up to 15.0%" for an upper bound. */
+  values?: Partial<Record<Outcome, string>>;
+}) {
   const total = OUTCOME_ORDER.reduce((sum, outcome) => sum + shares[outcome], 0);
   return (
     <figure className="grid gap-2">
@@ -74,7 +80,7 @@ export function DistributionBar({ shares, label, compact = false }: { shares: Re
           <li key={outcome} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={cn('size-2.5 rounded-[2px]', BAR_FILL[outcome])} />
             {outcomeDefinitions[outcome].label}
-            <span className={cn(figureTextClass, 'text-ink-muted')}>{formatPct(total > 0 ? (shares[outcome] / total) * 100 : 0)}</span>
+            <span className={cn(figureTextClass, 'text-ink-muted')}>{values[outcome] ?? formatPct(total > 0 ? (shares[outcome] / total) * 100 : 0)}</span>
           </li>
         ))}
       </ul>

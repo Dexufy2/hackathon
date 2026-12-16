@@ -172,6 +172,24 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.queryByText('From data')).not.toBeInTheDocument();
   });
 
+  it('calls the modelled households upper bounds, never a measured change, when households were assumed to qualify', () => {
+    const assumedCoverage = { unchecked: ['Vehicle ownership'], households: 200000, pct: 100, blockedHouseholds: 0 };
+    const impact = (blocked: number) => ({
+      sampleSize: 10000, totalHouseholds: 200000, statesIncluded: ['SWK' as const], byState: [], vulnerableGroups: [], dataYear: 2024,
+      overall: { eligible: { pct: 0, households: 0, sampleCount: 0 }, blocked: { pct: 0, households: blocked, sampleCount: 0 }, notCovered: { pct: 0, households: 0, sampleCount: 0 }, unclear: { pct: 0, households: 0, sampleCount: 0 } },
+      assumedCoverage: { ...assumedCoverage, blockedHouseholds: blocked },
+    });
+    const result = { ...retestOf(['app'], ['app', 'counter']), impacts: { baseline: { version: 1, impact: impact(8000) }, before: { version: 1, impact: impact(8000) }, after: { version: 2, impact: impact(2000) } } };
+    shell.saved = projectWith([result]);
+    openStep('retest', <RetestRoute />);
+    expect(screen.getByRole('heading', { level: 2, name: 'The upper bound of households facing a barrier is 6,000 lower than in version 1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Upper bound of households facing barriers' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: 'Estimated households facing barriers' })).not.toBeInTheDocument();
+    expect(screen.getByText(/They are upper bounds: the true numbers can only be lower\./)).toBeInTheDocument();
+    expect(screen.queryByText(/reduction/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/An estimated .* households/)).not.toBeInTheDocument();
+  });
+
   it('pins Go to Report with the ways back, with no Version history, More checks or Fix remaining issues', async () => {
     const issue = { ...ISSUE, history: [{ version: 1, status: 'new' as const }, { version: 2, status: 'open' as const }] };
     shell.saved = projectWith([retestOf(['app', 'counter'], ['counter'])], { issues: [issue] });

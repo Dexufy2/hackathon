@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import type { ImpactDelta, OutcomeBreakdown, OutcomeCount, PopulationImpact } from '@civic/core';
 import { FactTag } from '@components/FactTag/FactTag';
-import { populationImpactWords } from '@constants/copy';
+import { assumedCoverageWords, populationImpactWords } from '@constants/copy';
 import { statusClassNames } from '@constants/theme';
+import { assumedBarriersSentence, assumedReason, assumedTableNote, canClaimUnknown, isUpperBound } from '@utils/assumedCoverage';
 import { cn } from '@utils/cn';
 import { figureClass, figureTextClass } from '@utils/figure';
 
@@ -36,6 +37,72 @@ function formatPct(pct: number): string {
   return `${pct.toFixed(1)}%`;
 }
 
+/** One outcome's share and households; Can claim's qualifier in their place when households were only assumed to
+ * qualify, and "Up to" before a Blocked share that is an upper bound. */
+function OutcomeTile({ tile, impact }: { tile: TileConfig; impact: PopulationImpact }) {
+  const metric: OutcomeCount = impact.overall[tile.key];
+  const unknown = tile.key === 'eligible' && canClaimUnknown(impact);
+  const upTo = tile.key === 'blocked' && isUpperBound(impact);
+  return (
+    <div className={cn('rounded-control border border-hairline px-3 py-2.5', tile.tintClass)}>
+      <p className="text-meta font-semibold text-ink">{tile.label}</p>
+      {unknown ? (
+        <p className="mt-1 text-meta text-ink">{assumedCoverageWords.canClaim}</p>
+      ) : (
+        <>
+          <p className={cn(figureClass, 'mt-1 text-title', tile.inkClass)}>
+            {upTo && <span className="mr-1 font-sans text-meta font-semibold tracking-normal">{assumedCoverageWords.upTo}</span>}
+            {formatPct(metric.pct)}
+          </p>
+          <p className={cn(figureTextClass, 'text-meta text-ink-muted')}>
+            {populationImpactWords.households(metric.households)}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The change from one version to the next. When either side assumed who qualifies, Can claim can't be compared and
+ * the Blocked change is a change in an upper bound, said in words beside it. */
+function DeltaBanner({ delta }: { delta: ImpactDelta }) {
+  const assumed = delta.assumedCoverage === true;
+  const blocked = populationImpactWords.blockedDelta(delta.blockedHouseholdsDelta, delta.blockedPctDelta);
+  return (
+    <div className="mt-3 rounded-control border border-hairline bg-subtle px-3 py-2.5">
+      <p className="text-meta font-semibold text-ink">
+        {populationImpactWords.beforeAfterTitle(delta.fromVersion, delta.toVersion)}
+      </p>
+      <div className={cn(figureTextClass, 'mt-1 flex flex-wrap gap-x-5 gap-y-1 text-table')}>
+        <span className={assumed ? 'text-ink' : statusClassNames.can.ink}>
+          {assumed
+            ? `${populationImpactWords.eligible}: ${assumedCoverageWords.changeCanClaim}`
+            : populationImpactWords.eligibleDelta(delta.eligibleHouseholdsDelta, delta.eligiblePctDelta)}
+        </span>
+        <span className={statusClassNames.blocked.ink}>{assumed ? assumedCoverageWords.upperBoundOf(blocked) : blocked}</span>
+      </div>
+      {assumed && <p className="mt-1 text-meta text-ink-muted">{assumedCoverageWords.changeNote}</p>}
+    </div>
+  );
+}
+
+/** One Can claim cell in the group and state tables: a dash when Can claim can't be estimated, never a 0.0% finding. */
+function CanClaimCell({ count, unknown }: { count: OutcomeCount; unknown: boolean }) {
+  if (unknown) {
+    return (
+      <td className={cn(figureTextClass, 'py-1.5 pr-3 text-right text-ink-muted')}>
+        <span aria-hidden="true">{assumedCoverageWords.canClaimCell}</span>
+        <span className="sr-only">{assumedCoverageWords.canClaimCellLabel}</span>
+      </td>
+    );
+  }
+  return (
+    <td className={cn(figureTextClass, 'py-1.5 pr-3 text-right font-semibold', statusClassNames.can.ink)}>
+      {formatPct(count.pct)}
+    </td>
+  );
+}
+
 /** Shows weighted Malaysian household impact projections, vulnerable groups, and optional version-to-version deltas. */
 export function PopulationImpactCard({ impact, delta, className }: PopulationImpactCardProps) {
   const headingId = useId();
@@ -48,6 +115,10 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
     ? populationImpactWords.microsimSampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear, states)
     : populationImpactWords.sampleBadge(impact.sampleSize, impact.totalHouseholds, impact.dataYear, states);
   const caveat = impact.caveat ?? (isMicrosim ? populationImpactWords.microsimCaveat(impact.sampleSize) : undefined);
+  const barriers = assumedBarriersSentence(impact);
+  const reason = assumedReason(impact);
+  const tableNote = assumedTableNote(impact);
+  const canClaimNotEstimated = canClaimUnknown(impact);
 
   return (
     <section
@@ -70,44 +141,17 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {TILES.map((tile) => {
-          const metric: OutcomeCount = impact.overall[tile.key];
-          return (
-            <div
-              key={tile.key}
-              className={cn('rounded-control border border-hairline px-3 py-2.5', tile.tintClass)}
-            >
-              <p className="text-meta font-semibold text-ink">{tile.label}</p>
-              <p className={cn(figureClass, 'mt-1 text-title', tile.inkClass)}>
-                {formatPct(metric.pct)}
-              </p>
-              <p className={cn(figureTextClass, 'text-meta text-ink-muted')}>
-                {populationImpactWords.households(metric.households)}
-              </p>
-            </div>
-          );
-        })}
+        {TILES.map((tile) => <OutcomeTile key={tile.key} tile={tile} impact={impact} />)}
       </div>
+      {barriers && <p className="mt-3 text-table text-ink">{barriers}</p>}
+      {reason && <p className="mt-1 text-meta text-ink-muted">{reason}</p>}
 
-      {delta && (
-        <div className="mt-3 rounded-control border border-hairline bg-subtle px-3 py-2.5">
-          <p className="text-meta font-semibold text-ink">
-            {populationImpactWords.beforeAfterTitle(delta.fromVersion, delta.toVersion)}
-          </p>
-          <div className={cn(figureTextClass, 'mt-1 flex flex-wrap gap-x-5 gap-y-1 text-table')}>
-            <span className={statusClassNames.can.ink}>
-              {populationImpactWords.eligibleDelta(delta.eligibleHouseholdsDelta, delta.eligiblePctDelta)}
-            </span>
-            <span className={statusClassNames.blocked.ink}>
-              {populationImpactWords.blockedDelta(delta.blockedHouseholdsDelta, delta.blockedPctDelta)}
-            </span>
-          </div>
-        </div>
-      )}
+      {delta && <DeltaBanner delta={delta} />}
 
       {visibleGroups.length > 0 && (
         <div className="mt-4 border-t border-hairline pt-3">
           <p className="text-meta font-semibold text-ink">{populationImpactWords.vulnerableGroups}</p>
+          {tableNote && <p className="mt-1 text-meta text-ink">{tableNote}</p>}
           <div className="mt-2 overflow-x-auto">
             <table className="w-full border-collapse text-left text-table">
               <thead>
@@ -125,9 +169,7 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
                     <td className={cn(figureTextClass, 'py-1.5 pr-3 text-right text-ink-muted')}>
                       {Math.round(group.projectedHouseholds).toLocaleString('en-GB')}
                     </td>
-                    <td className={cn(figureTextClass, 'py-1.5 pr-3 text-right font-semibold', statusClassNames.can.ink)}>
-                      {formatPct(group.outcomes.eligible.pct)}
-                    </td>
+                    <CanClaimCell count={group.outcomes.eligible} unknown={canClaimNotEstimated} />
                     <td className={cn(figureTextClass, 'py-1.5 text-right font-semibold', statusClassNames.blocked.ink)}>
                       {formatPct(group.outcomes.blocked.pct)}
                     </td>
@@ -142,6 +184,7 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
       {showStates && (
         <div className="mt-4 border-t border-hairline pt-3">
           <p className="text-meta font-semibold text-ink">{populationImpactWords.byState}</p>
+          {tableNote && <p className="mt-1 text-meta text-ink">{tableNote}</p>}
           <div className="mt-2 overflow-x-auto">
             <table className="w-full border-collapse text-left text-table">
               <thead>
@@ -159,9 +202,7 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
                     <td className={cn(figureTextClass, 'py-1.5 pr-3 text-right text-ink-muted')}>
                       {Math.round(st.totalHouseholds).toLocaleString('en-GB')}
                     </td>
-                    <td className={cn(figureTextClass, 'py-1.5 pr-3 text-right font-semibold', statusClassNames.can.ink)}>
-                      {formatPct(st.outcomes.eligible.pct)}
-                    </td>
+                    <CanClaimCell count={st.outcomes.eligible} unknown={canClaimNotEstimated} />
                     <td className={cn(figureTextClass, 'py-1.5 text-right font-semibold', statusClassNames.blocked.ink)}>
                       {formatPct(st.outcomes.blocked.pct)}
                     </td>

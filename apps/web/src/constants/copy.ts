@@ -1282,6 +1282,46 @@ export const populationImpactWords = {
   projectedHouseholds: 'Projected households',
 } as const;
 
+/** Writes a household count the British way, as in 1,489,300. */
+function householdCount(count: number): string {
+  return Math.round(count).toLocaleString('en-GB');
+}
+
+// When who is covered depends on facts the app can't check, the household estimate assumes households qualify only to
+// test their later steps. They are never counted as Can claim, and their Blocked figure is an upper bound: the
+// households that really qualify are a subset, so the true number can only be lower. utils/assumedCoverage picks the
+// words; every screen that shows the estimate goes through it.
+export const assumedCoverageWords = {
+  /** Every Blocked household was only assumed to qualify. */
+  barriersAll: (households: number, pct: number) =>
+    `Up to ${householdCount(households)} households (${pct.toFixed(1)}%) could face barriers if they qualify.`,
+  /** Some Blocked households were only assumed to qualify. */
+  barriersSome: (households: number, pct: number, assumed: number) =>
+    `An estimated ${householdCount(households)} households (${pct.toFixed(1)}%) could face barriers, including up to ${householdCount(assumed)} only if they qualify.`,
+  /** Why: the facts, already listed mid-sentence; empty when the reading named none. */
+  reason: (facts: string) =>
+    `Who qualifies depends on facts the app can't check${facts ? `: ${facts}` : ''}. Those households are assumed to qualify only to test the later steps, so none is counted as Can claim.`,
+  /** In place of a Can claim figure. */
+  canClaim: "Can't be estimated: who qualifies can't be checked",
+  canClaimShort: "can't be estimated",
+  /** A Can claim table cell that can't be estimated: a dash on screen, the words for screen readers. */
+  canClaimCell: '—',
+  canClaimCellLabel: "Can't be estimated",
+  /** Before a Blocked figure that is an upper bound. */
+  upTo: 'Up to',
+  /** A Blocked share that is an upper bound, after the outcome's name, as in "Blocked up to 15.0%". */
+  shareUpTo: (pct: number) => `up to ${pct.toFixed(1)}%`,
+  /** After a group's Blocked share that is an upper bound. */
+  ifQualify: 'could face barriers if they qualify',
+  /** Under a table of group or state figures. */
+  tableCanClaim: "Can claim can't be estimated, because who qualifies can't be checked.",
+  tableBlocked: 'Blocked shares include households assumed to qualify, so each is the most it could be.',
+  /** A Before/After comparison where either side assumed who qualifies. */
+  upperBoundOf: (change: string) => `Upper bound: ${change}`,
+  changeCanClaim: "Can't be compared, because who qualifies can't be checked",
+  changeNote: "Blocked figures include households assumed to qualify, because who qualifies depends on facts the app can't check. They are upper bounds: the true numbers can only be lower.",
+} as const;
+
 /** The sign-in page: what Civic Zero does, what signing in does, and the AWS services and data it is built on. */
 export const loginWords = {
   product: 'Civic Zero',

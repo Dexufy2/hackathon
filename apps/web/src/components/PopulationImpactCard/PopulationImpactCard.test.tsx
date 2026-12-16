@@ -154,6 +154,39 @@ describe('PopulationImpactCard', () => {
     expect(within(region).getByText(MICROSIM_CAVEAT)).toBeInTheDocument();
   });
 
+  it('words an estimate that assumed every household qualifies as an upper bound, with no Can claim figure', () => {
+    const none = { pct: 0, households: 0, sampleCount: 0 };
+    const assumed = makeImpact({
+      overall: { eligible: none, blocked: { pct: 31.0, households: 387_500, sampleCount: 31 }, notCovered: none, unclear: { pct: 69.0, households: 862_500, sampleCount: 69 } },
+      assumedCoverage: { unchecked: ['Vehicle ownership', 'Occupation'], households: 1_250_000, pct: 100, blockedHouseholds: 387_500 },
+    });
+    render(<PopulationImpactCard impact={assumed} delta={{ ...DELTA, assumedCoverage: true }} />);
+    const region = screen.getByRole('region', { name: 'Weighted population impact' });
+    expect(within(region).getByText("Can't be estimated: who qualifies can't be checked")).toBeInTheDocument();
+    expect(within(region).queryByText('531,250 households')).not.toBeInTheDocument();
+    expect(within(region).getByText('Up to 387,500 households (31.0%) could face barriers if they qualify.')).toBeInTheDocument();
+    expect(within(region).getByText(/^Who qualifies depends on facts the app can't check: vehicle ownership, occupation\./)).toBeInTheDocument();
+    expect(within(region).getAllByText(/Blocked shares include households assumed to qualify/)).toHaveLength(2);
+    // The group and state tables show a dash, read out as "Can't be estimated", never a 0.0% Can claim figure.
+    const tables = within(region).getAllByRole('table');
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      for (const row of within(table).getAllByRole('row').slice(1)) {
+        expect(within(row).getAllByRole('cell')[2]).toHaveTextContent("—Can't be estimated");
+      }
+    }
+    // The change between versions: Can claim can't be compared, and Blocked is a change in an upper bound.
+    expect(within(region).getByText("Eligible (Can claim): Can't be compared, because who qualifies can't be checked")).toBeInTheDocument();
+    expect(within(region).queryByText('+12,400 eligible households (+4.2 pp)')).not.toBeInTheDocument();
+    expect(within(region).getByText('Upper bound: -8,100 blocked households (-2.7 pp)')).toBeInTheDocument();
+    expect(within(region).getByText(/They are upper bounds: the true numbers can only be lower\./)).toBeInTheDocument();
+  });
+
+  it('adds no upper-bound words when no household was assumed to qualify', () => {
+    render(<PopulationImpactCard impact={makeImpact()} delta={DELTA} />);
+    expect(screen.queryByText(/if they qualify|upper bound|Upper bound|Can't be estimated|Can't be compared|Who qualifies/)).not.toBeInTheDocument();
+  });
+
   it('renders caveat when provided without statistical_microsimulation method', () => {
     const customCaveat = 'Custom methodological caveat for synthetic households.';
     render(<PopulationImpactCard impact={makeImpact({ caveat: customCaveat })} />);
