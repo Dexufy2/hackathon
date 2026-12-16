@@ -70,7 +70,7 @@ export const config = {
   bucket: required('CIVIC_DATA_BUCKET', storage === 'aws'),
   worker: readEnv('CIVIC_WORKER_NAME', ''),
   userLimitUsd: readPositiveNumber('CIVIC_USER_LIMIT_USD', 2),
-  awsProfile: readEnv('AWS_PROFILE', 'civic-zero'),
+  awsProfile: readEnv('AWS_PROFILE', 'civic-zero-sandbox-193'),
   awsRegion: readEnv('AWS_REGION', 'ap-southeast-5'),
   // reading reads the policy into rules (Reading and Prepare); it has its own tier so the reader's model can change alone.
   // Temporarily Sonnet 4.6: the AWS account now hosting the stacks still refuses Sonnet 5.5. Set it back to
