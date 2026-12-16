@@ -17,7 +17,7 @@ flowchart LR
   WorkerLambda --> DDB
   WorkerLambda --> DataS3
   WorkerLambda --> Core["@civic/core (Deterministic Rules)"]
-  WorkerLambda --> Bedrock["Amazon Bedrock (Global Profiles + Guardrail)"]
+  WorkerLambda --> Bedrock["Amazon Bedrock (global profiles)"]
   ApiLambda --> Bedrock
   CW["CloudWatch Alarms + AWS Budget"] --> SNS["SNS Email Alerts"]
 ```
@@ -32,7 +32,7 @@ flowchart LR
 | **Worker** | `Worker` Lambda (Node 22, 900 s timeout, 1 retry max) | Runs policy ingestion/reading, multi-round test runs, fix/amendment proposals, and report summary generation. |
 | **Rules Engine** | `packages/core` (`@civic/core`, pure TypeScript) | Deterministic eligibility evaluation (`runJourney`), issue grouping (`groupIssues`), version comparison (`compareVersions`), coverage (`measureCoverage`), DOSM weighting, and CSV parsing. Zero AI and zero I/O. |
 | **AI Layer** | Amazon Bedrock (`ap-southeast-5`) via global inference profiles | Sonnet 4.6 (reading, reasoning, fixes, reports), Haiku 4.5 (PDF vision fallback, boilerplate filter, unclear judgement, Ask AI Q&A), Nova 2 Lite (citizen simulation). |
-| **Readiness Stack** | `infra/readiness.yaml` (manual deploy) | USD 20 monthly AWS Budget (credits excluded, 50%/75%/100% actual email alerts), SNS email topic, and 6 CloudWatch error alarms across both `civic-zero` and `civic-zero-dev`. |
+| **Alerts** | `infra/readiness.yaml` and `infra/budget.json` (created by hand) | SNS email topic and 6 CloudWatch error alarms across both stacks, plus a USD 20 monthly AWS Budget (credits excluded, emails at 50%, 75% and 100% actual). |
 
 ## How one request flows
 
@@ -57,7 +57,7 @@ Example: starting a policy test run (`POST /api/projects/:id/runs`) in AWS:
 ## Security and cost controls
 
 - **Tenant isolation & web security:** Owner identity always comes from verified JWT `sub`, never client parameters. Strict CORS allowlist (`WEB_ORIGIN` / `ALLOWED_ORIGINS`), CSRF origin checks on writes, safe React plain-text rendering (no raw HTML injection), and short-lived Cognito tokens.
-- **Upload & input guards:** Hosted uploads are capped at 4 MB; local parser caps enforce 10 MB (PDF/DOCX) and 5 MB (text/Markdown), real magic-byte signatures, `.docx` uncompressed size checks against zip bombs before opening, a 300,000-character extracted-text cap before any AI call, and strict length limits on Ask AI (500 chars) and Clarify answers (1,000 chars).
+- **Upload & input guards:** Uploads are capped at 4 MB, with real magic-byte signatures, `.docx` uncompressed size checks against zip bombs before opening, a 300,000-character extracted-text cap before any AI call, and strict length limits on Ask AI (500 chars) and Clarify answers (1,000 chars).
 - **AI safeguards:** Existing Bedrock guardrail `civic-zero-dev-ai-guardrail` (ID `dyrceqp95huc`, version `1`, `ap-southeast-5`, Standard tier + APAC cross-Region profile) is wired via SAM template parameters `AiGuardrailId` and `AiGuardrailVersion` on `security/ai-hardening` (not yet deployed to `civic-zero-dev` or `civic-zero`). Every AI-assisted screen displays the standard AI disclaimer notice.
 - **Spend limits & throttling:** Every Bedrock call atomically reserves estimated microdollars in DynamoDB against three simultaneous caps — global (prod $10, dev $8), per-user (prod $2, dev $5), and per-run ($1) — rejecting calls with HTTP `429` before invocation if any cap would be exceeded. API Gateway throttles at 25 req/s (burst 50), with optional regional WAF (`EnableWaf=true`, 600 req/5 min per IP).
-- **Observability & credentials:** `infra/readiness.yaml` adds a USD 20 monthly AWS Budget (credits excluded; alerts at 50%/75%/100% actual) and 6 CloudWatch alarms (`>= 1` Lambda error or API Gateway 5XX in 5 minutes across prod and dev). All 6 CloudWatch log groups (CodeBuild + Lambda) use 7-day retention ([readiness-setup.md](deployment/readiness-setup.md)). Deployments use temporary least-privilege IAM roles via CodeBuild (no static keys), scheduled for removal on **18 January 2027**.
+- **Observability & credentials:** A USD 20 monthly AWS Budget (credits excluded; alerts at 50%/75%/100% actual) and 6 CloudWatch alarms (`>= 1` Lambda error or API Gateway 5XX in 5 minutes across prod and dev). Log retention is not set yet; the steps for 7 days are in [readiness-setup.md](deployment/readiness-setup.md). Deployments use temporary least-privilege IAM roles via CodeBuild (no static keys), scheduled for removal on **18 January 2027**.

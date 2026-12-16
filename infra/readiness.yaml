@@ -1,10 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Civic Zero operational readiness stack: monthly USD 20 spend budget (credits excluded),
-  SNS email alert topic, and CloudWatch error alarms for both production (civic-zero) and
-  development (civic-zero-dev) stacks. Deploy once manually by an operator with account access.
-  Does not create a Bedrock guardrail: both stacks reference the existing guardrail
-  (civic-zero-dev-ai-guardrail) via infra/template.yaml parameters.
+  Civic Zero email alerts: an SNS topic and CloudWatch error alarms for the production (civic-zero) and development
+  (civic-zero-dev) stacks. A person with account access deploys it once. The monthly budget is separate
+  (infra/budget.json), because CloudFormation in ap-southeast-5 does not support AWS::Budgets::Budget.
 
 Parameters:
   AlertEmail:
@@ -12,12 +10,6 @@ Parameters:
     AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
     ConstraintDescription: Enter a valid email address for budget and alarm notifications.
     Description: Email address to receive AWS Budget alerts and CloudWatch alarm notifications.
-
-  MonthlyBudgetUsd:
-    Type: Number
-    Default: 20
-    MinValue: 1
-    Description: Monthly cost budget limit in USD (credits excluded).
 
   ProdApiFunctionName:
     Type: String
@@ -68,54 +60,6 @@ Resources:
       TopicArn: !Ref AlertTopic
       Protocol: email
       Endpoint: !Ref AlertEmail
-
-  MonthlySpendBudget:
-    Type: AWS::Budgets::Budget
-    Properties:
-      Budget:
-        BudgetName: !Sub '${AWS::StackName}-monthly-spend'
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit:
-          Amount: !Ref MonthlyBudgetUsd
-          Unit: USD
-        CostTypes:
-          IncludeCredit: false
-          IncludeDiscount: true
-          IncludeOtherSubscription: true
-          IncludeRecurring: true
-          IncludeRefund: true
-          IncludeSubscription: true
-          IncludeSupport: true
-          IncludeTax: true
-          IncludeUpfront: true
-          UseAmortized: false
-          UseBlended: false
-      NotificationsWithSubscribers:
-        - Notification:
-            ComparisonOperator: GREATER_THAN
-            NotificationType: ACTUAL
-            Threshold: 50
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: EMAIL
-              Address: !Ref AlertEmail
-        - Notification:
-            ComparisonOperator: GREATER_THAN
-            NotificationType: ACTUAL
-            Threshold: 75
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: EMAIL
-              Address: !Ref AlertEmail
-        - Notification:
-            ComparisonOperator: GREATER_THAN
-            NotificationType: ACTUAL
-            Threshold: 100
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: EMAIL
-              Address: !Ref AlertEmail
 
   ProdApiLambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -245,6 +189,3 @@ Outputs:
   AlertTopicArn:
     Description: ARN of the SNS topic receiving CloudWatch alarm notifications.
     Value: !Ref AlertTopic
-  MonthlyBudgetName:
-    Description: Name of the monthly AWS Budget.
-    Value: !Sub '${AWS::StackName}-monthly-spend'
