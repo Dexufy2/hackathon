@@ -338,4 +338,11 @@ describe('RefineScreen', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Replaying 7 test citizens on version 2');
     expect(screen.getByText('82%')).toBeInTheDocument();
   });
+
+  it('shows the AI notice once on the Refine screen', () => {
+    renderRefine();
+    expect(
+      screen.getAllByText('Answers are written by AI and may be wrong. Check the clause in the original policy.'),
+    ).toHaveLength(1);
+  });
 });

@@ -197,6 +197,14 @@ describe('batch Refine', { timeout: 20000 }, () => {
     openStep('refine', <RefineRoute />);
     expect(screen.getByRole('heading', { level: 2, name: 'No amendments proposed yet' })).toBeInTheDocument();
   });
+
+  it('shows the AI notice once on the proposed amendments review screen', () => {
+    shell.saved = projectWith({ amendmentDraft: DRAFT });
+    openStep('refine', <RefineRoute />);
+    expect(
+      screen.getAllByText('Answers are written by AI and may be wrong. Check the clause in the original policy.'),
+    ).toHaveLength(1);
+  });
 });
 
 describe('batchFacts', () => {

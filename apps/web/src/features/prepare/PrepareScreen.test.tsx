@@ -467,4 +467,12 @@ describe('PrepareScreen: confirmation footer and reading states', () => {
     }
     expect(onFile).toHaveBeenCalledTimes(supported.length);
   });
+
+  it('shows the AI notice once when a policy reading is displayed, and not on the empty upload pane', () => {
+    const notice = 'Answers are written by AI and may be wrong. Check the clause in the original policy.';
+    const { rerender } = render(<PrepareScreen {...props()} />);
+    expect(screen.getAllByText(notice)).toHaveLength(1);
+    rerender(<PrepareScreen {...props({ version: null })} />);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
 });

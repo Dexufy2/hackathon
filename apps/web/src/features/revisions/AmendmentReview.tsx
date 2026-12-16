@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react';
 import type { AmendmentDraft, Clause, Issue } from '@civic/core';
 import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBar/ActionBar';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { Banner } from '@components/Banner/Banner';
 import { Button } from '@components/ui/button';
 import type { ApproveInput } from '@domain/revisions';
@@ -53,6 +54,7 @@ export function AmendmentReview(props: AmendmentReviewProps) {
       <header className="grid gap-1.5">
         <h2 id={headingId} className="text-section text-ink tabular-nums">{reviewWords.versionLine(draft.baseVersion, next)}</h2>
         <p className="text-body font-semibold text-ink tabular-nums">{reviewWords.summary(draft.amendments.length, addressed.size)}</p>
+        <AiNotice />
       </header>
 
       {draft.unaddressedIssueIds.length > 0 && <Banner tone="info" title={reviewWords.unaddressed(draft.unaddressedIssueIds)} />}

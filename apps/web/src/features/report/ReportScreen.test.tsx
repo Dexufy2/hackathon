@@ -243,4 +243,11 @@ describe('ReportScreen', () => {
     const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(titles).toEqual(NINE.map((section, index) => `${index + 1} ${section.title}`));
   });
+
+  it('shows the AI notice once when the report is displayed', () => {
+    render(<ReportScreen report={WRITTEN} projectName="SKAS 2026" versionNumber={2} />);
+    expect(
+      screen.getAllByText('Answers are written by AI and may be wrong. Check the clause in the original policy.'),
+    ).toHaveLength(1);
+  });
 });

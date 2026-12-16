@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ClauseId, PolicyVersion } from '@civic/core';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { Banner } from '@components/Banner/Banner';
 import { FileDropzone } from '@components/FileDropzone/FileDropzone';
 import { isAccepted } from '@components/FileDropzone/fileAccept';
@@ -97,6 +98,7 @@ export function PrepareScreen(props: PrepareScreenProps) {
       <Notices {...props} uploadError={refusal} />
       {version ? (
         <>
+          <AiNotice />
           {readingStage && <StageLoader {...readingStage} variant="inline" />}
           <div
             className={cn(
