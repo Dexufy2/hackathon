@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Journey, type JourneyStep } from '@civic/core';
+import { aiNoticeWords } from '@constants/copy';
 import { CitizenCard } from './CitizenCard';
 
 // Version 1 of the Appendix A fixture lets people acknowledge in the app only, so H2 (Bob, no app) is blocked at clause 10.
@@ -133,5 +134,13 @@ describe('CitizenCard', () => {
     expect(screen.getByText('Nearest counter is 45 km away')).toBeInTheDocument();
     expect(screen.getByText('Unclear clause note')).toBeInTheDocument();
     expect(screen.getByText('Clause 10 does not specify offline verification.')).toBeInTheDocument();
+    expect(screen.getByText(aiNoticeWords.simulation)).toBeInTheDocument();
+  });
+
+  it('shows no AI notice for a citizen the AI did not simulate', () => {
+    const citizen: Citizen = { ...household('H2'), origin: 'stratified', story: 'Built by the code.' };
+    render(<CitizenCard citizen={citizen} journey={runJourney(v1, 1, citizen)} />);
+    expect(screen.getByText('Built by the code.')).toBeInTheDocument();
+    expect(screen.queryByText(aiNoticeWords.simulation)).not.toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ import {
   type AiCallResponse as AiCall, type Citizen, type Issue, type Journey, type OutcomeBreakdown, type PopulationImpact, type RunResponse as Run,
 } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
+import { aiNoticeWords } from '@constants/copy';
 import { TestRunScreen, type TestRunScreenProps } from './TestRunScreen';
 
 // The Test screen on its own: the simulation-in-progress panel and the completed overview with its five tabs. The
@@ -260,6 +261,21 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(screen.getByRole('tab', { name: 'Population impact' })).toHaveFocus();
     await userEvent.keyboard('{End}');
     expect(screen.getByRole('tab', { name: 'Run details' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('says in the drawer that a simulated story is written by AI and may be wrong, and not for other citizens', async () => {
+    const people = citizens();
+    const run = runOf(people);
+    const simulation = { practicalBarriers: ['No phone signal at home'], clauseIds: [], flag: 'procedural_barrier' as const };
+    const [first, ...others] = run.journeys;
+    renderScreen({ run: { ...run, journeys: [{ ...first!, simulation }, ...others] } });
+    await userEvent.click(screen.getByRole('tab', { name: /Citizen journeys/ }));
+    const nameOf = (id: string) => people.find((citizen) => citizen.id === id)!.name;
+    await userEvent.click(screen.getByRole('button', { name: `View ${nameOf(first!.citizenId)}` }));
+    expect(within(screen.getByRole('dialog')).getByText(aiNoticeWords.simulation)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: `View ${nameOf(others[0]!.citizenId)}` }));
+    expect(within(screen.getByRole('dialog')).queryByText(aiNoticeWords.simulation)).not.toBeInTheDocument();
   });
 
   it('lists synthetic citizens with search and filters, and opens one in a side drawer with its related issue', async () => {
