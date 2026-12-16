@@ -65,7 +65,7 @@ Merging a reviewed PR into `development` or `main` runs `CI`, then automatically
   gh workflow run deploy.yml --ref main -f waf=false
   ```
 - **Manual local SSO fallback:** Build and package (`npm ci && npm run build && npm run smoke:prod && bash scripts/packageLambda.sh`), run `sam build -t infra/template.yaml`, deploy with `--profile civic-zero-sandbox-193`, then sync `apps/web/dist/` to `FrontendBucket` and invalidate CloudFront. Full commands are in [AWS deployment](docs/deployment/aws-deployment.md).
-- **Bedrock guardrail (not in use):** A guardrail (`civic-zero-dev-ai-guardrail`) exists in the AWS account, but the app does not call it. See [Readiness setup](docs/deployment/readiness-setup.md) for the manual budget, SNS, alarm, and 7-day log retention setup.
+- **Bedrock guardrail (on every AI call):** Every Bedrock call passes the guardrail `civic-zero-dev-ai-guardrail` (`dyrceqp95huc`, version 1), which both deploy workflows set through `AiGuardrailId` and `AiGuardrailVersion`. As input it checks only what the officer types (the "Ask about this issue" question and Clarify answers), so policy wording is not blocked as an attack. A blocked request shows a plain message and is not retried. See [Readiness setup](docs/deployment/readiness-setup.md) for the guardrail, the manual budget, SNS, alarm, and 7-day log retention setup.
 - **Temporary deploy credentials:** All deployment credentials are temporary IAM roles (no static AWS keys) and will be removed after the event on **18 January 2027** (30 days after the finale). Two old unused roles (`civic-zero-codebuild-deployer` and `civic-zero-dev-codebuild-deployer`) are also to be removed manually by an operator with account access.
 
 ## Roll back

@@ -92,6 +92,7 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=8 UserBudgetUsd=5 \
               ExtraAllowedOrigin=https://civic-zero-dev.vercel.app \
+              AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1 \
             --no-confirm-changeset --no-fail-on-empty-changeset
       - name: Publish SPA and verify public routes
         if: steps.guard.outputs.should_deploy == 'true'
