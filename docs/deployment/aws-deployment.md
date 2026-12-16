@@ -15,7 +15,7 @@ The release targets are isolated SAM stacks in Malaysia (`ap-southeast-5`): `civ
 
 ## Local development and verification
 
-Use current Node 22 LTS. `npm ci && npm run dev` starts Vite and Hono on loopback. Local AI work uses the `civic-zero` SSO profile, selectable with `AWS_PROFILE`. The server uses the SDK credential chain on Lambda, when workload credentials are present, or in production without an explicit profile. `AWS_CREDENTIAL_SOURCE=default|profile` overrides selection. See the configuration example for origin, port, and bind settings. [Environment example](../../.env.example)
+Use current Node 22 LTS. `npm ci && npm run dev` starts Vite and Hono on loopback. Local AI work uses the `civic-zero-sandbox-193` SSO profile, selectable with `AWS_PROFILE`. The server uses the SDK credential chain on Lambda, when workload credentials are present, or in production without an explicit profile. `AWS_CREDENTIAL_SOURCE=default|profile` overrides selection. See the configuration example for origin, port, and bind settings. [Environment example](../../.env.example)
 
 For a single-process preview run `npm run build`, then `WEB_ORIGIN=http://127.0.0.1:8787 CIVIC_SERVE_WEB=true npm start` and open that origin. Use a web build with `VITE_API_URL` unset for same-origin requests. Setting `NODE_ENV=production` requires Cognito configuration. Local auth requires a development process bound to loopback.
 
@@ -67,13 +67,13 @@ The compiled smoke starts plain Node from a temporary directory, verifies offlin
 | Environment | Branch | Stack name | SAM S3 prefix | Budget defaults | Concurrency group | Workflow / CodeBuild runner |
 | --- | --- | --- | --- | --- | --- | --- |
 | Production | `main` | `civic-zero` | `civic-zero` | `GlobalBudgetUsd=10`, `UserBudgetUsd=2` | `civic-zero-production` | `Deploy Civic Zero` / `civic-zero-deploy` |
-| Development | `development` | `civic-zero-dev` | `civic-zero-dev` | `GlobalBudgetUsd=2`, `UserBudgetUsd=1` | `civic-zero-development` | `Deploy Civic Zero Development` / `civic-zero-dev-deploy` |
+| Development | `development` | `civic-zero-dev` | `civic-zero-dev` | `GlobalBudgetUsd=8`, `UserBudgetUsd=5` | `civic-zero-development` | `Deploy Civic Zero Development` / `civic-zero-dev-deploy` |
 
 ### Automatic release on `main` (production) and `development` (dev)
 
 Merging a reviewed PR into `main` or `development` triggers `CI`. When `CI` completes with `conclusion == 'success'` for a `push` event:
 - On `main`, `Deploy Civic Zero` runs automatically on the ephemeral `codebuild-civic-zero-deploy-*` runner (`civic-zero`, `EnableWaf=false GlobalBudgetUsd=10 UserBudgetUsd=2`).
-- On `development`, `Deploy Civic Zero Development` runs automatically on the ephemeral `codebuild-civic-zero-dev-deploy-*` runner (`civic-zero-dev`, `EnableWaf=false GlobalBudgetUsd=2 UserBudgetUsd=1`). Note that GitHub evaluates `on: workflow_run` definitions from the default branch (`main`) while `ci.yml` runs from the pushed branch (`development`), so `deploy-dev.yml` must remain present on `main` and `ci.yml` must include `development` on `development`.
+- On `development`, `Deploy Civic Zero Development` runs automatically on the ephemeral `codebuild-civic-zero-dev-deploy-*` runner (`civic-zero-dev`, `EnableWaf=false GlobalBudgetUsd=8 UserBudgetUsd=5`). Note that GitHub evaluates `on: workflow_run` definitions from the default branch (`main`) while `ci.yml` runs from the pushed branch (`development`), so `deploy-dev.yml` must remain present on `main` and `ci.yml` must include `development` on `development`.
 
 Both workflows run with `permissions: { contents: read }`, check out the exact validated `head_sha`, verify the target branch has not advanced past that commit (skipping stale commits safely), build and smoke-test both Lambda packages offline, run `sam deploy`, rebuild and sync the SPA to `FrontendBucket`, invalidate CloudFront, and run live public HTTPS smoke checks.
 
@@ -86,10 +86,10 @@ gh workflow run deploy-dev.yml --ref development -f waf=false
 
 ### Manual local SSO release fallback
 
-If automated runners are unavailable or paused, deploy directly from a clean branch checkout using the `civic-zero` AWS SSO profile. For production (`main`), use `--stack-name civic-zero --s3-prefix civic-zero` with `GlobalBudgetUsd=10 UserBudgetUsd=2`; for development (`development`), use `--stack-name civic-zero-dev --s3-prefix civic-zero-dev` with `GlobalBudgetUsd=2 UserBudgetUsd=1`:
+If automated runners are unavailable or paused, deploy directly from a clean branch checkout using the `civic-zero-sandbox-193` AWS SSO profile. For production (`main`), use `--stack-name civic-zero --s3-prefix civic-zero` with `GlobalBudgetUsd=10 UserBudgetUsd=2`; for development (`development`), use `--stack-name civic-zero-dev --s3-prefix civic-zero-dev` with `GlobalBudgetUsd=8 UserBudgetUsd=5`:
 
 ```sh
-aws sts get-caller-identity --profile civic-zero
+aws sts get-caller-identity --profile civic-zero-sandbox-193
 npm ci && npm run build && npm run smoke:prod
 bash scripts/packageLambda.sh
 SAM_CLI_TELEMETRY=0 sam validate --lint --region ap-southeast-5 -t infra/template.yaml
@@ -97,17 +97,18 @@ SAM_CLI_TELEMETRY=0 sam build -t infra/template.yaml
 node scripts/smokeLambda.mjs
 
 # Production (main):
-SAM_CLI_TELEMETRY=0 sam deploy --profile civic-zero --region ap-southeast-5 \
-  --stack-name civic-zero --s3-bucket civic-zero-sam-deploy-717056864071-ap-southeast-5 \
+SAM_CLI_TELEMETRY=0 sam deploy --profile civic-zero-sandbox-193 --region ap-southeast-5 \
+  --stack-name civic-zero --s3-bucket civic-zero-sam-deploy-086848359830-ap-southeast-5 \
   --s3-prefix civic-zero --capabilities CAPABILITY_IAM \
   --parameter-overrides EnableWaf=false GlobalBudgetUsd=10 UserBudgetUsd=2 \
   --no-confirm-changeset --no-fail-on-empty-changeset
 
 # Development (development):
-SAM_CLI_TELEMETRY=0 sam deploy --profile civic-zero --region ap-southeast-5 \
-  --stack-name civic-zero-dev --s3-bucket civic-zero-sam-deploy-717056864071-ap-southeast-5 \
+SAM_CLI_TELEMETRY=0 sam deploy --profile civic-zero-sandbox-193 --region ap-southeast-5 \
+  --stack-name civic-zero-dev --s3-bucket civic-zero-sam-deploy-086848359830-ap-southeast-5 \
   --s3-prefix civic-zero-dev --capabilities CAPABILITY_IAM \
-  --parameter-overrides EnableWaf=false GlobalBudgetUsd=2 UserBudgetUsd=1 \
+  --parameter-overrides EnableWaf=false GlobalBudgetUsd=8 UserBudgetUsd=5 \
+    ExtraAllowedOrigin=https://civic-zero-dev.vercel.app \
   --no-confirm-changeset --no-fail-on-empty-changeset
 ```
 
