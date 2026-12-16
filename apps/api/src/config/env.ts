@@ -110,11 +110,11 @@ export const config = {
   // The app-wide AI budget: no Bedrock call starts once the estimated spend in spend.json reaches it.
   spendLimitUsd: readPositiveNumber('CIVIC_SPEND_LIMIT_USD', 10),
   aiConcurrency: 3,
-  // Bedrock guardrail, passed on every Converse call (bedrockService). The stack sets the id and version; with no id,
-  // or CIVIC_GUARDRAIL=off, calls go without it (local development, or a deploy staged before the guardrail exists).
+  // Bedrock guardrail, passed on every Converse call (bedrockService). The stack sets the id and version; with no id
+  // (local runs and tests, or a stack deployed with an empty AiGuardrailId), calls go without it.
   guardrail: {
     id: guardrailId,
     version: readEnv('CIVIC_GUARDRAIL_VERSION', '1'),
-    enabled: Boolean(guardrailId) && readEnv('CIVIC_GUARDRAIL', 'on') === 'on',
+    enabled: Boolean(guardrailId),
   },
 } as const;

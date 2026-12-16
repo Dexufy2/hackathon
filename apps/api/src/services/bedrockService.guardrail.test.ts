@@ -7,13 +7,12 @@ import { answerAboutIssue } from './ai/issueExplainer.js';
 import { applyAnswers, readClauses } from './ai/policyReader.js';
 import { callForJson, setSendForTests } from './bedrockService.js';
 
-// The guardrail is on for this whole file: its id and version are set before config loads, and so are the spend limit
-// and an "on" switch, so a repo .env can't change them. Every Bedrock call is a fake through setSendForTests: no AWS cost.
+// The guardrail is on for this whole file: its id and version are set before config loads, and so is the spend limit,
+// so a repo .env can't change them. Every Bedrock call is a fake through setSendForTests: no AWS cost.
 const GUARDRAIL_ID = vi.hoisted(() => {
   const id = 'abcdefghijkl';
   vi.stubEnv('CIVIC_GUARDRAIL_ID', id);
   vi.stubEnv('CIVIC_GUARDRAIL_VERSION', '1');
-  vi.stubEnv('CIVIC_GUARDRAIL', 'on');
   vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
   return id;
 });
@@ -98,6 +97,19 @@ describe('callForJson with the guardrail on', () => {
     for (const [input] of send.mock.calls as [ConverseCommandInput][]) expect(input.guardrailConfig).toEqual(GUARDRAIL_CONFIG);
   });
 
+  it('keeps guardrailConfig and the guarded officer words on the retry without cache points', async () => {
+    const cacheError = Object.assign(new Error('The model does not support prompt caching (cachePoint).'), { name: 'ValidationException' });
+    const send = vi.fn().mockRejectedValueOnce(cacheError).mockResolvedValueOnce(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    const result = await callForJson({ ...request, tier: 'reasoning', cacheSystem: true, cachedContext: 'Policy: SKAS', prompt: ['Question: ', { officer: 'Who is covered?' }] });
+    expect(result).toMatchObject({ ok: true });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(sent(send, 0))).toContain('cachePoint');
+    expect(JSON.stringify(sent(send, 1))).not.toContain('cachePoint');
+    expect(sent(send, 1).guardrailConfig).toEqual(GUARDRAIL_CONFIG);
+    expect(guardedTexts(sent(send, 1))).toEqual(['Who is covered?']);
+  });
+
   it('checks only a fixed line naming the request when the prompt holds no officer words, so app and policy text are never checked as input', async () => {
     const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hello' }));
     setSendForTests(send);
@@ -158,12 +170,12 @@ describe('callForJson with the guardrail on', () => {
     expect(sent(send, 1).modelId).toBe(config.models.fast);
   });
 
-  it('logs which filters blocked a request, never the text they matched', async () => {
+  it('logs the request, tier, model and the filters that blocked it with their confidence, never the text they matched', async () => {
     setSendForTests(vi.fn().mockResolvedValue(blockedReply()));
     await callForJson(request);
     expect(warned).toHaveBeenCalledTimes(1);
     const line = String(warned.mock.calls[0]?.[0]);
-    expect(line).toBe('[civic-zero] The guardrail blocked the greeting request (input PROMPT_ATTACK, input PROFANITY).');
+    expect(line).toBe(`[civic-zero] The guardrail blocked the greeting request (fast, ${config.models.fast}): input PROMPT_ATTACK HIGH, input PROFANITY.`);
     expect(line).not.toMatch(/rudeword|4111|CREDIT_DEBIT|VIOLENCE/);
   });
 

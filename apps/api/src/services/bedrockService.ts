@@ -478,7 +478,8 @@ function judgeReply<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): O
   }
 }
 
-/** Names the guardrail filters that blocked a request, from its trace: filter types and policy names, never the matched text. */
+/** Names the guardrail filters that blocked a request, from its trace: where each was found (input or output), its type
+ * or policy name and, for a content filter, its confidence; never the matched text. */
 function blockedFilters(response: ConverseCommandOutput): string {
   const trace = response.trace?.guardrail;
   const checks: [string, GuardrailAssessment][] = [
@@ -486,7 +487,7 @@ function blockedFilters(response: ConverseCommandOutput): string {
     ...Object.values(trace?.outputAssessments ?? {}).flat().map((check): [string, GuardrailAssessment] => ['output', check]),
   ];
   const names = checks.flatMap(([source, check]) => {
-    const findings: { action?: string; type?: string; name?: string }[] = [
+    const findings: { action?: string; type?: string; name?: string; confidence?: string }[] = [
       ...(check.contentPolicy?.filters ?? []),
       ...(check.topicPolicy?.topics ?? []),
       ...(check.wordPolicy?.customWords ?? []).map(({ action }) => ({ action, type: 'CUSTOM_WORDS' })),
@@ -495,7 +496,9 @@ function blockedFilters(response: ConverseCommandOutput): string {
       ...(check.sensitiveInformationPolicy?.regexes ?? []).map(({ action, name }) => ({ action, name })),
       ...(check.contextualGroundingPolicy?.filters ?? []),
     ];
-    return findings.filter((finding) => finding.action === 'BLOCKED').map((finding) => `${source} ${finding.name ?? finding.type ?? 'unknown'}`);
+    return findings
+      .filter((finding) => finding.action === 'BLOCKED')
+      .map((finding) => [source, finding.name ?? finding.type ?? 'unknown', finding.confidence].filter(Boolean).join(' '));
   });
   return names.length > 0 ? [...new Set(names)].join(', ') : 'no trace';
 }
@@ -509,7 +512,7 @@ async function askOnce<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, dea
   const attempt = sent.data;
   if (attempt.response.stopReason === 'max_tokens') return { attempt, verdict: fail(CUT_OFF, 'max_tokens') };
   if (attempt.response.stopReason === 'guardrail_intervened' && toolInputOf(attempt.response) === undefined) {
-    console.warn(`[civic-zero] The guardrail blocked the ${req.purpose} request (${blockedFilters(attempt.response)}).`);
+    console.warn(`[civic-zero] The guardrail blocked the ${req.purpose} request (${req.tier}, ${route.modelId}): ${blockedFilters(attempt.response)}.`);
     return { attempt, verdict: fail(BLOCKED, 'blocked') };
   }
   return { attempt, ...judgeReply(attempt.response, req.schema) };

@@ -76,10 +76,9 @@ describe('config.aiTimeoutMs', () => {
 
 describe('config.guardrail', () => {
   /** Imports a fresh config with the guardrail variables set to the given texts (blank means not set). */
-  async function guardrailFor(id: string, version = '', toggle = ''): Promise<{ id: string; version: string; enabled: boolean }> {
+  async function guardrailFor(id: string, version = ''): Promise<{ id: string; version: string; enabled: boolean }> {
     vi.stubEnv('CIVIC_GUARDRAIL_ID', id);
     vi.stubEnv('CIVIC_GUARDRAIL_VERSION', version);
-    vi.stubEnv('CIVIC_GUARDRAIL', toggle);
     vi.resetModules();
     return (await import('./env.js')).config.guardrail;
   }
@@ -91,9 +90,5 @@ describe('config.guardrail', () => {
   it('is on with an id, at version 1 unless a version is set', async () => {
     expect(await guardrailFor('dyrceqp95huc')).toEqual({ id: 'dyrceqp95huc', version: '1', enabled: true });
     expect(await guardrailFor('dyrceqp95huc', '2')).toEqual({ id: 'dyrceqp95huc', version: '2', enabled: true });
-  });
-
-  it('is off when CIVIC_GUARDRAIL is off, even with an id', async () => {
-    expect((await guardrailFor('dyrceqp95huc', '1', 'off')).enabled).toBe(false);
   });
 });
