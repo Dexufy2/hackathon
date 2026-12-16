@@ -2,7 +2,7 @@
 
 Civic Zero is a live web application on AWS (Malaysia, `ap-southeast-5`) where a Malaysian policy officer uploads a draft aid policy (PDF, Word, text, or Markdown), reviews how the AI read each clause, and tests it against synthetic citizens grounded in official DOSM public data or their own private CSV list. Officers investigate who gets blocked and why, revise policy clauses and replay the same citizens to catch fixes and side effects, and export an A4 impact report.
 
-The AI (Amazon Bedrock) reads the PDF, proposes edge cases, explains issues, suggests alternative wording, and writes the report summary. It never decides an outcome: every outcome comes from the deterministic rules engine in `@civic/core`, so replaying the same citizens makes no AI calls and gives repeatable results. Only the clauses an officer edits are read again by the AI.
+The AI (Amazon Bedrock) reads the PDF, proposes edge cases, explains issues, suggests alternative wording, and writes the report summary. The deterministic rules engine in `@civic/core` decides who is covered and who can claim. The AI citizen simulation can only make a result stricter: it can mark a citizen who passed every check as Blocked or Unclear, and only when it names the clause and the reason. It can never make anyone eligible. Population estimates and version retests use the rules engine alone, so replaying the same citizens makes no AI calls and gives repeatable results. Only the clauses an officer edits are read again by the AI.
 
 - **Production:** https://d1rivuayqi1a5o.cloudfront.net (`main` → stack `civic-zero`)
 - **Development:** https://d26n52rcciw7gb.cloudfront.net (`development` → stack `civic-zero-dev`)
