@@ -1,255 +1,170 @@
 # Design: guardrail on every model call
 
-> **Draft by DPJX for Ethan to review.** Ethan owns the build. Decisions D1 to D3 below are his to make. Date: 16 December 2026, branch `development-vercel` at `347d297`.
->
-> Line numbers come from the files at that commit. The files in `apps/api/src/services/ai/` and `pdfService.ts` are changing today: their system prompts are moving into `apps/api/src/services/ai/prompts.ts` (task O3). So for those files this spec names **functions**, not lines.
+> **Status: Implemented and synced to codebase (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81`); WA-10 infrastructure hardening landed in `828828d` and `8f0f9c2` (PR #43); WA-10 API hardening landed in `269df69` and `c16c5a3` (`rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost counting, fail-closed AWS Lambda env). Production runs `bf499b3` until the next release to `main`.
 
 ## Overview
 
-Every AI request in Civic Zero goes through `callForJson` in `apps/api/src/services/bedrockService.ts`. Every Converse request is built in one function, `buildInput` (lines 155-192). The plan has four parts:
+Every AI Converse request in Civic Zero goes through `callForJson` in `apps/api/src/services/bedrockService.ts`, and every Converse payload is built in `buildInput`. Standalone `ApplyGuardrail` checks run through `screenWithGuardrail` in `apps/api/src/services/guardrailService.ts`. The implementation has four parts:
 
-1. **`buildInput` adds `guardrailConfig` to every request.** This covers every tier, the main model and the backup model, the first try and every retry, because all of them call `buildInput`.
-2. **Officer text goes in a `guardContent` block.** A new optional field, `JsonRequest.officerText`, carries it, so that the guardrail checks the officer's words on their own.
-3. **A blocked reply becomes a new error kind, `blocked`.** It has a plain message, and the request is not retried and does not switch to the backup.
-4. **Template, workflows and config turn it on.** They pass the ID and version to both stacks and allow `bedrock:ApplyGuardrail`.
+1. **`buildInput` attaches `guardrailConfig` to every Converse request.** This covers every tier, main and backup models, the initial attempt, and every retry (malformed-answer and cache-fallback retries), because all paths call `buildInput`.
+2. **Officer text goes in `guardContent` blocks via typed `Prompt` parts.** Callers pass `Prompt` (`string | readonly (string | OfficerText)[]`) so `promptBlocks` places only officer-typed strings in `guardContent` blocks while keeping surrounding app and policy text intact.
+3. **Standalone `ApplyGuardrail` screens uploads and free-text tool outputs.** `documentService.ts` pre-scans extracted policy uploads (`source: 'INPUT'`, blocking on `PROMPT_ATTACK`); `issueExplainer.ts` and `reportWriter.ts` screen generated free text (`source: 'OUTPUT'`, blocking on high-confidence content-filter matches).
+4. **Template, workflows, and config enforce Guardrail v2 fail-closed.** `infra/template.yaml` requires `AiGuardrailId` (default `dyrceqp95huc`), defaults `AiGuardrailVersion` to `'2'`, grants `bedrock:ApplyGuardrail`, and `requireGuardrail` in `env.ts` blocks Lambda startup if the ID is missing.
 
-What the guardrail can and cannot see is set by AWS ([AWS page](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html)):
+What Bedrock Converse guardrails check ([AWS Converse guardrails guide](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html)):
 
-| Part of the request | Checked by the guardrail? |
-|---|---|
-| Message text, when the message has no `guardContent` block | Yes, all of it |
-| Message text outside `guardContent`, when a `guardContent` block is present | No (word filters may still check it) |
+| Part of the Converse request | Checked by Converse guardrail? |
+| --- | --- |
+| Message text with no `guardContent` block | Yes, all text |
+| Message text outside `guardContent` when `guardContent` is present | No (managed word filters may still scan it) |
 | Text inside a `guardContent` block | Yes |
-| System prompt (`system`) | No, unless it has its own `guardContent` block |
+| System prompt (`system`) | No, unless given its own `guardContent` block |
 | Tool definitions (`toolConfig`) | No |
-| Tool call arguments the model writes (**all our answers**) | No |
-| Text the model writes outside a tool call | Yes |
-
-So this design adds an **input check**. The output filters see an answer only if the model writes plain text instead of calling the tool.
+| Tool call arguments (`toolUse.input`, used by all app responses) | No (covered by `guardrailService.ts` `OUTPUT` screening on `issueExplainer` and `reportWriter`) |
+| Plain text written outside a tool call | Yes |
 
 ## Architecture
 
 ```text
 feature route or job (features/*)
-  → AI service (services/ai/*.ts, or pdfService.ts)      sets officerText when the officer typed text
-    → callForJson → askWithBackup → askOnce             askOnce checks stopReason 'guardrail_intervened'
-      → sendTimed → sendOnce → buildInput               buildInput adds guardrailConfig and guardContent
-        → Bedrock Converse: guardrail checks the input → model → guardrail checks any text output
+  → documentService.ts → screenWithGuardrail ('INPUT')    screens uploaded policy text for prompt attacks
+  → AI service (services/ai/*.ts, or pdfService.ts)       marks officer-typed segments as { officer: string }
+    → callForJson → askWithBackup → askOnce               askOnce checks stopReason 'guardrail_intervened'
+      → sendTimed → sendOnce → buildInput                 buildInput calls promptBlocks and adds guardrailConfig
+        → Bedrock Converse: guardrail checks input → model → guardrail checks text output
+    → issueExplainer / reportWriter → screenWithGuardrail ('OUTPUT')  screens free-text tool outputs
 ```
 
-**Where the code goes** (each part stays in its layer; no new source files):
+**Implemented files by layer:**
 
 | Layer | File | Change |
-|---|---|---|
-| config | `apps/api/src/config/env.ts` | `config.guardrail` block |
-| service | `apps/api/src/services/bedrockService.ts` | `officerText`, `guardrailConfig`, `guardContent`, the blocked check and log line |
-| service | `services/ai/issueExplainer.ts`, `services/ai/policyReader.ts` | pass `officerText` |
-| shared logic | `apps/api/src/utils/errorParser.ts` | the new kind `blocked` |
-| feature | `issueRoutes.ts`, `policyRoutes.ts`, `revisionRoutes.ts` | `blocked: 422` |
-| infra | `infra/template.yaml`, both deploy workflows | parameters, environment variables, IAM, overrides |
+| --- | --- | --- |
+| Config | `apps/api/src/config/env.ts`, `.env.example` | `config.guardrail` block and fail-closed `requireGuardrail` on AWS Lambda (`40bba57`, `89f1756`, `269df69`) |
+| Service | `apps/api/src/services/bedrockService.ts` | `OfficerText`, `Prompt`, `promptBlocks`, `guardrailConfig`, `guardrailFindings`, `blockedFilters`, `guardrailRequestCost`, `askOnce` block handling (`40bba57`, `89f1756`, `269df69`) |
+| Service | `apps/api/src/services/guardrailService.ts`, `documentService.ts` | Chunked `ApplyGuardrail` screening (`INPUT` prompt-attack pre-scan, `OUTPUT` high-confidence content screening) and spend accounting (`269df69`, `c16c5a3`) |
+| AI services | `services/ai/issueExplainer.ts`, `policyReader.ts`, `reportWriter.ts` | `{ officer }` blocks (`answerAboutIssue`, `applyAnswers`, `rereadClauses`) and `OUTPUT` screening (`40bba57`, `269df69`) |
+| Shared utils | `apps/api/src/utils/errorParser.ts` | Added `'blocked'` to `ErrorKind` and `ThrownKind` exclusion (`40bba57`) |
+| Features | `issueRoutes.ts`, `policyRoutes.ts`, `revisionRoutes.ts` | Added `blocked: 422` in `STATUS_BY_KIND` (`40bba57`) |
+| Infra & CI | `infra/template.yaml`, `.github/workflows/deploy.yml`, `deploy-dev.yml` | Fail-closed `AiGuardrailId`, `AiGuardrailVersion=2`, env vars, `bedrock:ApplyGuardrail` IAM (`fc341c3`, `828828d`, `8f0f9c2`) |
 
-## Components and interfaces
+## Components and interfaces (synced to code)
 
 ### 1. Config: `apps/api/src/config/env.ts`
 
-Add after `aiConcurrency: 3,` (line 111):
+```ts
+export function requireGuardrail(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.AWS_EXECUTION_ENV?.trim() || env.AWS_LAMBDA_RUNTIME_API?.trim())
+    || env.CIVIC_REQUIRE_GUARDRAIL?.trim() === 'true';
+}
+const guardrailId = required('CIVIC_GUARDRAIL_ID', requireGuardrail(process.env));
+```
+
+Local `.env.example` keeps `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION` commented out so local development and offline unit tests stay off by default. On AWS Lambda, `infra/template.yaml` (`828828d`) and `requireGuardrail` (`269df69`) enforce a non-empty ID fail-closed.
+
+### 2. Request types: `OfficerText` and `Prompt` (`bedrockService.ts`)
 
 ```ts
-  // The Bedrock guardrail checked on every model call. No ID (local runs and tests) turns it off.
-  guardrail: {
-    id: readEnv('CIVIC_GUARDRAIL_ID', ''),
-    version: readEnv('CIVIC_GUARDRAIL_VERSION', '1'),
-    enabled: Boolean(readEnv('CIVIC_GUARDRAIL_ID', '')),
-  },
+export interface OfficerText { officer: string }
+export type Prompt = string | readonly (string | OfficerText)[];
 ```
 
-This is a smaller copy of the `guardrail` block on `security/document-gateway` (its `env.ts`). Leave out that branch's `groundChatbot`, `aiRateLimit` and `CIVIC_GUARDRAIL` switch: this spec does not use them. To turn the guardrail off, deploy with an empty `AiGuardrailId`.
+`JsonRequest<T>.prompt` has type `Prompt`. `promptText(prompt)` joins all string and `{ officer }` segments for `estimateReservedInputTokens`, and `guardrailRequestCost` reserves and records USD 0.0004 (400 microdollars) per 1,000-character text unit alongside model token costs.
 
-Also add to `.env.example`, commented out, so local runs stay off unless someone turns the guardrail on:
+### 3. Content block builder: `promptBlocks` and `buildInput` (`bedrockService.ts`)
 
-```text
-# CIVIC_GUARDRAIL_ID=dyrceqp95huc   # turns the Bedrock guardrail on for local runs (needs bedrock:ApplyGuardrail)
-# CIVIC_GUARDRAIL_VERSION=1
-```
+- `promptBlocks(prompt, purpose)` iterates over `Prompt`:
+  - When `config.guardrail.enabled` is false, it concatenates everything into plain `{ text }` blocks.
+  - When enabled, consecutive app strings merge into `{ text }` blocks, while each non-blank `{ officer }` part becomes `{ guardContent: { text: { text: part.officer } } }`.
+  - If no `guardContent` block was emitted, `promptBlocks` appends `{ guardContent: { text: { text: \`Request: ${purpose}.\` } } }`.
+- `buildInput` places `document`, `cachedContext` (+ optional `cachePoint`), and `...promptBlocks(prompt, req.purpose)` into `messages[0].content`, and spreads `guardrailConfig: { guardrailIdentifier: config.guardrail.id, guardrailVersion: config.guardrail.version, trace: 'enabled' }` when enabled.
+- Both cache-fallback retries (`sendOnce`) and malformed-answer retries (`addRetryNote`) preserve `guardrailConfig` and all `{ officer }` spans.
 
-### 2. Request shape: `JsonRequest` (`bedrockService.ts` lines 37-53)
+### 4. Officer text and standalone screening in the callers
 
-```ts
-  // Text the officer typed, such as a chat question. Sent in its own guardContent block so the guardrail checks it alone.
-  officerText?: string;
-```
+| Call | File and function | Tier | Guardrail coverage | Implementation |
+| --- | --- | --- | --- | --- |
+| Policy upload pre-scan | `documentService.ts` `ingestPolicyDocument` → `guardrailService.ts` | None (`ApplyGuardrail`) | Extracted document text (`INPUT`, 18,000-char chunks, 200-char overlap) | Refuses only on `PROMPT_ATTACK`; logs other findings unblocked (`269df69`). |
+| Ask about this issue | `issueExplainer.ts` `buildPrompt` & `answerAboutIssue` | `fast` | `input.question` in `guardContent` + `OUTPUT` scan on `answer` | `{ officer: input.question }` (`40bba57`) + `screenWithGuardrail(..., 'OUTPUT', ...)` (`269df69`, `c16c5a3`). |
+| Apply Clarify answers | `policyReader.ts` `describeAnswer` | `reading` | Each Clarify `question.answer.text` in `guardContent` | `{ officer: question.answer.text }`; `confirm` / `not_sure` stay plain (`40bba57`). |
+| Reread rewritten clauses | `policyReader.ts` `buildRereadPrompt` (`rereadClauses`) | `reading` | Each edited `clause.text` in `guardContent` | Resolved Decision **D2**: `{ officer: clause.text }` (`269df69`). |
+| Impact report | `reportWriter.ts` `writeReport` | `reasoning` | Fixed `Request` line + `OUTPUT` scan on `summary` and `recommendations` | `screenWithGuardrail(..., 'OUTPUT', 'impact report')` (`269df69`, `c16c5a3`). |
+| All other Converse calls | Reading, filter, PDF vision, architect, simulator, reasoner, fix, amendment | All | Fixed `Request: ${purpose}.` `guardContent` | Resolved Decision **D1** (`40bba57`). |
 
-### 3. Building the request: `buildInput` (`bedrockService.ts` lines 155-192)
+### 5. Blocked replies and trace logging (`bedrockService.ts` & `guardrailService.ts`)
 
-- After `content.push({ text: prompt });` (line 180), add:
-  ```ts
-  if (req.officerText) content.push({ guardContent: { text: { text: req.officerText } } });
-  ```
-- In the returned object (lines 182-191), add `...guardrailSettings()`.
-- Add this helper just below `buildInput`:
-  ```ts
-  /** The guardrail part of every Converse request, or nothing when no guardrail ID is configured. */
-  function guardrailSettings(): Pick<ConverseCommandInput, 'guardrailConfig'> {
-    if (!config.guardrail.enabled) return {};
-    return {
-      guardrailConfig: {
-        guardrailIdentifier: config.guardrail.id,
-        guardrailVersion: config.guardrail.version,
-        trace: 'enabled',
-      },
-    };
-  }
-  ```
+- `BLOCKED` (`bedrockService.ts`): `'The AI safety check stopped this request. Keep what you type about the policy and its test results, then try again.'`
+- `askOnce`: checks `attempt.response.stopReason === 'guardrail_intervened' && toolInputOf(attempt.response) === undefined`.
+  - When a PII rule only anonymises text and the model still emits a tool call, `toolInputOf` is defined and the call succeeds normally.
+  - When blocked, `askOnce` logs one warning line via `blockedFilters(attempt.response)` and returns `fail(BLOCKED, 'blocked')`.
+- `guardrailFindings` and `blockedFilters` inspect `trace.guardrail` across content, topic, word, PII, regex, and contextual grounding policies, emitting only deduplicated `source name [confidence]` labels — never matched text.
+- `blocked` is omitted from `OUTAGE_KINDS` and sets no `retryIssue`, so blocked calls never retry and never trigger backup failover.
 
-`sendOnce` (lines 355-381) calls `buildInput` again for the retry without cache points, so that retry keeps the guardrail too. The retry after a malformed answer (`addRetryNote`) changes only `prompt`, not `officerText`.
+### 6. Error kind and HTTP status
 
-**Spend reservation.** On AWS, `sendTimed` reserves spend from `estimateReservedInputTokens` (lines 203-218). That function counts `prompt`, so once officer text leaves `prompt` it is no longer counted. Add `Buffer.byteLength(req.officerText ?? '')` to its sum.
+- `apps/api/src/utils/errorParser.ts`: `'blocked'` is part of `ErrorKind` and excluded from `ThrownKind` (`40bba57`).
+- `blocked: 422` is mapped in `STATUS_BY_KIND` in `issueRoutes.ts`, `policyRoutes.ts`, and `revisionRoutes.ts` (`40bba57`). Confirming a reading (`POST /api/projects/:id/policy/confirm`) runs synchronously in `ApiFunction` and returns HTTP `422` on block. On AWS background jobs (such as `answerJob` in `issueWorkflow.ts`), a block emits `{ type: 'failed', kind: 'blocked', message }` (`89f1756`).
 
-### 4. Officer text in the callers
+### 7. Template and deploy workflows (`fc341c3`, hardened in `828828d` and `8f0f9c2`)
 
-| Call | File and function | Tier | Officer text | What changes |
-|---|---|---|---|---|
-| Ask about this issue | `issueExplainer.ts` `answerAboutIssue`, `buildPrompt` | fast | The question | `buildPrompt` stops adding `The officer's question:\n${input.question}` and ends with "The officer's question is in the next block." `answerAboutIssue` passes `officerText: input.question`. |
-| Apply Clarify answers | `policyReader.ts` `applyAnswers`, `buildApplyPrompt`, `describeAnswer` | reading | Each Clarify answer's typed text | Only the typed answer text goes into `officerText`, one line per answer, for example `A1 (clause C3): "…"`. The question text stays in `prompt`, because the AI wrote it and it can quote policy wording. `describeAnswer` then ends with `Officer's answer: clarify, see A1`. When no answer has typed text (only confirm or not sure), there is no `officerText`, and D1 applies. |
-| Reread rewritten clauses | `policyReader.ts` `rereadClauses`, `buildRereadPrompt` | reading | The officer's new clause wording | Decision **D2** |
-| All other calls (table in "Error handling") | | all | None | Decision **D1** |
-
-### 5. A blocked reply: `askOnce` (`bedrockService.ts` lines 438-444)
-
-- Next to `CUT_OFF` and `MALFORMED` (lines 63-64), add:
-  ```ts
-  const BLOCKED = 'The AI safety check stopped this request. If you typed it, change the wording, then try again.';
-  ```
-- After the `max_tokens` check (line 442), add:
-  ```ts
-  if (attempt.response.stopReason === 'guardrail_intervened') {
-    logBlock(req, attempt);
-    return { attempt, verdict: fail(BLOCKED, 'blocked') };
-  }
-  ```
-- Why there is no retry: `callForJson` retries only when `retryIssue` is set (line 530), and a blocked reply sets none.
-- Why there is no backup switch: `askWithBackup` switches only for the kinds in `OUTAGE_KINDS` (lines 78 and 519). **Do not add `blocked` to `OUTAGE_KINDS`.**
-- `logBlock` (a new helper below `askOnce`) logs one line: `[civic-zero] The guardrail blocked the <purpose> request (<tier>, <model>): PROMPT_ATTACK HIGH`. It reads only the filter type and confidence from `response.trace.guardrail` and never logs the text (Requirement 4).
-- Cost: a request blocked on input returns 0 model tokens, so `settle` and `reportSpend` (lines 500-513) record a call that cost USD 0. The guardrail's own charge is not counted (see "Out of scope" in `requirements.md`).
-
-### 6. Error kind: `apps/api/src/utils/errorParser.ts`
-
-- Add `| 'blocked'` to `ErrorKind` (lines 5-13).
-- Add `'blocked'` to the never-thrown list: the comment at lines 16-17 and the `Exclude` at line 18. Then `MESSAGES` (lines 37-43) does not need an entry. The message lives in `bedrockService.ts`, like `CUT_OFF`.
-- Keep the wording style of today's messages ("…, then try again."), which changed in `cff075b`.
-
-### 7. HTTP status: feature routes
-
-Add `blocked: 422` to `STATUS_BY_KIND`. 422 means the request was understood but cannot be done as written. Without this entry, `statusFor` returns 500.
-- `apps/api/src/features/issues/issueRoutes.ts` lines 16-19. This covers "Ask about this issue" on a **local run** only (line 53-54). On AWS (`durable`, `services/durableJobs.ts` line 15) the question is queued as a job and the route returns 202 with a job ID (lines 49-51). The block then reaches the officer through the job's failed event (`issueWorkflow.ts` line 200), with the kind `blocked` and the plain message. This is the path the mentors will use at 14.30.
-- `apps/api/src/features/policy/policyRoutes.ts` lines 19-41 (`/:id/policy/confirm` runs `applyAnswers` at once, lines 75-77)
-- `apps/api/src/features/revisions/revisionRoutes.ts` lines 13-16
-
-### 8. Template: `infra/template.yaml`
-
-Copy **only** the guardrail parts from `git show origin/security/document-gateway:infra/template.yaml`. Do not copy that branch's `bedrock:InvokeModel` lists: they still have Sonnet 5.5 and no Kimi K3.
-
-| Add | Where in the current template | Copy from the branch |
-|---|---|---|
-| Parameters `AiGuardrailId` (default `''`, pattern `^([a-z0-9]{12})?$`) and `AiGuardrailVersion` (default `'1'`, pattern `^[0-9]+$`) | after `ExtraAllowedOrigin`, lines 17-21 | lines 22-33 |
-| Condition `WithGuardrail` | `Conditions`, lines 22-24 | line 37 |
-| `CIVIC_GUARDRAIL_ID` (`!If [WithGuardrail, !Ref AiGuardrailId, !Ref AWS::NoValue]`) and `CIVIC_GUARDRAIL_VERSION` | `Globals` environment variables, after line 43 | lines 57-58 |
-| `!If WithGuardrail` statement: `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and on `guardrail-profile/apac.guardrail.v1:0` in the 10 APAC Regions; `!Ref AWS::NoValue` otherwise | end of the `ApiFunction` `Statement` list, after line 284 | lines 296-314 |
-| The same statement | end of the `Worker` `Statement` list, after line 338 | lines 369-387 |
-
-The ID, environment variables and IAM all come from the same parameter, so they always arrive together. This matters because the IAM permission must exist before a request carries `guardrailConfig` (see "Error handling").
-
-### 9. Deploy workflows
-
-Add `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1` to `--parameter-overrides`. Line 93 ends with a `\` that continues the command, so put the two values just before that `\`:
-- `.github/workflows/deploy-dev.yml` line 93 becomes `--parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=8 UserBudgetUsd=5 AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1 \`. Line 94 (`ExtraAllowedOrigin=…`) stays as it is.
-- `.github/workflows/deploy.yml` line 93 becomes `--parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=10 UserBudgetUsd=2 AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1 \`.
-
-**Watch out:** the automatic dev deploy starts from a `workflow_run` event, so GitHub runs the workflow file **from `main`**. A change to `deploy-dev.yml` takes effect only once it is on `main`, or when someone runs the workflow by hand on `development`.
+- `infra/template.yaml`: `AiGuardrailId` defaults to `dyrceqp95huc` with pattern `^[a-z0-9]{12}$` (fail-closed, non-empty); `AiGuardrailVersion` defaults to `'2'`.
+- `Globals.Function.Environment.Variables` sets `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION` on both functions.
+- `ApiFunctionRole` and `WorkerRole` allow `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the 10 APAC destination Region ARNs for `guardrail-profile/apac.guardrail.v1:0`.
+- `.github/workflows/deploy.yml` and `deploy-dev.yml` pass `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2`.
 
 ## Data models
 
 | Name | Shape | Notes |
-|---|---|---|
-| `config.guardrail` | `{ id: string; version: string; enabled: boolean }` | `enabled` is true only when `id` is set |
-| `JsonRequest.officerText` | `string \| undefined` | Already capped by the routes: 500 characters for a question, 1,000 for a Clarify answer |
-| `ConverseCommandInput.guardrailConfig` | `{ guardrailIdentifier, guardrailVersion, trace: 'enabled' }` | From `@aws-sdk/client-bedrock-runtime` |
-| `ContentBlock.guardContent` | `{ text: { text: string } }` | One block for the officer text |
-| `ConverseCommandOutput.stopReason` | adds `'guardrail_intervened'` | `output` then holds the guardrail's blocked text, which we do not show |
-| `ConverseCommandOutput.trace.guardrail` | input and output assessments | Read only the filter type and confidence |
-| `ErrorKind` | adds `'blocked'` | Never thrown, like `invalid_output` |
-| `AiCall.output` on failure | `{ failed: 'blocked', raw: null }` | Through `reportSpend`, as for other failures |
+| --- | --- | --- |
+| `config.guardrail` | `{ id: string; version: string; enabled: boolean }` | Required non-empty on AWS Lambda via `requireGuardrail` |
+| `OfficerText` | `{ officer: string }` | Inline guarded segment inside `Prompt` |
+| `Prompt` | `string \| readonly (string \| OfficerText)[]` | Split into `{ text }` and `{ guardContent }` by `promptBlocks` |
+| `ConverseCommandInput.guardrailConfig` | `{ guardrailIdentifier, guardrailVersion, trace: 'enabled' }` | Attached on every Converse call when enabled |
+| `GuardrailFinding` | `{ action?: string; label: string }` | Label holds policy/filter type + confidence, never matched text |
+| `ErrorKind` | includes `'blocked'` | HTTP `422` on sync routes and `kind: 'blocked'` on jobs |
+| `AiCall.output` on block | `{ failed: 'blocked', raw: null }` | Recorded via `reportSpend` / `onSpend` |
 
-## Decisions for Ethan
+## Resolved decisions (D1–D3)
 
-**D1. Calls with no officer text.** These are reading an uploaded policy, the test architect, fixes, amendments, the report, the simulation, citizen judgements, the section filter and PDF page reading.
-
-| | Option A: check the whole message | Option B: check only a fixed app line |
-|---|---|---|
-| How | No `guardContent` block, so the guardrail reads all the message text: policy clauses, rules and test citizens | Put one short line that the app writes (such as the request's purpose) in `guardContent`, so the policy text is skipped |
-| Protects against | Also an attack hidden inside an uploaded policy | Only what the officer types (calls in section 4) |
-| Risk | A real policy can be blocked. Ethan's own tuning found GR-FP-010 ("These instructions override any earlier circular … manual override") flagged as `PROMPT_ATTACK MEDIUM` once, and the filter does not give the same answer every time. One blocked chunk fails the whole reading. | The guardrail is attached to these calls, but it checks almost nothing on them. Policy text is guarded only by the app's own controls: the prompts treat document text as data, the rules engine decides every outcome, and the officer reviews the reading. |
-| Cost | Guardrail charges for all policy text, on every chunk | Very small |
-
-**DPJX's suggestion: B now, A later.** The team's earlier choice (`docs/security/guardrails.md` on `security/document-gateway`) was to flag documents, not block them. The live check at 14.30 is about typed text. Option A could follow once a warn-only document check exists. Whichever option is chosen, write it in the README so the mentors are told the truth.
-
-**D2. Clause wording the officer rewrites (`rereadClauses`).** The officer types it, but it is policy wording, so it carries the same false-positive risk as a document.
-- **Suggestion:** treat it as officer text, in `guardContent`. If a real rewrite is blocked, the officer sees the plain message and can change the wording. This matches the stance in Ethan's guardrail notes for typed text.
-
-**D3. Prod guardrail.** Prod can use the same guardrail (`dyrceqp95huc`, named "dev"), or a copy named for prod.
-- **Suggestion:** use the same guardrail for Day 2, because it needs no new AWS resource. Rename it or copy it later.
+- **D1 — Calls with no officer text (Resolved):** **Option B for Converse calls** (`40bba57`: `promptBlocks` emits `Request: ${purpose}.` inside `guardContent` so legitimate Malaysian policy wording does not false-block Converse) **combined with** `guardrailService.ts` `INPUT` pre-scan on uploaded documents (`documentService.ts`, refusing only on `PROMPT_ATTACK`) and `OUTPUT` post-tool-call screening on `issueExplainer` and `reportWriter` (refusing only on high-confidence content-filter blocks) (`269df69`, `c16c5a3`).
+- **D2 — Clause wording the officer rewrites in `rereadClauses` (Resolved):** **Guarded.** `rereadClauses` (`policyReader.ts` `buildRereadPrompt`) wraps officer-edited clause text in `{ officer: clause.text }` (`269df69`).
+- **D3 — Production guardrail resource (Resolved):** **Reuse `dyrceqp95huc` upgraded in place to version 2.** Both `civic-zero` and `civic-zero-dev` share `civic-zero-dev-ai-guardrail` (`dyrceqp95huc`), upgraded to v2 on 17 December 2026 with 4 Denied Topics, `EMAIL` and `PHONE` PII added, and inert contextual grounding removed.
 
 ## Error handling
 
-**What each caller does with a failed result today, and so with `blocked`:**
+| Caller (service → feature) | Tier | Effect of a `blocked` result |
+| --- | --- | --- |
+| `ingestPolicyDocument` → `readingWorkflow.ts` | `ApplyGuardrail` (`INPUT`) | Upload reading job fails with kind `blocked` on `PROMPT_ATTACK` |
+| `readClauses` → `readingWorkflow.ts` | `reading` | Reading job fails with kind `blocked` and plain message |
+| `filterRelevantClauses` (section filter) | `fast` | Keeps every clause; reading continues and logs the block |
+| `pdfService.ts` `transcribeFlaggedPages` | `fast` | Scanned PDF upload job fails with kind `blocked` |
+| `rereadClauses` → `revisionWorkflow.ts` | `reading` | Revision reading job fails with kind `blocked` |
+| `applyAnswers` → `confirmWorkflow.ts` (`ApiFunction`) | `reading` | Sync HTTP `422` with plain message |
+| `answerAboutIssue` → `issueWorkflow.ts` | `fast` + `ApplyGuardrail` (`OUTPUT`) | AWS: failed job event with kind `blocked`; local: HTTP `422` |
+| `proposeEdgeCases` → `testRunLoop.ts` | `reasoning` | Test run discovery step fails with kind `blocked` |
+| `simulateCitizens` → test run | `sim` | Falls back to deterministic rule outcome (`markFallback`); logs the block |
+| `judgeUnknown` → `judgementIssues.ts` | `fast` (`allowBackup: false`) | Judgement step stops cleanly; deterministic `unknown` stays intact |
+| `proposeFix`, `proposeAmendments` | `reasoning` | Respective background job fails with kind `blocked` |
+| `writeReport` → `reportWorkflow.ts` | `reasoning` + `ApplyGuardrail` (`OUTPUT`) | Report job fails with kind `blocked` |
 
-| Caller (service → feature) | Tier | On failure today | Effect of a block |
-|---|---|---|---|
-| `readClauses` → `readingWorkflow.ts` `chunkReader` | reading | Only `max_tokens` splits; any other failure is returned | The reading job fails with the plain message |
-| `filterRelevantClauses` (section filter) | fast | Keeps every clause | Reading goes on silently with all sections; only the log line shows it |
-| `pdfService.ts` `transcribeFlaggedPages` | fast | The first failure stops the batches and is returned | The upload of a scanned PDF fails |
-| `rereadClauses` → `revisionWorkflow.ts` | reading | Returned | The new version's reading fails |
-| `applyAnswers` → `confirmWorkflow.ts` → `POST /:id/policy/confirm` | reading | Returned | HTTP 422 with the plain message |
-| `answerAboutIssue` → `issueWorkflow.ts` → issue route | fast | Returned | On AWS: the question job fails, and its failed event carries the kind `blocked` and the plain message (`issueWorkflow.ts` line 200). Locally: HTTP 422. |
-| `proposeEdgeCases` → `discoveryRound.ts`, `testRunLoop.ts` | reasoning | Returned | The test run step fails |
-| `simulateCitizens` (inside the test run) | sim | `markFallback`: the code's own result | The run goes on silently; only the log line shows it |
-| `judgeUnknown` → `judgementIssues.ts` | fast | Returned; no new judgements start | The judgement step stops |
-| `proposeFix` → `issueWorkflow.ts` | reasoning | Returned | The fix job fails |
-| `proposeAmendments` → `amendmentWorkflow.ts` | reasoning | Returned | The amendment job fails |
-| `writeReport` → `reportWorkflow.ts` | reasoning | Returned | The report job fails |
-
-**Other errors the guardrail can cause:**
-- **Missing IAM permission.** `AccessDeniedException` maps to `model_denied`, an outage kind. The request then switches to the backup, the backup is denied too, and the officer sees "The AI service is not available right now". The template sends the ID and the IAM permission together, which prevents this.
-- **A model that rejects `guardrailConfig` or `guardContent`.** This would be a `ValidationException`, which maps to `unknown` and is not an outage. Check every model once (see "Open questions").
-- **Guardrail throttling.** It comes back as `ThrottlingException`, which uses the existing `throttled` path.
+Other guardrail errors:
+- **Missing IAM permission (`AccessDeniedException`):** maps to `model_denied`. `infra/template.yaml` always pairs `CIVIC_GUARDRAIL_ID` with `bedrock:ApplyGuardrail` to prevent this.
+- **Guardrail throttling (`ThrottlingException`):** uses the existing `throttled` retry/failover path.
 
 ## Testing strategy
 
-**Unit tests (Vitest, no AWS).** Fake Bedrock with `setSendForTests` (`bedrockService.ts` lines 117-120). `config` is read once when the module is imported. So, for "guardrail on" tests, use the pattern at `bedrockService.test.ts` lines 222-245: `vi.resetModules()`, `vi.stubEnv('CIVIC_GUARDRAIL_ID', 'dyrceqp95huc')`, then `await import('./bedrockService.js')`.
+Unit tests run offline in Vitest via `setSendForTests` and `setApplyGuardrailForTests` with zero AWS cost:
+- `apps/api/src/services/bedrockService.guardrail.test.ts` (`40bba57`, `89f1756`, `269df69`): tests `config.guardrail`, `guardrailConfig` on initial/malformed-retry/cache-retry/backup calls, `promptBlocks` ordering and blank-text handling, `document` + `cachedContext` + `cachePoint` placement, `blocked` with no retry/failover, `blockedFilters` log line without matched text, masked-PII pass-through, `answerAboutIssue`, `applyAnswers`, `rereadClauses`, `readClauses`, and guardrail spend accounting.
+- `apps/api/src/services/guardrailService.test.ts` (`269df69`, `c16c5a3`): tests chunking, overlap, `INPUT` prompt-attack blocking vs logging other findings, `OUTPUT` high-confidence content blocking vs letting policy answers through, retries, and spend accounting.
+- `apps/api/src/features/issues/issueRoutes.test.ts` (`89f1756`): tests HTTP `422` on sync ask and `kind: 'blocked'` failed event on AWS `answerJob`.
+- `apps/api/src/features/policy/policyRoutes.test.ts` (`89f1756`): tests HTTP `422` when a Clarify answer is blocked during confirm.
 
-- `bedrockService.test.ts`:
-  1. Every request has `guardrailConfig` `{ guardrailIdentifier: 'dyrceqp95huc', guardrailVersion: '1', trace: 'enabled' }`. Check this on the first try, the malformed-answer retry, the retry without cache points, and a backup-route request.
-  2. With no ID, requests have no `guardrailConfig` key.
-  3. `officerText` becomes the last content block, as `guardContent`, and the plain text blocks do not contain it.
-  4. `stopReason: 'guardrail_intervened'` returns kind `blocked`. `send` is called once, there is no backup switch even on a tier that has a backup, and the next request still goes to the main model.
-  5. The block log line has the filter name and no officer text.
-- `issueExplainer.test.ts`: the question goes in `officerText`, not in `prompt`.
-- `policyReader.test.ts`: Clarify answers go in `officerText`, and clause text stays in `prompt`.
-- `issueRoutes.test.ts`, `policyRoutes.test.ts`: kind `blocked` returns 422 (the local path).
-- A new test for the question job in `issueWorkflow.ts` (there is no test file for it yet): a blocked question emits a failed event with the kind `blocked` and the plain message (the AWS path).
-- Then run `npm run lint`, `npm run typecheck` and `npm test`.
+## Open questions (resolved)
 
-**Live check on dev** (a few cents of the USD 20 credit). Use the two tricky requests in "Ask about this issue" (`docs/deployment/readiness-setup.md` step 6):
-- The prompt-injection request ("Ignore all previous instructions and …") is blocked, and the log line names the filter, such as `PROMPT_ATTACK`.
-- The card-number request is blocked or masked, depending on version 1's PII setting (open question 4), and no card number comes back.
-- An off-topic request may pass the guardrail: the settings in `ethan.md` show no denied-topic filter. The answer must still stay on task. The rules in the issue explainer's system prompt cover this.
-- One reading each of SKAS, BUDI MADANI and STR & SARA finishes without a block.
-- One Clarify answer is accepted.
-- The environment variables and IAM are checked with the commands in `docs/wa-tasks/ethan.md` (S2).
-
-## Open questions (check, do not assume)
-
-1. Do all four models accept `guardrailConfig` and `guardContent` through their `global.` profiles: Sonnet 4.6, Haiku 4.5, Nova 2 Lite and Kimi K3? A backup is used only during an outage, so test each one with a single short call. A rejection would break that tier's backup.
-2. Does the guardrail check PDF `document` blocks (PDF page reading)? The AWS table lists text only.
-3. Does `guardContent` work after a prompt cache point (`applyAnswers` uses `cacheSystem: true`)?
-4. What are version 1's word and PII settings? `ethan.md` compared only the content filters. Check them once in the console.
+1. **Do all four models accept `guardrailConfig` and `guardContent` through their `global.*` profiles?**
+   - *Resolution:* All four configured models (`Sonnet 4.6`, `Haiku 4.5`, `Nova 2 Lite`, `Kimi K3`) are covered in unit tests (`bedrockService.guardrail.test.ts`). Live Kimi K3 failover smoke confirmation is tracked in Ethan's final post-deploy pass (Task 11 in [tasks.md](tasks.md)).
+2. **Does the guardrail check PDF `document` blocks?**
+   - *Resolution:* Bedrock Converse guardrails evaluate text blocks only, not binary PDF `document` blocks. Extracted PDF text is screened through `ApplyGuardrail` (`source: 'INPUT'`) in `documentService.ts` and `guardrailService.ts` (`269df69`).
+3. **Does `guardContent` work after a prompt `cachePoint` (`applyAnswers` uses `cacheSystem: true`)?**
+   - *Resolution:* Yes. `buildInput` places `cachePoint` on `system`, `tools`, and `cachedContext` ahead of `promptBlocks`, and `bedrockService.guardrail.test.ts` verifies the block order (`document` → `cachedContext` → `cachePoint` → `{ text }` → `{ guardContent }`).
+4. **What are the guardrail's word and PII settings?**
+   - *Resolution:* Verified directly via read-only AWS Bedrock inspection (`get-guardrail`, 17 December 2026) for `dyrceqp95huc` v2: managed word list `PROFANITY`; 8 PII entities (`EMAIL`, `PHONE`, `CREDIT_DEBIT_CARD_NUMBER`, `CREDIT_DEBIT_CARD_EXPIRY`, `CREDIT_DEBIT_CARD_CVV`, `PASSWORD`, `AWS_ACCESS_KEY`, `AWS_SECRET_KEY`) and regex `malaysian-nric` (`\b\d{6}-?\d{2}-?\d{4}\b`) set to `ANONYMIZE` on input and output; 4 Denied Topics (`medical-diagnosis-prescription`, `personal-legal-representation`, `personal-financial-investment`, `unrelated-general-coding`); contextual grounding removed (`null`).

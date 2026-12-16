@@ -1,7 +1,8 @@
-import type { PolicyVersion, Question, Result } from '@civic/core';
+import { ok, type PolicyVersion, type Question, type Result } from '@civic/core';
 import type { JobStarted } from '@domain/jobs';
 import { apiSend } from './apiClient';
 import { projectPath } from './apiPaths';
+import { waitForJob } from './jobApi';
 
 // Policy routes: upload a policy document (.pdf, .docx, .txt, .md) to read, answer the reader's questions, and confirm the reading.
 
@@ -23,11 +24,14 @@ export function answerQuestion(projectId: string, questionId: string, answer: Qu
 }
 
 /** Confirms the latest version's reading once every question is answered, and returns that version. */
-export function confirmReading(projectId: string, options?: { usesAi?: boolean }): Promise<Result<PolicyVersion>> {
-  return apiSend<PolicyVersion>(
+export async function confirmReading(projectId: string, options?: { usesAi?: boolean }): Promise<Result<PolicyVersion>> {
+  const started = await apiSend<PolicyVersion | JobStarted>(
     'POST',
     projectPath(projectId, 'policy', 'confirm'),
     undefined,
     options?.usesAi ? { timeoutMs: AI_TIMEOUT_MS } : undefined,
   );
+  if (!started.ok) return started;
+  if (!('jobId' in started.data)) return ok(started.data);
+  return waitForJob<PolicyVersion>(started.data.jobId);
 }

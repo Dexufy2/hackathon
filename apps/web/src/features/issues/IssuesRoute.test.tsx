@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok, type Citizen, type Journey, type PolicyVersion, type ProjectResponse as Project, type Result } from '@civic/core';
+import { issuesWords } from '@constants/copy';
 import type { IssueAnswer, IssueDetail, ListedIssue } from '@domain/issues';
 import type { ProjectOutletContext } from '@domain/projects';
 import { askAboutIssue, getIssue, listIssues } from '@services/issueApi';
@@ -194,7 +195,7 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const tab = screen.getAllByText('Clause 10 · page 1 · version 1')[0]!;
     expect(impact.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText('Affects 2 test citizens').length).toBeGreaterThan(0);
-    expect(screen.queryByText("This is the AI's view. Rules couldn't decide this case.")).not.toBeInTheDocument();
+    expect(screen.queryByText(issuesWords.judgementNote)).not.toBeInTheDocument();
   });
 
   it('puts Ask AI in the hero header, with no Suggest a fix, and opens the Ask box in place under the title', async () => {
@@ -322,7 +323,11 @@ describe('IssuesRoute and IssueDetailRoute', () => {
     const note = await screen.findByText(JUDGEMENT.aiNote!);
     const frame = note.closest('[role="group"]');
     expect(frame).toHaveAccessibleName('Suggested by AI');
-    expect(within(frame as HTMLElement).getByText("This is the AI's view. Rules couldn't decide this case.")).toBeInTheDocument();
+    const judgementNote = within(frame as HTMLElement).getByText(issuesWords.judgementNote);
+    expect(judgementNote).toBeInTheDocument();
+    expect(judgementNote).toHaveTextContent(/may be wrong/i);
+    expect(screen.getByRole('button', { name: 'Ask AI' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Ask about this issue' })).not.toBeInTheDocument();
     expect(screen.getByText('1 test citizen')).toBeInTheDocument();
   });
 
