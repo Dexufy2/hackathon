@@ -65,7 +65,9 @@ test('runs the 2-click remediation round from Issues to the Step 6 scorecard, th
   await runLoop(page, server);
 
   await expect(page.getByRole('heading', { level: 2, name: 'Both critical issues fixed' })).toBeVisible();
-  await expect(page.getByText('No regressions detected in evaluated scenarios.')).toBeVisible();
+  // Version 2 brought in a new issue, CZ-003, and a new issue counts as worse, so "No regressions" is never said.
+  await expect(page.getByText('CZ-003 got worse.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No regressions detected in evaluated scenarios.')).toHaveCount(0);
   const comparison = page.getByRole('heading', { level: 3, name: 'Estimated households facing barriers' }).locator('..');
   await expect(comparison.getByText('Before · Version 1')).toBeVisible();
   await expect(comparison.getByText('After · Version 2')).toBeVisible();
@@ -74,15 +76,19 @@ test('runs the 2-click remediation round from Issues to the Step 6 scorecard, th
   await expect(page.getByText('From data')).toHaveCount(0);
 
   const resolution = page.getByRole('region', { name: 'Issue resolution' });
-  await expect(resolution.locator('dt').filter({ hasText: /^Fixed$/ }).locator('..').locator('dd')).toHaveText('2');
+  await expect(resolution.locator('dt').filter({ hasText: /^Issues fixed$/ }).locator('..').locator('dd')).toHaveText('2');
   await expect(resolution.getByText('New issues', { exact: true }).locator('..').locator('dd')).toHaveText('1');
-  await expect(resolution.getByText('Regressions detected', { exact: true }).locator('..').locator('dd')).toHaveText('0');
+  await expect(resolution.getByText('Regressions', { exact: true }).locator('..').locator('dd')).toHaveText('0');
   await expect(resolution.getByRole('row').filter({ hasText: 'CZ-001' }).getByText('Fixed', { exact: true })).toBeVisible();
   await expect(resolution.getByRole('row').filter({ hasText: 'CZ-003' }).getByText('New', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mark fixed' })).toHaveCount(0);
 
-  // Nothing got worse, so there is no regression section; the version record lives on the Report.
-  await expect(page.getByRole('region', { name: 'Regression analysis' })).toHaveCount(0);
+  // The new issue is what got worse, so the regression section lists it; the version record lives on the Report.
+  const regression = page.getByRole('region', { name: 'Regression analysis' });
+  await expect(regression).toBeVisible();
+  await expect(regression.getByRole('listitem')).toHaveCount(1);
+  await expect(regression.getByRole('listitem')).toContainText('CZ-003');
+  await expect(regression.getByRole('listitem').getByText('New', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Version history' })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
@@ -93,7 +99,7 @@ test('runs the 2-click remediation round from Issues to the Step 6 scorecard, th
   await expect(page.getByRole('region', { name: 'Decide what to fix' })).toHaveCount(0);
 
   await page.goto(`/projects/${EXAMPLE_ID}/retest`);
-  await page.getByRole('button', { name: 'Generate report' }).click();
+  await page.getByRole('button', { name: 'Go to Report' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
   await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
 

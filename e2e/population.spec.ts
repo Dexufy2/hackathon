@@ -25,8 +25,10 @@ test('recommends the policy scope, warns without blocking, and selects on the ma
   const server = await openPopulation(page);
   await expect(page.locator('aside[data-surface="rail"]').getByRole('link', { name: /^Population\b/ })).toBeVisible();
 
-  // Policy-based recommendation, with the clause that says so.
+  // Policy-based recommendation, with the clause that says so folded behind its toggle.
   await expect(page.getByText('The confirmed policy names Sarawak as where it applies. Test the population there first.')).toBeVisible();
+  await expect(page.getByText('Clause 2', { exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Show the clause' }).click();
   await expect(page.getByText('Clause 2', { exact: true })).toBeVisible();
 
   // The saved Selangor is outside the scope: striped, noted calmly, and Start simulation stays available.
@@ -112,14 +114,15 @@ test('shows the two-engine simulation plan, its methodology, the custom-list pla
   await expect(plan.locator('[data-engine="AI citizen simulation"]')).toContainText('100 detailed citizen journeys');
   await expect(plan.locator('[data-engine="AI citizen simulation"]')).toContainText('Powered by Amazon Bedrock');
   await expect(plan.getByText(/Neither is an observed real-world outcome\./)).toBeVisible();
-  await expect(plan.getByText(/Uses AI\./)).toBeVisible();
+  // The AI-usage notice was removed on purpose.
+  await expect(plan.getByText(/Uses AI\./)).toHaveCount(0);
 
   await plan.getByText('How the simulation works').click();
   await expect(plan.getByText(/draws 10,000 synthetic household profiles from DOSM/)).toBeVisible();
 
+  // Start simulation is described by the line saying when it was last tested, then by the simulation plan.
   const start = page.getByRole('button', { name: 'Start simulation' });
-  const describedBy = (await start.getAttribute('aria-describedby')) ?? '';
-  expect(await page.locator(`[id="${describedBy.split(' ')[0]}"]`).textContent()).toContain('Simulation plan');
+  await expect(start).toHaveAccessibleDescription(/Starting again replaces those results\..*Simulation plan/);
 
   // Upload custom population: the statistical model is skipped, and the privacy note is truthful.
   await page.getByRole('radio', { name: /Upload custom population/ }).click();
