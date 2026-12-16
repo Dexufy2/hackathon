@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { fail, ok, type AiCall, type Result } from '@civic/core';
 import { config } from '../config/env.js';
 import { parseError } from '../utils/errorParser.js';
+import { PDF_VISION_SYSTEM } from './ai/prompts.js';
 import { callForJson } from './bedrockService.js';
 import type { JobListener } from './jobService.js';
 import {
@@ -60,16 +61,6 @@ const VisionTranscriptionSchema = z.object({
     }),
   ),
 });
-
-const VISION_SYSTEM = `You transcribe pages from a government policy PDF verbatim for an automated policy analysis pipeline.
-
-Rules:
-1. Transcribe every attached page completely and accurately in its original language (Bahasa Melayu or English). Never translate or paraphrase clause text.
-2. Preserve headings, clause/section numbering (e.g. 1., 1.1, Bahagian A, Jadual 1, Lampiran A), and bullet/numbered lists.
-3. Convert every table into a clean GitHub-flavored Markdown pipe table (| col1 | col2 |\\n| --- | --- |\\n| val1 | val2 |) with no broken rows.
-4. For flowcharts, process diagrams, or informative charts/images, include a concise description in square brackets like [Diagram: ...]. Ignore decorative logos, crests, stamps, or watermarks.
-5. Omit repeated page headers, footers, and standalone page numbers.
-6. Return one entry per attached page using the exact original document pageNumber requested in the prompt. Answer only by calling the tool.`;
 
 /** Tells whether the bytes start with the PDF signature, %PDF-. */
 export function hasPdfSignature(bytes: Uint8Array): boolean {
@@ -240,7 +231,7 @@ async function transcribeFlaggedPages(
     const result = await callForJson({
       purpose: 'pdf page transcription',
       tier: 'fast',
-      system: VISION_SYSTEM,
+      system: PDF_VISION_SYSTEM,
       prompt: buildVisionPrompt(batch),
       schema: VisionTranscriptionSchema,
       toolName: 'record_page_transcriptions',
