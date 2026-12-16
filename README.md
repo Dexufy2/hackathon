@@ -36,7 +36,7 @@ Every Bedrock call uses cross-Region inference profiles from `ap-southeast-5` (`
 | `global.anthropic.claude-haiku-4-5-20251001-v1:0` | `fast` | Scanned/visual PDF page transcription (`pdfService`), boilerplate section pre-filter (`sectionFilter`), unclear-journey judgement (`citizenReasoner`), and Ask AI issue Q&A (`issueExplainer`). |
 | `global.amazon.nova-2-lite-v1:0` | `sim` | Synthetic citizen simulation (`citizenSimulator`). |
 
-Model comparison benchmarks will be documented in `docs/model-choice.md`.
+Why these models: Sonnet 4.6 does the work that needs the most careful reading of long policy text, because the sandbox account refuses Sonnet 5.5. Haiku 4.5 costs a third of Sonnet's list price, so it handles short, frequent tasks. Nova 2 Lite has the lowest list price of the three, so it runs the many synthetic-citizen calls. We chose on task, access and price; we did not run a side-by-side benchmark.
 
 ## How to run it locally
 
@@ -65,7 +65,7 @@ Merging a reviewed PR into `development` or `main` runs `CI`, then automatically
   gh workflow run deploy.yml --ref main -f waf=false
   ```
 - **Manual local SSO fallback:** Build and package (`npm ci && npm run build && npm run smoke:prod && bash scripts/packageLambda.sh`), run `sam build -t infra/template.yaml`, deploy with `--profile civic-zero-sandbox-193`, then sync `apps/web/dist/` to `FrontendBucket` and invalidate CloudFront. Full commands are in [AWS deployment](docs/deployment/aws-deployment.md).
-- **Bedrock guardrail (not deployed yet):** The existing guardrail (`civic-zero-dev-ai-guardrail`, ID `dyrceqp95huc`, version `1`, Standard tier with APAC cross-Region profile) is wired via SAM template parameters `AiGuardrailId` and `AiGuardrailVersion` in `--parameter-overrides` in the deploy workflows (from `security/ai-hardening`, not GitHub variables) once merged. See [Readiness setup](docs/deployment/readiness-setup.md) for the manual budget, SNS, alarm, and 7-day log retention setup.
+- **Bedrock guardrail (not in use):** A guardrail (`civic-zero-dev-ai-guardrail`) exists in the AWS account, but the app does not call it. See [Readiness setup](docs/deployment/readiness-setup.md) for the manual budget, SNS, alarm, and 7-day log retention setup.
 - **Temporary deploy credentials:** All deployment credentials are temporary IAM roles (no static AWS keys) and will be removed after the event on **18 January 2027** (30 days after the finale). Two old unused roles (`civic-zero-codebuild-deployer` and `civic-zero-dev-codebuild-deployer`) are also to be removed manually by an operator with account access.
 
 ## Roll back
