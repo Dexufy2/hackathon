@@ -126,6 +126,7 @@ export function CitizenJourneysTab({ rows, model, onOpenIssue }: CitizenJourneys
                 <td className="hidden py-2.5 pr-3 text-ink-muted lg:table-cell">{row.source}</td>
                 <td className="py-2.5 pr-3">
                   <OutcomeWord outcome={row.journey.outcome} className="text-table" />
+                  {row.assumed && <span className="block text-caption text-ink-muted">{w.assumedShort}</span>}
                   <span className="block text-caption text-ink-muted md:hidden">{row.circumstance}</span>
                 </td>
                 <td className="py-2 text-right">

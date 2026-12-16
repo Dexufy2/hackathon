@@ -111,9 +111,11 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
   );
 }
 
-/** Finds the step where a journey ended without a claim: the first unknown step, or the last failed one; -1 when it can claim. */
+/** Finds the step where a journey ended without a claim, -1 when it can claim: the last failed step, or for an Unclear
+ * journey the first unknown step, or the last one when it assumed who is covered and went on to later steps. */
 function endingStepIndex(journey: Journey): number {
   if (journey.outcome === 'route_open') return -1;
-  if (journey.outcome === 'unknown') return journey.steps.findIndex((step) => step.result === 'unknown');
-  return journey.steps.findLastIndex((step) => step.result === 'fail');
+  if (journey.outcome !== 'unknown') return journey.steps.findLastIndex((step) => step.result === 'fail');
+  if (journey.assumed) return journey.steps.findLastIndex((step) => step.result === 'unknown');
+  return journey.steps.findIndex((step) => step.result === 'unknown');
 }

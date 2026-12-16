@@ -83,14 +83,18 @@ describe('groupIssues', () => {
     expect(issues[0]).toMatchObject({ key: '10:unclear:R10', kind: 'unclear_rule', severity: 'medium', witnessIds: ['A', 'B'] });
     expect(issues[0]?.title).toBe("Clause 10 doesn't say whether someone can act for the recipient");
   });
-  it('raises no issue for Unclear outcomes the app just cannot check', () => {
+  it('raises no issue for Unclear outcomes the app just cannot check, but groups a later block on an assumed journey', () => {
     const model = fixtureModel(['app']);
     const income = model.rules.find(r => r.id === 'R4');
     if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
     const journeys = fixtureCitizens().map(c => runJourney(model, 1, c));
-    expect(journeys.filter(j => j.unknownCause?.kind === 'not_checkable').length).toBeGreaterThan(0);
-    expect(journeys.map(issueKeyOf).filter(Boolean)).toEqual([]);
-    expect(groupIssues({ journeys, model, version: 1, previous: [] })).toEqual([]);
+    const dataLimit = journeys.filter(j => j.unknownCause?.kind === 'not_checkable');
+    expect(dataLimit.map(j => j.citizenId)).toEqual(['H1', 'H7']);
+    expect(dataLimit.map(issueKeyOf)).toEqual([undefined, undefined]);
+    const issues = groupIssues({ journeys, model, version: 1, previous: [] });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ key: '10:step:channel', kind: 'no_route', severity: 'critical', witnessIds: ['H2', 'H3'] });
+    expect(journeys.filter(j => j.outcome === 'blocked').every(j => j.assumed?.ruleId === 'R4')).toBe(true);
   });
   it('raises a low wording issue for a not_sure unclear clause', () => {
     const issues = groupIssues({ journeys: [], model: wordingModel('not_sure'), version: 1, previous: [] });

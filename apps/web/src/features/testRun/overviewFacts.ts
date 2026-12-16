@@ -37,6 +37,33 @@ export function sampleOutcomes(journeys: Journey[]): Record<Outcome, number> {
   return counts;
 }
 
+/** Says whether a run tested anyone and every outcome came out Unclear, so it decided nothing. */
+export function allJourneysUnclear(journeys: Journey[]): boolean {
+  return journeys.length > 0 && journeys.every((journey) => journey.outcome === 'unknown');
+}
+
+/** How the executive summary reads: issues found, a run stopped early, a run that decided nothing, or clear. */
+export type SummaryState = 'issues' | 'stopped' | 'undecided' | 'clear';
+
+/** Picks the summary's state; issues come first, then a stopped run, then a run whose citizens all came out Unclear. */
+export function summaryState(run: Pick<Run, 'status' | 'journeys'>, found: number): SummaryState {
+  if (found > 0) return 'issues';
+  if (run.status === 'incomplete') return 'stopped';
+  return allJourneysUnclear(run.journeys) ? 'undecided' : 'clear';
+}
+
+/** The facts the app can't check, as named by the journeys left Unclear by them, each once in the order first seen. */
+export function uncheckedFactsOf(journeys: Journey[]): string[] {
+  const facts = journeys.flatMap((journey) => (journey.unknownCause?.kind === 'not_checkable' ? journey.unknownCause.unchecked ?? [] : []));
+  return [...new Set(facts)];
+}
+
+/** Says whether an estimate decided no household: none can claim, is blocked or is not covered, and some are Unclear. */
+export function allHouseholdsUnclear(impact: PopulationImpact): boolean {
+  const { eligible, blocked, notCovered, unclear } = impact.overall;
+  return eligible.sampleCount + blocked.sampleCount + notCovered.sampleCount === 0 && unclear.sampleCount > 0;
+}
+
 /** Ranks the vulnerable groups the estimate found anyone in by their blocked share, highest first; ties keep order. */
 export function mostAffected(impact: PopulationImpact): VulnerableGroupImpact[] {
   return impact.vulnerableGroups

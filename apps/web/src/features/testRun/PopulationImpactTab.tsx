@@ -4,13 +4,13 @@ import type { Outcome, OutcomeBreakdown, PopulationImpact, VulnerableGroupImpact
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { cn } from '@utils/cn';
 import { figureTextClass } from '@utils/figure';
-import type { UnmodelledClause } from './overviewFacts';
+import { allHouseholdsUnclear, type UnmodelledClause } from './overviewFacts';
 import { Limits } from './OverviewTab';
 import { DistributionBar, EvidenceLabel, Facts, OutcomeWord, Section } from './Step3Parts';
-import { OUTCOME_ORDER, formatCount, formatPct, outcomeDefinitions, populationWords as w } from './testRunCopy';
+import { OUTCOME_ORDER, formatCount, formatPct, outcomeDefinitions, overviewWords, populationWords as w } from './testRunCopy';
 
 // The Population impact tab: the statistical engine's analysis. The outcome distribution with the one set of
-// definitions (Blocked meets the conditions but meets a barrier; Not covered falls outside the policy), the vulnerable
+// definitions (Blocked meets, or is assumed to meet, the conditions but faces a barrier; Not covered falls outside the policy), the vulnerable
 // groups in a sortable table that is never totalled because groups overlap, the state-level breakdown, and the
 // denominator, datasets, year, weighting and limits behind every figure.
 
@@ -68,7 +68,7 @@ export function PopulationImpactTab({ impact, places, unmodelled, noEstimateReas
           </table>
         </div>
       </Section>
-      <GroupTable groups={impact.vulnerableGroups.filter((group) => group.sampleSize > 0)} />
+      <GroupTable groups={impact.vulnerableGroups.filter((group) => group.sampleSize > 0)} undecided={allHouseholdsUnclear(impact)} />
       <StateTable impact={impact} />
       <section ref={methodologyRef} tabIndex={-1} aria-labelledby="test-methodology" className="grid gap-3 outline-none">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -100,10 +100,19 @@ function sortValue(group: VulnerableGroupImpact, key: SortKey): string | number 
   return group.outcomes[key].pct;
 }
 
-/** The vulnerable groups, sortable by name, households, Can claim or Blocked; there is deliberately no total row. */
-function GroupTable({ groups }: { groups: VulnerableGroupImpact[] }) {
+/** The vulnerable groups, sortable by name, households, Can claim or Blocked; there is deliberately no total row. One
+ * note instead when every household in the estimate is Unclear (undecided), since rows of 0.0% would read as no one
+ * facing barriers. */
+function GroupTable({ groups, undecided }: { groups: VulnerableGroupImpact[]; undecided: boolean }) {
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'blocked', descending: true });
   if (groups.length === 0) return null;
+  if (undecided) {
+    return (
+      <Section title={w.groupsHeading} aside={<EvidenceLabel kind="modelled" />}>
+        <p className="text-table text-ink">{overviewWords.undecidedGroups}</p>
+      </Section>
+    );
+  }
   const sorted = [...groups].sort((a, b) => {
     const x = sortValue(a, sort.key);
     const y = sortValue(b, sort.key);

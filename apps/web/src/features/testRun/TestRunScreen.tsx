@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { AiCallResponse as AiCall, Citizen, Issue, PolicyModel, Population, RunResponse as Run } from '@civic/core';
 import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBar/ActionBar';
 import { Banner } from '@components/Banner/Banner';
@@ -13,8 +13,8 @@ import { CitizenJourneysTab } from './CitizenJourneysTab';
 import { journeyRows } from './citizenJourneys';
 import { OverviewTab } from './OverviewTab';
 import {
-  citizenMix, issueSummary, modelledImpact, placesText, runCalls, runIssues, runStates, sampleOutcomes, stopKind, unmodelledClauses,
-  type IssueSummary,
+  citizenMix, issueSummary, modelledImpact, placesText, runCalls, runIssues, runStates, sampleOutcomes, stopKind, summaryState, uncheckedFactsOf,
+  unmodelledClauses, type IssueSummary, type SummaryState,
 } from './overviewFacts';
 import { PopulationImpactTab } from './PopulationImpactTab';
 import { RunDetailsTab } from './RunDetailsTab';
@@ -292,15 +292,31 @@ interface SummaryProps {
   versionNote?: string;
 }
 
+// The summary's sign and its colour for each state: a stopped run and a run that decided nothing share the warning.
+const SUMMARY_SIGNS: Record<SummaryState, { Sign: LucideIcon; tone: string }> = {
+  issues: { Sign: ClipboardList, tone: 'text-signboard' },
+  stopped: { Sign: TriangleAlert, tone: 'text-side-effect' },
+  undecided: { Sign: TriangleAlert, tone: 'text-side-effect' },
+  clear: { Sign: CheckCircle2, tone: 'text-can' },
+};
+
+/** The summary's headline and the line under it, for its state. */
+function summaryText(state: SummaryState, run: Run, issues: IssueSummary): { headline: string; line: string } {
+  if (state === 'stopped') return { headline: overviewWords.stoppedHeadline, line: overviewWords.stoppedLine };
+  if (state === 'undecided') return { headline: overviewWords.undecidedHeadline, line: overviewWords.undecidedLine(uncheckedFactsOf(run.journeys)) };
+  const headline = overviewWords.issuesHeadline(issues.found, run.version);
+  return { headline, line: state === 'issues' ? overviewWords.criticalLine(issues.critical) : overviewWords.clearLine };
+}
+
 /** The executive summary: how many potential issues, how many critical, the run's status and, when a later version
- * exists, which version this test ran on. A run that stopped early with no issues never reads as clear. Announced once when a watched run has just finished. */
+ * exists, which version this test ran on. A run that stopped early with no issues, or whose citizens all came out
+ * Unclear, never reads as clear. Announced once when a watched run has just finished. */
 function ExecutiveSummary({ run, issues, fresh, versionNote }: SummaryProps) {
   const headingId = useId();
-  const has = issues.found > 0;
+  const state = summaryState(run, issues.found);
+  const { Sign, tone } = SUMMARY_SIGNS[state];
+  const { headline, line } = summaryText(state, run, issues);
   const complete = run.status === 'done';
-  const stoppedClear = !has && run.status === 'incomplete';
-  const Sign = has ? ClipboardList : stoppedClear ? TriangleAlert : CheckCircle2;
-  const signTone = has ? 'text-signboard' : stoppedClear ? 'text-side-effect' : 'text-can';
   return (
     <section
       aria-labelledby={headingId}
@@ -308,12 +324,10 @@ function ExecutiveSummary({ run, issues, fresh, versionNote }: SummaryProps) {
       className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-4 rounded-panel border border-hairline bg-panel px-4 py-5 sm:px-5 design:px-6"
     >
       <div className="flex min-w-0 flex-1 basis-[28rem] items-start gap-3.5">
-        <Sign aria-hidden="true" className={`mt-1 size-6 shrink-0 ${signTone}`} />
+        <Sign aria-hidden="true" className={`mt-1 size-6 shrink-0 ${tone}`} />
         <div className="grid min-w-0 gap-1">
-          <h2 id={headingId} className="text-section text-ink">{stoppedClear ? overviewWords.stoppedHeadline : overviewWords.issuesHeadline(issues.found, run.version)}</h2>
-          <p className={has && issues.critical > 0 ? 'text-body font-semibold text-blocked' : 'text-body text-ink'}>
-            {has ? overviewWords.criticalLine(issues.critical) : stoppedClear ? overviewWords.stoppedLine : overviewWords.clearLine}
-          </p>
+          <h2 id={headingId} className="text-section text-ink">{headline}</h2>
+          <p className={state === 'issues' && issues.critical > 0 ? 'text-body font-semibold text-blocked' : 'text-body text-ink'}>{line}</p>
           {issues.fixed > 0 && <p className="text-table text-ink">{overviewWords.fixedSince(issues.fixed)}</p>}
           {versionNote && <p className="text-table text-ink-muted">{versionNote}</p>}
         </div>
