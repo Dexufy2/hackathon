@@ -7,9 +7,11 @@ import { callForJson, estimateCost, sanitizeDocumentName, setSendForTests, toolC
 import { recordSpend, spentSoFar } from './spendLedger.js';
 
 // The running total lives in memory here: no file is touched, and the limiter tests keep their microtask timing.
-// The limit is pinned before config loads, so a CIVIC_SPEND_LIMIT_USD in the repo's .env can't change the message.
+// The limit is pinned before config loads, so a CIVIC_SPEND_LIMIT_USD in the repo's .env can't change the message, and
+// the guardrail is pinned off (bedrockService.guardrail.test.ts covers it on).
 const ledger = vi.hoisted(() => {
   vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+  vi.stubEnv('CIVIC_GUARDRAIL_ID', '');
   return { totalUsd: 0 };
 });
 vi.mock('./spendLedger.js', () => ({
@@ -66,6 +68,16 @@ describe('callForJson', () => {
     expect(spec?.name).toBe('give_greeting');
     expect(JSON.stringify(spec?.inputSchema?.json)).not.toContain('$ref');
     expect(spec?.inputSchema?.json).toMatchObject({ type: 'object', properties: { greeting: { type: 'string' } } });
+  });
+
+  it('sends no guardrail and no guardContent when the guardrail is off, so officer words stay in one text block', async () => {
+    expect(config.guardrail.enabled).toBe(false);
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    await callForJson({ ...request, prompt: ['Question: ', { officer: 'Who is covered?' }, '\nAnswer briefly.'] });
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    expect(input.guardrailConfig).toBeUndefined();
+    expect(input.messages?.[0]?.content).toEqual([{ text: 'Question: Who is covered?\nAnswer briefly.' }]);
   });
 
   it('lets a model that refuses a forced tool call choose, and forces the tool for every other model', async () => {

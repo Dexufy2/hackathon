@@ -12,9 +12,9 @@ const QUESTION_TOO_LONG = 'Keep the question under 500 characters.';
 
 // Kinds a workflow can fail with. A missing reading, a missing retest or a fix already being written is a step to
 // wait for: 409. AI and AWS problems are 503: nothing is wrong with the request, so try again. A used-up AI budget is
-// 429: no AI call runs until the limit is raised.
+// 429: no AI call runs until the limit is raised. A request the AI guardrail blocked is 422: reword it, then try again.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
-  invalid_input: 400, not_found: 404, conflict: 409, budget: 429, damaged: 500,
+  invalid_input: 400, not_found: 404, conflict: 409, blocked: 422, budget: 429, damaged: 500,
   auth_expired: 503, throttled: 503, model_denied: 503, timeout: 503, invalid_output: 503,
 };
 
