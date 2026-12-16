@@ -334,23 +334,6 @@
       }
     },
     {
-      "Sid": "IamCivicMigrateOffLambdaBasicExecution",
-      "Effect": "Allow",
-      "Action": [
-        "iam:AttachRolePolicy",
-        "iam:DetachRolePolicy"
-      ],
-      "Resource": [
-        "arn:aws:iam::ACCOUNT_ID:role/civic-zero-ApiFunctionRole-*",
-        "arn:aws:iam::ACCOUNT_ID:role/civic-zero-WorkerRole-*"
-      ],
-      "Condition": {
-        "ArnEquals": {
-          "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-        }
-      }
-    },
-    {
       "Sid": "IamPassCivicLambdaRoles",
       "Effect": "Allow",
       "Action": "iam:PassRole",
