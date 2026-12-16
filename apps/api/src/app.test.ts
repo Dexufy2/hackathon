@@ -62,6 +62,35 @@ describe('app', () => {
     expect(await (await app.request('/api/projects')).json()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id })]));
   });
 
+  it('refuses a JSON body over 1 MB, also on the confirm route next to the policy upload', async () => {
+    const huge = JSON.stringify({ name: 'x'.repeat(1024 * 1024) });
+    for (const path of ['/api/projects', '/api/projects/p-missing/policy/confirm']) {
+      const res = await app.request(path, { method: 'POST', body: huge, headers: { 'content-type': 'application/json', origin: WEB_ORIGIN } });
+      expect(res.status).toBe(413);
+      expect(await res.json()).toEqual({ error: 'Request body is too large.' });
+    }
+  });
+
+  it('lets a JSON body of 600 KB of Tamil text, as long as 50 full edits, through to the route', async () => {
+    const body = JSON.stringify({ name: 'த'.repeat(200_000) });
+    const res = await app.request('/api/projects', { method: 'POST', body, headers: { 'content-type': 'application/json', origin: WEB_ORIGIN } });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Keep the project name to 255 characters or fewer.' });
+  });
+
+  it('lets a 4 MB policy upload through to the route, and refuses an upload body over 4.5 MB', async () => {
+    const upload = async (bytes: number) => {
+      const form = new FormData();
+      form.append('file', new File([new Uint8Array(bytes)], 'policy.pdf', { type: 'application/pdf' }));
+      return app.request('/api/projects/p-missing/policy', { method: 'POST', body: form, headers: { origin: WEB_ORIGIN } });
+    };
+    const passed = await upload(4 * 1024 * 1024);
+    expect(passed.status).toBe(404);
+    const refused = await upload(4.5 * 1024 * 1024);
+    expect(refused.status).toBe(413);
+    expect(await refused.json()).toEqual({ error: 'This file is too large. The limit is 4 MB.' });
+  });
+
   it('removes the browser spend endpoint', async () => {
     const res = await app.request('/api/spend');
     expect(res.status).toBe(404);

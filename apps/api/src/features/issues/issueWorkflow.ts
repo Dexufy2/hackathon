@@ -1,7 +1,7 @@
 import { queueWork, runningJob } from '../../services/workQueue.js';
 import {
   fail, ok, runJourney,
-  type AiCall, type Clause, type FixSuggestion, type Issue, type PolicyVersion, type Project, type Result, type RetestResult,
+  type AiCall, type Clause, type FixSuggestion, type Issue, type Journey, type PolicyVersion, type Project, type Result, type RetestResult,
   type Severity,
 } from '@civic/core';
 import { proposeFix } from '../../services/ai/fixProposer.js';
@@ -49,12 +49,22 @@ async function loadIssueContext(projectId: string, issueId: string): Promise<Res
   return version.ok ? ok({ project: loaded.data, issue: issue.data, version: version.data }) : version;
 }
 
-/** Replays each witness still in the suite on a version with runJourney; ids no longer in the suite are skipped. */
+/** Gives each witness still in the suite its journey on a version: the one the latest test run of that version saved,
+ * which keeps the practical barrier the AI simulation found, else a replay with runJourney. Ids no longer in the suite
+ * are skipped. */
 function replayWitnesses({ project, issue, version }: IssueContext): Witness[] {
+  const saved = savedJourneys(project, version.number);
   return issue.witnessIds.flatMap((id) => {
     const citizen = project.suite.find((candidate) => candidate.id === id);
-    return citizen ? [{ citizen, journey: runJourney(version.model, version.number, citizen) }] : [];
+    if (!citizen) return [];
+    return [{ citizen, journey: saved.get(id) ?? runJourney(version.model, version.number, citizen) }];
   });
+}
+
+/** Maps each citizen to their journey in the latest test run of a version; empty when that version was never run. */
+function savedJourneys(project: Project, versionNumber: number): Map<string, Journey> {
+  const run = project.runs.filter((candidate) => candidate.version === versionNumber && candidate.status !== 'running').at(-1);
+  return new Map((run?.journeys ?? []).map((journey) => [journey.citizenId, journey]));
 }
 
 /** Sorts issues by severity, critical first, then by id. */

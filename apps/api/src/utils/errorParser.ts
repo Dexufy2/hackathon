@@ -59,11 +59,18 @@ function readErrorMessage(cause: unknown): string {
   return typeof message === 'string' ? message : '';
 }
 
-/** Logs the error's name, message and kind once, never the whole error object, and returns a plain message with its kind. */
+/** Checks whether the API runs in production, as config does. utils may not import config, so it reads the two
+ * variables itself, at call time. */
+function isProduction(): boolean {
+  return process.env.NODE_ENV === 'production' || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
+
+/** Logs the error's name and kind once, plus its message outside production (a raw message can quote what a user
+ * typed), never the whole error object, and returns a plain message with its kind. */
 export function parseError(cause: unknown): ParsedError {
   const name = readErrorName(cause);
   const kind = KIND_BY_NAME.get(name) ?? 'unknown';
-  console.error('[civic-zero] raw error:', { name, message: readErrorMessage(cause), kind });
+  console.error('[civic-zero] raw error:', isProduction() ? { name, kind } : { name, message: readErrorMessage(cause), kind });
   return { message: MESSAGES[kind], kind };
 }
 

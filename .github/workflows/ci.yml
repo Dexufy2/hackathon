@@ -32,3 +32,17 @@ jobs:
       - run: bash scripts/packageLambda.sh
       - run: sam build -t infra/template.yaml
       - run: node scripts/smokeLambda.mjs
+  # Secret scanning on every PR and push, next to verify. Push protection is also on in the repository settings.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks-action lists the PR's commits to scan only those
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

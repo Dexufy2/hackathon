@@ -257,13 +257,13 @@ describe('POST /:id/policy', () => {
     expect(await res.json()).toEqual({ error: 'Please upload a PDF.' });
   });
 
-  it('refuses a PDF over 10 MB synchronously with 400', async () => {
+  it('refuses a PDF over 4 MB synchronously with 400', async () => {
     const project = await makeProject();
-    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
     big.set(new TextEncoder().encode('%PDF-1.7\n'));
     const res = await upload(project.id, big);
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'This PDF is too large. The limit is 10 MB.' });
+    expect(await res.json()).toEqual({ error: 'This PDF is too large. The limit is 4 MB.' });
   });
 
   it('refuses invalid .docx, invalid UTF-8 .txt, and empty .md uploads synchronously with 400', async () => {
@@ -448,6 +448,21 @@ describe('POST /:id/policy/confirm', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Answer every question first.' });
     expect((await reload(project.id)).versions[0]?.confirmedAt).toBeUndefined();
+  });
+
+  it('refuses with 400 and no AI call when the clarify answers together pass 20,000 characters; not sure answers do not count', async () => {
+    const asked = (n: number, kind: 'clarify' | 'not_sure') => ({ id: `Q${n}`, clauseId: '10', text: 'What does this mean?', answer: { kind, text: 'x'.repeat(1000) } });
+    const twenty = Array.from({ length: 20 }, (_, i) => asked(i + 1, 'clarify'));
+    const over = await makeProject({ ...fixtureModel(['app']), questions: [...twenty, asked(21, 'clarify')] });
+    const res = await confirm(over.id);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Keep the combined length of your clarifications under 20,000 characters.' });
+    expect(mockApplyAnswers).not.toHaveBeenCalled();
+    expect((await reload(over.id)).versions[0]?.confirmedAt).toBeUndefined();
+
+    const atLimit = await makeProject({ ...fixtureModel(['app']), questions: [...twenty, asked(21, 'not_sure')] });
+    expect((await confirm(atLimit.id)).status).not.toBe(400);
+    expect(mockApplyAnswers).toHaveBeenCalledTimes(1);
   });
 
   it('confirms without an AI call when every answer is confirm', async () => {

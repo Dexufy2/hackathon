@@ -82,6 +82,8 @@ jobs:
           sam validate --lint --region "$AWS_REGION" -t infra/template.yaml
           sam build -t infra/template.yaml
           node scripts/smokeLambda.mjs
+      # A failed stack update rolls back automatically (CloudFormation's default); the next step's checks catch a stack
+      # that updated but serves a broken site. WAF stays off here unless asked, so only production pays for a web ACL.
       - name: Apply SAM stack
         if: steps.guard.outputs.should_deploy == 'true'
         env:
@@ -92,7 +94,8 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=8 UserBudgetUsd=5 \
               ExtraAllowedOrigin=https://civic-zero-dev.vercel.app \
-              AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1 \
+              AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2 \
+              AlertTopicArn=arn:aws:sns:ap-southeast-5:086848359830:civic-zero-readiness-alerts \
             --no-confirm-changeset --no-fail-on-empty-changeset
       - name: Publish SPA and verify public routes
         if: steps.guard.outputs.should_deploy == 'true'
@@ -109,7 +112,14 @@ jobs:
           invalidation=$(aws cloudfront create-invalidation --distribution-id "$dist" --paths '/*' --query Invalidation.Id --output text)
           aws cloudfront wait invalidation-completed --distribution-id "$dist" --id "$invalidation"
           curl -fsS --retry 4 "$web/" | grep -q 'id="root"'
+          headers=$(curl -fsSI "$web/")
+          grep -qi '^content-security-policy:' <<<"$headers"
+          grep -qi '^x-frame-options: DENY' <<<"$headers"
+          grep -qi '^strict-transport-security:.*includeSubDomains' <<<"$headers"
           curl -fsS "$api/api/health" | jq -e '.status == "ok"'
           curl -fsS "$api/api/auth/config" | jq -e '.enabled'
           curl -fsS "$api/api/datapack" | jq -e '.states | length > 0'
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/api/projects")" = 401
+          # The throttled AI POST routes and the paths that fall through to /api/{proxy+} both still need a sign-in.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$api/api/projects/x/runs")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/api/projects/x/runs/current")" = 401

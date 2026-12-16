@@ -48,7 +48,16 @@ const origins = originText.split(',').map((entry) => {
   if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value || value.includes('*')) throw new Error('Invalid web origin');
   return value;
 });
-const guardrailId = readEnv('CIVIC_GUARDRAIL_ID', '');
+/** Checks whether the API must run with the guardrail: on AWS Lambda, which always sets AWS_LAMBDA_RUNTIME_API and an
+ * AWS_EXECUTION_ENV starting "AWS_Lambda_", or when CIVIC_REQUIRE_GUARDRAIL is true. Other AWS hosts set
+ * AWS_EXECUTION_ENV too (the CodeBuild deploy runner, where the Lambda smoke test loads the API), so any other value
+ * there does not count. */
+export function requireGuardrail(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.AWS_LAMBDA_RUNTIME_API?.trim())
+    || Boolean(env.AWS_EXECUTION_ENV?.trim().startsWith('AWS_Lambda_'))
+    || env.CIVIC_REQUIRE_GUARDRAIL?.trim() === 'true';
+}
+const guardrailId = required('CIVIC_GUARDRAIL_ID', requireGuardrail(process.env));
 export function credentialSource(env: NodeJS.ProcessEnv) {
   const source = env.AWS_CREDENTIAL_SOURCE?.trim();
   if (source === 'profile' || source === 'default') return source;
@@ -57,6 +66,9 @@ export function credentialSource(env: NodeJS.ProcessEnv) {
     'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_ACCESS_KEY_ID'].some((name) => Boolean(env[name]));
   return workload || (env.NODE_ENV === 'production' && !env.AWS_PROFILE?.trim()) ? 'default' : 'profile';
 }
+// Amazon Nova 2 Lite's list price in ap-southeast-5 (USD per million tokens), the higher of its listed prices, so the
+// cost guard never counts it short. The sim tier and the fast backup both use it.
+const NOVA_2_LITE_PRICE = { in: 0.41, out: 3.39 } as const;
 
 export const config = {
   host, origins, authMode, storage,
@@ -82,9 +94,9 @@ export const config = {
     fast: 'global.anthropic.claude-haiku-4-5-20251001-v1:0',
     sim: 'global.amazon.nova-2-lite-v1:0',
   },
-  // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out, Nova 2 Lite $0.30 in / $2.50 out.
+  // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out, Nova 2 Lite $0.41 in / $3.39 out.
   // reading is priced at Sonnet 4.6 rates; Sonnet 5.5 lists lower ($2 in / $10 out), so the price stays safe when reading moves back to it.
-  pricesPerMTok: { reasoning: { in: 3, out: 15 }, reading: { in: 3, out: 15 }, fast: { in: 1, out: 5 }, sim: { in: 0.30, out: 2.50 } },
+  pricesPerMTok: { reasoning: { in: 3, out: 15 }, reading: { in: 3, out: 15 }, fast: { in: 1, out: 5 }, sim: NOVA_2_LITE_PRICE },
   // Backup models, from another provider: a request whose tier model is down (throttled, refused or timed out) is sent
   // here instead, and the tier keeps using the backup for backupCooldownMs. sim has none: when the simulation's AI fails,
   // the simulator already keeps the code's own result for those citizens. Prices are the AWS list prices for ap-southeast-5.
@@ -92,7 +104,7 @@ export const config = {
   backups: {
     reasoning: { modelId: 'global.moonshotai.kimi-k3', price: { in: 3, out: 15 } },
     reading: { modelId: 'global.moonshotai.kimi-k3', price: { in: 3, out: 15 } },
-    fast: { modelId: 'global.amazon.nova-2-lite-v1:0', price: { in: 0.41, out: 3.39 } },
+    fast: { modelId: 'global.amazon.nova-2-lite-v1:0', price: NOVA_2_LITE_PRICE },
   } as Partial<Record<'reasoning' | 'reading' | 'fast' | 'sim', { modelId: string; price: { in: number; out: number } }>>,
   backupCooldownMs: 60_000,
   // Models that reject Bedrock prompt cachePoints.
@@ -101,6 +113,8 @@ export const config = {
   minOutputTokens: { 'global.moonshotai.kimi-k3': 16_000 } as Readonly<Record<string, number>>,
   // Models that refuse a forced tool call: requests to them let the model choose, and every prompt says to answer only by calling the tool.
   autoToolChoiceModels: ['global.anthropic.claude-sonnet-5-5'] as readonly string[],
+  // True under Vitest, which sets VITEST: the Bedrock client then refuses to start, so no test can call AWS by mistake.
+  isTestRun: Boolean(process.env.VITEST),
   // CIVIC_DATA_DIR lets tests point the project store at a temp folder.
   dataDir: readEnv('CIVIC_DATA_DIR', fileURLToPath(new URL('../../.data', import.meta.url))),
   dataPackPath: fileURLToPath(new URL('../../data/datapack-my.json', import.meta.url)),
@@ -110,8 +124,9 @@ export const config = {
   // The app-wide AI budget: no Bedrock call starts once the estimated spend in spend.json reaches it.
   spendLimitUsd: readPositiveNumber('CIVIC_SPEND_LIMIT_USD', 10),
   aiConcurrency: 3,
-  // Bedrock guardrail, passed on every Converse call (bedrockService). The stack sets the id and version; with no id
-  // (local runs and tests, or a stack deployed with an empty AiGuardrailId), calls go without it.
+  // Bedrock guardrail, passed on every Converse call (bedrockService) and used to screen uploads and answers
+  // (guardrailService). The stack sets the id and version. On AWS Lambda a missing id stops the start; a local run or
+  // test with no id calls Bedrock without it.
   guardrail: {
     id: guardrailId,
     version: readEnv('CIVIC_GUARDRAIL_VERSION', '1'),

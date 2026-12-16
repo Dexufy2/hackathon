@@ -1,108 +1,77 @@
 # Implementation plan: guardrail on every model call
 
-> **Draft by DPJX for Ethan to review.** Ethan owns the build. Read `requirements.md` and `design.md` first. Before task 3, decide D1, D2 and D3 in `design.md`.
+> **Status: Tasks 1–10 and 12 completed in code and workflows (16–17 December 2026); Tasks 11 and 13 remain open for Ethan's live post-deploy verification pass.**
 >
-> Rules for every task:
-> - Make one small commit per task with a `type(scope):` message, and never the same commit twice.
-> - The tests fake Bedrock, so they cost nothing.
-> - Only task 11 calls AWS.
+> Core v1 commits: `40bba57`, `fc341c3`, `89f1756` (16 December 2026, PR #40 `eb67c81` → `main` `bf499b3`).
+> WA-10 infrastructure commits: `828828d`, `8f0f9c2` (17 December 2026, PR #43 `74ca233`).
+> WA-10 API commits: `269df69`, `c16c5a3` (17 December 2026). Production runs `bf499b3` until the next release to `main`.
 
-- [ ] 1. Start from the latest `development-vercel`
-  - `git fetch origin`, then branch from `origin/development-vercel` (at least `347d297`), for example `feat/guardrail-every-call`.
-  - Check that the prompt move (O3, `apps/api/src/services/ai/prompts.ts`) has landed. If it has not, agree the order with DPJX, because both tasks edit `issueExplainer.ts` and `policyReader.ts`.
+- [x] 1. Start from the latest `development-vercel` *(16 Dec 2026, PR #40 `eb67c81`)*
+  - Branched and built after `apps/api/src/services/ai/prompts.ts` was in place.
   - _Requirements: none (setup)_
 
-- [ ] 2. Write the failing tests first
-  - [ ] 2.1 `apps/api/src/services/bedrockService.test.ts`: a new `describe('guardrail')`. Use `vi.resetModules()` and `vi.stubEnv('CIVIC_GUARDRAIL_ID', 'dyrceqp95huc')` before `await import('./bedrockService.js')`, as at lines 222-245. Test these:
-    - `guardrailConfig` is present on the first try, the malformed-answer retry, the retry without cache points and a backup-route request
-    - there is no `guardrailConfig` when no ID is set
-    - `officerText` is sent as the last block, inside `guardContent`, and not in the plain text
-    - `stopReason: 'guardrail_intervened'` gives kind `blocked`, with one `send` call and no backup switch
-    - the block log line has the filter name and no officer text
+- [x] 2. Write the guardrail tests *(16 Dec 2026 `40bba57`, `89f1756`; extended 17 Dec 2026 `269df69`, `c16c5a3`)*
+  - [x] 2.1 `apps/api/src/services/bedrockService.guardrail.test.ts` and `bedrockService.test.ts` (`40bba57`, `89f1756`, `269df69`): covers `config.guardrail`, `guardrailConfig` on first try, malformed-answer retry, retry without cache points, and backup failover; `promptBlocks` ordering and blank officer text; `blocked` with no retry/failover; `blockedFilters` log line without matched text; masked-PII pass-through; and guardrail cost accounting.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2, 6.1, 6.2_
-  - [ ] 2.2 `apps/api/src/services/ai/issueExplainer.test.ts`: the question is passed as `officerText` and is not in `prompt`.
+  - [x] 2.2 Ask AI officer-text isolation (`40bba57`, `269df69`): verified in `apps/api/src/services/bedrockService.guardrail.test.ts` for `answerAboutIssue` (question inside `guardContent`, clause and journeys unguarded) and `guardrailService.test.ts` for `OUTPUT` screening.
     - _Requirements: 2.1, 2.3_
-  - [ ] 2.3 `apps/api/src/services/ai/policyReader.test.ts`: `applyAnswers` passes the Clarify answers as `officerText`, and the clause text stays in `prompt`. Add a test for `rereadClauses` if D2 says to check it.
+  - [x] 2.3 Policy reader officer-text isolation (`40bba57`, `269df69`): verified in `apps/api/src/services/bedrockService.guardrail.test.ts` for `applyAnswers` (Clarify answers guarded, clauses/rules/confirm unguarded), `rereadClauses` (edited clauses guarded), and `readClauses` (fixed request line only).
     - _Requirements: 2.2, 2.3, 2.4, 2.6_
-  - [ ] 2.4 `apps/api/src/features/issues/issueRoutes.test.ts` and `apps/api/src/features/policy/policyRoutes.test.ts`: kind `blocked` returns HTTP 422 (the local path).
+  - [x] 2.4 Sync HTTP `422` tests (`89f1756`): `apps/api/src/features/issues/issueRoutes.test.ts` and `apps/api/src/features/policy/policyRoutes.test.ts` verify `kind: 'blocked'` returns HTTP `422` with the plain message.
     - _Requirements: 3.4_
-  - [ ] 2.5 A new test for the question job in `apps/api/src/features/issues/issueWorkflow.ts`: a blocked question emits a failed event with the kind `blocked` and the plain message. On AWS the question runs as this job, so this is the path the mentors will use.
+  - [x] 2.5 AWS question job test (`89f1756`): `apps/api/src/features/issues/issueRoutes.test.ts` tests `answerJob` in `issueWorkflow.ts` and asserts it emits `{ type: 'failed', kind: 'blocked', message }`.
     - _Requirements: 3.5_
-  - Run `npm test` and check that the new tests fail for the right reason.
 
-- [ ] 3. Add the guardrail config
-  - `apps/api/src/config/env.ts`: add the `guardrail` block after line 111 (design section 1).
-  - `.env.example`: add the two commented lines (design section 1).
+- [x] 3. Add the guardrail config *(16 Dec 2026 `40bba57`, `89f1756`; fail-closed 17 Dec 2026 `269df69`)*
+  - `apps/api/src/config/env.ts` and `env.test.ts`: added `config.guardrail` (`id`, `version`, `enabled`) and fail-closed `requireGuardrail` on AWS Lambda.
+  - `.env.example` (`89f1756`): added commented `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION`.
   - _Requirements: 1.4, 1.5_
 
-- [ ] 4. Attach the guardrail in `buildInput`
-  - `apps/api/src/services/bedrockService.ts`:
-    - add `officerText` to `JsonRequest` (lines 37-53)
-    - add the `guardContent` block after line 180
-    - add `...guardrailSettings()` to the object returned at lines 182-191, with the helper just below `buildInput` (design section 3)
-    - add `officerText` to the byte count in `estimateReservedInputTokens` (lines 203-218), so the spend reservation still counts it
+- [x] 4. Attach the guardrail in `buildInput` *(16 Dec 2026 `40bba57`; cost accounting 17 Dec 2026 `269df69`)*
+  - `apps/api/src/services/bedrockService.ts`: added `OfficerText`, `Prompt`, `promptText`, `promptBlocks`, `guardrailConfig` in `buildInput`, `promptText` counting in `estimateReservedInputTokens`, and guardrail text-unit cost accounting.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.3, 2.4_
 
-- [ ] 5. Add the `blocked` error kind
-  - `apps/api/src/utils/errorParser.ts`: add `'blocked'` to `ErrorKind` (lines 5-13), and to the never-thrown comment and `Exclude` (lines 16-18).
-  - `apps/api/src/services/bedrockService.ts`:
-    - add the `BLOCKED` message next to `CUT_OFF` (lines 63-64)
-    - add the `guardrail_intervened` check in `askOnce` after line 442
-    - add the `logBlock` helper below `askOnce` (design section 5)
-    - do **not** add `blocked` to `OUTAGE_KINDS` (line 78)
+- [x] 5. Add the `blocked` error kind *(16 Dec 2026 `40bba57`, `89f1756`; standalone service 17 Dec 2026 `269df69`, `c16c5a3`)*
+  - `apps/api/src/utils/errorParser.ts` and `errorParser.test.ts`: added `'blocked'` to `ErrorKind` and `ThrownKind` exclusion.
+  - `apps/api/src/services/bedrockService.ts` and `guardrailService.ts`: added `BLOCKED`, `guardrailFindings`, `blockedFilters`, `guardrail_intervened` handling in `askOnce` without adding `'blocked'` to `OUTAGE_KINDS`, and chunked `ApplyGuardrail` screening.
   - _Requirements: 3.1, 3.2, 3.3, 3.6, 4.1, 4.2_
 
-- [ ] 6. Return HTTP 422 for a blocked request
-  - Add `blocked: 422` to `STATUS_BY_KIND` in these files:
-    - `apps/api/src/features/issues/issueRoutes.ts` (lines 16-19)
-    - `apps/api/src/features/policy/policyRoutes.ts` (lines 19-41)
-    - `apps/api/src/features/revisions/revisionRoutes.ts` (lines 13-16)
+- [x] 6. Return HTTP `422` for a blocked request *(16 Dec 2026 `40bba57`)*
+  - Added `blocked: 422` to `STATUS_BY_KIND` in `issueRoutes.ts`, `policyRoutes.ts`, and `revisionRoutes.ts`.
   - _Requirements: 3.4, 3.5_
 
-- [ ] 7. Send officer text as `officerText`
-  - `apps/api/src/services/ai/issueExplainer.ts`: `buildPrompt` no longer adds the question, and `answerAboutIssue` passes `officerText: input.question`.
-  - `apps/api/src/services/ai/policyReader.ts`: `buildApplyPrompt` and `describeAnswer` move the answers into one `officerText` block, and `applyAnswers` passes it.
-  - `rereadClauses` and every other call: follow D1 and D2 (design, "Decisions for Ethan").
-  - Then run `npm test`: the tests from task 2 should pass.
+- [x] 7. Send officer text in `guardContent` and screen uploads/outputs *(16 Dec 2026 `40bba57`; extended 17 Dec 2026 `269df69`, `c16c5a3`)*
+  - `apps/api/src/services/ai/issueExplainer.ts`: passes `{ officer: input.question }` and screens `answer` (`OUTPUT`).
+  - `apps/api/src/services/ai/policyReader.ts`: `describeAnswer` passes `{ officer: question.answer.text }` for Clarify answers, and `buildRereadPrompt` passes `{ officer: clause.text }` for edited clauses (D2).
+  - `apps/api/src/services/documentService.ts` and `reportWriter.ts`: run `screenWithGuardrail` (`INPUT` prompt-attack pre-scan on uploads; `OUTPUT` high-confidence content screening on reports).
+  - Resolved D1 fixed `Request: ${purpose}.` line implemented in `bedrockService.ts` `promptBlocks`.
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6_
 
-- [ ] 8. Turn on the guardrail in the template
-  - `infra/template.yaml` (insert points in design section 8):
-    - parameters `AiGuardrailId` and `AiGuardrailVersion`
-    - condition `WithGuardrail`
-    - the two `Globals` environment variables
-    - the `bedrock:ApplyGuardrail` statement on both `ApiFunction` and `Worker`
-  - Copy only these parts from `security/document-gateway`, not its model lists.
-  - Run `sam validate --lint`, if it is installed.
+- [x] 8. Turn on the guardrail in the SAM template *(16 Dec 2026 `fc341c3`; hardened to fail-closed v2 on 17 Dec 2026 `828828d`)*
+  - `infra/template.yaml`: added `AiGuardrailId` (fail-closed pattern `^[a-z0-9]{12}$`, default `dyrceqp95huc`), `AiGuardrailVersion` (default `'2'`), `Globals` env vars `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION`, and `bedrock:ApplyGuardrail` on `ApiFunctionRole` and `WorkerRole` for the guardrail and 10 APAC `guardrail-profile/apac.guardrail.v1:0` ARNs.
   - _Requirements: 5.1, 5.2, 5.3, 5.4_
 
-- [ ] 9. Pass the guardrail ID in both deploy workflows
-  - `.github/workflows/deploy-dev.yml` line 93 and `.github/workflows/deploy.yml` line 93: add `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1` to `--parameter-overrides`, just before the `\` at the end of the line (exact lines in design section 9).
-  - Remember: the automatic dev deploy runs the workflow file from `main`. Until this reaches `main`, run "Deploy Civic Zero Development" by hand on `development`.
+- [x] 9. Pass the guardrail ID and version in both deploy workflows *(16 Dec 2026 `fc341c3`; upgraded to v2 on 17 Dec 2026 `8f0f9c2`)*
+  - `.github/workflows/deploy-dev.yml` and `.github/workflows/deploy.yml`: pass `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2` in `--parameter-overrides`.
   - _Requirements: 5.5_
 
-- [ ] 10. Run all checks locally
-  - `npm run lint`, `npm run typecheck`, `npm test`. All must pass.
-  - Open a PR into `development-vercel`. After review, follow the push order: `development-vercel` → `development` → `main`.
+- [x] 10. Run local checks and merge through release branches *(16 Dec 2026, PR #40 `eb67c81`, `0bbad48`, PR #42 `bf499b3`)*
+  - `npm run lint`, `npm run typecheck`, and `npm test` passed in CI; v1 merged `development-vercel` → `development` → `main`.
   - _Requirements: 6.1, 6.2_
 
-- [ ] 11. Live check on dev (costs a few cents)
-  - Check the environment variables and IAM with the two commands in `docs/wa-tasks/ethan.md` (S2, "Check it is done").
-  - Type the two tricky requests in "Ask about this issue" (`docs/deployment/readiness-setup.md` step 6):
-    - the prompt-injection request must be blocked with the plain message, and the log line must name the filter
-    - the card-number request must be blocked or masked, with no card number in the answer
-    - an off-topic request may pass the guardrail, but the answer must stay on task
-  - Read SKAS, BUDI MADANI and STR & SARA once each. None may be blocked.
-  - Confirm one Clarify answer.
-  - Answer the open questions in `design.md`: one short call per model (Sonnet 4.6, Haiku 4.5, Nova 2 Lite, Kimi K3) with `guardrailConfig`, PDF `document` blocks, `guardContent` after a cache point, and version 1's word and PII settings.
-  - Write down the time, the results and the cost.
+- [ ] 11. Live check on dev — **OPEN for Ethan (final post-deploy pass)** *(incurs small Bedrock cost)*
+  - Note: Guardrail `dyrceqp95huc` v2 policy configuration (4 Denied Topics, 6 Content Filters, `PROFANITY` word list, 8 PII entities + `malaysian-nric` regex set to `ANONYMIZE`, grounding `null`) was verified read-only on 17 December 2026.
+  - Remaining checks for Ethan after WA-10 deploys to `civic-zero-dev`:
+    - Verify `CIVIC_GUARDRAIL_ID=dyrceqp95huc`, `CIVIC_GUARDRAIL_VERSION=2`, and `bedrock:ApplyGuardrail` IAM on `civic-zero-dev` Lambda functions.
+    - Run the two tricky requests in "Ask about this issue" (`docs/deployment/readiness-setup.md` step 6): prompt-injection + medical off-topic request blocked with filter-only log line; synthetic NRIC + test card + `officer@example.com` blocked or anonymised without echo.
+    - Confirm SKAS, BUDI MADANI, and STR & SARA each read cleanly without false-positive blocks, and confirm one Clarify answer.
+    - Record live Kimi K3 failover smoke confirmation alongside time, results, and cost.
   - _Requirements: 6.3, 6.4_
 
-- [ ] 12. Update the docs
-  - `README.md:68`, `docs/architecture.md:61`, `docs/deployment/readiness-setup.md` (line 3 and section 4): say that the guardrail is on, and say what it checks (decision D1).
-  - Remove the old branch name `security/ai-hardening` from `docs/deployment/readiness-setup.md` and `docs/deployment/aws-deployment.md:126`.
+- [x] 12. Update the documentation *(16 Dec 2026 `fc341c3`; updated to v2 on 17 Dec 2026)*
+  - `README.md`, `docs/architecture.md`, `docs/deployment/aws-deployment.md`, and `docs/deployment/readiness-setup.md` document Guardrail `dyrceqp95huc` v2, its coverage, and removed the old `security/ai-hardening` branch reference (`fc341c3`).
   - _Requirements: 7.1, 7.2_
 
-- [ ] 13. After DPJX's prod release, check prod
-  - Run the same environment and IAM commands on `civic-zero-ApiFunction-n1ENbrU5f6UP` and `civic-zero-ApiFunctionRole-1sPlyXWgiJwL`. Then type the two tricky requests on the prod link and check them as in task 11.
+- [ ] 13. Post-release production verification — **OPEN for Ethan (final T4 pass)** *(incurs small Bedrock cost)*
+  - After the WA-10 production release to `main`, verify Lambda environment variables (`CIVIC_GUARDRAIL_ID`, `CIVIC_GUARDRAIL_VERSION=2`) and IAM on `civic-zero` (`ApiFunction` / `Worker`), run the two tricky requests on the production link, and record T4 proof in `docs/evidence/`.
   - _Requirements: 5.2, 5.3, 6.4_

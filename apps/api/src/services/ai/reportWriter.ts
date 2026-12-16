@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type Result } from '@civic/core';
 import { withThousandsCommas } from '../../utils/numberText.js';
 import { callForJson } from '../bedrockService.js';
+import { screenWithGuardrail } from '../guardrailService.js';
 import { REPORT_WRITER_SYSTEM } from './prompts.js';
 
 // The AI Report Writer: writes the impact report's summary and recommendations from facts code has already built from
@@ -99,7 +100,8 @@ function cleanText(text: ReportText): Result<ReportText> {
   return summary ? ok({ summary, recommendations }) : fail(NO_SUMMARY, 'invalid_output');
 }
 
-/** Asks the reasoning model for the report's summary and recommendations; a refused answer is still reported through onSpend. */
+/** Asks the reasoning model for the report's summary and recommendations, then has the guardrail screen them, since the
+ * request's guardrail never checks a tool call; a refused or blocked answer is still reported through onSpend. */
 export async function writeReport(facts: ReportFacts, onSpend?: SpendLog): Promise<Result<{ data: ReportText; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'impact report', tier: 'reasoning', system: REPORT_WRITER_SYSTEM, prompt: buildPrompt(facts),
@@ -108,7 +110,14 @@ export async function writeReport(facts: ReportFacts, onSpend?: SpendLog): Promi
   if (!asked.ok) return asked;
   const { data, call } = asked.data;
   const cleaned = cleanText(data);
-  if (cleaned.ok) return ok({ data: cleaned.data, call });
-  onSpend?.({ ...call, output: { failed: cleaned.kind ?? 'invalid_output', raw: data } });
-  return cleaned;
+  if (!cleaned.ok) {
+    onSpend?.({ ...call, output: { failed: cleaned.kind ?? 'invalid_output', raw: data } });
+    return cleaned;
+  }
+  const screened = await screenWithGuardrail([cleaned.data.summary, ...cleaned.data.recommendations].join('\n\n'), 'OUTPUT', 'impact report');
+  if (!screened.ok) {
+    onSpend?.({ ...call, output: { failed: screened.kind ?? 'blocked', raw: null } });
+    return screened;
+  }
+  return ok({ data: cleaned.data, call });
 }

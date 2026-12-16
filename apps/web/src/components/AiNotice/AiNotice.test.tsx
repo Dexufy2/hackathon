@@ -17,6 +17,6 @@ describe('AiNotice', () => {
 
   it('says the rules engine decides, beside a citizen the AI simulated', () => {
     render(<AiNotice about="simulation" />);
-    expect(screen.getByText(/written by AI and may be wrong\. The rules engine decides the outcome\./)).toBeInTheDocument();
+    expect(screen.getByText(/written by AI and may be wrong\. The rules engine decides who is covered\./)).toBeInTheDocument();
   });
 });

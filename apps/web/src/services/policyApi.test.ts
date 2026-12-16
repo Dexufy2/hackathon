@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PolicyVersion } from '@civic/core';
 import { apiUrl } from '@config/env';
+import { apiErrorWords } from '@constants/copy';
 import { answerQuestion, confirmReading, uploadPolicy } from './policyApi';
+
+const VERSION_1: PolicyVersion = {
+  number: 1,
+  model: { family: 'household_cash_aid', clauses: [], readings: [], rules: [], questions: [] },
+  editedClauseIds: [],
+  confirmedAt: '2026-12-06T01:00:00.000Z',
+};
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -46,12 +55,47 @@ describe('policyApi', () => {
     expect(init?.body).toBe(JSON.stringify({ kind: 'clarify', text: 'Any counter in Sarawak.' }));
   });
 
-  it('confirms the reading with an empty POST', async () => {
-    await confirmReading('p1');
+  it('confirms the reading synchronously on HTTP 200 with an empty POST', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(VERSION_1), { status: 200 }));
+    expect(await confirmReading('p1')).toEqual({ ok: true, data: VERSION_1 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = sent();
     expect(url).toBe(`${apiUrl}/api/projects/p1/policy/confirm`);
     expect(init?.method).toBe('POST');
     expect(init?.body).toBeUndefined();
+  });
+
+  it('polls /api/jobs/:jobId until done when confirmReading receives HTTP 202 { jobId }', async () => {
+    vi.useFakeTimers();
+    const replies: Array<() => Promise<Response>> = [
+      async () => new Response(JSON.stringify({ jobId: 'j-confirm' }), { status: 202 }),
+      async () => new Response(JSON.stringify({ events: [{ type: 'progress', message: 'Applying answers' }] }), { status: 200 }),
+      async () => new Response(JSON.stringify({ events: [{ type: 'progress', message: 'Applying answers' }, { type: 'done', data: VERSION_1 }] }), { status: 200 }),
+    ];
+    fetchMock.mockImplementation(() => replies.shift()!());
+
+    const pending = confirmReading('p1', { usesAi: true });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await pending).toEqual({ ok: true, data: VERSION_1 });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${apiUrl}/api/projects/p1/policy/confirm`,
+      `${apiUrl}/api/jobs/j-confirm`,
+      `${apiUrl}/api/jobs/j-confirm`,
+    ]);
+  });
+
+  it.each([
+    ['blocked', 'Clarification blocked by safety filter.', 'Clarification blocked by safety filter.'],
+    ['unapplied', 'Could not apply clarification to clause 10.', 'Could not apply clarification to clause 10.'],
+    ['budget', 'Raise CIVIC_SPEND_LIMIT_USD in .env.', apiErrorWords.budget],
+  ] as const)('propagates a queued confirmReading %s failure event', async (kind, rawMessage, expectedError) => {
+    const replies: Array<() => Promise<Response>> = [
+      async () => new Response(JSON.stringify({ jobId: 'j-confirm-fail' }), { status: 202 }),
+      async () => new Response(JSON.stringify({ events: [{ type: 'failed', message: rawMessage, kind }] }), { status: 200 }),
+    ];
+    fetchMock.mockImplementation(() => replies.shift()!());
+
+    expect(await confirmReading('p1', { usesAi: true })).toEqual({ ok: false, error: expectedError, kind });
   });
 
   it('gives confirmReading 90 seconds when usesAi is true, and keeps 20 seconds otherwise', async () => {

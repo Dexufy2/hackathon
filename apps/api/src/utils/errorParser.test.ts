@@ -40,6 +40,17 @@ describe('parseError', () => {
     expect(JSON.stringify(logged.mock.calls[0])).not.toMatch(/Aminah|012-3456789|stack/);
   });
 
+  it.each([['NODE_ENV', 'production'], ['AWS_LAMBDA_FUNCTION_NAME', 'civic-zero-ApiFunction']])('logs only the name and kind when %s is %s, never the message', (name, value) => {
+    vi.stubEnv(name, value);
+    try {
+      parseError(Object.assign(new Error('Officer: Aminah, 900101-14-5678'), { name: 'ValidationException' }));
+      expect(logged.mock.calls[0]).toEqual(['[civic-zero] raw error:', { name: 'ValidationException', kind: 'unknown' }]);
+      expect(JSON.stringify(logged.mock.calls)).not.toMatch(/Aminah|900101/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('logs a thrown string as the message, and an empty name and message for a value with neither', () => {
     parseError('just a string');
     parseError(null);

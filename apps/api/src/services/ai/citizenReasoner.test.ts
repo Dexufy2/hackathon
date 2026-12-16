@@ -67,13 +67,17 @@ describe('judgeUnknown', () => {
     for (const secret of ['3900', '3,900', 'Bob', 'row 42', 'CZ-ROW', '0042', 'fisherman']) expect(`${system}\n${prompt}`).not.toContain(secret);
   });
 
-  it('fails with the error kind when the call fails', async () => {
+  it('fails with the error kind when the fast model stays down, retrying it and never asking the weaker backup model', async () => {
     vi.useFakeTimers();
     try {
-      setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
+      const send = vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' }));
+      setSendForTests(send);
       const pending = judgeUnknown({ model, citizen, journey });
       await vi.runAllTimersAsync();
       expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
+      // The first try and 3 retries, all on the fast model.
+      expect(send.mock.calls.map(([input]) => (input as ConverseCommandInput).modelId)).toEqual(Array(4).fill(config.models.fast));
+      expect(config.backups.fast?.modelId).not.toBe(config.models.fast);
     } finally {
       vi.useRealTimers();
     }

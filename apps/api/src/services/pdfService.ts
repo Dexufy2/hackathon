@@ -22,9 +22,8 @@ import {
 // 2. Per-page triage for scanned/low-text pages, large unique images, or garbled multi-column tables.
 // 3. Targeted Claude Haiku 4.5 vision fallback ONLY for flagged pages, sliced with pdf-lib in batches of 3.
 
-// 10 MB, for large scanned PDFs on a local run. The hosted web app stops any upload over 4 MiB before it is sent, because
-// the deployed Lambda takes a 6 MB request and the file arrives base64-encoded.
-export const MAX_PDF_BYTES = 10 * 1024 * 1024;
+// 4 MB, like Word and text uploads: the deployed Lambda takes a 6 MB request and the file arrives base64-encoded.
+export const MAX_PDF_BYTES = 4 * 1024 * 1024;
 export const MAX_VISION_PAGES = 24;
 export const VISION_BATCH_SIZE = 3;
 export const VISION_MAX_TOKENS = 8192;
@@ -34,7 +33,7 @@ const READ_TIMEOUT_MS = 20_000;
 const PDF_SIGNATURE = '%PDF-';
 
 const NOT_PDF = 'Please upload a PDF.';
-const TOO_LARGE = 'This PDF is too large. The limit is 10 MB.';
+const TOO_LARGE = 'This PDF is too large. The limit is 4 MB.';
 const EMPTY_PDF = 'This PDF has no readable text. Please upload a policy document with text or legible scans.';
 const UNREADABLE = "This PDF couldn't be opened. Check that it isn't damaged or password-protected, then try again.";
 const TOO_SLOW = 'Reading this PDF took too long. Try a smaller file.';

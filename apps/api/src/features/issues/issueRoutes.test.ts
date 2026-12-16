@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  fail, fixtureCitizens, fixtureModel, ok,
+  fail, fixtureCitizens, fixtureModel, ok, runJourney,
   type AiCall, type Citizen, type FixSuggestion, type Issue, type Journey, type PolicyModel, type PolicyVersion, type Population,
   type Project, type RetestResult, type Transition,
 } from '@civic/core';
@@ -238,6 +238,19 @@ describe('GET /api/projects/:id/issues/:issueId', () => {
     expect(body.witnesses.map((w) => [w.citizen.name, w.journey.outcome, w.journey.blockedBy?.requirement]))
       .toEqual([['Bob', 'blocked', 'step:acknowledge:channel'], ['Kong Ah Seng', 'blocked', 'step:acknowledge:channel']]);
     expect(body).not.toHaveProperty('suggestion');
+  });
+
+  it('shows a witness as the latest test run of that version saved it, with the practical barrier the AI found', async () => {
+    const replayed = runJourney(fixtureModel(['app']), 1, fixtureCitizens().find((c) => c.id === 'H2') as Citizen);
+    const saved: Journey = {
+      ...replayed, outcome: 'blocked', blockedBy: { ruleId: 'sim:procedural:10', clauseId: '10', requirement: 'procedural_barrier' },
+      simulation: { practicalBarriers: ['No internet at home'], clauseIds: ['10'], flag: 'procedural_barrier' },
+    };
+    const run = { id: 'run-1', version: 1, status: 'done', rounds: 1, journeys: [saved] } as unknown as Project['runs'][number];
+    const project = await makeProject([makeIssue({ witnessIds: ['H2', 'H3'] })], { runs: [run] });
+    const body = (await (await app.request(`/api/projects/${project.id}/issues/CZ-001`)).json()) as { witnesses: { journey: Journey }[] };
+    expect(body.witnesses.map((w) => w.journey.blockedBy?.requirement)).toEqual(['procedural_barrier', 'step:acknowledge:channel']);
+    expect(body.witnesses[0]?.journey.simulation?.practicalBarriers).toEqual(['No internet at home']);
   });
 
   it('includes the latest fix suggestion for the issue', async () => {

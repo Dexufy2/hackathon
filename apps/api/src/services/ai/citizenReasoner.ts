@@ -44,11 +44,13 @@ function buildPrompt(input: JudgeInput): string {
   ].join('\n\n');
 }
 
-/** Asks the fast model for its view on one policy_unclear journey; clause numbers the policy doesn't have are dropped. */
+/** Asks the fast model for its view on one policy_unclear journey; clause numbers the policy doesn't have are dropped.
+ * Never the backup model: in the blind comparison Nova 2 Lite claimed a route exists in 2 of 3 judgements, so when the
+ * fast model is down this fails and the case keeps its unknown outcome with no AI view. */
 export async function judgeUnknown(input: JudgeInput, onSpend?: SpendLog): Promise<Result<{ data: Judgement; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'citizen judgement', tier: 'fast', system: CITIZEN_REASONER_SYSTEM, prompt: buildPrompt(input),
-    schema: JudgementSchema, toolName: 'record_judgement', maxTokens: 800, onSpend,
+    schema: JudgementSchema, toolName: 'record_judgement', maxTokens: 800, onSpend, allowBackup: false,
   });
   if (!asked.ok) return asked;
   const known = new Set<ClauseId>(input.model.clauses.map((clause) => clause.id));

@@ -63,10 +63,12 @@ function buildRereadCachedContext(model: PolicyModel, edited: Clause[]): string 
   ].join('\n\n');
 }
 
-/** Builds the dynamic prompt for rereading rewritten clauses. */
-function buildRereadPrompt(edited: Clause[]): string {
+/** Builds the dynamic prompt for rereading rewritten clauses. The officer typed the new wording, so it is marked as the
+ * officer's words and the guardrail checks it; the unchanged clauses in the cached context stay unchecked. */
+function buildRereadPrompt(edited: Clause[]): Prompt {
   const ids = [...new Set(edited.map((clause) => clause.id))];
-  return `The officer rewrote these clauses. Read them. Answer for exactly these clause IDs: ${ids.join(', ')}.\n\n${formatClauses(edited)}`;
+  const blocks: PromptPart[][] = edited.map((clause) => [`Clause ${clause.id} (page ${clause.page}):\n`, { officer: clause.text }]);
+  return [`The officer rewrote these clauses. Read them. Answer for exactly these clause IDs: ${ids.join(', ')}.\n\n`, ...joinParts(blocks, '\n\n')];
 }
 
 /** Asks the AI to read the rewritten clauses afresh, with the rest of the model as cached context. */

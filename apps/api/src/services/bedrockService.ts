@@ -25,7 +25,8 @@ import { recordSpend, spentSoFar } from './spendLedger.js';
 // When a tier's model is down (throttled, refused or timed out) the request goes to the tier's backup model from
 // config.backups, and the tier keeps using the backup for config.backupCooldownMs before trying its main model again.
 // With config.guardrail on, every request carries the Bedrock guardrail, and only the officer's own words are checked
-// as input (see promptBlocks).
+// as input (see promptBlocks); the guardrail's own charge is counted in the spend too (see guardrailRequestCost).
+// guardrailService screens text outside a model call with the same client, pricing and finding names.
 
 export type ModelTier = 'reasoning' | 'reading' | 'fast' | 'sim';
 export type ConverseSend = (input: ConverseCommandInput, options?: { abortSignal?: AbortSignal }) => Promise<ConverseCommandOutput>;
@@ -58,7 +59,13 @@ export interface JsonRequest<T> {
   document?: BedrockDocument;
   // Told about each billed attempt that no returned call covers, so a cost cap can count failed calls too.
   onSpend?: (call: AiCall) => void;
+  // When false, the request never goes to the tier's backup model, even while the main model is cooling down: it retries
+  // the main model and then fails. For tasks whose backup answers are too weak to show.
+  allowBackup?: boolean;
 }
+
+/** One finding of a guardrail check: what the guardrail did, and its filter type or policy name with any confidence. */
+export interface GuardrailFinding { action?: string; label: string }
 
 // The model a request goes to and its list price; backup is true for a tier's backup model.
 interface Route { modelId: string; price: { in: number; out: number }; backup: boolean }
@@ -78,7 +85,15 @@ const RESERVED_INPUT_HEADROOM_TOKENS = 1024;
 const CACHE_READ_RATE = 0.1;
 const CACHE_WRITE_RATE = 1.25;
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
-const RETRYABLE_ERROR_NAMES = new Set(['ThrottlingException', 'ServiceUnavailableException']);
+const RETRYABLE_ERROR_NAMES: ReadonlySet<string> = new Set(['ThrottlingException', 'ServiceUnavailableException']);
+const RETRYABLE_OR_TIMEOUT_NAMES: ReadonlySet<string> = new Set([...RETRYABLE_ERROR_NAMES, 'TimeoutError']);
+const NO_AWS_IN_TESTS = 'Tests must not call AWS: install a fake with setSendForTests / setApplyGuardrailForTests';
+// Guardrail list prices per text unit of up to 1,000 characters: content filters (prompt attack included) $0.15,
+// denied topics $0.15 and sensitive information $0.10 per 1,000 units; word filters are free. Version 1 has content
+// filters and may have sensitive-information masking; counting all three keeps the estimate on the safe side whatever a
+// version turns on: $0.0004 a unit, kept in whole microdollars so the sums stay exact.
+const GUARDRAIL_MICROS_PER_TEXT_UNIT = 400;
+const GUARDRAIL_TEXT_UNIT_CHARS = 1_000;
 
 let client: BedrockRuntimeClient | undefined;
 let send: ConverseSend = sendToBedrock;
@@ -104,8 +119,10 @@ export function sanitizeDocumentName(raw: string): string {
   return cleaned || 'document';
 }
 
-/** Builds the Bedrock client on first use. */
-function getClient(): BedrockRuntimeClient {
+/** Builds the Bedrock client on first use; guardrailService shares it. Under Vitest it throws instead, so a test that
+ * forgot its fake fails rather than calling AWS. */
+export function bedrockClient(): BedrockRuntimeClient {
+  if (config.isTestRun) throw new Error(NO_AWS_IN_TESTS);
   client ??= new BedrockRuntimeClient({
     region: config.awsRegion,
     ...bedrockCredentials(config.credentialSource, config.awsProfile),
@@ -119,7 +136,7 @@ function getClient(): BedrockRuntimeClient {
 
 /** Sends one Converse request over the network. */
 async function sendToBedrock(input: ConverseCommandInput, options?: { abortSignal?: AbortSignal }): Promise<ConverseCommandOutput> {
-  return getClient().send(new ConverseCommand(input), options);
+  return bedrockClient().send(new ConverseCommand(input), options);
 }
 
 /** Swaps the network call for a fake in tests; call it with nothing to restore the real one. */
@@ -139,10 +156,15 @@ function backupRoute(tier: ModelTier): Route | undefined {
   return backup ? { ...backup, backup: true } : undefined;
 }
 
+/** The backup this request may use: the tier's backup, or undefined when the tier has none or the request turned it off. */
+function backupFor<T>(req: JsonRequest<T>): Route | undefined {
+  return req.allowBackup === false ? undefined : backupRoute(req.tier);
+}
+
 /** Picks where a new request goes: the backup while the main model is cooling down after an outage, else the main model. */
-function routeFor(tier: ModelTier): Route {
-  const backup = backupRoute(tier);
-  return backup && (mainDownUntil.get(tier) ?? 0) > Date.now() ? backup : mainRoute(tier);
+function routeFor<T>(req: JsonRequest<T>): Route {
+  const backup = backupFor(req);
+  return backup && (mainDownUntil.get(req.tier) ?? 0) > Date.now() ? backup : mainRoute(req.tier);
 }
 
 /** The output limit for one request: the caller's, raised for thinking models whose reasoning shares it. */
@@ -189,6 +211,23 @@ function promptBlocks(prompt: Prompt, purpose: string): ContentBlock[] {
   flush();
   if (guarded && !blocks.some((block) => block.guardContent)) blocks.push({ guardContent: { text: { text: `Request: ${purpose}.` } } });
   return blocks;
+}
+
+/** Estimates the guardrail's charge for checking one text of this many characters, billed in whole 1,000-character
+ * text units; 0 with the guardrail off. */
+export function guardrailCostUsd(chars: number): number {
+  if (!config.guardrail.enabled || chars <= 0) return 0;
+  return (Math.ceil(chars / GUARDRAIL_TEXT_UNIT_CHARS) * GUARDRAIL_MICROS_PER_TEXT_UNIT) / 1e6;
+}
+
+/** Estimates the guardrail's charge for one request: each guardContent block, the only input it checks, plus the reply's
+ * text blocks (it never checks tool call arguments). With no reply yet, the reply counts as one text unit. */
+function guardrailRequestCost(prompt: Prompt, purpose: string, response?: ConverseCommandOutput): number {
+  const input = promptBlocks(prompt, purpose).reduce((sum, block) => sum + guardrailCostUsd(block.guardContent?.text?.text?.length ?? 0), 0);
+  const replyChars = response
+    ? (response.output?.message?.content ?? []).reduce((sum, block) => sum + (block.text?.length ?? 0), 0)
+    : 1;
+  return input + guardrailCostUsd(replyChars);
 }
 
 /** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, the answer tool and the guardrail. */
@@ -314,14 +353,30 @@ function usageCost(route: Route, usage: ConverseCommandOutput['usage']): number 
   );
 }
 
+/** Estimates what one answered attempt cost: its tokens at its model's price, plus the guardrail's check. */
+function attemptCost(prompt: Prompt, purpose: string, attempt: Attempt): number {
+  return usageCost(attempt.route, attempt.response.usage) + guardrailRequestCost(prompt, purpose, attempt.response);
+}
+
 /** Adds one billed attempt's estimated cost to the app's running total, logging one line when it wasn't saved. */
-async function recordAttemptCost(route: Route, response: ConverseCommandOutput): Promise<void> {
-  if (!response.usage) return;
-  const usd = usageCost(route, response.usage);
+async function recordAttemptCost(prompt: Prompt, purpose: string, attempt: Attempt): Promise<void> {
+  if (!attempt.response.usage) return;
+  const usd = attemptCost(prompt, purpose, attempt);
   const recorded = await recordSpend(usd);
   if (recorded.ok) return;
   // A failed write's raw error was already logged by writeFileAtomic; this says what it means for the budget.
   console.error(`[civic-zero] The AI spend total was not saved to spend.json (USD ${usd.toFixed(6)} this call): ${recorded.error} If the app restarts before the next save, that spend is not counted.`);
+}
+
+/** Settles a spend reservation at the actual amount. A failed settlement logs only the error's name, never its message
+ * or the DynamoDB details it carries. */
+export async function settleSpend(settle: (micros: number) => Promise<void>, actualMicros: number): Promise<void> {
+  try {
+    await settle(actualMicros);
+  } catch (settleError) {
+    const name = settleError instanceof Error ? settleError.name : 'UnknownError';
+    console.error(`[civic-zero] Failed to settle reserved AI spend (${actualMicros} micros):`, { name });
+  }
 }
 
 /** Builds a TimeoutError matching AWS SDK / Node timeout classification in errorParser. */
@@ -329,11 +384,11 @@ function timeoutError(limitMs: number): Error {
   return Object.assign(new Error(`Bedrock request exceeded ${limitMs} ms time limit`), { name: 'TimeoutError' });
 }
 
-/** Checks whether a thrown error is a transient throttling or service-unavailable error worth retrying. */
-function isRetryableError(cause: unknown): boolean {
+/** Checks whether a thrown error is a transient error worth retrying: by default throttling or service-unavailable. */
+function isRetryableError(cause: unknown, names: ReadonlySet<string> = RETRYABLE_ERROR_NAMES): boolean {
   if (typeof cause !== 'object' || cause === null) return false;
   const name = (cause as { name?: unknown }).name;
-  return typeof name === 'string' && RETRYABLE_ERROR_NAMES.has(name);
+  return typeof name === 'string' && names.has(name);
 }
 
 /** Sleeps for ms unless the job's abort signal fires first; returns false when aborted. */
@@ -350,6 +405,21 @@ async function waitMs(ms: number, signal?: AbortSignal): Promise<boolean> {
     }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+/** Runs one AWS call, retrying it after 1, 2 and 4 s when it is throttled, unavailable or timed out, as long as the
+ * deadline leaves room for the wait. Throws the last error, also when the job is cancelled during a wait. */
+export async function withRetries<T>(call: () => Promise<T>, deadline: number): Promise<T> {
+  const jobSignal = identity.getStore()?.signal;
+  for (let retry = 0; ; retry += 1) {
+    try {
+      return await call();
+    } catch (cause) {
+      const delayMs = RETRY_DELAYS_MS[retry];
+      const retryable = isRetryableError(cause, RETRYABLE_OR_TIMEOUT_NAMES) && delayMs !== undefined && deadline - Date.now() > delayMs;
+      if (!retryable || !(await waitMs(delayMs, jobSignal))) throw cause;
+    }
+  }
 }
 
 /** Runs one send() bounded by the remaining time before deadline and optional job cancellation. */
@@ -395,12 +465,12 @@ async function invokeWithinDeadline(
 
 /** Sends one request and times it; falls back once without cachePoints on cache ValidationException, and retries
  * up to 3 times after 1, 2 and 4 s on throttling or service-unavailable errors without exceeding deadline. A main
- * model that has a backup is not retried: the backup is its retry, so the request switches without waiting. */
+ * model the request may leave for a backup is not retried: the backup is its retry, so the request switches without waiting. */
 async function sendOnce<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, deadline: number): Promise<Result<Attempt>> {
   const started = Date.now();
   const jobSignal = identity.getStore()?.signal;
   let useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier, route.modelId);
-  const retryDelays: readonly number[] = !route.backup && backupRoute(req.tier) ? [] : RETRY_DELAYS_MS;
+  const retryDelays: readonly number[] = !route.backup && backupFor(req) ? [] : RETRY_DELAYS_MS;
 
   for (let retry = 0; ; retry += 1) {
     if (jobSignal?.aborted) return fail('Job cancelled', 'cancelled');
@@ -431,27 +501,22 @@ async function sendTimed<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, d
     if (config.storage === 'aws') {
       if (identity.getStore()?.signal?.aborted) return fail('Job cancelled', 'cancelled');
       const reservedInput = estimateReservedInputTokens(req, prompt);
-      const reserved = await reserveSpend(Math.ceil(1e6 * priceTokens(route.price, reservedInput, maxTokensFor(req, route))));
+      const reservedUsd = priceTokens(route.price, reservedInput, maxTokensFor(req, route)) + guardrailRequestCost(prompt, req.purpose);
+      const reserved = await reserveSpend(Math.ceil(1e6 * reservedUsd));
       if (!reserved.ok) return reserved;
       let actualMicros = 0;
       try {
         const sent = await sendOnce(req, route, prompt, deadline);
-        if (sent.ok && sent.data.response.usage) {
-          actualMicros = Math.ceil(1e6 * usageCost(route, sent.data.response.usage));
-        }
+        if (sent.ok && sent.data.response.usage) actualMicros = Math.ceil(1e6 * attemptCost(prompt, req.purpose, sent.data));
         return sent;
       } finally {
-        try {
-          await reserved.data(actualMicros);
-        } catch (settleError) {
-          console.error(`[civic-zero] Failed to settle reserved AI spend (${actualMicros} micros):`, settleError);
-        }
+        await settleSpend(reserved.data, actualMicros);
       }
     }
     const allowed = await checkBudget();
     if (!allowed.ok) return allowed;
     const sent = await sendOnce(req, route, prompt, deadline);
-    if (sent.ok) await recordAttemptCost(route, sent.data.response);
+    if (sent.ok) await recordAttemptCost(prompt, req.purpose, sent.data);
     return sent;
   } catch (cause) {
     return failFromError(cause);
@@ -478,28 +543,35 @@ function judgeReply<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): O
   }
 }
 
-/** Names the guardrail filters that blocked a request, from its trace: where each was found (input or output), its type
- * or policy name and, for a content filter, its confidence; never the matched text. */
+/** Lists one guardrail check's findings by action and label, such as BLOCKED "PROMPT_ATTACK HIGH": the filter type or
+ * policy name and, for a content filter, its confidence; never the matched text. */
+export function guardrailFindings(check: GuardrailAssessment): GuardrailFinding[] {
+  const findings: { action?: string; type?: string; name?: string; confidence?: string }[] = [
+    ...(check.contentPolicy?.filters ?? []),
+    ...(check.topicPolicy?.topics ?? []),
+    ...(check.wordPolicy?.customWords ?? []).map(({ action }) => ({ action, type: 'CUSTOM_WORDS' })),
+    ...(check.wordPolicy?.managedWordLists ?? []).map(({ action, type }) => ({ action, type })),
+    ...(check.sensitiveInformationPolicy?.piiEntities ?? []).map(({ action, type }) => ({ action, type })),
+    ...(check.sensitiveInformationPolicy?.regexes ?? []).map(({ action, name }) => ({ action, name })),
+    ...(check.contextualGroundingPolicy?.filters ?? []),
+  ];
+  return findings.map((finding) => ({
+    action: finding.action,
+    label: [finding.name ?? finding.type ?? 'unknown', finding.confidence].filter(Boolean).join(' '),
+  }));
+}
+
+/** Names the guardrail filters that blocked a request, from its trace: where each was found (input or output) and its
+ * label; never the matched text. */
 function blockedFilters(response: ConverseCommandOutput): string {
   const trace = response.trace?.guardrail;
   const checks: [string, GuardrailAssessment][] = [
     ...Object.values(trace?.inputAssessment ?? {}).map((check): [string, GuardrailAssessment] => ['input', check]),
     ...Object.values(trace?.outputAssessments ?? {}).flat().map((check): [string, GuardrailAssessment] => ['output', check]),
   ];
-  const names = checks.flatMap(([source, check]) => {
-    const findings: { action?: string; type?: string; name?: string; confidence?: string }[] = [
-      ...(check.contentPolicy?.filters ?? []),
-      ...(check.topicPolicy?.topics ?? []),
-      ...(check.wordPolicy?.customWords ?? []).map(({ action }) => ({ action, type: 'CUSTOM_WORDS' })),
-      ...(check.wordPolicy?.managedWordLists ?? []).map(({ action, type }) => ({ action, type })),
-      ...(check.sensitiveInformationPolicy?.piiEntities ?? []).map(({ action, type }) => ({ action, type })),
-      ...(check.sensitiveInformationPolicy?.regexes ?? []).map(({ action, name }) => ({ action, name })),
-      ...(check.contextualGroundingPolicy?.filters ?? []),
-    ];
-    return findings
-      .filter((finding) => finding.action === 'BLOCKED')
-      .map((finding) => [source, finding.name ?? finding.type ?? 'unknown', finding.confidence].filter(Boolean).join(' '));
-  });
+  const names = checks.flatMap(([source, check]) => guardrailFindings(check)
+    .filter((finding) => finding.action === 'BLOCKED')
+    .map((finding) => `${source} ${finding.label}`));
   return names.length > 0 ? [...new Set(names)].join(', ') : 'no trace';
 }
 
@@ -551,7 +623,8 @@ function priceTokens(
   );
 }
 
-/** Records attempts as a single AiCall, summing tokens, time and cache-aware cost. */
+/** Records attempts as a single AiCall, summing tokens, time and cache-aware cost with the guardrail's charge. A retry's
+ * note is never guarded, so every attempt's guarded text is the request's own. */
 function recordCall<T>(req: JsonRequest<T>, attempts: Attempt[], output: unknown): AiCall {
   const regularInput = attempts.reduce((sum, a) => sum + (a.response.usage?.inputTokens ?? 0), 0);
   const cacheRead = attempts.reduce((sum, a) => sum + (a.response.usage?.cacheReadInputTokens ?? 0), 0);
@@ -565,7 +638,7 @@ function recordCall<T>(req: JsonRequest<T>, attempts: Attempt[], output: unknown
     inputTokens: regularInput + cacheRead + cacheWrite,
     outputTokens,
     latencyMs: attempts.reduce((sum, a) => sum + a.latencyMs, 0),
-    costUsd: attempts.reduce((sum, a) => sum + usageCost(a.route, a.response.usage), 0),
+    costUsd: attempts.reduce((sum, a) => sum + attemptCost(req.prompt, req.purpose, a), 0),
     output,
     at: new Date().toISOString(),
     ...(answeredBy.backup ? { backup: true } : {}),
@@ -588,10 +661,11 @@ function settle<T>(req: JsonRequest<T>, earlier: Ask<T>[], last: Ask<T>): Result
   return last.verdict;
 }
 
-/** Asks once on the route; when the main model is down, marks it down and asks the tier's backup instead. */
+/** Asks once on the route; when the main model is down, marks it down and asks the tier's backup instead, if the
+ * request may use one. */
 async function askWithBackup<T>(req: JsonRequest<T>, route: Route, prompt: Prompt, deadline: number): Promise<Ask<T>> {
   const ask = await askOnce(req, route, prompt, deadline);
-  const backup = backupRoute(req.tier);
+  const backup = backupFor(req);
   if (ask.verdict.ok || route.backup || !backup || !OUTAGE_KINDS.has(ask.verdict.kind ?? '')) return ask;
   mainDownUntil.set(req.tier, Date.now() + config.backupCooldownMs);
   console.warn(`[civic-zero] ${route.modelId} is unavailable (${ask.verdict.kind}); the ${req.purpose} request goes to the backup model ${backup.modelId}.`);
@@ -602,9 +676,9 @@ async function askWithBackup<T>(req: JsonRequest<T>, route: Route, prompt: Promp
 export async function callForJson<T>(req: JsonRequest<T>): Promise<Result<{ data: T; call: AiCall }>> {
   // One time limit covers the whole request, the backup included, so a switch never outlasts the Lambda.
   const deadline = Date.now() + config.aiTimeoutMs;
-  const first = await askWithBackup(req, routeFor(req.tier), req.prompt, deadline);
+  const first = await askWithBackup(req, routeFor(req), req.prompt, deadline);
   if (first.verdict.ok || first.retryIssue === undefined) return settle(req, [], first);
   // The retry stays on the model that gave the malformed answer.
-  const second = await askWithBackup(req, first.attempt?.route ?? routeFor(req.tier), addRetryNote(req.prompt, first.retryIssue), deadline);
+  const second = await askWithBackup(req, first.attempt?.route ?? routeFor(req), addRetryNote(req.prompt, first.retryIssue), deadline);
   return settle(req, [first], second);
 }

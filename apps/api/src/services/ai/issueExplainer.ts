@@ -5,6 +5,7 @@ import {
   type Result,
 } from '@civic/core';
 import { callForJson, type Prompt } from '../bedrockService.js';
+import { screenWithGuardrail } from '../guardrailService.js';
 import { describeForJudge } from './judgeDescription.js';
 import { ISSUE_EXPLAINER_SYSTEM } from './prompts.js';
 
@@ -61,13 +62,20 @@ function buildPrompt(input: AskInput): Prompt {
   return [`${context}\n\nThe officer's question:\n`, { officer: input.question }];
 }
 
-/** Asks the fast model about one issue; clause numbers the policy doesn't have are dropped from the answer. */
+/** Asks the fast model about one issue; clause numbers the policy doesn't have are dropped from the answer. The answer
+ * comes back in a tool call, which the request's guardrail never checks, so the guardrail screens it before it is shown;
+ * a blocked answer is still reported through onSpend. */
 export async function answerAboutIssue(input: AskInput, onSpend?: SpendLog): Promise<Result<{ data: IssueAnswer; call: AiCall }>> {
   const asked = await callForJson({
     purpose: 'ask about an issue', tier: 'fast', system: ISSUE_EXPLAINER_SYSTEM, prompt: buildPrompt(input),
     schema: AnswerSchema, toolName: 'answer_question', maxTokens: 700, onSpend,
   });
   if (!asked.ok) return asked;
+  const screened = await screenWithGuardrail(asked.data.data.answer, 'OUTPUT', 'ask about an issue');
+  if (!screened.ok) {
+    onSpend?.({ ...asked.data.call, output: { failed: screened.kind ?? 'blocked', raw: null } });
+    return screened;
+  }
   const known = new Set<ClauseId>(input.model.clauses.map((clause) => clause.id));
   const clauseIds = asked.data.data.clauseIds.filter((id) => known.has(id));
   return ok({ data: { answer: asked.data.data.answer, clauseIds }, call: asked.data.call });

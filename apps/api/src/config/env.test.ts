@@ -34,11 +34,12 @@ describe('config.spendLimitUsd', () => {
 });
 
 describe('config.models and config.pricesPerMTok', () => {
-  it('configures Amazon Nova 2 Lite as the sim tier at $0.30/1M in and $2.50/1M out', async () => {
+  it('prices Amazon Nova 2 Lite at $0.41/1M in and $3.39/1M out, as the sim tier and as the fast backup alike', async () => {
     vi.resetModules();
     const { config } = await import('./env.js');
     expect(config.models.sim).toBe('global.amazon.nova-2-lite-v1:0');
-    expect(config.pricesPerMTok.sim).toEqual({ in: 0.30, out: 2.50 });
+    expect(config.pricesPerMTok.sim).toEqual({ in: 0.41, out: 3.39 });
+    expect(config.backups.fast).toEqual({ modelId: 'global.amazon.nova-2-lite-v1:0', price: { in: 0.41, out: 3.39 } });
   });
 
   it('reads the policy with Sonnet 4.6 for now, priced at its rates, with a forced tool call', async () => {
@@ -90,5 +91,29 @@ describe('config.guardrail', () => {
   it('is on with an id, at version 1 unless a version is set', async () => {
     expect(await guardrailFor('dyrceqp95huc')).toEqual({ id: 'dyrceqp95huc', version: '1', enabled: true });
     expect(await guardrailFor('dyrceqp95huc', '2')).toEqual({ id: 'dyrceqp95huc', version: '2', enabled: true });
+  });
+
+  it.each([
+    ['AWS_EXECUTION_ENV', 'AWS_Lambda_nodejs22.x'], ['AWS_LAMBDA_RUNTIME_API', '127.0.0.1:9001'], ['CIVIC_REQUIRE_GUARDRAIL', 'true'],
+  ])('stops the start with no guardrail id when %s is %s', async (name, value) => {
+    vi.stubEnv(name, value);
+    await expect(guardrailFor('')).rejects.toThrow('Missing CIVIC_GUARDRAIL_ID');
+  });
+
+  it('starts on AWS Lambda when the guardrail id is set', async () => {
+    vi.stubEnv('AWS_EXECUTION_ENV', 'AWS_Lambda_nodejs22.x');
+    expect(await guardrailFor('dyrceqp95huc')).toEqual({ id: 'dyrceqp95huc', version: '1', enabled: true });
+  });
+
+  it('needs no id for a local run or the Lambda smoke test, which sets only AWS_LAMBDA_FUNCTION_NAME', async () => {
+    const { requireGuardrail } = await import('./env.js');
+    expect(requireGuardrail({})).toBe(false);
+    expect(requireGuardrail({ AWS_LAMBDA_FUNCTION_NAME: 'smoke', AWS_EXECUTION_ENV: ' ', CIVIC_REQUIRE_GUARDRAIL: 'false' })).toBe(false);
+  });
+
+  it('needs no id on another AWS host, such as the CodeBuild runner that runs the Lambda smoke test', async () => {
+    const { requireGuardrail } = await import('./env.js');
+    expect(requireGuardrail({ AWS_LAMBDA_FUNCTION_NAME: 'smoke', AWS_EXECUTION_ENV: 'AWS_ECS_EC2' })).toBe(false);
+    expect(requireGuardrail({ AWS_EXECUTION_ENV: 'CodeBuild' })).toBe(false);
   });
 });

@@ -1,14 +1,20 @@
-import type { ContentBlock, ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
+import type {
+  ApplyGuardrailCommandInput, ApplyGuardrailCommandOutput, ContentBlock, ConverseCommandInput, ConverseCommandOutput,
+} from '@aws-sdk/client-bedrock-runtime';
 import { fixtureCitizens, fixtureModel, runJourney, type AiCall, type Citizen, type Clause, type Issue, type Question } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { config } from '../config/env.js';
 import { answerAboutIssue } from './ai/issueExplainer.js';
-import { applyAnswers, readClauses } from './ai/policyReader.js';
+import { applyAnswers, readClauses, rereadClauses } from './ai/policyReader.js';
+import { writeReport, type ReportFacts } from './ai/reportWriter.js';
 import { callForJson, setSendForTests } from './bedrockService.js';
+import { setApplyGuardrailForTests } from './guardrailService.js';
+import { recordSpend } from './spendLedger.js';
 
 // The guardrail is on for this whole file: its id and version are set before config loads, and so is the spend limit,
-// so a repo .env can't change them. Every Bedrock call is a fake through setSendForTests: no AWS cost.
+// so a repo .env can't change them. Every Bedrock call is a fake through setSendForTests and setApplyGuardrailForTests:
+// no AWS cost.
 const GUARDRAIL_ID = vi.hoisted(() => {
   const id = 'abcdefghijkl';
   vi.stubEnv('CIVIC_GUARDRAIL_ID', id);
@@ -20,6 +26,11 @@ vi.mock('./spendLedger.js', () => ({
   spentSoFar: vi.fn(async () => ({ ok: true, data: 0 })),
   recordSpend: vi.fn(async () => ({ ok: true, data: 0 })),
 }));
+// The screen of AI answers (guardrailService) passes everything unless a test says otherwise.
+const screen = vi.fn(async (_input: ApplyGuardrailCommandInput): Promise<ApplyGuardrailCommandOutput> => (
+  { action: 'NONE', assessments: [], outputs: [], usage: undefined, $metadata: {} }));
+beforeEach(() => { screen.mockClear(); setApplyGuardrailForTests(screen); });
+afterEach(() => { setApplyGuardrailForTests(); });
 
 const GreetingSchema = z.object({ greeting: z.string() });
 const request = { purpose: 'greeting', tier: 'fast' as const, system: 'Be kind.', prompt: 'Say hello.', schema: GreetingSchema, toolName: 'give_greeting', maxTokens: 300 };
@@ -48,6 +59,14 @@ function blockedReply(): ConverseCommandOutput {
       wordPolicy: { customWords: [], managedWordLists: [{ match: 'rudeword', type: 'PROFANITY', action: 'BLOCKED', detected: true }] },
       sensitiveInformationPolicy: { piiEntities: [{ match: '4111111111111111', type: 'CREDIT_DEBIT_CARD_NUMBER', action: 'ANONYMIZED', detected: true }], regexes: [] },
     } } } },
+  };
+}
+
+/** Builds the ApplyGuardrail response that blocks an answer with one content filter. */
+function blockedScreen(): ApplyGuardrailCommandOutput {
+  return {
+    action: 'GUARDRAIL_INTERVENED', outputs: [{ text: 'Blocked.' }], usage: undefined, $metadata: {},
+    assessments: [{ contentPolicy: { filters: [{ type: 'VIOLENCE', confidence: 'HIGH', action: 'BLOCKED' }] } }],
   };
 }
 
@@ -183,10 +202,35 @@ describe('callForJson with the guardrail on', () => {
     setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hello {CREDIT_DEBIT_CARD_NUMBER}' }, 'guardrail_intervened')));
     expect(await callForJson(request)).toMatchObject({ ok: true, data: { data: { greeting: 'Hello {CREDIT_DEBIT_CARD_NUMBER}' } } });
   });
+
+  it('keeps the guardrail and the guarded officer words on a Kimi K3 backup reading, without cache points', async () => {
+    const send = vi.fn().mockRejectedValueOnce(Object.assign(new Error('busy'), { name: 'ThrottlingException' })).mockResolvedValueOnce(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    const prompt = ['Clause 4 now reads: ', { officer: 'Applicants must apply in person.' }];
+    expect(await callForJson({ ...request, tier: 'reading', cacheSystem: true, cachedContext: 'Policy: SKAS', prompt })).toMatchObject({ ok: true });
+    const backup = sent(send, 1);
+    expect(backup.modelId).toBe('global.moonshotai.kimi-k3');
+    expect(backup.guardrailConfig).toEqual(GUARDRAIL_CONFIG);
+    expect(guardedTexts(backup)).toEqual(['Applicants must apply in person.']);
+    expect(JSON.stringify(backup)).not.toContain('cachePoint');
+  });
+
+  it("adds the guardrail's charge to the call's cost and the spend total: each guarded text and the reply's text, by the 1,000 characters", async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Hello' })));
+    const r = await callForJson({ ...request, prompt: ['Question: ', { officer: 'x'.repeat(1500) }] });
+    if (!r.ok) throw new Error(r.error);
+    // 1,500 guarded characters are 2 text units; the reply is a tool call with no text, which the guardrail doesn't check.
+    const tokensUsd = (1000 / 1e6) * config.pricesPerMTok.fast.in + (200 / 1e6) * config.pricesPerMTok.fast.out;
+    expect(r.data.call.costUsd).toBeCloseTo(tokensUsd + 2 * 0.0004, 10);
+    expect(vi.mocked(recordSpend).mock.calls.at(-1)?.[0]).toBeCloseTo(tokensUsd + 2 * 0.0004, 10);
+  });
 });
 
 describe('officer words in the AI steps, with the guardrail on', () => {
-  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
   afterEach(() => { setSendForTests(); vi.restoreAllMocks(); });
 
   const model = fixtureModel(['app']);
@@ -226,6 +270,46 @@ describe('officer words in the AI steps, with the guardrail on', () => {
     expect(text).toContain(`Officer's answer: clarify: "Late acknowledgements lose the aid."`);
     expect(text).toContain("Officer's answer: confirm");
     expect(text).toContain((model.clauses.find((c) => c.id === '10') as Clause).text);
+  });
+
+  it('rereading guards only the rewritten clause wording, not the unchanged clauses in the context', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
+    setSendForTests(send);
+    const edited: Clause[] = [{ id: '10', page: 2, text: 'The recipient may acknowledge at an authorised counter.' }];
+    await rereadClauses(model, edited);
+    const input = sent(send);
+    expect(guardedTexts(input)).toEqual([edited[0]?.text]);
+    expect(allText(input)).toContain(`Clause 10 (page 2):\n${edited[0]?.text}`);
+    expect(allText(input)).toContain((model.clauses[0] as Clause).text);
+    expect(input.guardrailConfig).toEqual(GUARDRAIL_CONFIG);
+  });
+
+  it('"Ask about this issue" screens the answer as output and refuses a blocked one, still counting its cost', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ answer: 'A harmful answer.', clauseIds: [] })));
+    screen.mockResolvedValueOnce(blockedScreen());
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    const clause = model.clauses[1] as Clause;
+    const issue: Issue = {
+      id: 'CZ-001', key: '10:step', kind: 'no_route', severity: 'critical', type: 'confirmed', title: 'No way to acknowledge',
+      clauseId: '10', witnessIds: [], firstSeenVersion: 1, status: 'new', history: [{ version: 1, status: 'new' }],
+    };
+    const r = await answerAboutIssue({ model, issue, clause, witnesses: [], question: 'Who is covered?' }, onSpend);
+    expect(r).toMatchObject({ ok: false, kind: 'blocked' });
+    expect(screen.mock.calls[0]?.[0]).toMatchObject({ source: 'OUTPUT', content: [{ text: { text: 'A harmful answer.' } }] });
+    expect(onSpend.mock.calls[0]?.[0].output).toEqual({ failed: 'blocked', raw: null });
+  });
+
+  it('the impact report screens its summary and recommendations as output and refuses a blocked one, still counting its cost', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ summary: 'The policy reaches most people.', recommendations: ['Open a counter.'] })));
+    screen.mockResolvedValueOnce(blockedScreen());
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    const facts: ReportFacts = {
+      versions: [], evidence: null, coverage: null, clausesNotTested: [], issues: [], retests: [], dataSources: [], approvals: [], limits: [],
+    };
+    const r = await writeReport(facts, onSpend);
+    expect(r).toMatchObject({ ok: false, kind: 'blocked' });
+    expect(screen.mock.calls[0]?.[0]).toMatchObject({ source: 'OUTPUT', content: [{ text: { text: 'The policy reaches most people.\n\nOpen a counter.' } }] });
+    expect(onSpend.mock.calls[0]?.[0].output).toEqual({ failed: 'blocked', raw: null });
   });
 
   it('reading the policy guards no policy text', async () => {

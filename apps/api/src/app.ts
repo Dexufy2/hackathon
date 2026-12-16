@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { csrf } from 'hono/csrf';
 import { cors } from 'hono/cors';
 import { randomUUID } from 'node:crypto';
@@ -20,6 +21,15 @@ import { parseError } from './utils/errorParser.js';
 
 // Builds the Hono app and mounts every feature router. main.ts serves it; tests can call app.request().
 
+// The largest JSON body is a new version: 50 edits of 4,000 characters, about 600 KB in a 3-byte script such as Tamil.
+const MAX_JSON_BODY_BYTES = 1024 * 1024;
+// Every file upload is capped at 4 MB, plus room for the multipart wrapping. On AWS, Lambda's 6 MB request limit,
+// which counts the base64 upload, already stops near 4.4 MB.
+const MAX_UPLOAD_BODY_BYTES = Math.floor(4.5 * 1024 * 1024);
+const UPLOAD_PATH = /^\/api\/projects\/[^/]+\/(?:policy|population\/csv)$/;
+const jsonLimit = bodyLimit({ maxSize: MAX_JSON_BODY_BYTES, onError: (c) => c.json({ error: 'Request body is too large.' }, 413) });
+const uploadLimit = bodyLimit({ maxSize: MAX_UPLOAD_BODY_BYTES, onError: (c) => c.json({ error: 'This file is too large. The limit is 4 MB.' }, 413) });
+
 export const app = new Hono();
 
 app.use('*', secureHeaders({ xFrameOptions: 'DENY', referrerPolicy: 'no-referrer' }));
@@ -35,6 +45,7 @@ app.get('/api/datapack', async (c) => {
   return pack.ok ? c.json(pack.data) : c.json({ error: pack.error }, 500);
 });
 
+app.use('/api/*', (c, next) => (UPLOAD_PATH.test(c.req.path) ? uploadLimit(c, next) : jsonLimit(c, next)));
 app.use('/api/*', csrf({ origin: [...serverSettings.origins] }));
 app.use('/api/*', async (c, next) => {
   if (serverSettings.local && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(c.req.url).hostname)) {

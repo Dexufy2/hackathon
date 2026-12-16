@@ -165,6 +165,12 @@ function passedEveryCheck(journey: Journey): boolean {
   return journey.outcome === 'unknown' && journey.unknownCause?.kind === 'not_checkable' && journey.assumed !== undefined;
 }
 
+/** Says whether a barrier is on the clause whose coverage the journey only assumed. There the AI usually names why the
+ * person is not covered at all ("no personal diesel vehicle"), not something that stops a claim, so it never blocks. */
+function onAssumedClause(journey: Journey, clauseId: ClauseId): boolean {
+  return journey.assumed?.clauseId === clauseId;
+}
+
 /** Ends a journey that passed every check as blocked by the practical barrier the simulation found at one clause. */
 function blockByBarrier(journey: Journey, clauseId: ClauseId, read: SimReading): Journey {
   const ruleId = `sim:procedural:${clauseId}`;
@@ -212,7 +218,7 @@ export function mergeSimulation(base: SimulatedCase, sim: SimulatedCitizen, know
   const updatedCitizen: Citizen = { ...citizen, name: sim.name.trim() || citizen.name, story: sim.story.trim() || citizen.story };
   const read = readSimulation(sim, knownClauseIds);
   const flag = flagOf(sim.assessment, read);
-  if (flag === 'procedural_barrier' && read.clauseId && passedEveryCheck(journey)) {
+  if (flag === 'procedural_barrier' && read.clauseId && passedEveryCheck(journey) && !onAssumedClause(journey, read.clauseId)) {
     return { citizen: updatedCitizen, journey: blockByBarrier(journey, read.clauseId, read) };
   }
   if (flag === 'unclear_clause' && read.clauseId && read.reasoning && journey.outcome === 'route_open') {

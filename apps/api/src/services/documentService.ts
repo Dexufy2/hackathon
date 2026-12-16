@@ -1,5 +1,6 @@
 import { fail, ok, type AiCall, type Result } from '@civic/core';
 import { extractDocxText, hasZipSignature, MAX_DOCX_BYTES } from './docxService.js';
+import { screenWithGuardrail } from './guardrailService.js';
 import type { JobListener } from './jobService.js';
 import { extractPdfText, hasPdfSignature, MAX_PDF_BYTES } from './pdfService.js';
 
@@ -34,7 +35,7 @@ const MIN_VISIBLE_CHARS = 40;
 
 const UNSUPPORTED_FILE = 'Unsupported file type. Please upload a PDF (.pdf), Word (.docx), text (.txt), or Markdown (.md) file.';
 const NOT_PDF = 'Please upload a PDF.';
-const PDF_TOO_LARGE = 'This PDF is too large. The limit is 10 MB.';
+const PDF_TOO_LARGE = 'This PDF is too large. The limit is 4 MB.';
 const DOCX_TOO_LARGE = 'This document is too large. The limit is 4 MB.';
 const TEXT_TOO_LARGE = 'This text file is too large. The limit is 4 MB.';
 const TOO_MUCH_TEXT = 'This document has too much text to read. The limit is 300,000 characters, far more than a policy needs. Upload the policy on its own.';
@@ -103,13 +104,18 @@ function withinTextLimit(result: IngestResult): Result<IngestResult> {
   return chars > MAX_POLICY_CHARS ? fail(TOO_MUCH_TEXT, 'too_large') : ok(result);
 }
 
-/** Validates and extracts pages from a .pdf, .docx, .txt, or .md policy upload, at most 300,000 characters. Never throws. */
+/** Validates and extracts pages from a .pdf, .docx, .txt, or .md policy upload, at most 300,000 characters, then has the
+ * guardrail screen the text for a prompt attack (kind blocked). Never throws. */
 export async function ingestPolicyDocument(
   upload: PolicyUpload,
   options?: IngestOptions,
 ): Promise<Result<IngestResult>> {
   const extracted = await extractPages(upload, options);
-  return extracted.ok ? withinTextLimit(extracted.data) : extracted;
+  if (!extracted.ok) return extracted;
+  const limited = withinTextLimit(extracted.data);
+  if (!limited.ok) return limited;
+  const screened = await screenWithGuardrail(limited.data.pages.join('\n\n'), 'INPUT', 'policy upload');
+  return screened.ok ? limited : screened;
 }
 
 /** Extracts the pages of a validated upload with the reader its format needs. */

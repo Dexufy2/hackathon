@@ -448,6 +448,8 @@ describe('POST /api/projects/:id/versions', () => {
     ['wording over 4,000 characters', { edits: [{ clauseId: '10', newText: 'x'.repeat(4001) }], intents: ['add_route'] },
       'Keep the new wording for clause 10 to 4,000 characters or fewer.'],
     ['the same clause twice', { edits: [edit, edit], intents: ['add_route'] }, 'Change each clause only once.'],
+    ['more than 50 changed clauses', { edits: Array.from({ length: 51 }, (_, i) => ({ clauseId: `${i + 1}`, newText: 'New words.' })), intents: ['add_route'] },
+      'Change at most 50 clauses in one version.'],
     ['a clause the policy lacks', { edits: [{ clauseId: '99', newText: 'New words.' }], intents: ['add_route'] }, 'This policy has no clause 99.'],
     ['no intents', { edits: [edit], intents: [] }, PICK_INTENT],
     ['an unknown intent', { edits: [edit], intents: ['rewrite_everything'] }, PICK_INTENT],
@@ -526,6 +528,14 @@ describe('POST /api/projects/:id/versions/:v/retest', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Run the tests first.' });
   });
+
+  it.each(['0', 'abc', '1.5', '2e0', '-2'])('returns 400 for the version number %s, and retests nothing', async (v) => {
+    const project = await makeProject({ versions: [version(1, ['app']), version(2, ['app', 'counter'])] });
+    const res = await post(`${project.id}/versions/${v}/retest`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid version number.' });
+    expect((await reload(project.id)).retests).toEqual([]);
+  });
 });
 
 describe('POST /api/projects/:id/retests/:index/decide', () => {
@@ -582,6 +592,14 @@ describe('POST /api/projects/:id/retests/:index/decide', () => {
     const res = await post(`${project.id}/retests/2/decide`, { citizenId: 'H7', decision: 'approve' });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'This retest no longer exists.' });
+  });
+
+  it.each(['-1', 'abc', '1.5', '1e0'])('returns 400 for the retest number %s', async (index) => {
+    const project = await retestedProject();
+    const res = await post(`${project.id}/retests/${index}/decide`, { citizenId: 'H7', decision: 'approve' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid retest number.' });
+    expect((await reload(project.id)).approvals).toEqual([]);
   });
 
   it('returns 400 for a decision it does not know', async () => {

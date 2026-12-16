@@ -1,12 +1,12 @@
 import type { ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  fail, ok, splitClauses, type AiCall, type Clause, type PolicyRule, type ReadingChunk,
+  chunkClauses, fail, ok, splitClauses, type AiCall, type Clause, type PolicyRule, type ReadingChunk,
 } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readClauses } from '../../services/ai/policyReader.js';
 import { setSendForTests } from '../../services/bedrockService.js';
 import type { JobEvent } from '../../services/jobService.js';
-import { runReading } from './readingWorkflow.js';
+import { MAX_READING_CHUNKS, runReading } from './readingWorkflow.js';
 
 vi.mock('../../services/ai/policyReader.js', () => ({ readClauses: vi.fn(), applyAnswers: vi.fn() }));
 vi.mock('../../services/spendLedger.js', () => ({
@@ -68,6 +68,22 @@ function without(reading: ReadingChunk, clauseId: string): ReadingChunk {
 /** Wraps a chunk reading as the reader's successful result. */
 function answer(data: ReadingChunk) {
   return ok({ data, call: fakeCall() });
+}
+
+/** A section filter answer that skips nothing, so a long test policy's filter call never reaches Bedrock. */
+function keepEverySection(): ConverseCommandOutput {
+  return {
+    output: {
+      message: {
+        role: 'assistant',
+        content: [{ toolUse: { toolUseId: 't-filter', name: 'select_sections_to_skip', input: { skipSectionIds: [] } as never } }],
+      },
+    },
+    stopReason: 'tool_use',
+    usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+    metrics: { latencyMs: 1 },
+    $metadata: {},
+  };
 }
 
 describe('runReading', () => {
@@ -295,20 +311,79 @@ describe('runReading', () => {
       expect(r.data.readings.find((x) => x.clauseId === '2')).toEqual({
         clauseId: '2',
         status: 'unclear',
-        plainSummary: 'This clause was too long to read in one pass. Check it yourself.',
+        plainSummary: 'The AI could not read this clause in one pass. Check it yourself.',
         quotes: [],
         ruleIds: [],
       });
       expect(r.data.questions).toEqual([{
         id: 'Q1',
         clauseId: '2',
-        text: 'Clause 2 was too long for the AI to read in one pass. What does it require?',
+        text: 'The AI could not read clause 2 in one pass. What does it require?',
       }]);
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Clause 2 hit AI output limit; marked for manual review.'));
       expect(events.some((e) => e.type === 'progress' && /Clause 2 hit the output limit; marked for manual review\./.test(e.message))).toBe(true);
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it('marks every clause of a chunk still cut off 3 splits deep as unclear, each with a question, and re-asks none', async () => {
+    const events: JobEvent[] = [];
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockReadClauses.mockImplementation(async (chunk) => (chunk.length > 1 ? fail('The AI answer was cut off', 'max_tokens') : answer(honestReading(chunk))));
+      const r = await runReading(policyPages(16), (e) => { events.push(e); }, noop);
+      if (!r.ok) throw new Error(r.error);
+
+      // 16 -> 8 + 8 -> four 4s -> eight 2s, each still cut off at the depth cap: 1 + 2 + 4 + 8 reads.
+      expect(mockReadClauses).toHaveBeenCalledTimes(15);
+      expect(r.data.readings.map((reading) => reading.status)).toEqual(Array(16).fill('unclear'));
+      expect(r.data.questions.map((question) => question.clauseId)).toEqual(r.data.clauses.map((clause) => clause.id));
+      expect(r.data.questions[0]?.text).toBe('The AI could not read clause 1 in one pass. What does it require?');
+      expect(events).toContainEqual({ type: 'progress', message: 'Clauses 1 to 2 hit the output limit; marked for manual review.' });
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('stops splitting after 30 extra reads in one run and sends the rest to manual review, dropping no clause', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      setSendForTests(vi.fn().mockResolvedValue(keepEverySection()));
+      mockReadClauses.mockImplementation(async (chunk) => (chunk.length > 1 ? fail('The AI answer was cut off', 'max_tokens') : answer(honestReading(chunk))));
+      const pages = largePolicyPages(21);
+      const r = await runReading(pages, noop, noop);
+      if (!r.ok) throw new Error(r.error);
+
+      expect(mockReadClauses).toHaveBeenCalledTimes(chunkClauses(splitClauses(pages)).length + 30);
+      expect(r.data.readings).toHaveLength(21);
+      const unclear = r.data.readings.filter((reading) => reading.status === 'unclear').map((reading) => reading.clauseId);
+      expect(unclear.length).toBeGreaterThan(0);
+      // Clause 1 also keeps the question every reading of this policy asks, about the "Sarawak" it names.
+      const reviewQuestions = r.data.questions.filter((question) => question.text.startsWith('The AI could not read clause'));
+      expect(reviewQuestions.map((question) => question.clauseId)).toEqual(unclear);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('reads a policy at the 300,000-character upload limit without refusing it', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(keepEverySection()));
+    mockReadClauses.mockImplementation(async (chunk) => answer(honestReading(chunk)));
+    const pages = largePolicyPages(185);
+    expect(pages[0]?.length).toBeGreaterThanOrEqual(300_000);
+    const r = await runReading(pages, noop, noop);
+    expect(r.ok).toBe(true);
+    expect(mockReadClauses.mock.calls.length).toBeLessThanOrEqual(MAX_READING_CHUNKS);
+  });
+
+  it(`refuses a document that needs more than ${MAX_READING_CHUNKS} reading chunks, before reading any`, async () => {
+    setSendForTests(vi.fn().mockResolvedValue(keepEverySection()));
+    const filler = 'Households earning below RM4,000 a month qualify after their income is verified. '.repeat(180);
+    const lines = Array.from({ length: MAX_READING_CHUNKS + 1 }, (_, i) => `${i + 1}. Clause ${i + 1} sets an income limit. ${filler}`);
+    const r = await runReading([['Dense Aid Policy 2026', ...lines].join('\n')], noop, noop);
+    expect(r).toEqual({ ok: false, error: 'This document is split into too many small parts to read. Upload the policy on its own.', kind: 'too_large' });
+    expect(mockReadClauses).not.toHaveBeenCalled();
   });
 
   it('stops with the AI error when a chunk cannot be read', async () => {
