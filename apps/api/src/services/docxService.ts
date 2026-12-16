@@ -1,13 +1,19 @@
+import type { Readable } from 'node:stream';
+import JSZip from 'jszip';
 import mammoth from 'mammoth';
 import { fail, ok, type Result } from '@civic/core';
 
 // Parses uploaded .docx files locally with mammoth and converts HTML into clean structured Markdown.
 
-export const MAX_DOCX_BYTES = 10 * 1024 * 1024;
+// 4 MB: an upload reaches the deployed Lambda base64-encoded inside a 6 MB request, so a larger file fails there anyway.
+export const MAX_DOCX_BYTES = 4 * 1024 * 1024;
+// A .docx is a zip: a small file can unpack to gigabytes (a "zip bomb"). Real policies unpack to a few MB.
+export const MAX_DOCX_UNZIPPED_BYTES = 40 * 1024 * 1024;
 const MIN_VISIBLE_CHARS = 40;
 
 const INVALID_DOCX = "This Word document couldn't be opened. Check that it is a valid, unencrypted .docx file and try again.";
-const TOO_LARGE = 'This document is too large. The limit is 10 MB.';
+const TOO_LARGE = 'This document is too large. The limit is 4 MB.';
+const UNZIPS_TOO_BIG = 'This Word document unpacks to too much data to read. Upload the policy on its own, or save it as a PDF.';
 const EMPTY_DOCX = 'This Word document has no readable text. Please upload a document with policy text.';
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -255,12 +261,39 @@ export function htmlToMarkdown(html: string): string {
     .trim();
 }
 
+/** Streams one zip part, adding its bytes to the running total; resolves false and stops as soon as the total passes the limit. */
+function countPart(part: JSZip.JSZipObject, total: { bytes: number }): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const stream = part.nodeStream('nodebuffer') as Readable;
+    stream.on('data', (chunk: Buffer) => {
+      total.bytes += chunk.length;
+      if (total.bytes > MAX_DOCX_UNZIPPED_BYTES) {
+        stream.destroy();
+        resolve(false);
+      }
+    });
+    stream.on('end', () => resolve(true));
+    stream.on('error', reject);
+  });
+}
+
+/** Unzips every part as a stream, never holding it in memory, and tells whether the whole stays under the limit. Throws on a broken zip. */
+async function fitsWhenUnzipped(bytes: Uint8Array): Promise<boolean> {
+  const zip = await JSZip.loadAsync(bytes);
+  const total = { bytes: 0 };
+  for (const part of Object.values(zip.files)) {
+    if (!part.dir && !(await countPart(part, total))) return false;
+  }
+  return true;
+}
+
 /** Validates and parses a .docx buffer locally into Markdown pages (zero AI cost). Never throws. */
 export async function extractDocxText(bytes: Uint8Array): Promise<Result<{ pages: string[] }>> {
   if (bytes.byteLength > MAX_DOCX_BYTES) return fail(TOO_LARGE, 'too_large');
   if (!hasZipSignature(bytes)) return fail(INVALID_DOCX, 'invalid_docx');
 
   try {
+    if (!(await fitsWhenUnzipped(bytes))) return fail(UNZIPS_TOO_BIG, 'too_large');
     const converted = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) });
     const markdown = htmlToMarkdown(converted.value);
     const visible = markdown.replace(/\s/g, '').length;

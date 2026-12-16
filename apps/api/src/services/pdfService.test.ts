@@ -250,11 +250,11 @@ describe('extractPdfText', () => {
     expect(r).toEqual({ ok: false, error: 'Please upload a PDF.', kind: 'not_pdf' });
   });
 
-  it('refuses a PDF over 10 MB without reading it', async () => {
-    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+  it('refuses a PDF over 4 MB without reading it', async () => {
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
     big.set(new TextEncoder().encode('%PDF-1.7\n'));
     const r = await extractPdfText(big);
-    expect(r).toEqual({ ok: false, error: 'This PDF is too large. The limit is 10 MB.', kind: 'too_large' });
+    expect(r).toEqual({ ok: false, error: 'This PDF is too large. The limit is 4 MB.', kind: 'too_large' });
   });
 
   it('splits a vision batch in half recursively on max_tokens and merges all pages in order', async () => {

@@ -1,6 +1,7 @@
 import { splitClauses } from '@civic/core';
+import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { extractDocxText, hasZipSignature, htmlToMarkdown, MAX_DOCX_BYTES } from './docxService.js';
+import { extractDocxText, hasZipSignature, htmlToMarkdown, MAX_DOCX_BYTES, MAX_DOCX_UNZIPPED_BYTES } from './docxService.js';
 
 /** Standard IEEE 802.3 CRC32 for building minimal in-memory stored ZIP (.docx) fixtures. */
 function crc32(data: Uint8Array): number {
@@ -130,6 +131,12 @@ function makeDocx(bodyXml: string): Uint8Array {
   });
 }
 
+/** Builds the same .docx as makeDocx, compressed the way Word saves it (DEFLATE) instead of stored. */
+async function makeDeflatedDocx(bodyXml: string): Promise<Uint8Array> {
+  const stored = await JSZip.loadAsync(makeDocx(bodyXml));
+  return stored.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+
 describe('docxService', () => {
   it('converts a real .docx with headings, numbered/unordered lists, and a table into structured Markdown', async () => {
     const docx = makeDocx(`
@@ -195,12 +202,31 @@ describe('docxService', () => {
     expect(res).toMatchObject({ ok: false, kind: 'invalid_docx' });
   });
 
-  it('rejects a .docx larger than 10 MB with too_large', async () => {
+  it('rejects a .docx larger than 4 MB with too_large', async () => {
+    expect(MAX_DOCX_BYTES).toBe(4 * 1024 * 1024);
     const big = new Uint8Array(MAX_DOCX_BYTES + 1);
     big.set([0x50, 0x4b, 0x03, 0x04]);
     const res = await extractDocxText(big);
-    expect(res).toMatchObject({ ok: false, kind: 'too_large' });
+    expect(res).toEqual({ ok: false, error: 'This document is too large. The limit is 4 MB.', kind: 'too_large' });
   });
+
+  it('reads a compressed .docx the way Word saves it', async () => {
+    const docx = await makeDeflatedDocx('<w:p><w:r><w:t>Warganegara Malaysia yang menetap di Sarawak layak memohon bantuan ini.</w:t></w:r></w:p>');
+    const res = await extractDocxText(docx);
+    expect(res.ok && res.data.pages[0]).toContain('Warganegara Malaysia yang menetap di Sarawak');
+  });
+
+  it('refuses a small .docx that unzips to more than 40 MB (a zip bomb) before reading it', async () => {
+    expect(MAX_DOCX_UNZIPPED_BYTES).toBe(40 * 1024 * 1024);
+    const bomb = await makeDeflatedDocx(`<w:p><w:r><w:t>${'a'.repeat(MAX_DOCX_UNZIPPED_BYTES)}</w:t></w:r></w:p>`);
+    expect(bomb.byteLength).toBeLessThan(MAX_DOCX_BYTES);
+    const res = await extractDocxText(bomb);
+    expect(res).toEqual({
+      ok: false,
+      error: 'This Word document unpacks to too much data to read. Upload the policy on its own, or save it as a PDF.',
+      kind: 'too_large',
+    });
+  }, 30_000);
 
   it('rejects an empty or near-empty .docx with empty_document', async () => {
     const emptyDocx = makeDocx('<w:p><w:r><w:t>Short text</w:t></w:r></w:p>');
