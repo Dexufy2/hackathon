@@ -37,7 +37,7 @@ Success means the officer finds a barrier before launch, fixes it, and can show 
 
 ## Operating Context
 
-- **Input:** a policy document (PDF, Word, text or Markdown, up to 4 MB) in Bahasa Melayu or English.
+- **Input:** a policy document in Bahasa Melayu or English: PDF up to 10 MB, or Word, text or Markdown up to 4 MB. The deployed site takes 4 MiB at most for any file.
 - **Output:** an A4 impact report the officer prints or shares, and screens shown to a director.
 - **Hosting:** the frontend on Vercel, the API on AWS (Lambda, API Gateway, Cognito sign-in, DynamoDB, S3) in `ap-southeast-5`; a local mode for development.
 - **Money:** a USD 20 Bedrock credit for the hackathon, guarded by spend caps per app, per user and per run.
