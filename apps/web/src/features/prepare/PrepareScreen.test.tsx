@@ -268,6 +268,8 @@ describe('PrepareScreen: clause cards, rules and the original document', () => {
     expect(card).toHaveFocus();
     expect(within(card).getByRole('radio', { name: 'Write my own reading' })).toBeChecked();
     expect(within(card).getByRole('textbox', { name: 'What does this clause mean?' })).toBeInTheDocument();
+    // The API refuses longer answers, so the box stops at the same limit.
+    expect(within(card).getByRole('textbox', { name: 'What does this clause mean?' })).toHaveAttribute('maxlength', '1000');
   });
 
   it('lists the extracted rules with their clause, fields and the words they rest on', async () => {

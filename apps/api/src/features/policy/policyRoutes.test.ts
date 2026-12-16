@@ -406,6 +406,20 @@ describe('PATCH /:id/questions/:qid', () => {
     expect(await res.json()).toEqual({ error: 'Write what this clause means, then save your answer.' });
   });
 
+  it('refuses a clarify answer over 1,000 characters and saves nothing', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'a'.repeat(1001) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Keep your answer under 1,000 characters.' });
+    expect((await reload(project.id)).versions[0]?.model.questions[0]?.answer).toBeUndefined();
+  });
+
+  it('saves a clarify answer of exactly 1,000 characters', async () => {
+    const project = await makeProject(modelWithQuestions());
+    const res = await patchAnswer(project.id, 'Q1', { kind: 'clarify', text: 'a'.repeat(1000) });
+    expect(res.status).toBe(200);
+  });
+
   it('returns 404 for an unknown question', async () => {
     const project = await makeProject(modelWithQuestions());
     const res = await patchAnswer(project.id, 'Q9', { kind: 'confirm' });

@@ -6,8 +6,9 @@ This folder holds our hands-on lab work for the chatbot. The lab sheet says "ask
 |---|---|
 | `README.md` | This guide: what our chatbot is, and how to do each lab step in our app |
 | `prompt-before.md` | The chatbot's prompt exactly as it is now. Don't edit it; it's the "before" copy |
-| `prompt-tests.md` | The 5 test questions and the 4 attacks, with empty columns to fill in |
-| `prompt-after-draft.md` | A CRAFT rewrite to review. It is **not** in the app yet |
+| `prompt-tests.md` | The 5 test questions, before and after, and every attack on the chatbot (rounds 2 and 3) |
+| `prompt-after-draft.md` | The CRAFT rewrite, now in the app since commit `03a06b5` |
+| `security-tests.md` | Attacks on the rest of the app: other users' data, sign-in, spending, uploads, `allinject.pdf`, headers |
 
 ## 1. Our chatbot in one minute
 
