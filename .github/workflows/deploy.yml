@@ -24,7 +24,7 @@ jobs:
        github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main')
-    runs-on: codebuild-civic-zero-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: codebuild-civic-zero-sandbox-193-deploy-${{ github.run_id }}-${{ github.run_attempt }}
     timeout-minutes: 60
     env:
       AWS_REGION: ap-southeast-5
