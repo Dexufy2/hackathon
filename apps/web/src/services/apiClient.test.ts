@@ -114,15 +114,12 @@ describe('apiClient', () => {
     expect(await pendingSend).toEqual({ ok: false, error: apiErrorWords.timeout, kind: 'timeout' });
   });
 
-  it('turns HTTP 429 into kind budget with the plain line and server message', async () => {
+  it('turns HTTP 429 into kind budget with the plain line alone, leaving out the server message about AI spend', async () => {
     const serverMessage = 'Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     fetchMock.mockResolvedValue(jsonResponse({ error: serverMessage }, 429));
     const result = await apiSend('POST', '/api/projects/p1/issues/CZ-001/ask', { question: 'Why?' });
-    expect(result).toEqual({
-      ok: false,
-      kind: 'budget',
-      error: `You've reached the AI spending limit for Civic Zero. ${serverMessage}`,
-    });
+    expect(result).toEqual({ ok: false, kind: 'budget', error: apiErrorWords.budget });
+    expect(result.ok ? '' : result.error).not.toMatch(/\bAI\b|CIVIC_SPEND|spend/);
   });
 
   it('turns HTTP 429 with no error field into kind budget with the plain line alone', async () => {
@@ -131,7 +128,7 @@ describe('apiClient', () => {
     expect(result).toEqual({
       ok: false,
       kind: 'budget',
-      error: "You've reached the AI spending limit for Civic Zero.",
+      error: apiErrorWords.budget,
     });
   });
 

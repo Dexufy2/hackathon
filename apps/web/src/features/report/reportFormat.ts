@@ -1,11 +1,23 @@
-import type { Outcome, ProjectResponse as Project } from '@civic/core';
-import { outcomeWords, words } from '@constants/copy';
+import { readableIssueTitle, type Outcome, type ProjectResponse as Project } from '@civic/core';
+import { apiOutcomeWords, outcomeWords, plainDatasetNames, words } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
+import { reportUiWords } from './reportCopy';
 
 // How the Report screen reads the API's report text: paragraphs, outcome words, dates, and the top bar's status line.
-// Nothing here rebuilds a number; the API's sections are shown as they come.
+// Nothing here rebuilds a number; the API's sections are shown as they come. A few of the API's words are put the way
+// every other step says them: an outcome in the app's own word (Unclear, where the API writes Unknown), an issue title
+// as one plain sentence, and the DOSM tables behind the test by their plain names on one line, never as table codes.
 
-const OUTCOME_BY_WORD = new Map(Object.entries(outcomeWords).map(([outcome, word]) => [word, outcome as Outcome]));
+/** The outcome a word names: the API's words, which the report's tables and lines use, and the app's own words. */
+const OUTCOME_BY_WORD = new Map<string, Outcome>(
+  [...Object.entries(apiOutcomeWords), ...Object.entries(outcomeWords)].map(([outcome, word]) => [word, outcome as Outcome]),
+);
+/** "… (12.3%) Unknown." and "… (+1.2 pp) Unknown." in the population lines: the outcome after its count. */
+const COUNTED_UNKNOWN = new RegExp(`\\) ${apiOutcomeWords.unknown}(?=[.,;]|$)`, 'g');
+/** "Data source: DOSM table hh_access_internet (2025)", as the API names each DOSM table behind the test. */
+const DOSM_SOURCE = /^Data source: DOSM table ([A-Za-z0-9_]+)(?: \((\d{4})\))?\.?$/;
+/** The note the API adds after a judgement issue's title in the issue table. */
+const JUDGEMENT_SUFFIX = / \(Needs your judgement\)$/;
 const WHEN = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
@@ -39,6 +51,48 @@ export function jumpToSection(headingId: string): void {
 /** Finds the outcome a table cell names exactly, such as "Blocked"; any other text gives undefined. */
 export function outcomeOfWord(text: string): Outcome | undefined {
   return OUTCOME_BY_WORD.get(text.trim());
+}
+
+/** Puts one line of the API's text in the app's words: an outcome after its count, such as "(4.1%) Unknown", reads
+ * as the app names that outcome, and a DOSM table code, as in "DOSM table hh_access_internet", by its plain name.
+ * Other text is left exactly as it is. */
+export function readableReportText(text: string): string {
+  return plainDatasetNames(text).replace(COUNTED_UNKNOWN, `) ${outcomeWords.unknown}`);
+}
+
+/** Puts a table cell in the app's words: an issue title as one plain sentence, keeping any "(Needs your judgement)". */
+export function readableCell(text: string): string {
+  const suffix = JUDGEMENT_SUFFIX.exec(text)?.[0] ?? '';
+  const title = suffix ? text.slice(0, -suffix.length) : text;
+  return `${readableIssueTitle(title)}${suffix}`;
+}
+
+/** Names one DOSM table plainly, by the names Population gives them, with its year when the API gave one:
+ * "household internet access (2025)". A table without a plain name is named from its code without the underscores. */
+function dosmName(table: string, year: string | undefined): string {
+  const plain = plainDatasetNames(`DOSM table ${table}`);
+  const name = plain.startsWith('DOSM table ') ? table.replace(/_/g, ' ') : plain.replace(/^DOSM /, '');
+  return year ? `${name} (${year})` : name;
+}
+
+/** Writes a section's list lines in the app's words, with every "Data source: DOSM table …" line folded into one line
+ * of plain names, where the first of them stood. */
+export function readableListLines(list: readonly string[]): string[] {
+  const lines: string[] = [];
+  const sources: string[] = [];
+  let sourcesAt = -1;
+  for (const line of list) {
+    const source = DOSM_SOURCE.exec(line.trim());
+    if (!source?.[1]) {
+      lines.push(readableReportText(line));
+      continue;
+    }
+    if (sourcesAt < 0) sourcesAt = lines.length;
+    const name = dosmName(source[1], source[2]);
+    if (!sources.includes(name)) sources.push(name);
+  }
+  if (sources.length > 0) lines.splice(sourcesAt, 0, reportUiWords.dosmSources(sources));
+  return lines;
 }
 
 /** Splits a section's body into paragraphs at blank lines, dropping empty ones. */

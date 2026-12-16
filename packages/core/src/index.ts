@@ -26,11 +26,11 @@ export type { Outcome, JourneyStep, SimulationNote, Journey, UnknownCauseKind } 
 
 export type {
   ImpactMethod, OutcomeCount, OutcomeBreakdown, StateImpact, VulnerableGroupKey, VulnerableGroupImpact,
-  PopulationImpact, StateImpactDelta, ImpactDelta,
+  PopulationImpact, StateImpactDelta, ImpactDelta, AssumedCoverage,
 } from './types/impact.js';
 export {
   ImpactMethodSchema, OutcomeCountSchema, OutcomeBreakdownSchema, StateImpactSchema, VulnerableGroupKeySchema,
-  VulnerableGroupImpactSchema, PopulationImpactSchema, StateImpactDeltaSchema, ImpactDeltaSchema,
+  VulnerableGroupImpactSchema, PopulationImpactSchema, StateImpactDeltaSchema, ImpactDeltaSchema, AssumedCoverageSchema,
 } from './types/impact.js';
 
 export type { Severity, IssueKind, IssueStatus, Issue } from './types/issue.js';
@@ -111,3 +111,7 @@ export type { NormalisedValue, RejectedRow, RowsOutcome } from './utils/csvCitiz
 export { normaliseValue, guessMapping, isBlankRow, rowsToCitizens } from './utils/csvCitizens.js';
 export type { IncomeLevel, AccessLevel, SituationCell } from './utils/situationCells.js';
 export { situationCells } from './utils/situationCells.js';
+export { isNounStep, stepWords } from './utils/journeyDetails.js';
+export { readableIssueTitle, readableJourneyStep } from './utils/readableWording.js';
+export type { IssueTally } from './utils/issueTally.js';
+export { isOpenIssue, issueTally, issuesSeenIn } from './utils/issueTally.js';

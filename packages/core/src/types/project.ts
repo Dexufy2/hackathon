@@ -28,7 +28,8 @@ export interface Run {
   impactDelta?: ImpactDelta;
 }
 
-export interface AiCall { id: string; purpose: string; modelId: string; inputTokens: number; outputTokens: number; latencyMs: number; costUsd: number; output: unknown; at: string }
+// backup is true when the tier's main model was down and its backup model answered.
+export interface AiCall { id: string; purpose: string; modelId: string; inputTokens: number; outputTokens: number; latencyMs: number; costUsd: number; output: unknown; at: string; backup?: boolean }
 
 // An AI-written fix for one issue, kept as a suggestion until a person turns it into a version.
 export interface FixSuggestion {

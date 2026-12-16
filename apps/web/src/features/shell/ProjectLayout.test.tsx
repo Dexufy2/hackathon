@@ -115,6 +115,15 @@ describe('ProjectLayout', () => {
     expect(within(topBar()).getByText('Summary not written yet')).toBeInTheDocument();
   });
 
+  it('names the step and the policy check in the browser tab, and gives the tab back on leaving', async () => {
+    const router = openAt('/projects/p1/test');
+    await screen.findByRole('heading', { level: 2, name: 'Test screen' });
+    expect(document.title).toBe('Test · SKAS 2026 · Civic Zero');
+    await act(() => router.navigate('/projects/p1/report'));
+    await screen.findByRole('heading', { level: 2, name: 'Report screen' });
+    expect(document.title).toBe('Report · SKAS 2026 · Civic Zero');
+  });
+
   it('hands the screen every step state, so a locked step opened by URL can show its Locked state', async () => {
     openAt('/projects/p1/report');
     await screen.findByRole('heading', { level: 2, name: 'Report screen' });

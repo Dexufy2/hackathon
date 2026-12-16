@@ -48,6 +48,7 @@ const origins = originText.split(',').map((entry) => {
   if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value || value.includes('*')) throw new Error('Invalid web origin');
   return value;
 });
+const guardrailId = readEnv('CIVIC_GUARDRAIL_ID', '');
 export function credentialSource(env: NodeJS.ProcessEnv) {
   const source = env.AWS_CREDENTIAL_SOURCE?.trim();
   if (source === 'profile' || source === 'default') return source;
@@ -70,25 +71,50 @@ export const config = {
   bucket: required('CIVIC_DATA_BUCKET', storage === 'aws'),
   worker: readEnv('CIVIC_WORKER_NAME', ''),
   userLimitUsd: readPositiveNumber('CIVIC_USER_LIMIT_USD', 2),
-  awsProfile: readEnv('AWS_PROFILE', 'civic-zero'),
+  awsProfile: readEnv('AWS_PROFILE', 'civic-zero-sandbox-193'),
   awsRegion: readEnv('AWS_REGION', 'ap-southeast-5'),
   // reading reads the policy into rules (Reading and Prepare); it has its own tier so the reader's model can change alone.
+  // Temporarily Sonnet 4.6: the AWS account now hosting the stacks still refuses Sonnet 5.5. Set it back to
+  // 'global.anthropic.claude-sonnet-5-5' once that account can call it (autoToolChoiceModels already lists it).
   models: {
     reasoning: 'global.anthropic.claude-sonnet-4-6',
-    reading: 'global.anthropic.claude-sonnet-5-5',
+    reading: 'global.anthropic.claude-sonnet-4-6',
     fast: 'global.anthropic.claude-haiku-4-5-20251001-v1:0',
     sim: 'global.amazon.nova-2-lite-v1:0',
   },
   // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out, Nova 2 Lite $0.30 in / $2.50 out.
-  // Sonnet 5.5 lists at $2 in / $10 out; reading is priced at Sonnet 4.6 rates so the spend cap errs high until the Bedrock rate is confirmed.
+  // reading is priced at Sonnet 4.6 rates; Sonnet 5.5 lists lower ($2 in / $10 out), so the price stays safe when reading moves back to it.
   pricesPerMTok: { reasoning: { in: 3, out: 15 }, reading: { in: 3, out: 15 }, fast: { in: 1, out: 5 }, sim: { in: 0.30, out: 2.50 } },
+  // Backup models, from another provider: a request whose tier model is down (throttled, refused or timed out) is sent
+  // here instead, and the tier keeps using the backup for backupCooldownMs. sim has none: when the simulation's AI fails,
+  // the simulator already keeps the code's own result for those citizens. Prices are the AWS list prices for ap-southeast-5.
+  // Chosen by a blind comparison on the 3 sample policies (Dec 2026): Kimi K3 read more accurately than Sonnet 4.6.
+  backups: {
+    reasoning: { modelId: 'global.moonshotai.kimi-k3', price: { in: 3, out: 15 } },
+    reading: { modelId: 'global.moonshotai.kimi-k3', price: { in: 3, out: 15 } },
+    fast: { modelId: 'global.amazon.nova-2-lite-v1:0', price: { in: 0.41, out: 3.39 } },
+  } as Partial<Record<'reasoning' | 'reading' | 'fast' | 'sim', { modelId: string; price: { in: number; out: number } }>>,
+  backupCooldownMs: 60_000,
+  // Models that reject Bedrock prompt cachePoints.
+  noPromptCacheModels: ['global.moonshotai.kimi-k3'] as readonly string[],
+  // Thinking models whose hidden reasoning shares the output limit: each request to them gets at least this many tokens.
+  minOutputTokens: { 'global.moonshotai.kimi-k3': 16_000 } as Readonly<Record<string, number>>,
   // Models that refuse a forced tool call: requests to them let the model choose, and every prompt says to answer only by calling the tool.
   autoToolChoiceModels: ['global.anthropic.claude-sonnet-5-5'] as readonly string[],
   // CIVIC_DATA_DIR lets tests point the project store at a temp folder.
   dataDir: readEnv('CIVIC_DATA_DIR', fileURLToPath(new URL('../../.data', import.meta.url))),
   dataPackPath: fileURLToPath(new URL('../../data/datapack-my.json', import.meta.url)),
+  // Total time limit (ms) for one AI request, including retries and waits (25 s on API Lambda, 90 s on Worker/local).
+  aiTimeoutMs: readPositiveNumber('CIVIC_AI_TIMEOUT_MS', 90_000),
   runCostCapUsd: 1.0,
   // The app-wide AI budget: no Bedrock call starts once the estimated spend in spend.json reaches it.
   spendLimitUsd: readPositiveNumber('CIVIC_SPEND_LIMIT_USD', 10),
   aiConcurrency: 3,
+  // Bedrock guardrail, passed on every Converse call (bedrockService). The stack sets the id and version; with no id
+  // (local runs and tests, or a stack deployed with an empty AiGuardrailId), calls go without it.
+  guardrail: {
+    id: guardrailId,
+    version: readEnv('CIVIC_GUARDRAIL_VERSION', '1'),
+    enabled: Boolean(guardrailId),
+  },
 } as const;

@@ -94,12 +94,15 @@ describe('ReportScreen', () => {
     expect(screen.queryByRole('group', { name: 'Suggested by AI' })).not.toBeInTheDocument();
   });
 
-  it('writes the first summary at once, and says plainly that it uses AI', async () => {
+  it('writes the first summary at once, from the pinned bar, with no AI-usage notice', async () => {
     const onWrite = vi.fn();
     const user = userEvent.setup();
     render(<ReportScreen report={NOT_WRITTEN} onWrite={onWrite} />);
-    const write = screen.getByRole('button', { name: 'Write the summary' });
-    expect(write).toHaveAccessibleDescription('Uses AI.');
+    const bar = screen.getByRole('region', { name: 'Save the report' });
+    expect(within(bar).getByText("The summary isn't written yet.")).toBeInTheDocument();
+    const write = within(bar).getByRole('button', { name: 'Write the summary' });
+    expect(write).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/Uses AI/)).not.toBeInTheDocument();
     await user.click(write);
     expect(onWrite).toHaveBeenCalledTimes(1);
   });
@@ -111,9 +114,7 @@ describe('ReportScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Write the summary' }));
     expect(onWrite).not.toHaveBeenCalled();
     const ask = screen.getByRole('group', { name: 'Write the summary again?' });
-    expect(ask).toHaveAccessibleDescription(
-      'The current summary and recommendations are replaced. Uses AI.',
-    );
+    expect(ask).toHaveAccessibleDescription('The current summary and recommendations are replaced.');
     expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(ask).getByRole('button', { name: 'Write it again' }));
     expect(onWrite).toHaveBeenCalledTimes(1);
@@ -241,5 +242,33 @@ describe('ReportScreen', () => {
     expect(screen.getByText('550,000 households')).toBeInTheDocument();
     const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(titles).toEqual(NINE.map((section, index) => `${index + 1} ${section.title}`));
+  });
+
+  it('words the report estimate as an upper bound when every household was assumed to qualify', () => {
+    const none = { pct: 0, households: 0, sampleCount: 0 };
+    render(
+      <ReportScreen
+        report={{
+          ...WRITTEN,
+          populationImpact: {
+            sampleSize: 100, totalHouseholds: 1_000_000, statesIncluded: ['SGR'], dataYear: 2024, byState: [], vulnerableGroups: [],
+            overall: { eligible: none, blocked: { pct: 25.0, households: 250_000, sampleCount: 25 }, notCovered: none, unclear: { pct: 75.0, households: 750_000, sampleCount: 75 } },
+            assumedCoverage: { unchecked: ['Vehicle ownership'], households: 1_000_000, pct: 100, blockedHouseholds: 250_000 },
+          },
+        }}
+        projectName="BUDI MADANI"
+        versionNumber={1}
+      />,
+    );
+    const card = screen.getByRole('region', { name: 'Weighted population impact' });
+    expect(within(card).getByText('Up to 250,000 households (25.0%) could face barriers if they qualify.')).toBeInTheDocument();
+    expect(within(card).getByText("Can't be estimated: who qualifies can't be checked")).toBeInTheDocument();
+  });
+
+  it('shows the AI notice once when the report is displayed', () => {
+    render(<ReportScreen report={WRITTEN} projectName="SKAS 2026" versionNumber={2} />);
+    expect(
+      screen.getAllByText('Answers are written by AI and may be wrong. Check the clause in the original policy.'),
+    ).toHaveLength(1);
   });
 });

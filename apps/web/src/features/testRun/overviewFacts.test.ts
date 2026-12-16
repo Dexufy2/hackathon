@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, type AiCallResponse as AiCall, type Citizen, type Issue, type Journey, type PopulationImpact, type RunResponse as Run } from '@civic/core';
-import { circumstanceOf, filterRows, journeyRows, NO_FILTERS } from './citizenJourneys';
-import { citizenMix, issueSummary, mostAffected, placesText, runCalls, runStates, stopKind, unmodelledClauses } from './overviewFacts';
+import { assumedLine, circumstanceOf, consequenceOf, filterRows, journeyRows, NO_FILTERS, stepsToList } from './citizenJourneys';
+import {
+  allHouseholdsUnclear, allJourneysUnclear, citizenMix, issueSummary, mostAffected, placesText, runCalls, runIssues, runStates, stopKind, summaryState,
+  uncheckedFactsOf, unmodelledClauses,
+} from './overviewFacts';
 
 const MODEL = fixtureModel(['app']);
 
@@ -37,9 +40,17 @@ describe('BUG-05: citizen counts across adaptive rounds', () => {
 });
 
 describe('overview facts', () => {
-  it('counts only the issues a run still sees, by severity and evidence type', () => {
-    const summary = issueSummary([issue('A', ['H1']), issue('B', [], { type: 'judgement' }), issue('C', [], { kind: 'wording', severity: 'low' })]);
-    expect(summary).toEqual({ total: 2, critical: 1, confirmed: 2, judgement: 0 });
+  it('counts the issues the run’s version saw, fixed since or not, so found = open + fixed', () => {
+    const issues = [
+      issue('A', ['H1'], { history: [{ version: 1, status: 'new' }] }),
+      issue('B', [], { type: 'judgement', status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] }),
+      issue('C', [], { kind: 'wording', severity: 'low', history: [{ version: 1, status: 'new' }] }),
+      issue('D', ['H2'], { firstSeenVersion: 2, history: [{ version: 2, status: 'new' }] }),
+    ];
+    const seen = runIssues(issues, 1, true);
+    expect(seen.map((item) => item.id)).toEqual(['A', 'B', 'C']);
+    expect(issueSummary(seen)).toEqual({ found: 3, open: 2, fixed: 1, critical: 2, criticalOpen: 1, judgement: 1, confirmed: 2 });
+    expect(runIssues(issues, 1, false)).toEqual([]);
   });
 
   it('keeps one run’s test-run AI calls only, from its start to the next run', () => {
@@ -88,6 +99,45 @@ describe('overview facts', () => {
   });
 });
 
+/** A journey with the given outcome; an Unclear one names the facts the app can't check, when given. */
+function journeyOf(outcome: Journey['outcome'], unchecked?: string[]): Journey {
+  const unknownCause = unchecked ? { unknownCause: { kind: 'not_checkable' as const, ruleId: 'R3', clauseId: '3', unchecked } } : {};
+  return { citizenId: 'H1', version: 1, outcome, steps: [], ...unknownCause };
+}
+
+describe('a run that decided nothing', () => {
+  it('counts a run as undecided only when it tested someone and every outcome is Unclear', () => {
+    expect(allJourneysUnclear([journeyOf('unknown'), journeyOf('unknown')])).toBe(true);
+    expect(allJourneysUnclear([journeyOf('unknown'), journeyOf('blocked')])).toBe(false);
+    expect(allJourneysUnclear([])).toBe(false);
+  });
+
+  it('puts issues first, then a stopped run, then an undecided run, before a clean pass', () => {
+    const unclear = { ...run('r', '2026-12-08T00:00:00.000Z'), journeys: [journeyOf('unknown')] };
+    const decided = { ...unclear, journeys: [journeyOf('unknown'), journeyOf('excluded')] };
+    expect(summaryState(unclear, 2)).toBe('issues');
+    expect(summaryState({ ...unclear, status: 'incomplete' }, 0)).toBe('stopped');
+    expect(summaryState(unclear, 0)).toBe('undecided');
+    expect(summaryState(decided, 0)).toBe('clear');
+  });
+
+  it('names each fact the app cannot check once, in the order first seen', () => {
+    const journeys = [journeyOf('unknown', ['Vehicle ownership', 'Occupation']), journeyOf('unknown', ['Occupation', 'Registration']), journeyOf('unknown')];
+    expect(uncheckedFactsOf(journeys)).toEqual(['Vehicle ownership', 'Occupation', 'Registration']);
+    expect(uncheckedFactsOf([journeyOf('unknown')])).toEqual([]);
+  });
+
+  it('counts an estimate as undecided only when no household can claim, is blocked or is not covered', () => {
+    const count = (sampleCount: number) => ({ pct: sampleCount, households: sampleCount, sampleCount });
+    const estimate = (decided: number, unclear: number) => ({
+      overall: { eligible: count(decided), blocked: count(0), notCovered: count(0), unclear: count(unclear) },
+    }) as PopulationImpact;
+    expect(allHouseholdsUnclear(estimate(0, 100))).toBe(true);
+    expect(allHouseholdsUnclear(estimate(1, 99))).toBe(false);
+    expect(allHouseholdsUnclear(estimate(0, 0))).toBe(false);
+  });
+});
+
 describe('citizen journey rows', () => {
   it('says what decided each journey and finds rows by name, ID or circumstance', () => {
     const citizens = fixtureCitizens();
@@ -112,5 +162,42 @@ describe('citizen journey rows', () => {
     const unknownCause = { kind: 'not_checkable' as const, ruleId: 'R3', clauseId: '3', unchecked: ['Vehicle ownership'] };
     const journey: Journey = { citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause };
     expect(circumstanceOf(citizen, journey)).toBe("The app can't check: Vehicle ownership");
+  });
+});
+
+describe('a journey assumed to qualify', () => {
+  const assumed = { ruleId: 'R3a', clauseId: '3', unchecked: ['Vehicle ownership', 'Registration with an agency or registry'] };
+  const blocked: Journey = { ...journeyOf('blocked'), assumed };
+
+  it('says the citizen was assumed to qualify, and why, only when the journey records it', () => {
+    expect(assumedLine(blocked)).toBe("Assumed they qualify under clause 3, because the app can't check vehicle ownership, registration with an agency or registry.");
+    expect(assumedLine(journeyOf('blocked'))).toBeUndefined();
+    const citizen = fixtureCitizens()[0]!;
+    const [row] = journeyRows([{ citizen, journey: { ...blocked, citizenId: citizen.id } }], []);
+    expect(row?.assumed).toBe(assumedLine(blocked));
+  });
+
+  it('leaves out the info step that records the assumption, and keeps every other step', () => {
+    const note = { label: 'Assumed to qualify', clauseId: '3', ruleId: 'R3a', result: 'info' as const, detail: 'Went on as if they qualify' };
+    const clauseNote = { label: 'Assumed to qualify', clauseId: '3', result: 'info' as const, detail: 'Went on as if they qualify' };
+    const other = { label: 'Payment', clauseId: '5', result: 'info' as const, detail: 'Paid into a bank account' };
+    const check = { label: 'Who is covered', clauseId: '3', ruleId: 'R3a', result: 'unknown' as const, detail: "The app can't check: Vehicle ownership" };
+    expect(stepsToList({ ...blocked, steps: [check, note, clauseNote, other] })).toEqual([check, other]);
+    expect(stepsToList({ ...journeyOf('blocked'), steps: [check, note, other] })).toEqual([check, note, other]);
+  });
+
+  it('adds no line for a journey left Unclear by the same facts, and keeps the engine’s own note in its steps', () => {
+    const unclear: Journey = { ...journeyOf('unknown', assumed.unchecked), assumed };
+    const note = { label: 'Assumed to qualify', clauseId: '3', ruleId: 'R3a', result: 'info' as const, detail: 'The app assumed they qualify' };
+    expect(assumedLine(unclear)).toBeUndefined();
+    expect(stepsToList({ ...unclear, steps: [note] })).toEqual([note]);
+    const missingFact: Journey = { ...journeyOf('unknown'), unknownCause: { kind: 'citizen_fact', factKey: 'appAccess' }, assumed };
+    expect(assumedLine(missingFact)).toBe(assumedLine(blocked));
+  });
+
+  it('does not claim a blocked citizen meets the conditions when they were only assumed to', () => {
+    expect(consequenceOf(blocked)).toBe('If they qualify, they could still be unable to complete the claim.');
+    expect(consequenceOf(journeyOf('blocked'))).toMatch(/despite meeting the eligibility conditions as modelled/);
+    expect(consequenceOf(journeyOf('route_open'))).toBe('Could complete the claim under the current assumptions.');
   });
 });

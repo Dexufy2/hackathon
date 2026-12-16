@@ -183,7 +183,7 @@ describe('TestRunRoute', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' }, { timeout: 3000 })).toBeInTheDocument();
     expect(findRunJob).toHaveBeenCalledWith('p1');
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(setStatusLine).toHaveBeenLastCalledWith('SKAS 2026 example · Policy version 1'));
+    await waitFor(() => expect(setStatusLine).toHaveBeenLastCalledWith('SKAS 2026 example · Test of version 1'));
     await waitFor(() => expect(setScreenTitle).toHaveBeenLastCalledWith('Simulation overview'));
     expect(FakeEventSource.instances).toHaveLength(0);
   });

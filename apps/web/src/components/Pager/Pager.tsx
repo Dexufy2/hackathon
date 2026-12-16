@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { pagerWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 
 // The pager under a long list: "1–8 of 23" on the left, then Previous, the page numbers and Next. Long runs of pages
 // fold to the first, the last and the ones around the current page. Hidden when everything fits on one page.
@@ -25,7 +26,7 @@ export function Pager({ page, pageCount, first, last, total, onPage, label, clas
   if (pageCount <= 1) return null;
   return (
     <nav aria-label={pagerWords.label(label)} className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', className)}>
-      <p className="font-num text-meta text-ink-muted tabular-nums">{pagerWords.range(first, last, total)}</p>
+      <p className={cn(figureTextClass, 'text-meta text-ink-muted')}>{pagerWords.range(first, last, total)}</p>
       <ul className="flex items-center gap-0.5">
         <li>
           <button type="button" className={cn(STEP, 'text-ink hover:bg-panel-hover')} aria-label={pagerWords.previous} disabled={page <= 1} onClick={() => onPage(page - 1)}>
@@ -42,7 +43,7 @@ export function Pager({ page, pageCount, first, last, total, onPage, label, clas
                 aria-label={pagerWords.page(entry)}
                 aria-current={entry === page ? 'page' : undefined}
                 onClick={() => onPage(entry)}
-                className={cn(STEP, 'font-num', entry === page ? 'bg-signboard text-panel' : 'text-ink hover:bg-panel-hover')}
+                className={cn(STEP, figureTextClass, entry === page ? 'bg-signboard text-panel' : 'text-ink hover:bg-panel-hover')}
               >
                 {entry}
               </button>

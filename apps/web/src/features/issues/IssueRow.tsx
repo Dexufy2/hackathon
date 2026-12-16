@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { readableIssueTitle } from '@civic/core';
 import { Link } from 'react-router';
 import { RecordChange } from '@components/RecordChange/RecordChange';
 import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
@@ -6,6 +7,7 @@ import { issuesWords } from '@constants/copy';
 import type { ListedIssue } from '@domain/issues';
 import { cn } from '@utils/cn';
 import { ClauseChip, IssueStatusTag, IssueTypeTag } from './IssueTags';
+import { issuesUiWords } from './issuesCopy';
 
 // One issue row in the left triage queue: clear severity badge + ID + status across the top, crisp bold title in the
 // middle, and clause chip + affected reach + type along the bottom. The open row carries a full 2 px inset Signboard
@@ -47,10 +49,10 @@ export function IssueRow({ issue, reach, selected = false }: IssueRowProps) {
             <IssueStatusTag status={issue.status} />
           </RecordChange>
         </span>
-        <span className="text-body leading-snug font-semibold text-ink">{issue.title}</span>
+        <span className="text-body leading-snug font-semibold text-ink">{readableIssueTitle(issue.title)}</span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-meta text-ink-muted">
           <ClauseChip clauseId={issue.clauseId} />
-          <span>{issuesWords.affects(reach)}</span>
+          <span>{reach > 0 ? issuesWords.affects(reach) : issuesUiWords.noReach}</span>
           {issue.type === 'judgement' && <IssueTypeTag type={issue.type} />}
         </span>
       </Link>

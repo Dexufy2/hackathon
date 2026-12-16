@@ -91,6 +91,7 @@ jobs:
             --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix civic-zero \
             --capabilities CAPABILITY_IAM \
             --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=10 UserBudgetUsd=2 \
+              AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1 \
             --no-confirm-changeset --no-fail-on-empty-changeset
       - name: Publish SPA and verify public routes
         if: steps.guard.outputs.should_deploy == 'true'

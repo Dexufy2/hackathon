@@ -49,6 +49,7 @@ export function RetestChangePanel({ change, onStartNextVersion }: RetestChangePa
             after={clause.after}
             fromVersion={change.fromVersion}
             toVersion={change.toVersion}
+            page={clause.page}
           />
         ))}
       </div>

@@ -159,7 +159,7 @@ describe('PopulationScreen', () => {
   });
 
   describe('simulation plan', () => {
-    it('shows the two engines side by side for official data, with the honest caveat and usage note', () => {
+    it('shows the two engines side by side for official data, with the honest caveat and how long it takes, and no AI-usage note', () => {
       render(<PopulationScreen {...props()} />);
       const stats = plan().querySelector('[data-engine="Statistical modelling"]') as HTMLElement;
       const ai = plan().querySelector('[data-engine="AI citizen simulation"]') as HTMLElement;
@@ -171,7 +171,8 @@ describe('PopulationScreen', () => {
       expect(ai).toHaveTextContent('Powered by Amazon Bedrock');
       expect(ai).toHaveTextContent('Unintended consequences');
       expect(within(plan()).getByText(/Neither is an observed real-world outcome\./)).toBeInTheDocument();
-      expect(within(plan()).getByText(/Uses AI\./)).toBeInTheDocument();
+      expect(within(plan()).getByText('Usually takes a few minutes.')).toBeInTheDocument();
+      expect(within(plan()).queryByText(/Uses AI\./)).not.toBeInTheDocument();
     });
 
     it('opens the methodology for both engines on request', async () => {
@@ -199,7 +200,8 @@ describe('PopulationScreen', () => {
     it('describes Start simulation by the plan, and starts at once when nothing would be replaced', async () => {
       const view = props();
       render(<PopulationScreen {...view} />);
-      expect(startButton()).toHaveAccessibleDescription(/Simulation plan.*10,000 synthetic households.*Uses AI\./);
+      expect(startButton()).toHaveAccessibleDescription(/Simulation plan.*10,000 synthetic households.*Usually takes a few minutes\./);
+      expect(startButton()).not.toHaveAccessibleDescription(/Uses AI/);
       await userEvent.click(startButton());
       expect(view.start.onStart).toHaveBeenCalledOnce();
     });

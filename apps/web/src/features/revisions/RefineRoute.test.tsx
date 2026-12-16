@@ -8,8 +8,9 @@ import {
 import { getIssue, startFix } from '@services/issueApi';
 import { answerQuestion, confirmReading } from '@services/policyApi';
 import { retestVersion, startVersion } from '@services/revisionApi';
+import { apiErrorWords } from '@constants/copy';
 import { RefineRoute } from './RefineRoute';
-import { fakeBrowser, openStep, openStream, realBrowser, shell } from './routeTestKit';
+import { fakeBrowser, openStep, openStream, realBrowser, shell, wordingNow } from './routeTestKit';
 
 // Every service is mocked and EventSource is a fake the test drives, so no test ever calls the AI or saves a version.
 vi.mock('@services/issueApi', () => ({ getIssue: vi.fn(), startFix: vi.fn(), markIssueFixed: vi.fn(), listIssues: vi.fn(), askAboutIssue: vi.fn() }));
@@ -96,7 +97,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(screen.getByText('2 test citizens blocked at clause 10')).toBeInTheDocument();
   });
 
-  it('shows a used-up AI budget from Suggest a wording in the API words', async () => {
+  it('shows a used-up usage limit from Suggest a wording as one plain line', async () => {
     shell.saved = projectWith();
     vi.mocked(startFix).mockResolvedValue(ok({ jobId: 'fix-1' }));
     openStep('refine?issue=CZ-001', <RefineRoute />);
@@ -105,7 +106,8 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(screen.getByRole('button', { name: 'Suggest a wording' })).toBeDisabled();
     const budget = 'The AI budget for this app is used up. Raise CIVIC_SPEND_LIMIT_USD in .env to continue.';
     openStream().send({ type: 'failed', message: budget, kind: 'budget' });
-    expect(await screen.findByText(budget)).toBeInTheDocument();
+    expect(await screen.findByText(apiErrorWords.budget)).toBeInTheDocument();
+    expect(screen.queryByText(budget)).not.toBeInTheDocument();
   });
 
   it('reads the new version, asks its questions inline, then confirms, retests once and opens Retest', async () => {
@@ -167,8 +169,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     shell.saved = projectWith({ versions: [V1, version2([QUESTION])] });
     openStep('refine?issue=CZ-001', <RefineRoute />);
     expect(await screen.findByRole('region', { name: 'Questions about version 2' })).toBeInTheDocument();
-    expect(screen.getByText('Clause 10 · page 2 · version 1')).toBeInTheDocument();
-    expect(screen.getByText(NEW_TEXT)).toBeInTheDocument();
+    expect(wordingNow(screen.getByRole('figure', { name: 'Clause 10 · page 2 · version 1 to 2' }))).toBe(NEW_TEXT);
     expect(confirmReading).not.toHaveBeenCalled();
     expect(retestVersion).not.toHaveBeenCalled();
   });
@@ -183,7 +184,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(await screen.findByText('The issues screen')).toBeInTheDocument();
 
     await act(() => router.navigate('/projects/p1/refine'));
-    expect(await screen.findByText(NEW_TEXT)).toBeInTheDocument();
+    expect(wordingNow(await screen.findByRole('figure', { name: 'Clause 10 · page 2 · version 1 to 2' }))).toBe(NEW_TEXT);
     expect(screen.getByText(/Add another way to complete a step/)).toBeInTheDocument();
     openStream().send({ type: 'failed', message: 'The AI took too long.', kind: 'ai_timeout' });
     expect(await screen.findByText("We couldn't read version 2: The AI took too long.")).toBeInTheDocument();
@@ -192,7 +193,7 @@ describe('RefineRoute', { timeout: 20000 }, () => {
     expect(startVersion).toHaveBeenCalledOnce();
   });
 
-  it('says applying a Clarify answer uses AI', async () => {
+  it('applies a Clarify answer when it retests, with no notice about AI use', async () => {
     const clarify = { kind: 'clarify' as const, text: 'Any Welfare Department office counts.' };
     shell.saved = projectWith({ versions: [V1, version2([{ ...QUESTION, answer: clarify }])] });
     vi.mocked(confirmReading).mockImplementation(async () => {
@@ -204,8 +205,8 @@ describe('RefineRoute', { timeout: 20000 }, () => {
       return ok(RETEST);
     });
     openStep('refine?issue=CZ-001', <RefineRoute />);
-    expect(await screen.findByText('Applying your answers uses AI.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Retest version 2' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Retest version 2' }));
+    expect(screen.queryByText(/uses AI/)).not.toBeInTheDocument();
     expect(await screen.findByText('The retest screen')).toBeInTheDocument();
     expect(confirmReading).toHaveBeenCalledWith('p1', { usesAi: true });
   });

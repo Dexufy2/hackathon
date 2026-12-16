@@ -54,7 +54,7 @@ export function BackToWorkspaceLink() {
   return (
     <Link
       to="/"
-      className="inline-flex min-h-10 items-center gap-2 self-start rounded-control border border-white/35 px-3 text-table font-semibold text-white no-underline transition-colors hover:border-white hover:bg-white hover:text-signboard rail:w-full rail:self-auto"
+      className="inline-flex min-h-10 items-center gap-2 self-start rounded-control border border-white/35 px-3 text-table font-semibold text-white no-underline transition-[color,background-color,border-color] hover:border-white hover:bg-white hover:text-signboard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rail-focus rail:w-full rail:self-auto"
     >
       <ArrowLeft aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
       {shellWords.backToWorkspace}

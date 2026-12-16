@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { fixtureCitizens, fixtureModel, runJourney, type Citizen } from '@civic/core';
+import { fixtureCitizens, fixtureModel, runJourney, type Citizen, type Journey, type JourneyStep } from '@civic/core';
+import { aiNoticeWords } from '@constants/copy';
 import { CitizenCard } from './CitizenCard';
 
 // Version 1 of the Appendix A fixture lets people acknowledge in the app only, so H2 (Bob, no app) is blocked at clause 10.
@@ -75,6 +76,40 @@ describe('CitizenCard', () => {
     expect(within(failing).getAllByText(/clause 10/i).length).toBeGreaterThan(0);
   });
 
+  describe('for a journey that assumed who is covered and went on', () => {
+    const assumed = { ruleId: 'R3', clauseId: '3', unchecked: ['Vehicle ownership'] };
+    const walked: JourneyStep[] = [
+      { label: 'Who is covered: diesel vehicle owner', clauseId: '3', ruleId: 'R3', result: 'unknown', detail: "The app can't check: Vehicle ownership" },
+      { label: 'Assumed to qualify', clauseId: '3', ruleId: 'R3', result: 'info', detail: 'The app assumed they qualify under clause 3 to test the later steps' },
+      { label: 'Recipient list', clauseId: '7', ruleId: 'R7', result: 'pass', detail: 'On the recipient list that clause 7 relies on' },
+    ];
+    const faridah = household('H1');
+
+    it('highlights the later step that blocked it, not the Unclear coverage step', () => {
+      const barrier: JourneyStep = { label: 'Practical barrier (Clause 4)', clauseId: '4', ruleId: 'sim:procedural:4', result: 'fail', detail: 'The nearest counter is a day away' };
+      const journey: Journey = {
+        citizenId: faridah.id, version: 1, outcome: 'blocked', steps: [...walked, barrier], assumed,
+        blockedBy: { ruleId: 'sim:procedural:4', clauseId: '4', requirement: 'procedural_barrier' },
+      };
+      render(<CitizenCard citizen={faridah} journey={journey} />);
+      const current = screen.getByRole('listitem', { current: 'step' });
+      expect(current).toHaveTextContent(/Practical barrier/);
+      expect(current).not.toHaveTextContent(/Who is covered/);
+    });
+
+    it('highlights the later step that left it Unclear, not the Unclear coverage step', () => {
+      const later: JourneyStep = { label: 'How to acknowledge', clauseId: '10', ruleId: 'R10', result: 'unknown', detail: "Whether they can use the app is not known, so clause 10 can't be checked" };
+      const journey: Journey = {
+        citizenId: faridah.id, version: 1, outcome: 'unknown', steps: [...walked, later], assumed,
+        unknownCause: { kind: 'citizen_fact', factKey: 'appAccess', ruleId: 'R10', clauseId: '10' },
+      };
+      render(<CitizenCard citizen={faridah} journey={journey} />);
+      const current = screen.getByRole('listitem', { current: 'step' });
+      expect(current).toHaveTextContent('How to acknowledge');
+      expect(current).not.toHaveTextContent(/Who is covered/);
+    });
+  });
+
   it('shows lived context and AI-observed procedural barriers when simulation notes are present', () => {
     const bob: Citizen = {
       ...household('H2'),
@@ -99,5 +134,13 @@ describe('CitizenCard', () => {
     expect(screen.getByText('Nearest counter is 45 km away')).toBeInTheDocument();
     expect(screen.getByText('Unclear clause note')).toBeInTheDocument();
     expect(screen.getByText('Clause 10 does not specify offline verification.')).toBeInTheDocument();
+    expect(screen.getByText(aiNoticeWords.simulation)).toBeInTheDocument();
+  });
+
+  it('shows no AI notice for a citizen the AI did not simulate', () => {
+    const citizen: Citizen = { ...household('H2'), origin: 'stratified', story: 'Built by the code.' };
+    render(<CitizenCard citizen={citizen} journey={runJourney(v1, 1, citizen)} />);
+    expect(screen.getByText('Built by the code.')).toBeInTheDocument();
+    expect(screen.queryByText(aiNoticeWords.simulation)).not.toBeInTheDocument();
   });
 });

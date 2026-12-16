@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import { ArrowRight, CheckCircle2, ClipboardList, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { AiCallResponse as AiCall, Citizen, Issue, PolicyModel, Population, RunResponse as Run } from '@civic/core';
+import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBar/ActionBar';
 import { Banner } from '@components/Banner/Banner';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { Pane } from '@components/Pane/Pane';
@@ -12,8 +13,8 @@ import { CitizenJourneysTab } from './CitizenJourneysTab';
 import { journeyRows } from './citizenJourneys';
 import { OverviewTab } from './OverviewTab';
 import {
-  citizenMix, issueSummary, liveIssues, modelledImpact, placesText, runCalls, runStates, sampleOutcomes, stopKind, unmodelledClauses,
-  type IssueSummary,
+  citizenMix, issueSummary, modelledImpact, placesText, runCalls, runIssues, runStates, sampleOutcomes, stopKind, summaryState, uncheckedFactsOf,
+  unmodelledClauses, type IssueSummary, type SummaryState,
 } from './overviewFacts';
 import { PopulationImpactTab } from './PopulationImpactTab';
 import { RunDetailsTab } from './RunDetailsTab';
@@ -29,8 +30,10 @@ import { useAutoRouteToIssues } from './useAutoRouteToIssues';
 
 // The Test screen (Step 3). While a simulation runs it shows the structured progress panel, built only from the job's
 // events and the saved run. Once the run is saved finished or stopped it turns, on its own, into the simulation
-// overview: the executive summary with the critical findings and Review issues first, then five tabs with Overview
-// selected. Execution details, models and logs live in Run details, off the policymaker's first view.
+// overview: the executive summary with the critical findings first, then five tabs with Overview selected, and the
+// pinned action bar with Back to Population and the next step (Review issues, or Go to Report when nothing was found),
+// in the same place as on every other step. Execution details, models and logs live in Run details, off the
+// policymaker's first view. A run stopped by a usage limit is told in the same neutral words as any other stop.
 
 export interface TestRunScreenProps {
   /** The followed job's events; empty when the screen shows a saved run. */
@@ -52,8 +55,12 @@ export interface TestRunScreenProps {
   runs?: Run[];
   /** The latest confirmed version, shown before the run is saved. */
   version?: number;
+  /** The project's latest version; above the run's own, the summary says which version this test ran on. */
+  latestVersion?: number;
   /** The step is locked until the officer chooses who to test. */
   locked?: boolean;
+  /** The way forward from the locked step: a button to the step whose work unlocks it. */
+  unlockAction?: ReactNode;
   onStop?: () => void;
   stopping?: boolean;
   stopError?: string;
@@ -81,7 +88,7 @@ export function TestRunScreen(props: TestRunScreenProps) {
     setMoved(true);
   }
 
-  if (locked) return <LockedTest />;
+  if (locked) return <LockedTest action={props.unlockAction} />;
   if (standing.phase === 'running') return <RunningView {...props} standing={standing} takeFocus={moved} />;
   if (!run || run.status === 'running') {
     if (standing.phase === 'incomplete') return <FailedRun standing={standing} {...props} />;
@@ -153,16 +160,15 @@ function CompletedView(props: CompletedProps) {
     const factors = model ? scenarioFactors(model, caseCitizens) : [];
     const inconclusive = model ? countInconclusive(model, factors, cases) : 0;
     const states = runStates(run, model ? statesOfCitizens(model, caseCitizens) : [], { population });
-    // A run that has tested no one sees no issues; the register may still hold an earlier run's.
-    const live = cases.length > 0 ? liveIssues(issues) : [];
+    const seen = runIssues(issues, run.version, cases.length > 0);
     return {
       cases,
       factors,
       coverage: coverageSummary(run.coverage, inconclusive),
       states,
       places: placesText(states),
-      issues: issueSummary(live),
-      rows: journeyRows(cases, live),
+      issues: issueSummary(seen),
+      rows: journeyRows(cases, seen),
       mix: citizenMix(cases),
       sample: sampleOutcomes(cases.map((item) => item.journey)),
       unmodelled: unmodelledClauses(model),
@@ -181,13 +187,12 @@ function CompletedView(props: CompletedProps) {
   };
 
   return (
-    <div ref={boxRef} className="flex min-w-0 flex-col gap-gutter">
+    <div ref={boxRef} className="flex min-w-0 flex-1 flex-col gap-gutter">
       <ExecutiveSummary
         run={run}
         issues={facts.issues}
         fresh={fresh}
-        onReviewIssues={props.onSeeIssues}
-        onOpenReport={props.onOpenReport}
+        versionNote={props.latestVersion && props.latestVersion > run.version ? overviewWords.versionNote(run.version, props.latestVersion) : undefined}
       />
       {run.status === 'incomplete' && <PartialNotice {...props} />}
       <section aria-label={overviewWords.tabsLabel} className="min-w-0 rounded-panel border border-hairline bg-panel">
@@ -234,7 +239,48 @@ function CompletedView(props: CompletedProps) {
           )}
         </div>
       </section>
+      <NextStepBar
+        hasIssues={facts.issues.found > 0}
+        onBack={props.onOpenPopulation}
+        onReviewIssues={props.onSeeIssues}
+        onOpenReport={props.onOpenReport}
+      />
     </div>
+  );
+}
+
+interface NextStepBarProps {
+  hasIssues: boolean;
+  onBack?: () => void;
+  onReviewIssues?: () => void;
+  onOpenReport?: () => void;
+}
+
+/** The pinned bar: Back to Population on the left, and the next step on the right, as on every step. */
+function NextStepBar({ hasIssues, onBack, onReviewIssues, onOpenReport }: NextStepBarProps) {
+  const next = hasIssues ? onReviewIssues : onOpenReport;
+  if (!onBack && !next) return null;
+  return (
+    <ActionBar className="mt-auto">
+      <ActionBarLead>
+        {onBack && (
+          <Button type="button" variant="outline" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {overviewWords.back}
+          </Button>
+        )}
+      </ActionBarLead>
+      {next && (
+        <ActionBarActions>
+          <span data-first-action="" className="contents">
+            <Button type="button" onClick={next}>
+              {hasIssues ? overviewWords.reviewIssues : overviewWords.openReport}
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Button>
+          </span>
+        </ActionBarActions>
+      )}
+    </ActionBar>
   );
 }
 
@@ -242,18 +288,35 @@ interface SummaryProps {
   run: Run;
   issues: IssueSummary;
   fresh: boolean;
-  onReviewIssues?: () => void;
-  onOpenReport?: () => void;
+  /** Which version this test ran on, when a later version exists. */
+  versionNote?: string;
 }
 
-/** The executive summary: how many potential issues, how many critical, and the next step. A run that stopped early with no issues never reads as clear. Announced once when a watched run has just finished. */
-function ExecutiveSummary({ run, issues, fresh, onReviewIssues, onOpenReport }: SummaryProps) {
+// The summary's sign and its colour for each state: a stopped run and a run that decided nothing share the warning.
+const SUMMARY_SIGNS: Record<SummaryState, { Sign: LucideIcon; tone: string }> = {
+  issues: { Sign: ClipboardList, tone: 'text-signboard' },
+  stopped: { Sign: TriangleAlert, tone: 'text-side-effect' },
+  undecided: { Sign: TriangleAlert, tone: 'text-side-effect' },
+  clear: { Sign: CheckCircle2, tone: 'text-can' },
+};
+
+/** The summary's headline and the line under it, for its state. */
+function summaryText(state: SummaryState, run: Run, issues: IssueSummary): { headline: string; line: string } {
+  if (state === 'stopped') return { headline: overviewWords.stoppedHeadline, line: overviewWords.stoppedLine };
+  if (state === 'undecided') return { headline: overviewWords.undecidedHeadline, line: overviewWords.undecidedLine(uncheckedFactsOf(run.journeys)) };
+  const headline = overviewWords.issuesHeadline(issues.found, run.version);
+  return { headline, line: state === 'issues' ? overviewWords.criticalLine(issues.critical) : overviewWords.clearLine };
+}
+
+/** The executive summary: how many potential issues, how many critical, the run's status and, when a later version
+ * exists, which version this test ran on. A run that stopped early with no issues, or whose citizens all came out
+ * Unclear, never reads as clear. Announced once when a watched run has just finished. */
+function ExecutiveSummary({ run, issues, fresh, versionNote }: SummaryProps) {
   const headingId = useId();
-  const has = issues.total > 0;
+  const state = summaryState(run, issues.found);
+  const { Sign, tone } = SUMMARY_SIGNS[state];
+  const { headline, line } = summaryText(state, run, issues);
   const complete = run.status === 'done';
-  const stoppedClear = !has && run.status === 'incomplete';
-  const Sign = has ? ClipboardList : stoppedClear ? TriangleAlert : CheckCircle2;
-  const signTone = has ? 'text-signboard' : stoppedClear ? 'text-side-effect' : 'text-can';
   return (
     <section
       aria-labelledby={headingId}
@@ -261,32 +324,18 @@ function ExecutiveSummary({ run, issues, fresh, onReviewIssues, onOpenReport }: 
       className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-4 rounded-panel border border-hairline bg-panel px-4 py-5 sm:px-5 design:px-6"
     >
       <div className="flex min-w-0 flex-1 basis-[28rem] items-start gap-3.5">
-        <Sign aria-hidden="true" className={`mt-1 size-6 shrink-0 ${signTone}`} />
+        <Sign aria-hidden="true" className={`mt-1 size-6 shrink-0 ${tone}`} />
         <div className="grid min-w-0 gap-1">
-          <h2 id={headingId} className="text-section text-ink">{stoppedClear ? overviewWords.stoppedHeadline : overviewWords.issuesHeadline(issues.total)}</h2>
-          <p className={has && issues.critical > 0 ? 'text-body font-semibold text-blocked' : 'text-body text-ink'}>
-            {has ? overviewWords.criticalLine(issues.critical) : stoppedClear ? overviewWords.stoppedLine : overviewWords.clearLine}
-          </p>
+          <h2 id={headingId} className="text-section text-ink">{headline}</h2>
+          <p className={state === 'issues' && issues.critical > 0 ? 'text-body font-semibold text-blocked' : 'text-body text-ink'}>{line}</p>
+          {issues.fixed > 0 && <p className="text-table text-ink">{overviewWords.fixedSince(issues.fixed)}</p>}
+          {versionNote && <p className="text-table text-ink-muted">{versionNote}</p>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex h-7 items-center gap-2 rounded-full border border-hairline bg-subtle px-3 text-meta font-semibold text-ink">
-          <span aria-hidden="true" className={complete ? 'size-2 rounded-full bg-can' : 'size-2 rounded-full bg-side-effect'} />
-          {complete ? overviewWords.status.done : overviewWords.status.incomplete}
-        </span>
-        {has && onReviewIssues && (
-          <Button type="button" onClick={onReviewIssues}>
-            {overviewWords.reviewIssues}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Button>
-        )}
-        {!has && onOpenReport && (
-          <Button type="button" variant="outline" onClick={onOpenReport}>
-            {overviewWords.openReport}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Button>
-        )}
-      </div>
+      <span className="inline-flex h-7 items-center gap-2 rounded-full border border-hairline bg-subtle px-3 text-meta font-semibold text-ink">
+        <span aria-hidden="true" className={complete ? 'size-2 rounded-full bg-can' : 'size-2 rounded-full bg-side-effect'} />
+        {complete ? overviewWords.status.done : overviewWords.status.incomplete}
+      </span>
     </section>
   );
 }
@@ -295,11 +344,13 @@ function ExecutiveSummary({ run, issues, fresh, onReviewIssues, onOpenReport }: 
 function PartialNotice({ run, standing, onResume, resuming, resumeError }: TestRunScreenProps & { run: Run; standing: RunStanding }) {
   const reason = standing.stopReason || run.stopReason;
   const kind = stopKind(reason);
+  // A usage or spending limit is not the officer's to read about: the title already says the run stopped.
+  const shownReason = kind === 'budget' ? undefined : reason;
   const noteId = useId();
   return (
     <Banner tone="warning" title={overviewWords.incomplete[kind]}>
       <div className="grid gap-3">
-        <p>{`${overviewWords.incomplete.kept(run.rounds)}${reason ? ` ${overviewWords.incomplete.reason(reason)}` : ''}`}</p>
+        <p>{`${overviewWords.incomplete.kept(run.rounds)}${shownReason ? ` ${overviewWords.incomplete.reason(shownReason)}` : ''}`}</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span data-first-action="" className="contents">
             <ActionWithReason label={testRunWords.resume} onClick={() => onResume?.()} busy={resuming} aria-describedby={noteId} />
@@ -316,7 +367,7 @@ function PartialNotice({ run, standing, onResume, resuming, resumeError }: TestR
 function FailedRun({ standing, onResume, resuming, resumeError }: TestRunScreenProps & { standing: RunStanding }) {
   const noteId = useId();
   return (
-    <Banner tone="blocked" title={standing.stopReason || jobWords.stoppedEarly}>
+    <Banner tone="blocked" title={stopKind(standing.stopReason) === 'budget' ? overviewWords.incomplete.budget : standing.stopReason || jobWords.stoppedEarly}>
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <ActionWithReason label={testRunWords.resume} onClick={() => onResume?.()} busy={resuming} aria-describedby={noteId} />
@@ -368,10 +419,10 @@ function NothingYet({ onOpenPopulation }: { onOpenPopulation?: () => void }) {
 }
 
 /** The step before the officer has chosen who to test. */
-function LockedTest() {
+function LockedTest({ action }: { action?: ReactNode }) {
   return (
     <Pane header={<h2 className="text-title text-ink">{words.situationsTested}</h2>}>
-      <EmptyState title={testRunWords.locked} />
+      <EmptyState title={testRunWords.locked} action={action} />
     </Pane>
   );
 }

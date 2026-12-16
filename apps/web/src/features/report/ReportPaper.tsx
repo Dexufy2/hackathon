@@ -1,4 +1,5 @@
 import { History, OctagonAlert } from 'lucide-react';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { JobProgressLine } from '@components/JobProgressLine/JobProgressLine';
 import { Pane } from '@components/Pane/Pane';
 import { StageLoader, type StageStep } from '@components/StageLoader/StageLoader';
@@ -70,6 +71,7 @@ function PaperStrip({ job, startError, stale }: { job: SummaryJobView; startErro
   return (
     <div className={`${SHEET_WIDTH} grid gap-2`}>
       <p className="text-meta text-ink-muted">{reportWords.preview}</p>
+      <AiNotice />
       {startError && (
         <p role="alert" className="flex items-start gap-2 text-table font-semibold text-blocked">
           <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

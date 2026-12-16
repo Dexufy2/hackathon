@@ -9,10 +9,14 @@ import { startReading } from './readingWorkflow.js';
 const NO_FILE = 'Please choose a policy file (.pdf, .docx, .txt, or .md) to upload.';
 const PICK_ANSWER = 'Choose an answer: confirm, clarify or not sure.';
 const WRITE_CLARIFY = 'Write what this clause means, then save your answer.';
+// A clarify answer is sent to the AI when the reading is confirmed, so its length is capped like the chatbot's question.
+const MAX_CLARIFY = 1000;
+const CLARIFY_TOO_LONG = 'Keep your answer under 1,000 characters.';
 const AnswerSchema = QuestionSchema.shape.answer.unwrap();
 
 // Kinds a workflow can fail with. AI and AWS problems are 503: nothing is wrong with the request, so try again.
-// A used-up AI budget is 429: no AI call runs until the limit is raised.
+// A used-up AI budget is 429: no AI call runs until the limit is raised. A request the AI guardrail blocked, such as a
+// Clarify answer, is 422: reword it, then try again.
 const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
   invalid_input: 400,
   unsupported_file: 400,
@@ -27,6 +31,7 @@ const STATUS_BY_KIND: Record<string, ContentfulStatusCode> = {
   not_found: 404,
   conflict: 409,
   unapplied: 422,
+  blocked: 422,
   budget: 429,
   damaged: 500,
   auth_expired: 503,
@@ -44,12 +49,13 @@ function statusFor(kind?: string): ContentfulStatusCode {
   return STATUS_BY_KIND[kind ?? ''] ?? 500;
 }
 
-/** Reads an answer from a request body: a known kind, and the officer's words when they clarify. */
+/** Reads an answer from a request body: a known kind, and the officer's words when they clarify, at most 1,000 characters. */
 function readAnswer(body: unknown): Result<Answer> {
   const parsed = AnswerSchema.safeParse(body);
   if (!parsed.success) return fail(PICK_ANSWER, 'invalid_input');
   const text = parsed.data.text?.trim();
   if (parsed.data.kind === 'clarify' && !text) return fail(WRITE_CLARIFY, 'invalid_input');
+  if (text && text.length > MAX_CLARIFY) return fail(CLARIFY_TOO_LONG, 'invalid_input');
   return ok(text ? { kind: parsed.data.kind, text } : { kind: parsed.data.kind });
 }
 

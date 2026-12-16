@@ -1,12 +1,14 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import {
-  fixtureModel, generateStratifiedCitizens, runJourney,
+  fixtureCitizens, fixtureModel, generateStratifiedCitizens, runJourney,
   type AiCall, type Citizen, type DataPack, type Journey,
 } from '@civic/core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadDataPack } from '../dataPackService.js';
 import { setSendForTests } from '../bedrockService.js';
-import { BATCH_SIZE, SIM_MAX_TOKENS, simulateCitizens, type SimulatedCase } from './citizenSimulator.js';
+import {
+  BATCH_SIZE, SIM_MAX_TOKENS, mergeSimulation, simulateCitizens, type SimulatedCase, type SimulatedCitizen,
+} from './citizenSimulator.js';
 
 // Keep local spend ledger in memory so tests never touch disk.
 const ledger = vi.hoisted(() => {
@@ -335,35 +337,42 @@ describe('simulateCitizens', () => {
   });
 
   it('gracefully falls back when 1 batch throttles (90 simulated, 10 fallback, zero crash)', async () => {
-    const model = fixtureModel(['app']);
-    const cases = makeStratifiedCases(100);
-    const failedBatchId = cases[30]!.citizen.id; // Batch 4 (indices 30..39)
+    vi.useFakeTimers();
+    try {
+      const model = fixtureModel(['app']);
+      const cases = makeStratifiedCases(100);
+      const failedBatchId = cases[30]!.citizen.id; // Batch 4 (indices 30..39)
 
-    setSendForTests(vi.fn(async (input: ConverseCommandInput) => {
-      const ids = idsFromPrompt(input);
-      if (ids.includes(failedBatchId)) {
-        throw Object.assign(new Error('Too many requests'), { name: 'ThrottlingException' });
+      setSendForTests(vi.fn(async (input: ConverseCommandInput) => {
+        const ids = idsFromPrompt(input);
+        if (ids.includes(failedBatchId)) {
+          throw Object.assign(new Error('Too many requests'), { name: 'ThrottlingException' });
+        }
+        return simReply(ids.map((id) => ({
+          citizenId: id,
+          name: `OK ${id}`,
+          story: `Lived story for ${id}.`,
+          practicalBarriers: [],
+          assessment: 'deterministic_ok',
+        })));
+      }));
+
+      const pending = simulateCitizens({ model, cases });
+      await vi.runAllTimersAsync();
+      const output = await pending;
+      expect(output.simulatedCount).toBe(90);
+      expect(output.fallbackCount).toBe(10);
+      expect(output.calls).toHaveLength(9);
+      // Failed batch 30..39 kept exact deterministic data
+      for (let i = 30; i < 40; i += 1) {
+        expect(output.cases[i]).toEqual(cases[i]);
       }
-      return simReply(ids.map((id) => ({
-        citizenId: id,
-        name: `OK ${id}`,
-        story: `Lived story for ${id}.`,
-        practicalBarriers: [],
-        assessment: 'deterministic_ok',
-      })));
-    }));
-
-    const output = await simulateCitizens({ model, cases });
-    expect(output.simulatedCount).toBe(90);
-    expect(output.fallbackCount).toBe(10);
-    expect(output.calls).toHaveLength(9);
-    // Failed batch 30..39 kept exact deterministic data
-    for (let i = 30; i < 40; i += 1) {
-      expect(output.cases[i]).toEqual(cases[i]);
+      // Remaining 90 enriched
+      expect(output.cases[0]!.citizen.name).toBe(`OK ${cases[0]!.citizen.id}`);
+      expect(output.cases[99]!.citizen.name).toBe(`OK ${cases[99]!.citizen.id}`);
+    } finally {
+      vi.useRealTimers();
     }
-    // Remaining 90 enriched
-    expect(output.cases[0]!.citizen.name).toBe(`OK ${cases[0]!.citizen.id}`);
-    expect(output.cases[99]!.citizen.name).toBe(`OK ${cases[99]!.citizen.id}`);
   });
 
   it('stops starting new batches when beforeCall returns a stop (e.g. cancelled) and falls back cleanly', async () => {
@@ -504,6 +513,59 @@ describe('simulateCitizens', () => {
       vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
       vi.resetModules();
     }
+  });
+});
+
+describe('mergeSimulation on a journey that assumed who is covered', () => {
+  const vehicle = fixtureModel(['app']);
+  vehicle.rules = vehicle.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule));
+  const known = new Set(vehicle.clauses.map((clause) => clause.id));
+  const assumed = { ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership'] };
+
+  /** Runs one Appendix A citizen through the vehicle model, as the run does before simulating. */
+  function caseOf(id: string): SimulatedCase {
+    const citizen = fixtureCitizens().find((c) => c.id === id) as Citizen;
+    return { citizen, journey: runJourney(vehicle, 1, citizen) };
+  }
+
+  /** The AI's answer for one citizen, with the given assessment at clause 10. */
+  function answer(id: string, assessment: SimulatedCitizen['assessment']): SimulatedCitizen {
+    return { citizenId: id, name: 'Pak Ali', story: 'Lives far from town.', practicalBarriers: ['No internet at home'], assessment, clauseId: '10', reasoning: 'Has no internet to acknowledge online.' };
+  }
+
+  it('turns a practical barrier into Blocked when every checkable step passed, keeping what was assumed', () => {
+    const base = caseOf('H1');
+    expect(base.journey).toMatchObject({ outcome: 'unknown', unknownCause: { kind: 'not_checkable' }, assumed });
+    const { journey } = mergeSimulation(base, answer('H1', 'procedural_barrier'), known);
+    expect(journey).toMatchObject({ outcome: 'blocked', assumed, simulation: { flag: 'procedural_barrier', clauseIds: ['10'] } });
+    expect(journey.blockedBy).toEqual({ ruleId: 'sim:procedural:10', clauseId: '10', requirement: 'procedural_barrier' });
+    expect(journey).not.toHaveProperty('unknownCause');
+    expect(journey).not.toHaveProperty('routeVia');
+    expect(journey.steps.at(-1)).toMatchObject({ ruleId: 'sim:procedural:10', result: 'fail', detail: 'Has no internet to acknowledge online.' });
+  });
+
+  it('only notes an unclear clause, leaving the journey Unclear for the data limit', () => {
+    const base = caseOf('H1');
+    const { journey } = mergeSimulation(base, answer('H1', 'unclear_clause'), known);
+    expect(journey).toEqual({ ...base.journey, simulation: expect.objectContaining({ flag: 'unclear_clause' }) });
+  });
+
+  it('never overrides a later deterministic block or missing fact on an assumed journey', () => {
+    for (const id of ['H2', 'H4']) {
+      const base = caseOf(id);
+      const { journey } = mergeSimulation(base, answer(id, 'procedural_barrier'), known);
+      expect(journey).toEqual({ ...base.journey, simulation: expect.objectContaining({ flag: 'procedural_barrier' }) });
+    }
+    expect(caseOf('H2').journey.outcome).toBe('blocked');
+    expect(caseOf('H4').journey.unknownCause?.kind).toBe('citizen_fact');
+  });
+
+  it('never overrides a data-limit Unclear that assumed nothing', () => {
+    const base = caseOf('H1');
+    const { assumed: _dropped, ...unassumed } = base.journey;
+    const { journey } = mergeSimulation({ ...base, journey: unassumed }, answer('H1', 'procedural_barrier'), known);
+    expect(journey.outcome).toBe('unknown');
+    expect(journey.unknownCause?.kind).toBe('not_checkable');
   });
 });
 

@@ -52,11 +52,13 @@ describe('unclearCases', () => {
     expect(casesOf(fixtureCitizens())).toEqual([]);
   });
 
-  it('leaves out Unclear journeys behind a fact the app cannot check, which are no fault in the policy', () => {
+  it('leaves out Unclear journeys behind a fact the app cannot check, but keeps a later unclear rule found by assuming it', () => {
     const vehicle: PolicyModel = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
-    const tested = [bobWithHelper('A1', 3000), bobWithHelper('B1', 3000, false)].map((citizen) => ({ citizen, journey: runJourney(vehicle, 1, citizen) }));
-    expect(tested.map(({ journey }) => journey.unknownCause?.kind)).toEqual(['not_checkable', 'not_checkable']);
-    expect(unclearCases(vehicle, tested)).toEqual([]);
+    const appUser = fixtureCitizens()[0] as Citizen;
+    const tested = [appUser, bobWithHelper('A1', 3000)].map((citizen) => ({ citizen, journey: runJourney(vehicle, 1, citizen) }));
+    expect(tested.map(({ journey }) => journey.unknownCause?.kind)).toEqual(['not_checkable', 'policy_unclear']);
+    expect(tested.every(({ journey }) => journey.assumed?.ruleId === 'R4')).toBe(true);
+    expect(unclearCases(vehicle, tested).map((item) => item.citizen.id)).toEqual(['A1']);
   });
 });
 
@@ -82,6 +84,11 @@ describe('mergeJudgements', () => {
       witnessIds: ['A1', 'A2'], status: 'new', firstSeenVersion: 2, history: [{ version: 2, status: 'new' }],
     });
     expect(issues[1]?.aiNote).toBe("Can't tell. Clause 10 is silent on helpers. Clauses relied on: 10.");
+  });
+
+  it('says in the note when the backup AI model wrote the judgement', () => {
+    const issues = mergeJudgements({ register: [], judged: [{ ...judged(a1), backup: true }], unclear: cases, version: 2 });
+    expect(issues[0]?.aiNote).toBe("Can't tell. Clause 10 is silent on helpers. Clauses relied on: 10. Written by the backup AI model while the main one was unavailable, so check it with extra care.");
   });
 
   it("keeps a judged key's id, status, history and first version, and refreshes its witnesses and note", () => {

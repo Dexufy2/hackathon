@@ -96,7 +96,14 @@ describe('answerAboutIssue', () => {
   });
 
   it('fails with the error kind when the call fails', async () => {
-    setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
-    expect(await answerAboutIssue(input)).toMatchObject({ ok: false, kind: 'throttled' });
+    vi.useFakeTimers();
+    try {
+      setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
+      const pending = answerAboutIssue(input);
+      await vi.runAllTimersAsync();
+      expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

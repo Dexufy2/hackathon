@@ -5,9 +5,11 @@ import {
 } from '@civic/core';
 import {
   INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, statusFact,
-  buildLimits, changeName, countMoves, countOutcomes, latestConfirmed, plural, retestWorse, signOffs, sortIssues, untestedClauses,
+  assumedCoverageLines, buildLimits, changeName, countMoves, countOutcomes, latestConfirmed, plural, retestWorse, signOffs, sortIssues,
+  untestedClauses, withDelta,
   type ReportContext,
 } from './reportFacts.js';
+import { withThousandsCommas } from '../../utils/numberText.js';
 
 // The impact report's 9 sections, built by code from the project each time it is read, so every number comes from the
 // project. Only the Summary is AI-written: its body is the saved AI summary and its list the saved recommendations.
@@ -17,6 +19,7 @@ export interface ReportTable { columns: string[]; rows: string[][] }
 export interface ReportSection { title: string; aiWritten: boolean; body: string; list?: string[]; table?: ReportTable }
 
 const NOT_TESTED = 'Not tested yet.';
+const ASSUMED_DELTA = "Who qualifies depends on facts the app can't check, so the Blocked changes are upper bounds: they hold only for households that qualify.";
 const NONE = '—';
 const EXAMPLE_LIMIT = 3;
 const SEVERITIES: Severity[] = ['critical', 'medium', 'low'];
@@ -53,10 +56,11 @@ function listOf(lines: string[]): { list?: string[] } {
   return lines.length > 0 ? { list: lines } : {};
 }
 
-/** Summary: the saved AI summary and recommendations, marked AI-written; the body is empty until it is written. */
+/** Summary: the saved AI summary and recommendations, marked AI-written; the body is empty until it is written. Long
+ * numbers read with thousands commas, also in summaries saved before the writer added them. */
 function summarySection(project: Project): ReportSection {
-  const section = { title: 'Summary', aiWritten: true, body: project.report?.summary ?? '' };
-  return { ...section, ...listOf(project.report?.recommendations ?? []) };
+  const section = { title: 'Summary', aiWritten: true, body: withThousandsCommas(project.report?.summary ?? '') };
+  return { ...section, ...listOf((project.report?.recommendations ?? []).map(withThousandsCommas)) };
 }
 
 /** Says whose wording a version uses: the PDF's, the AI's word for word, or the officer's. */
@@ -146,17 +150,20 @@ function populationImpactLines(impact: PopulationImpact): string[] {
     : impact.method === 'statistical_microsimulation'
       ? [MICROSIM_CAVEAT]
       : [];
-  return [overallLine, ...groupLines, ...caveatLine];
+  return [overallLine, ...assumedCoverageLines(impact), ...groupLines, ...caveatLine];
 }
 
-/** Summarizes Before vs. After projected Malaysian household changes between two policy versions. */
+/** Summarizes Before vs. After projected Malaysian household changes between two policy versions; when either side
+ * assumed who qualifies, says the Blocked changes are upper bounds. */
 function impactDeltaLines(delta: ImpactDelta): string[] {
+  const assumed = delta.assumedCoverage ? [ASSUMED_DELTA] : [];
   return [
     `Projected household delta (V${delta.fromVersion} to V${delta.toVersion}): ` +
     `${formatSigned(delta.eligibleHouseholdsDelta)} (${formatSigned(delta.eligiblePctDelta, ' pp')}) ${OUTCOME_WORDS.route_open}, ` +
     `${formatSigned(delta.blockedHouseholdsDelta)} (${formatSigned(delta.blockedPctDelta, ' pp')}) ${OUTCOME_WORDS.blocked}, ` +
     `${formatSigned(delta.notCoveredHouseholdsDelta)} (${formatSigned(delta.notCoveredPctDelta, ' pp')}) ${OUTCOME_WORDS.excluded}, ` +
     `${formatSigned(delta.unclearHouseholdsDelta)} (${formatSigned(delta.unclearPctDelta, ' pp')}) ${OUTCOME_WORDS.unknown}.`,
+    ...assumed,
   ];
 }
 
@@ -230,13 +237,18 @@ function decisionLines(result: RetestResult): string[] {
   return [`${changeName(result)}: ${kept} marked as intended, ${decisions.length - kept} asked to undo, ${waiting} waiting for your decision.`];
 }
 
-/** Says what one retest made worse, in the words the Results screen uses, or that nothing did. */
+/** Says what one retest made worse, in the words the Results screen uses, or that nothing did; more Blocked households
+ * read as "up to" when the estimate assumed who qualifies. */
 function worseLine(project: Project, result: RetestResult, delta?: ImpactDelta): string {
   const worse = retestWorse(project, result, delta);
+  const blocked = worse.moreBlockedHouseholds.toLocaleString('en-US');
+  const moreBlocked = withDelta(result, delta).impactDelta?.assumedCoverage
+    ? `up to an estimated ${blocked} more households now face a barrier, if they qualify`
+    : `an estimated ${blocked} more households now face a barrier`;
   const parts = [
     worse.issues.length > 0 ? `${worse.issues.join(', ')} got worse` : '',
     worse.citizensWhoLostTheirClaim > 0 ? `${plural(worse.citizensWhoLostTheirClaim, 'test citizen')} lost their claim` : '',
-    worse.moreBlockedHouseholds > 0 ? `an estimated ${worse.moreBlockedHouseholds.toLocaleString('en-US')} more households now face a barrier` : '',
+    worse.moreBlockedHouseholds > 0 ? moreBlocked : '',
     worse.fewerEligibleHouseholds > 0 ? `${worse.fewerEligibleHouseholds.toLocaleString('en-US')} fewer households can claim` : '',
   ].filter(Boolean);
   return `${changeName(result)}: ${parts.length > 0 ? parts.join('; ') : 'nothing got worse'}.`;

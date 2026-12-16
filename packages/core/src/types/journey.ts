@@ -25,4 +25,7 @@ export interface Journey {
   unknownCause?: { kind: UnknownCauseKind; factKey?: FactKey; ruleId?: string; clauseId?: ClauseId; unchecked?: string[] };
   routeVia?: Channel;
   simulation?: SimulationNote;
+  // Who is covered depends on facts the app can't check (a data limit), so the journey went on as if the citizen
+  // qualifies, to test the later clauses. Present on any outcome reached that way; names the facts assumed.
+  assumed?: { ruleId: string; clauseId: ClauseId; unchecked: string[] };
 }

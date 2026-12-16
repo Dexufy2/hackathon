@@ -5,13 +5,15 @@ import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason'
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
 import { populationWords } from '@constants/copy';
+import { populationLocalWords } from './populationCopy';
 import type { StartView } from './populationTypes';
 
 // The screen's action bar, pinned to the foot of the window as on Prepare: Back to Prepare on the left, and the one
 // primary action, Start simulation, on the right.
-// Start simulation is described by the simulation plan above it (which carries the AI usage and time notes), so a
-// screen reader hears what the run will do with the button. When a run would replace the last run's test citizens it
-// asks first, and a failure to start, such as the AI budget being used up, shows the server's words as they are.
+// Once this policy check has been tested, the bar says when and on whom beside Start simulation, and that starting
+// again replaces those results, so the page never looks like a first setup. Start simulation is described by that
+// line and by the simulation plan above it, so a screen reader hears both with the button. When a run would replace
+// the last run's test citizens it asks first, and a failure to start shows why.
 
 const w = populationWords;
 
@@ -25,18 +27,19 @@ export interface StartTestingProps extends StartView {
 }
 
 /** Shows Back, Start simulation with its reason or the plan as its description, the replace question, and any failure. */
-export function StartTesting({ disabledReason, planId, onBack, replacesSuite, busy, error, onStart }: StartTestingProps) {
+export function StartTesting({ disabledReason, planId, onBack, replacesSuite, testedBefore, busy, error, onStart }: StartTestingProps) {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const confirmId = useId();
   const noteId = useId();
+  const testedId = useId();
 
   /** Starts at once, or first asks when the last run's test citizens would be replaced. */
   const press = () => {
     if (replacesSuite) setAsking(true);
     else onStart();
   };
-  const describedBy = [planId, busy ? noteId : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [testedBefore ? testedId : null, planId, busy ? noteId : null].filter(Boolean).join(' ') || undefined;
 
   return (
     <ActionBar data-slot="population-actions">
@@ -46,7 +49,13 @@ export function StartTesting({ disabledReason, planId, onBack, replacesSuite, bu
           {w.back}
         </Button>
       )}
-      <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+      <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+        {testedBefore && !busy && (
+          <p id={testedId} data-tested-before="" className="max-w-[48ch] text-right text-table text-ink">
+            {testedBefore}
+            <span className="text-ink-muted">{` ${populationLocalWords.replacesResults}`}</span>
+          </p>
+        )}
         {busy && (
           <span id={noteId} role="status" className="inline-flex items-center gap-2 text-table text-ink-muted">
             <span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-signboard" />

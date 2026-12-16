@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
   fixtureCitizens, fixtureModel, runJourney,
-  type AiCallResponse as AiCall, type Citizen, type Issue, type OutcomeBreakdown, type PopulationImpact, type RunResponse as Run,
+  type AiCallResponse as AiCall, type Citizen, type Issue, type Journey, type OutcomeBreakdown, type PopulationImpact, type RunResponse as Run,
 } from '@civic/core';
 import type { JobEvent } from '@domain/jobs';
+import { aiNoticeWords } from '@constants/copy';
 import { TestRunScreen, type TestRunScreenProps } from './TestRunScreen';
 
 // The Test screen on its own: the simulation-in-progress panel and the completed overview with its five tabs. The
@@ -52,6 +53,27 @@ const IMPACT: PopulationImpact = {
   ],
   caveat: 'Population estimates are modelled from 10,000 OpenDOSM synthetic profiles.',
 };
+
+/** The same estimate with every household Unclear: no one can claim, is blocked or is not covered. */
+const UNCLEAR_IMPACT: PopulationImpact = {
+  ...IMPACT,
+  overall: breakdown(0, 0, 0, 100),
+  byState: IMPACT.byState.map((state) => ({ ...state, outcomes: breakdown(0, 0, 0, 100) })),
+  vulnerableGroups: IMPACT.vulnerableGroups.map((group) => ({ ...group, outcomes: breakdown(0, 0, 0, 100) })),
+};
+
+/** A journey that ends Unclear because the app can't check the given facts. */
+function unclearJourney(citizen: Citizen, unchecked: string[]): Journey {
+  return { citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause: { kind: 'not_checkable', ruleId: 'R3a', clauseId: '3', unchecked } };
+}
+
+/** A finished run where every citizen came out Unclear, as in a run that decided nothing. */
+function unclearRun(people: Citizen[], change: Partial<Run> = {}): Run {
+  const journeys = people.map((citizen, index) => unclearJourney(citizen, index % 2 === 0
+    ? ['Vehicle ownership', 'Registration with an agency or registry']
+    : ['Registration with an agency or registry', 'Occupation']));
+  return runOf(people, { journeys, ...change });
+}
 
 /** A saved run over the citizens. */
 function runOf(people: Citizen[], change: Partial<Run> = {}): Run {
@@ -164,9 +186,15 @@ describe('TestRunScreen while a simulation runs', () => {
 describe('TestRunScreen once the simulation has finished', () => {
   it('leads with the executive summary and the critical findings, then opens on the Overview tab', () => {
     const people = citizens();
-    renderScreen({ issues: [issueOf('CZ-001', [people[0]!.id]), issueOf('CZ-002', [], 'judgement')], run: runOf(people, { populationImpact: IMPACT }), onSeeIssues: vi.fn() });
-    expect(screen.getByRole('heading', { level: 2, name: '1 potential issue identified' })).toBeInTheDocument();
-    expect(screen.getByText('1 critical finding requires attention.')).toBeInTheDocument();
+    // Counted as every step counts them: the issues version 1's test saw, including one a later version has fixed,
+    // and not one that only version 2's retest found.
+    const fixedLater: Issue = { ...issueOf('CZ-003', []), status: 'fixed', history: [{ version: 1, status: 'new' }, { version: 2, status: 'fixed' }] };
+    const foundLater: Issue = { ...issueOf('CZ-004', []), firstSeenVersion: 2, history: [{ version: 2, status: 'new' }] };
+    const issues = [issueOf('CZ-001', [people[0]!.id]), issueOf('CZ-002', [], 'judgement'), fixedLater, foundLater];
+    renderScreen({ issues, run: runOf(people, { populationImpact: IMPACT }), onSeeIssues: vi.fn() });
+    expect(screen.getByRole('heading', { level: 2, name: '3 potential issues found in version 1' })).toBeInTheDocument();
+    expect(screen.getByText('3 critical findings require attention.')).toBeInTheDocument();
+    expect(screen.getByText('1 fixed since in a later version.')).toBeInTheDocument();
     expect(screen.getByText('Simulation completed')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab')).toHaveLength(5);
@@ -199,7 +227,9 @@ describe('TestRunScreen once the simulation has finished', () => {
 
   it('counts coverage against testable scenarios only and discloses what was not modelled', () => {
     renderScreen();
-    expect(screen.getByText('12 of 15 testable scenarios tested')).toBeInTheDocument();
+    // Tested counts every scenario with a citizen; those whose citizens all came out Unclear are named, so this agrees
+    // with the Scenario coverage tab's 'Tested, clear outcome' figure.
+    expect(screen.getByText('12 of 15 testable scenarios tested, 1 with only Unclear outcomes')).toBeInTheDocument();
     expect(screen.getByText('5 scenarios cannot be measured with the available data')).toBeInTheDocument();
     expect(screen.getByText(/Clause 2: Recipients must be citizens living in the state\./)).toBeInTheDocument();
     expect(screen.queryByText(/Citizenship and place of residence cannot be written as checkable rules/)).not.toBeInTheDocument();
@@ -211,6 +241,8 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(screen.getByRole('tab', { name: 'Population impact' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { name: 'Methodology and denominators' })).toBeInTheDocument();
     expect(screen.getByText(/No confidence intervals are shown/)).toBeInTheDocument();
+    // Blocked covers households only assumed to qualify, so it never says they meet the conditions outright.
+    expect(screen.getByText('Meets, or is assumed to meet, the eligibility conditions as modelled, but faces a barrier to claiming.')).toBeInTheDocument();
     const table = screen.getByRole('columnheader', { name: /Population group/ }).closest('table')!;
     const firstGroup = () => within(table).getAllByRole('rowheader')[0]!.textContent;
     expect(firstGroup()).toBe('No internet access');
@@ -229,6 +261,21 @@ describe('TestRunScreen once the simulation has finished', () => {
     expect(screen.getByRole('tab', { name: 'Population impact' })).toHaveFocus();
     await userEvent.keyboard('{End}');
     expect(screen.getByRole('tab', { name: 'Run details' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('says in the drawer that a simulated story is written by AI and may be wrong, and not for other citizens', async () => {
+    const people = citizens();
+    const run = runOf(people);
+    const simulation = { practicalBarriers: ['No phone signal at home'], clauseIds: [], flag: 'procedural_barrier' as const };
+    const [first, ...others] = run.journeys;
+    renderScreen({ run: { ...run, journeys: [{ ...first!, simulation }, ...others] } });
+    await userEvent.click(screen.getByRole('tab', { name: /Citizen journeys/ }));
+    const nameOf = (id: string) => people.find((citizen) => citizen.id === id)!.name;
+    await userEvent.click(screen.getByRole('button', { name: `View ${nameOf(first!.citizenId)}` }));
+    expect(within(screen.getByRole('dialog')).getByText(aiNoticeWords.simulation)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: `View ${nameOf(others[0]!.citizenId)}` }));
+    expect(within(screen.getByRole('dialog')).queryByText(aiNoticeWords.simulation)).not.toBeInTheDocument();
   });
 
   it('lists synthetic citizens with search and filters, and opens one in a side drawer with its related issue', async () => {
@@ -291,7 +338,8 @@ describe('TestRunScreen once the simulation has finished', () => {
     const onResume = vi.fn();
     const run = runOf(citizens(), { status: 'incomplete', rounds: 1, stoppedRound: 2, stopReason: 'Cost limit reached' });
     renderScreen({ run, events: [], onResume });
-    expect(screen.getByRole('alert')).toHaveTextContent('The AI budget limit was reached before the simulation finished.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The simulation stopped before it finished.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/budget|cost limit|AI/i);
     expect(screen.getByText(/Results from 1 completed round are kept below/)).toBeInTheDocument();
     expect(screen.getByText('Partially completed')).toBeInTheDocument();
     expect(screen.queryByText(/No potential issues identified/)).not.toBeInTheDocument();
@@ -302,6 +350,13 @@ describe('TestRunScreen once the simulation has finished', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Run details' }));
     expect(screen.getByText('Round 2').closest('li')).toHaveTextContent('Stopped');
     expect(screen.getByText('Round 3').closest('li')).toHaveTextContent('Not run');
+  });
+
+  it('keeps the stopped state for a stopped run, even when every citizen so far came out Unclear', () => {
+    const people = citizens();
+    renderScreen({ run: unclearRun(people, { status: 'incomplete', rounds: 1, stopReason: 'Cancelled' }), onResume: vi.fn() });
+    expect(screen.getByRole('heading', { level: 2, name: 'Testing stopped before it finished' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Nothing could be decided in what was tested' })).not.toBeInTheDocument();
   });
 
   it('shows a failed job that saved no run with its reason and Resume', () => {
@@ -316,5 +371,135 @@ describe('TestRunScreen once the simulation has finished', () => {
     unmount();
     renderScreen({ locked: true });
     expect(screen.getByText('Choose who to test to unlock.')).toBeInTheDocument();
+  });
+});
+
+describe('TestRunScreen when every citizen came out Unclear', () => {
+  it('says nothing could be decided, names what the app cannot check, and never reads as a clean pass', () => {
+    renderScreen({ run: unclearRun(citizens()), onOpenReport: vi.fn() });
+    expect(screen.getByRole('heading', { level: 2, name: 'Nothing could be decided in what was tested' })).toBeInTheDocument();
+    expect(screen.getByText("Every citizen's outcome is Unclear. The app can't check: vehicle ownership, registration with an agency or registry, occupation.")).toBeInTheDocument();
+    expect(screen.queryByText(/No potential issues identified/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Check the scenario coverage and limitations before relying on this.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to Report' })).toBeInTheDocument();
+  });
+
+  it('points to the Scenario coverage tab when no Unclear outcome names a fact the app cannot check', () => {
+    const people = citizens();
+    const journeys: Journey[] = people.map((citizen) => ({ citizenId: citizen.id, version: 1, outcome: 'unknown', steps: [], unknownCause: { kind: 'policy_unclear', clauseId: '4' } }));
+    renderScreen({ run: runOf(people, { journeys }) });
+    expect(screen.getByRole('heading', { level: 2, name: 'Nothing could be decided in what was tested' })).toBeInTheDocument();
+    expect(screen.getByText("Every citizen's outcome is Unclear. Check the Scenario coverage tab to see what was tested.")).toBeInTheDocument();
+  });
+
+  it('keeps the issues headline when issues were found', () => {
+    const people = citizens();
+    renderScreen({ run: unclearRun(people), issues: [issueOf('CZ-001', [people[0]!.id])], onSeeIssues: vi.fn() });
+    expect(screen.getByRole('heading', { level: 2, name: '1 potential issue found in version 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review issues' })).toBeInTheDocument();
+  });
+
+});
+
+describe('TestRunScreen when every household in the estimate is Unclear', () => {
+  // As in BUDI MADANI: the citizens' journeys decide outcomes and find issues, but the household estimate can't check
+  // who is covered, so every household in it is Unclear. The notes speak of the estimate, never of every outcome.
+  const ESTIMATE_NOTE = "Barriers could not be estimated for households, because every household's outcome in this estimate is Unclear.";
+  const GROUPS_NOTE = "Group figures are not shown, because every household's outcome in this estimate is Unclear.";
+
+  it('says barriers could not be estimated for households and shows no group rows on the Overview tab', () => {
+    const people = citizens();
+    const run = runOf(people, { populationImpact: UNCLEAR_IMPACT });
+    const blocked = run.journeys.find((journey) => journey.outcome === 'blocked')!;
+    renderScreen({ run, issues: [issueOf('CZ-001', [blocked.citizenId])], onSeeIssues: vi.fn() });
+    expect(screen.getByRole('heading', { level: 2, name: '1 potential issue found in version 1' })).toBeInTheDocument();
+    expect(screen.getByText(ESTIMATE_NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(/An estimated .* households .* could face barriers/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/every outcome is Unclear/)).not.toBeInTheDocument();
+    const groups = screen.getByRole('heading', { name: 'Most affected groups' }).closest('section')!;
+    expect(within(groups).getByText(GROUPS_NOTE)).toBeInTheDocument();
+    expect(within(groups).queryByText(/could face barriers/)).not.toBeInTheDocument();
+  });
+
+  it('shows the same note in place of the group table on the Population impact tab', async () => {
+    renderScreen({ run: runOf(citizens(), { populationImpact: UNCLEAR_IMPACT }) });
+    await userEvent.click(screen.getByRole('tab', { name: 'Population impact' }));
+    const groups = screen.getByRole('heading', { name: 'Vulnerable groups' }).closest('section')!;
+    expect(within(groups).getByText(GROUPS_NOTE)).toBeInTheDocument();
+    expect(within(groups).queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+describe('TestRunScreen when the estimate assumed every household qualifies', () => {
+  // As in BUDI MADANI after the change: who is covered rests on facts the app can't check, so every household is
+  // assumed to qualify only to test the later steps. None counts as Can claim, and Blocked is an upper bound.
+  const ASSUMED_IMPACT: PopulationImpact = {
+    ...IMPACT,
+    overall: breakdown(0, 15, 0, 85),
+    byState: IMPACT.byState.map((state) => ({ ...state, outcomes: breakdown(0, 15, 0, 85) })),
+    vulnerableGroups: IMPACT.vulnerableGroups.map((group) => ({ ...group, outcomes: breakdown(0, group.outcomes.blocked.pct, 0, 100 - group.outcomes.blocked.pct) })),
+    assumedCoverage: { unchecked: ['Vehicle ownership', 'Registration with an agency or registry', 'Occupation'], households: 1_000, pct: 100, blockedHouseholds: 150 },
+  };
+  const REASON = "Who qualifies depends on facts the app can't check: vehicle ownership, registration with an agency or registry, occupation. "
+    + 'Those households are assumed to qualify only to test the later steps, so none is counted as Can claim.';
+  const TABLE_NOTE = "Can claim can't be estimated, because who qualifies can't be checked. Blocked shares include households assumed to qualify, so each is the most it could be.";
+
+  it('words Blocked as an upper bound and never shows 0.0% Can claim as a finding on the Overview tab', () => {
+    renderScreen({ run: runOf(citizens(), { populationImpact: ASSUMED_IMPACT }) });
+    const impact = screen.getByRole('heading', { name: 'Estimated population impact' }).closest('section')!;
+    expect(within(impact).getByText('Up to 150 households (15.0%) could face barriers if they qualify.')).toBeInTheDocument();
+    expect(within(impact).getByText(REASON)).toBeInTheDocument();
+    expect(within(impact).queryByText(/An estimated .* households .* could face barriers/)).not.toBeInTheDocument();
+    const canClaim = within(impact).getByText('Can claim', { selector: 'dt *' }).closest('div')!;
+    expect(within(canClaim).getByText("Can't be estimated: who qualifies can't be checked")).toBeInTheDocument();
+    expect(within(canClaim).queryByText('0.0%')).not.toBeInTheDocument();
+    const groups = screen.getByRole('heading', { name: 'Most affected groups' }).closest('section')!;
+    const list = within(groups).getAllByRole('listitem').map((item) => item.textContent);
+    expect(list[0]).toMatch(/^No internet access.*Up to 60\.0% could face barriers if they qualify$/);
+  });
+
+  it('notes the upper bound beside the outcome table and under the group and state tables on the Population impact tab', async () => {
+    renderScreen({ run: runOf(citizens(), { populationImpact: ASSUMED_IMPACT }) });
+    await userEvent.click(screen.getByRole('tab', { name: 'Population impact' }));
+    const distribution = screen.getByRole('heading', { name: 'Outcome distribution' }).closest('section')!;
+    expect(within(distribution).getByRole('cell', { name: "Can't be estimated: who qualifies can't be checked" })).toBeInTheDocument();
+    expect(within(distribution).getByText('Up to 15.0%')).toBeInTheDocument();
+    expect(within(distribution).getByText('Up to 150 households (15.0%) could face barriers if they qualify.')).toBeInTheDocument();
+    expect(within(distribution).getByText(REASON)).toBeInTheDocument();
+    expect(screen.getAllByText(TABLE_NOTE)).toHaveLength(2);
+  });
+});
+
+describe('TestRunScreen for a citizen assumed to qualify', () => {
+  /** A run whose first citizen went on as if they qualify under clause 3, then met a barrier at clause 4. */
+  function assumedRun(people: Citizen[]): Run {
+    const journey: Journey = {
+      citizenId: people[0]!.id, version: 1, outcome: 'blocked',
+      blockedBy: { ruleId: 'R4', clauseId: '4', requirement: 'procedural_barrier' },
+      assumed: { ruleId: 'R3a', clauseId: '3', unchecked: ['Vehicle ownership', 'Occupation'] },
+      steps: [
+        { label: 'Who is covered: diesel vehicle owner', clauseId: '3', ruleId: 'R3a', result: 'unknown', detail: "The app can't check: Vehicle ownership" },
+        { label: 'Assumed to qualify', clauseId: '3', ruleId: 'R3a', result: 'info', detail: 'Went on as if they qualify under clause 3' },
+        { label: 'Payment method', clauseId: '5', result: 'info', detail: 'Paid into a bank account' },
+        { label: 'Apply', clauseId: '4', ruleId: 'R4', result: 'fail', detail: 'A practical barrier at clause 4' },
+      ],
+    };
+    const run = runOf(people);
+    return { ...run, journeys: [journey, ...run.journeys.slice(1)] };
+  }
+
+  it('says once that the citizen was assumed to qualify, and lists other notes as Noted', async () => {
+    const people = citizens();
+    renderScreen({ run: assumedRun(people) });
+    await userEvent.click(screen.getByRole('tab', { name: /Citizen journeys/ }));
+    expect(screen.getAllByText('Assumed they qualify')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: `View ${people[0]!.name}` }));
+    const drawer = screen.getByRole('dialog', { name: people[0]!.name });
+    expect(within(drawer).getAllByText("Assumed they qualify under clause 3, because the app can't check vehicle ownership, occupation.")).toHaveLength(1);
+    expect(within(drawer).queryByText('Went on as if they qualify under clause 3')).not.toBeInTheDocument();
+    expect(within(drawer).getByText('Paid into a bank account')).toBeInTheDocument();
+    expect(within(drawer).getByText(': Noted')).toBeInTheDocument();
+    expect(within(drawer).getByText('If they qualify, they could still be unable to complete the claim.')).toBeInTheDocument();
+    expect(within(drawer).queryByText(/despite meeting the eligibility conditions/)).not.toBeInTheDocument();
   });
 });

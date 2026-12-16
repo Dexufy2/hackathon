@@ -9,9 +9,10 @@ import { PlaceList } from './PlaceList';
 import { allPlaces, eastPlaces, samePlaces, togglePlace, westPlaces } from './placeGroups';
 import { outsideScope, type PolicyScope } from './policyScope';
 
-// The Places panel: quick selections (Peninsular, East Malaysia, Whole Malaysia, Clear), the interactive map with
-// its key, a calm note when chosen places fall outside the policy's stated scope (never a block: testing who a policy
-// leaves out is a fair question), the searchable list of every place, and how many are chosen.
+// The Places panel: quick selections (Peninsular, East Malaysia, Whole Malaysia, Clear, all one button style), the
+// interactive map with its key straight under it, a calm note when chosen places fall outside the policy's stated
+// scope (never a block: testing who a policy leaves out is a fair question), how many are chosen, and the searchable
+// list of every place. The map leads the panel body, so it shows above the action bar on a 1366 × 768 screen.
 
 const w = populationWords;
 
@@ -65,7 +66,7 @@ export function PlacePicker({ selected, onChange, scope }: PlacePickerProps) {
               type="button"
               onClick={() => onChange([])}
               disabled={selected.length === 0}
-              className="h-8 cursor-pointer px-2 text-table font-semibold text-signboard underline underline-offset-3 disabled:cursor-default disabled:text-disabled-ink disabled:no-underline"
+              className="h-8 cursor-pointer rounded-control border border-control bg-panel px-3 text-table font-semibold text-ink transition-colors hover:bg-panel-hover disabled:cursor-default disabled:border-hairline disabled:text-disabled-ink disabled:hover:bg-panel"
             >
               {w.clear}
             </button>
@@ -74,11 +75,11 @@ export function PlacePicker({ selected, onChange, scope }: PlacePickerProps) {
       }
     >
       <div className="grid gap-5">
-        {chosenOutside.length > 0 && <OutsideNote codes={chosenOutside} />}
         <div>
           <MalaysiaMap selected={selected} outside={outside} onToggle={toggle} />
           <MapKey striped={outside.length > 0} />
         </div>
+        {chosenOutside.length > 0 && <OutsideNote codes={chosenOutside} />}
         <p role="status" className="text-body text-ink">
           {selected.length > 0 ? (
             <>
@@ -89,7 +90,7 @@ export function PlacePicker({ selected, onChange, scope }: PlacePickerProps) {
             <span className="text-ink-muted">{w.noPlaces}</span>
           )}
         </p>
-        <PlaceList selected={selected} outside={outside} onToggle={toggle} />
+        <PlaceList selected={selected} outside={outside} onToggle={toggle} stripesNote={outside.length > 0} />
       </div>
     </Pane>
   );

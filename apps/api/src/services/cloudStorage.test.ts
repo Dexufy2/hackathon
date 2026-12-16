@@ -94,7 +94,8 @@ it('keeps a deleted cloud policy out of its owner’s list and rejects later upd
   });
 });
 
-it('claims and finishes a dispatched job once, keeping input out of the invocation and events owner-scoped', async () => {
+/** Fakes the job table and the Worker invocation; gives the invocation spy. */
+function fakeJobTable() {
   const invoked = vi.spyOn(LambdaClient.prototype, 'send').mockImplementation(async () => ({ StatusCode: 202 }));
   const db = vi.mocked(cloud.db.send);
   const base = db.getMockImplementation()!;
@@ -115,6 +116,11 @@ it('claims and finishes a dispatched job once, keeping input out of the invocati
     }
     return base(command, ...args);
   });
+  return invoked;
+}
+
+it('claims and finishes a dispatched job once, keeping input out of the invocation and events owner-scoped', async () => {
+  const invoked = fakeJobTable();
   const queued = await as('alice', () => jobs.enqueueJob('reading', 'p1', { pages: ['policy'] }));
   if (!queued.ok) throw new Error(queued.error);
   const { id } = JSON.parse(Buffer.from((invoked.mock.calls.at(-1)![0] as InvokeCommand).input.Payload as Uint8Array).toString());
@@ -130,6 +136,43 @@ it('claims and finishes a dispatched job once, keeping input out of the invocati
   await jobs.executeJob('alice', id, work);
   expect(work).toHaveBeenCalledTimes(1);
   expect(await as('alice', () => jobs.readCloudJob(id))).toMatchObject({ status: 'done', events: [{ type: 'progress' }, { type: 'done' }] });
+});
+
+it.each([
+  ['a failed AI call', { type: 'failed', kind: 'throttled', message: 'Busy' }, 'throttled'],
+  ['an AI answer in the wrong format', { type: 'failed', kind: 'invalid_output', message: 'Bad' }, 'invalid_output'],
+  ['a test run the AI cut short', { type: 'done', data: { runId: 'run-1' }, fault: 'timeout' }, 'timeout'],
+] as const)('reports %s to the error alarm once, after saving how the job ended', async (_name, event, kind) => {
+  fakeJobTable();
+  const queued = await as('alice', () => jobs.enqueueJob('run', 'p1', {}));
+  if (!queued.ok) throw new Error(queued.error);
+  const work = vi.fn<Parameters<typeof jobs.executeJob>[2]>(async (_kind, _input, emit) => { emit({ ...event }); });
+  await expect(jobs.executeJob('alice', queued.data, work)).rejects.toThrow(`Job run failed: ${kind}`);
+  const saved = await as('alice', () => jobs.readCloudJob(queued.data));
+  expect(saved?.status).toBe(event.type);
+  expect(saved?.events.at(-1)).not.toHaveProperty('fault');
+  // AWS retries a failed invocation; the job must not run or alarm again.
+  await expect(jobs.executeJob('alice', queued.data, work)).resolves.toBeUndefined();
+  expect(work).toHaveBeenCalledTimes(1);
+});
+
+it('reports a crashed job without putting its message in the log or the error', async () => {
+  fakeJobTable();
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const queued = await as('alice', () => jobs.enqueueJob('pdf', 'p1', {}));
+  if (!queued.ok) throw new Error(queued.error);
+  const crash = jobs.executeJob('alice', queued.data, async () => { throw new TypeError('IC 900101-14-5678'); });
+  await expect(crash).rejects.toThrow('Job pdf failed: worker');
+  expect(logged.mock.calls).toEqual([['[civic-zero] Job pdf crashed: TypeError']]);
+  logged.mockRestore();
+});
+
+it.each(['cancelled', 'empty_document', 'conflict', 'unapplied'])('does not raise the alarm for a job that ended %s', async (kind) => {
+  fakeJobTable();
+  const queued = await as('alice', () => jobs.enqueueJob('pdf', 'p1', {}));
+  if (!queued.ok) throw new Error(queued.error);
+  await jobs.executeJob('alice', queued.data, async (_kind, _input, emit) => { emit({ type: 'failed', kind, message: 'Not a fault' }); });
+  expect(await as('alice', () => jobs.readCloudJob(queued.data))).toMatchObject({ status: 'failed', events: [{ type: 'failed', kind }] });
 });
 
 it('reserves all three budgets atomically, reconciles reported usage and fails closed on refusal', async () => {

@@ -2,11 +2,12 @@ import { useId, type ReactNode } from 'react';
 import { ChartColumn, ChevronDown, Clock, CircleMinus, UsersRound, type LucideIcon } from 'lucide-react';
 import { populationWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { figureClass } from '@utils/figure';
 import type { PopulationMode } from './populationTypes';
 
 // What Start simulation will run, said before the officer commits: two engines side by side, the statistical model
 // (how many) and the AI citizen simulation (what gets in the way), with the honest caveat that neither is an observed
-// outcome, the AI usage and time notes, and a methodology disclosure. For a custom list it says plainly that the
+// outcome, how long a run usually takes, and a methodology disclosure. For a custom list it says plainly that the
 // 10,000-household DOSM model is skipped and only the uploaded rows are evaluated. Start simulation's description
 // points here, so a screen reader hears the plan with the button.
 
@@ -22,7 +23,7 @@ export interface SimulationPlanProps {
   summaryId: string;
 }
 
-/** Shows the simulation plan: the two engine cards, the caveat, the AI usage and time notes, and the methodology. */
+/** Shows the simulation plan: the two engine cards, the caveat, the time note, and the methodology. */
 export function SimulationPlan({ mode, places, rows, summaryId }: SimulationPlanProps) {
   const headingId = useId();
   const own = mode === 'private';
@@ -57,7 +58,7 @@ export function SimulationPlan({ mode, places, rows, summaryId }: SimulationPlan
         <p className="mt-4 max-w-policy text-table text-ink">{own ? w.caveatOwn : w.caveat}</p>
         <p className="mt-2 flex items-start gap-2 text-meta text-ink-muted">
           <Clock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          <span>{`${w.usesAi} ${w.planTime}`}</span>
+          <span>{w.planTime}</span>
         </p>
       </div>
 
@@ -105,7 +106,7 @@ function EngineCard({ Icon, title, question, count, unit, power, skipped = false
         </div>
       </div>
       <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
-        <span className={cn(/\d/.test(count) ? 'font-num text-count tabular-nums text-ink' : 'text-title text-ink', skipped && 'text-ink-muted')}>{count}</span>{' '}
+        <span className={cn(/\d/.test(count) ? cn(figureClass, 'text-count text-ink') : 'text-title text-ink', skipped && 'text-ink-muted')}>{count}</span>{' '}
         {unit && <span className="text-body text-ink">{unit}</span>}
       </p>
       {power && <p className="mt-0.5 text-meta font-semibold text-signboard">{power}</p>}

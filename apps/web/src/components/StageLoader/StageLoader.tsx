@@ -3,6 +3,7 @@ import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import { Check, Circle } from 'lucide-react';
 import { cn } from '@utils/cn';
+import { figureClass } from '@utils/figure';
 
 /** Clears inline transform and opacity properties without triggering GSAP CSSPlugin reparenting. */
 function clearInlineMotion(element: HTMLElement | null): void {
@@ -168,7 +169,7 @@ export function StageLoader(props: StageLoaderProps) {
           </p>
         </div>
         {clampedPct !== undefined && (
-          <span className="flex-none font-num text-title font-semibold tabular-nums text-signboard">
+          <span className={[figureClass, 'flex-none text-title text-signboard'].join(' ')}>
             {clampedPct}%
           </span>
         )}

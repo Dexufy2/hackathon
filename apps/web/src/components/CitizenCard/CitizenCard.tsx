@@ -1,13 +1,15 @@
 import { useId } from 'react';
 import { FACT_LABELS, describeCitizen, type Citizen, type ClauseId, type Journey } from '@civic/core';
 import { citizenBrowserWords, words } from '@constants/copy';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { FactTag } from '@components/FactTag/FactTag';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { factValueText } from './factValueText';
 import { JourneyStepItem, type ClauseSource } from './JourneyStepItem';
 
 // One test citizen: who they are (facts with source tags and the code's labels) beside the route they took through
-// one policy version. Stacked when its container is narrower than 560 px, two columns from 560 px.
+// one policy version. Stacked when its container is narrower than 560 px, two columns from 560 px. Neither column can
+// grow past the card: a long unbroken word, such as a URL in a quoted clause, wraps instead of pushing the page sideways.
 
 export type { ClauseSource } from './JourneyStepItem';
 
@@ -31,9 +33,9 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
     simulation && (simulation.practicalBarriers.length > 0 || (simulation.unclearClauseNote && simulation.unclearClauseNote.trim().length > 0)),
   );
   return (
-    <article aria-labelledby={nameId} className={['@container', className].filter(Boolean).join(' ')}>
-      <div className="grid gap-5 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-8">
-        <section>
+    <article aria-labelledby={nameId} className={['@container min-w-0 [overflow-wrap:anywhere]', className].filter(Boolean).join(' ')}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[560px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[560px]:gap-8">
+        <section className="min-w-0">
           <h3 id={nameId} className="text-title text-ink">
             {citizen.name} <span className="font-num text-meta font-normal text-ink-muted tabular-nums">{citizen.id}</span>
           </h3>
@@ -63,8 +65,9 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
               <p className="mt-1 text-table text-ink">{citizen.story}</p>
             </div>
           )}
+          {simulation && <AiNotice about="simulation" className="mt-2" />}
         </section>
-        <section>
+        <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 id={journeyId} className="text-table font-semibold text-ink">{`${words.journeyInVersion} ${journey.version}`}</h4>
             <OutcomeTag outcome={journey.outcome} />
@@ -108,9 +111,11 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
   );
 }
 
-/** Finds the step where a journey ended without a claim: the first unknown step, or the last failed one; -1 when it can claim. */
+/** Finds the step where a journey ended without a claim, -1 when it can claim: the last failed step, or for an Unclear
+ * journey the first unknown step, or the last one when it assumed who is covered and went on to later steps. */
 function endingStepIndex(journey: Journey): number {
   if (journey.outcome === 'route_open') return -1;
-  if (journey.outcome === 'unknown') return journey.steps.findIndex((step) => step.result === 'unknown');
-  return journey.steps.findLastIndex((step) => step.result === 'fail');
+  if (journey.outcome !== 'unknown') return journey.steps.findLastIndex((step) => step.result === 'fail');
+  if (journey.assumed) return journey.steps.findLastIndex((step) => step.result === 'unknown');
+  return journey.steps.findIndex((step) => step.result === 'unknown');
 }

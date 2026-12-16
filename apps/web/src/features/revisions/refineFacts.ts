@@ -97,7 +97,7 @@ export function buildRefineStage(phase: RefineStageInput, suiteSize: number): Re
       badge: `Version ${phase.version}`,
       statusText: liveMessage ?? refineWords.reading(phase.version),
       steps: [
-        { id: 'read', label: 'Reading revised clauses with AI', state: 'active' },
+        { id: 'read', label: 'Reading the revised clauses', state: 'active' },
         { id: 'ambiguities', label: 'Checking for ambiguities', state: 'pending' },
         { id: 'replay', label: replayLabel, state: 'pending' },
         { id: 'retest', label: 'Opening Results', state: 'pending' },
@@ -113,7 +113,7 @@ export function buildRefineStage(phase: RefineStageInput, suiteSize: number): Re
       statusText: isRetesting ? refineWords.replaying(suiteSize, number) : refineWords.confirming(number),
       progressPct: isRetesting ? 82 : 55,
       steps: [
-        { id: 'read', label: 'Reading revised clauses with AI', state: 'done' },
+        { id: 'read', label: 'Reading the revised clauses', state: 'done' },
         { id: 'ambiguities', label: 'Checking for ambiguities', state: 'done' },
         {
           id: 'replay',

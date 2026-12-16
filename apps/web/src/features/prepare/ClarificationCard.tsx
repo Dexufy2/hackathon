@@ -14,6 +14,9 @@ import { ruleLine } from './ruleLines';
 // own reading" opens a field for the officer's words; "Not sure" says plainly that it stays recorded as uncertainty
 // and never becomes a firm rule. Nothing is saved until Save and continue (or Save answer on the last one).
 
+// The API refuses a written reading over 1,000 characters (it is sent to the AI on Confirm), so the box stops there.
+const MAX_CLARIFY = 1000;
+
 export interface ClarificationCardProps {
   question: Question;
   /** Its place among every question asked, from 1. */
@@ -64,7 +67,7 @@ export function ClarificationCard({ ref, ...props }: ClarificationCardProps) {
           <span className="inline-flex h-6 items-center rounded-tag border border-quote-frame bg-clause-tab px-2 text-caption font-semibold whitespace-nowrap text-ink">
             {prepareWords.clauseBadge(question.clauseId, clause?.page ?? 1)}
           </span>
-          {clause?.heading && <span className="text-meta text-ink-muted">{clause.heading}</span>}
+          {clause?.heading && <span className="line-clamp-2 text-meta text-ink-muted">{clause.heading}</span>}
         </div>
         <h3 id={headingId} className="max-w-[62ch] text-section text-ink">
           {question.text}
@@ -108,6 +111,7 @@ export function ClarificationCard({ ref, ...props }: ClarificationCardProps) {
             <textarea
               id={fieldId}
               rows={3}
+              maxLength={MAX_CLARIFY}
               value={text}
               onChange={(event) => onPending({ kind: 'clarify', text: event.target.value })}
               className="w-full max-w-[64ch] resize-y rounded-control border border-control bg-panel px-3.5 py-2.5 text-body text-ink"

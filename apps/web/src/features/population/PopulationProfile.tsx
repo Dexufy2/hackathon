@@ -6,6 +6,8 @@ import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
 import { populationWords, shellWords, stateNames } from '@constants/copy';
+import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import { buildPopulationProfile, type PopulationProfile as Profile, type ProfileFigure } from './populationProfileFacts';
 import type { PlaceFigures } from './populationTypes';
 
@@ -122,7 +124,7 @@ function FigureList({ figures, prominent = false }: { figures: readonly ProfileF
       {figures.map((figure) => (
         <div key={figure.key} data-figure={figure.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2.5">
           <dt className={prominent ? 'text-table text-ink' : 'text-table text-ink-muted'}>{figure.label}</dt>
-          <dd className={['text-right tabular-nums text-ink', prominent ? 'text-body font-semibold' : 'text-table font-semibold'].join(' ')}>
+          <dd className={cn(figureTextClass, 'text-right font-semibold text-ink', prominent ? 'text-body' : 'text-table')}>
             {figure.value}
           </dd>
           {(figure.detail || figure.method || figure.year) && (

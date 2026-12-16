@@ -209,11 +209,11 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   await expect(page.getByText('Clarification 2 of 2')).toBeVisible();
   expect(server.project.versions[0]?.model.questions.find((q) => q.id === ASKED_OPEN.id)?.answer).toEqual({ kind: 'not_sure' });
   await expect(page.getByText(/1 of 2 questions resolved/)).toBeVisible();
-  await expect(page.getByText('· 1 marked as uncertain')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'All clarifications' }).getByText('Marked as uncertain')).toBeVisible();
+  await expect(page.getByText('· 1 answered Not sure, shown as Unclear in the test')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'All clarifications' }).getByText('Answered Not sure')).toBeVisible();
   await expect(page.getByText('Answer the last question first.')).toBeVisible();
 
-  // The last clarification accepts the proposed reading, which unlocks Confirm; it says Confirm uses AI.
+  // The last clarification accepts the proposed reading, which unlocks Confirm; Confirm no longer carries an AI-usage notice.
   const second = page.getByRole('article', { name: PROPOSED.text });
   await expect(second).toBeFocused();
   await second.getByRole('radio', { name: /Accept the proposed reading/ }).check();
@@ -221,13 +221,13 @@ test('review by exception: clarify, keep "Not sure" as uncertainty, then confirm
   await expect(page.getByRole('heading', { name: 'All questions resolved' })).toBeVisible();
   await expect(page.getByText(/2 of 2 questions resolved/)).toBeVisible();
   await expect(confirm).toBeEnabled();
-  await expect(page.getByText('Confirming uses AI.')).toBeVisible();
+  await expect(page.getByText('Confirming uses AI.')).toHaveCount(0);
 
   // All clauses: four-layer cards with the uncertainty kept visible; Extracted rules lists the real rules.
   await page.getByRole('tab', { name: 'All clauses' }).click();
   const clause6 = page.getByRole('article', { name: 'Clause 6' });
-  await expect(clause6.getByText('Marked as uncertain', { exact: true })).toBeVisible();
-  await expect(clause6.getByText('Not sure (marked as uncertain)')).toBeVisible();
+  await expect(clause6.getByText('Answered Not sure', { exact: true })).toBeVisible();
+  await expect(clause6.getByText('Not sure. The test shows this clause as Unclear.')).toBeVisible();
   await page.getByRole('article', { name: 'Clause 13' }).getByRole('button', { name: 'View original passage' }).click();
   await expect(viewer.getByRole('combobox', { name: 'Go to page' })).toHaveValue('2');
   await page.getByRole('tab', { name: 'Extracted rules' }).click();
@@ -304,7 +304,7 @@ test('the reading loader sits centred between the status line and the footer at 
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('a scanned PDF is refused with the reason, and "Choose another file" starts a fresh reading', async ({ page }, testInfo) => {
+test('a scanned PDF is refused with the reason, and the drop zone starts a fresh reading', async ({ page }, testInfo) => {
   // The API's own words for a scan (apps/api/src/services/pdfService.ts), sent as its 400 { error }.
   const scanned = 'This PDF looks like a scan. Please upload a PDF with selectable text.';
   const server = await mockApi(page);
@@ -314,11 +314,11 @@ test('a scanned PDF is refused with the reason, and "Choose another file" starts
 
   await page.getByRole('button', { name: 'Prepare policy' }).click();
 
-  // Home hands the refusal to Prepare, which says why and offers another file, saying its reading uses AI.
+  // Home hands the refusal to Prepare, which says why and offers another file.
   await expect(page).toHaveURL(new RegExp(`/projects/${FRESH_ID}/prepare$`));
   await expect(page.getByText(scanned)).toBeVisible();
   await expect(page.getByText(READING_GUIDANCE)).toBeVisible();
-  const chooseAnother = page.getByRole('button', { name: 'Choose another file' });
+  const chooseAnother = page.getByRole('button', { name: /Drop your policy document here/ });
   await expect(chooseAnother).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm & continue' })).toBeDisabled();
   await expectNoHorizontalOverflow(page);

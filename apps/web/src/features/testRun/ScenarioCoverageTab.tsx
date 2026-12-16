@@ -3,6 +3,7 @@ import { Circle, CircleCheck, CircleHelp, CircleMinus, CircleSlash, type LucideI
 import type { CoverageReport, Factor, FactorKey, Outcome, PolicyModel, Situation } from '@civic/core';
 import { stateNames } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { figureClass, figureTextClass } from '@utils/figure';
 import type { LevelRow, CoverageSummary, ScenarioCell, ScenarioMatrix, ScenarioStatus } from './scenarioCoverage';
 import { defaultDimensions, levelTable, limitsOf, scenarioMatrix } from './scenarioCoverage';
 import { EvidenceLabel, Section } from './Step3Parts';
@@ -111,7 +112,7 @@ function SummaryFigure({ value, label, note, status }: { value: string; label: s
         <look.Icon aria-hidden="true" className={cn('size-3.5 shrink-0', look.ink)} />
         {label}
       </dt>
-      <dd className="order-1 font-num text-count tabular-nums text-ink">{value}</dd>
+      <dd className={cn(figureClass, 'order-1 text-count text-ink')}>{value}</dd>
       {note && <dd className="order-3 text-meta text-ink-muted">{note}</dd>}
     </div>
   );
@@ -188,7 +189,7 @@ function MatrixCell({ cell }: { cell: ScenarioCell }) {
   const worst = worstOf(cell.outcomes);
   return (
     <div className={cn('grid min-h-[4.5rem] content-start gap-0.5 rounded-control border px-2.5 py-2', look.cell)}>
-      <span className="font-num text-title tabular-nums text-ink">{formatCount(cell.count)}</span>
+      <span className={cn(figureClass, 'text-title text-ink')}>{formatCount(cell.count)}</span>
       <span className={cn('inline-flex items-center gap-1 text-caption font-semibold', look.ink)}>
         <look.Icon aria-hidden="true" className="size-3 shrink-0" />
         {look.label}
@@ -220,7 +221,7 @@ function LevelTable({ rows, words }: { rows: LevelRow[]; words: (factor: FactorK
               <tr key={`${row.factor}:${row.level}`} className="border-b border-hairline/70 last:border-b-0">
                 <td className="py-2 pr-3 text-ink-muted">{factorNames[row.factor]}</td>
                 <th scope="row" className="py-2 pr-3 text-left font-normal text-ink">{words(row.factor, row.level)}</th>
-                <td className="py-2 pr-3 text-right font-num tabular-nums text-ink">{formatCount(row.count)}</td>
+                <td className={cn(figureTextClass, 'py-2 pr-3 text-right text-ink')}>{formatCount(row.count)}</td>
                 <td className="py-2">
                   <span className={cn('inline-flex items-center gap-1.5 text-meta font-semibold', look.ink)}>
                     <look.Icon aria-hidden="true" className="size-3.5" />

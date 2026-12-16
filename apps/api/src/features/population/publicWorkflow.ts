@@ -2,7 +2,7 @@ import {
   confirmedModel, describeState, fail, findIncomeLimit, ok, selectRelevantDomains,
   type DataPack, type IncomeLimit, type PolicyDomain, type Result, type StateCode, type StateData, type StateEvidence,
 } from '@civic/core';
-import { loadDataPack } from '../../services/dataPackService.js';
+import { DATA_UNAVAILABLE, loadDataPack } from '../../services/dataPackService.js';
 import { loadProject, updateProject } from '../../services/projectStore.js';
 
 // Public population: the officer picks states, and each comes back with its DOSM evidence: households, the
@@ -22,7 +22,10 @@ function pickStates(pack: DataPack, codes: StateCode[]): Result<StateData[]> {
   const picked: StateData[] = [];
   for (const code of codes) {
     const state = pack.states.find((candidate) => candidate.code === code);
-    if (!state) return fail(`The data pack has no figures for ${code}. Rebuild it with npm run datapack.`, 'invalid_data');
+    if (!state) {
+      console.error(`[civic-zero] The data pack has no figures for ${code}. Rebuild it with npm run datapack.`);
+      return fail(DATA_UNAVAILABLE, 'invalid_data');
+    }
     picked.push(state);
   }
   return ok(picked);

@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { cn } from '@utils/cn';
+import { figureTextClass } from '@utils/figure';
 import { overviewWords } from './testRunCopy';
 import { TEST_VIEW_TABS, tabIds, type TestViewTab } from './testViewTabIds';
 
@@ -60,7 +61,7 @@ export function TestViewTabs({ activeTab, onChange, counts = {} }: TestViewTabsP
             >
               {overviewWords.tabs[tab]}
               {count !== undefined && (
-                <span className="rounded-tag bg-subtle px-1.5 py-0.5 font-num text-caption tabular-nums text-ink-muted">{count}</span>
+                <span className={cn(figureTextClass, 'rounded-tag bg-subtle px-1.5 py-0.5 text-caption text-ink-muted')}>{count}</span>
               )}
             </button>
           );

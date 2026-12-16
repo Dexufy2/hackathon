@@ -134,7 +134,7 @@ describe('routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Report' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/projects/p1/report');
     expect(screen.getByRole('link', { name: 'Report Active' })).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 1');
+    expect(screen.getByText(/Latest version/)).toHaveTextContent('Latest version 1');
     await screenInMain();
   });
 
@@ -150,7 +150,7 @@ describe('routes', () => {
     listedIssues = [listed('CZ-001'), listed('CZ-002')];
     const router = openAt('/projects/p1/issues');
     const main = await screenInMain();
-    const list = await within(main).findByRole('list', { name: '2 issues' });
+    const list = await within(main).findByRole('list', { name: '2 open issues' });
     await waitFor(() => expect(router.state.location.pathname).toBe('/projects/p1/issues/CZ-001'));
     // The fake API refuses the issue itself, so the detail settles on its "can't be opened" panel, under its own name.
     expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe('routes', () => {
     await act(() => router.navigate('/projects/p1/issues/CZ-002'));
     expect(await within(main).findByText(NOT_HERE)).toBeInTheDocument();
     expect(within(main).getByRole('heading', { level: 2, name: 'Issue CZ-002' })).toBeInTheDocument();
-    expect(within(main).getByRole('list', { name: '2 issues' })).toBe(list);
+    expect(within(main).getByRole('list', { name: '2 open issues' })).toBe(list);
     expect(screen.getByRole('heading', { level: 1, name: 'Policy issues' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Issues Active' })).toHaveAttribute('aria-current', 'step');
   });

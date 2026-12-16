@@ -1,14 +1,17 @@
 import { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBar/ActionBar';
 import { Button } from '@components/ui/button';
 import type { ListedIssue } from '@domain/issues';
 import { cn } from '@utils/cn';
+import { figureClass } from '@utils/figure';
 import { fixAllAction, openCounts } from './batchSelection';
 import { batchFixWords } from './issuesCopy';
 
-// Click 1 of the remediation loop, above the issue workspace: the open issues by severity and one "Fix all open issues
-// (N)" button. The officer never has to open every issue first. Pressing it opens Refine, where one AI call drafts the
-// amendments; nothing in the policy changes until the officer approves them there.
+// Click 1 of the remediation loop, in the bar pinned to the foot of the step where every step keeps its next step: the
+// open issues by severity on the left, and one "Fix all open issues (N)" button, the primary action, on the right. The
+// officer never has to open every issue first.
+// Pressing it opens Refine with the proposed amendments; nothing in the policy changes until the officer approves them.
 
 interface BatchFixPanelProps {
   issues: readonly ListedIssue[];
@@ -18,7 +21,7 @@ interface BatchFixPanelProps {
 
 const COUNT_TONES = { open: 'bg-signboard', critical: 'bg-blocked', medium: 'bg-side-effect', low: 'bg-ink-muted' } as const;
 
-/** Shows the open-issue counts and the one fix button. */
+/** Shows the open-issue counts and the one fix button in the step's pinned action bar. */
 export function BatchFixPanel({ issues, onFix }: BatchFixPanelProps) {
   const headingId = useId();
   const counts = openCounts(issues);
@@ -31,29 +34,31 @@ export function BatchFixPanel({ issues, onFix }: BatchFixPanelProps) {
   ] as const;
 
   return (
-    <section aria-labelledby={headingId} className="rounded-panel border border-hairline bg-panel px-5 py-5 design:px-6">
-      <h2 id={headingId} className="text-section text-ink">{batchFixWords.heading}</h2>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-        <dl aria-label={batchFixWords.countsLabel} className="grid w-full min-w-0 grid-cols-4 gap-2 sm:max-w-md">
+    <ActionBar aria-labelledby={headingId}>
+      <ActionBarLead className="gap-x-6 gap-y-1.5">
+        <h2 id={headingId} className="text-title text-ink">{batchFixWords.heading}</h2>
+        <dl aria-label={batchFixWords.countsLabel} className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {cells.map((cell) => (
-            <div key={cell.key} className="min-w-0 border-l border-hairline pl-3 first:border-l-0 first:pl-0">
+            <div key={cell.key} className="flex items-center gap-1.5">
               <dt className="flex items-center gap-1.5 text-meta text-ink-muted">
                 <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', COUNT_TONES[cell.key])} />
                 {cell.label}
               </dt>
-              <dd className="mt-0.5 font-num text-count text-ink tabular-nums">{cell.value}</dd>
+              <dd className={cn(figureClass, 'text-title text-ink')}>{cell.value}</dd>
             </div>
           ))}
         </dl>
+      </ActionBarLead>
+      <ActionBarActions>
         {action ? (
-          <Button size="lg" className="h-11 shrink-0 px-5 text-body" onClick={() => onFix(action.issueIds)}>
+          <Button onClick={() => onFix(action.issueIds)}>
             {action.label}
-            <ArrowRight aria-hidden="true" className="size-4" />
+            <ArrowRight aria-hidden="true" data-icon="inline-end" />
           </Button>
         ) : (
-          <p className="text-body text-ink">{batchFixWords.allSettled}</p>
+          <p className="text-table text-ink">{batchFixWords.allSettled}</p>
         )}
-      </div>
-    </section>
+      </ActionBarActions>
+    </ActionBar>
   );
 }

@@ -1,9 +1,11 @@
 import type { AiCallResponse as AiCall, Population, PopulationImpact, RunResponse as Run } from '@civic/core';
 import { RoundStepper } from './SimulationProgressPanel';
 import { savedRoundStatuses } from './runProgress';
-import type { CitizenMix, UnmodelledClause } from './overviewFacts';
+import { stopKind, type CitizenMix, type UnmodelledClause } from './overviewFacts';
 import { EvidenceLabel, Facts, Section } from './Step3Parts';
 import { formatCount, formatTime, formatTimestamp, overviewWords, plural, runDetailWords as w } from './testRunCopy';
+import { figureTextClass } from '@utils/figure';
+import { cn } from '@utils/cn';
 
 // The Run details tab: everything technical, moved off the policymaker's overview. Run metadata, the population and
 // datasets, each engine's configuration, a timestamped log of what the backend recorded (the run's start and every AI
@@ -39,9 +41,9 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
           items={[
             { term: w.runId, value: <span className="font-num tabular-nums">{run.id}</span> },
             { term: w.version, value: String(run.version) },
-            { term: w.started, value: <span className="font-num tabular-nums">{formatTimestamp(run.startedAt)}</span> },
+            { term: w.started, value: <span className={figureTextClass}>{formatTimestamp(run.startedAt)}</span> },
             { term: w.status, value: w.statusValue[run.status] ?? run.status },
-            ...(run.stopReason ? [{ term: w.stopReason, value: run.stopReason }] : []),
+            ...(run.stopReason ? [{ term: w.stopReason, value: stopKind(run.stopReason) === 'budget' ? overviewWords.incomplete.budget : run.stopReason }] : []),
             { term: w.rounds, value: `${run.rounds} of up to 3` },
           ]}
         />
@@ -64,7 +66,7 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
             items={[
               { term: w.profiles, value: formatCount(impact.sampleSize) },
               { term: w.weighting, value: w.weightingValue },
-              { term: w.dataYear, value: <span className="font-num tabular-nums">{impact.dataYear}</span> },
+              { term: w.dataYear, value: <span className={figureTextClass}>{impact.dataYear}</span> },
             ]}
           />
         ) : (
@@ -96,13 +98,13 @@ export function RunDetailsTab({ run, impact, population, places, mix, calls, unm
             </thead>
             <tbody>
               <tr className="border-b border-hairline/70">
-                <td className="px-3 py-2 font-num tabular-nums text-ink-muted">{formatTime(run.startedAt)}</td>
+                <td className={cn(figureTextClass, 'px-3 py-2 text-ink-muted')}>{formatTime(run.startedAt)}</td>
                 <td className="px-3 py-2 text-ink">{w.logStarted}</td>
                 <td className="px-3 py-2 text-ink-muted">—</td>
               </tr>
               {calls.map((call) => (
                 <tr key={call.id} className="border-b border-hairline/70 last:border-b-0">
-                  <td className="px-3 py-2 font-num tabular-nums text-ink-muted">{formatTime(call.at)}</td>
+                  <td className={cn(figureTextClass, 'px-3 py-2 text-ink-muted')}>{formatTime(call.at)}</td>
                   <td className="px-3 py-2 text-ink">{w.purposes[call.purpose] ?? call.purpose}</td>
                   <td className="px-3 py-2 text-ink-muted">{w.modelNames(call.modelId)}</td>
                 </tr>

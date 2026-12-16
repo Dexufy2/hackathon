@@ -15,7 +15,8 @@ import { runLimits } from '../../services/appSettings.js';
 export type Failure = Extract<Result<unknown>, { ok: false }>;
 export interface Case { citizen: Citizen; journey: Journey }
 export interface KeyedCase extends Case { key: string }
-export interface JudgedCase extends KeyedCase { judgement: Judgement }
+// backup is true when the backup AI model wrote the judgement because the main model was down.
+export interface JudgedCase extends KeyedCase { judgement: Judgement; backup?: boolean }
 export interface JudgeRequest { model: PolicyModel; cases: KeyedCase[]; beforeCall: () => Failure | undefined; log: (call: AiCall) => void }
 export interface MergeInput { register: Issue[]; judged: JudgedCase[]; unclear: KeyedCase[]; version: number }
 interface Batch { judged: JudgedCase[]; failure?: Failure }
@@ -52,7 +53,7 @@ async function judgeOne(request: JudgeRequest, item: KeyedCase): Promise<Result<
   const judged = await judgeUnknown({ model: request.model, citizen: item.citizen, journey: item.journey }, request.log);
   if (!judged.ok) return judged;
   request.log(judged.data.call);
-  return ok({ ...item, judgement: judged.data.data });
+  return ok({ ...item, judgement: judged.data.data, ...(judged.data.call.backup ? { backup: true } : {}) });
 }
 
 /** Judges cases with at most aiConcurrency in flight, checking before each call; starts none after a stop or failure. */
@@ -83,10 +84,13 @@ function titleFor(item: Case): string {
   return labels.length > 0 ? `${clause}: ${labels.join(', ')}` : clause;
 }
 
-/** Writes the AI note: its view in plain words, its reasoning, and the clauses it relied on. */
-function noteFor(judgement: Judgement): string {
+const BACKUP_NOTE = ' Written by the backup AI model while the main one was unavailable, so check it with extra care.';
+
+/** Writes the AI note: its view in plain words, its reasoning, the clauses it relied on, and whether the backup model wrote it. */
+function noteFor(item: JudgedCase): string {
+  const { judgement } = item;
   const clauses = judgement.clauseIds.length > 0 ? ` Clauses relied on: ${judgement.clauseIds.join(', ')}.` : '';
-  return `${ASSESSMENT_WORDS[judgement.assessment]}. ${judgement.reasoning}${clauses}`;
+  return `${ASSESSMENT_WORDS[judgement.assessment]}. ${judgement.reasoning}${clauses}${item.backup ? BACKUP_NOTE : ''}`;
 }
 
 /** Lists the witnesses of each key: every unclear citizen with that key, in test order. */
@@ -101,7 +105,7 @@ function createJudgement(item: JudgedCase, id: string, witnessIds: string[], ver
   return {
     id, key: item.key, kind: 'unclear_rule', severity: severityFor('unclear_rule'), type: 'judgement',
     title: titleFor(item), clauseId: item.journey.unknownCause?.clauseId ?? '', witnessIds,
-    firstSeenVersion: version, status: 'new', history: [{ version, status: 'new' }], aiNote: noteFor(item.judgement),
+    firstSeenVersion: version, status: 'new', history: [{ version, status: 'new' }], aiNote: noteFor(item),
   };
 }
 
@@ -109,7 +113,7 @@ function createJudgement(item: JudgedCase, id: string, witnessIds: string[], ver
  * Its id, status and history never change. */
 function refreshJudgement(issue: Issue, item: JudgedCase | undefined, witnessIds: string[]): Issue {
   if (!item) return { ...issue, witnessIds };
-  return { ...issue, title: titleFor(item), witnessIds, aiNote: noteFor(item.judgement) };
+  return { ...issue, title: titleFor(item), witnessIds, aiNote: noteFor(item) };
 }
 
 /** Finds the highest CZ-nnn number among the issues, or 0 when there are none. */

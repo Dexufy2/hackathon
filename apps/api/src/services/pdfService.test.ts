@@ -6,7 +6,7 @@ import { splitClauses, type AiCall } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../config/env.js';
 import { setSendForTests } from './bedrockService.js';
-import { extractPdfText, MAX_VISION_PAGES, VISION_BATCH_SIZE, VISION_MAX_TOKENS } from './pdfService.js';
+import { extractPdfText, MAX_PDF_BYTES, MAX_VISION_PAGES, VISION_BATCH_SIZE, VISION_MAX_TOKENS } from './pdfService.js';
 
 // Tiny valid 1x1 solid PNG (67 bytes) for embedding into hybrid test PDFs.
 const ONE_PX_PNG = Buffer.from(
@@ -251,6 +251,7 @@ describe('extractPdfText', () => {
   });
 
   it('refuses a PDF over 10 MB without reading it', async () => {
+    expect(MAX_PDF_BYTES).toBe(10 * 1024 * 1024);
     const big = new Uint8Array(10 * 1024 * 1024 + 1);
     big.set(new TextEncoder().encode('%PDF-1.7\n'));
     const r = await extractPdfText(big);

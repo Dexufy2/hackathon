@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --conditions=development src/main.ts",
+    "dev": "node --watch-path=src --watch-path=../../packages/core/src --import tsx --conditions=development src/main.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit -p .",
     "build": "tsc -p tsconfig.build.json",
@@ -22,6 +22,7 @@
     "@hono/node-server": "^2.1.11",
     "aws-jwt-verify": "^5.2.1",
     "hono": "^4.13.23",
+    "jszip": "^3.10.2",
     "mammoth": "^1.13.1",
     "papaparse": "^5.7.1",
     "pdf-lib": "^1.17.1",

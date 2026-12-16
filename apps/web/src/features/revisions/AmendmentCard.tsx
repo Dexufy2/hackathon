@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown, PenLine } from 'lucide-react';
-import type { Issue, ProposedAmendment } from '@civic/core';
+import { readableIssueTitle, type Issue, type ProposedAmendment } from '@civic/core';
 import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
 import { Button } from '@components/ui/button';
 import { retestWords } from '@constants/copy';
@@ -136,7 +136,7 @@ export function AmendmentCard({ amendment, heading, choice, onChange, issues, is
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                     <SeverityBadge severity={issue.severity} />
                     <span className="font-num text-meta text-ink-muted tabular-nums">{issue.id}</span>
-                    <span className="text-table font-semibold text-ink">{issue.title}</span>
+                    <span className="text-table font-semibold text-ink">{readableIssueTitle(issue.title)}</span>
                   </span>
                   <span className="flex items-center gap-3 text-meta text-ink-muted tabular-nums">
                     {reviewWords.evidenceAffects(issue.witnessIds.length)}

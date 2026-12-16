@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ingestPolicyDocument, MAX_TEXT_BYTES, validatePolicyUpload } from './documentService.js';
+import { ingestPolicyDocument, MAX_POLICY_CHARS, MAX_TEXT_BYTES, validatePolicyUpload } from './documentService.js';
 
 /** Standard CRC32 for building minimal valid .docx fixtures in memory. */
 function crc32(data: Uint8Array): number {
@@ -149,10 +149,29 @@ describe('documentService', () => {
       ok: false,
       kind: 'empty_document',
     });
+    expect(MAX_TEXT_BYTES).toBe(4 * 1024 * 1024);
     const bigTxt = new Uint8Array(MAX_TEXT_BYTES + 1).fill(0x41);
-    expect(validatePolicyUpload('huge.txt', bigTxt)).toMatchObject({
+    expect(validatePolicyUpload('huge.txt', bigTxt)).toEqual({
       ok: false,
+      error: 'This text file is too large. The limit is 4 MB.',
       kind: 'too_large',
     });
+  });
+});
+
+describe('extracted text limit', () => {
+  it('refuses a document with more than 300,000 characters of text before it is read', async () => {
+    expect(MAX_POLICY_CHARS).toBe(300_000);
+    const res = await ingestPolicyDocument({ name: 'long.txt', bytes: new TextEncoder().encode('a'.repeat(MAX_POLICY_CHARS + 1)) });
+    expect(res).toEqual({
+      ok: false,
+      error: 'This document has too much text to read. The limit is 300,000 characters, far more than a policy needs. Upload the policy on its own.',
+      kind: 'too_large',
+    });
+  });
+
+  it('reads a document of exactly 300,000 characters', async () => {
+    const res = await ingestPolicyDocument({ name: 'long.txt', bytes: new TextEncoder().encode('a'.repeat(MAX_POLICY_CHARS)) });
+    expect(res.ok).toBe(true);
   });
 });

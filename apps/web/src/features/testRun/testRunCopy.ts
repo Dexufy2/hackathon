@@ -1,4 +1,6 @@
-import type { FactorKey, Outcome } from '@civic/core';
+import type { FactorKey, Outcome, PopulationImpact } from '@civic/core';
+import { assumedCoverageWords } from '@constants/copy';
+import { canClaimUnknown, factList, isUpperBound } from '@utils/assumedCoverage';
 
 // Feature-local words for Step 3 (Test): the simulation-in-progress panel, the completed overview and its five tabs.
 // Kept here rather than in constants/copy.ts so Step 3 can change without touching shared copy. Modelled outcomes are
@@ -19,6 +21,9 @@ export function formatPct(pct: number): string {
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
+
+// The facts are listed by the one helper the household estimate's wording uses too.
+export { factList };
 
 /** Writes an elapsed time in seconds as "45 s", "2 min 05 s" or "1 h 02 min". */
 export function formatElapsed(seconds: number): string {
@@ -57,13 +62,21 @@ export const evidenceWords: Record<EvidenceKind, { label: string; meaning: strin
 /** The four outcomes with the one definition every Step 3 screen uses. */
 export const outcomeDefinitions: Record<Outcome, { label: string; definition: string }> = {
   route_open: { label: 'Can claim', definition: 'Meets the modelled eligibility and access requirements.' },
-  blocked: { label: 'Blocked', definition: 'Meets the eligibility conditions as modelled but meets a barrier to claiming.' },
+  blocked: { label: 'Blocked', definition: 'Meets, or is assumed to meet, the eligibility conditions as modelled, but faces a barrier to claiming.' },
   excluded: { label: 'Not covered', definition: "Falls outside the policy's eligibility or scope as modelled. Not in itself a policy failure." },
   unknown: { label: 'Unclear', definition: 'Cannot be reliably classified from the confirmed rules and available information.' },
 };
 
 /** Outcome order on every Step 3 screen. */
 export const OUTCOME_ORDER: Outcome[] = ['route_open', 'blocked', 'excluded', 'unknown'];
+
+/** The bar legend's words for shares that rest on households assumed to qualify; empty when none was. */
+export function assumedShareTexts(impact: PopulationImpact): Partial<Record<Outcome, string>> {
+  return {
+    ...(canClaimUnknown(impact) ? { route_open: assumedCoverageWords.canClaimShort } : {}),
+    ...(isUpperBound(impact) ? { blocked: assumedCoverageWords.shareUpTo(impact.overall.blocked.pct) } : {}),
+  };
+}
 
 /** Plain words for one factor level, as in "Income below RM5,000" or "Cannot use the app". */
 export function levelWords(factor: FactorKey, level: string, limits: { income?: number; age?: number }, stateName: (code: string) => string): string {
@@ -192,10 +205,17 @@ export const progressWords = {
   stopFailed: (message: string) => `We couldn't stop the simulation: ${message}`,
 } as const;
 
+/** The words after a group's share, split out so the share can be set as a figure. */
+export const overviewGroupWords = { couldFace: 'could face barriers' } as const;
+
 export const overviewWords = {
   pageTitle: 'Simulation overview',
   status: { done: 'Simulation completed', incomplete: 'Partially completed', empty: 'Not run yet' },
-  issuesHeadline: (count: number) => (count === 0 ? 'No potential issues identified in what was tested' : `${plural(count, 'potential issue')} identified`),
+  /** How many potential issues this run's version's test found, fixed since or not. */
+  issuesHeadline: (count: number, version: number) =>
+    (count === 0 ? 'No potential issues identified in what was tested' : `${plural(count, 'potential issue')} found in version ${version}`),
+  /** Under the headline, when a later version's retest has fixed some of them. */
+  fixedSince: (fixed: number) => `${formatCount(fixed)} fixed since in a later version.`,
   criticalLine: (critical: number) => {
     if (critical === 0) return 'None of them is critical.';
     return critical === 1 ? '1 critical finding requires attention.' : `${formatCount(critical)} critical findings require attention.`;
@@ -203,8 +223,17 @@ export const overviewWords = {
   clearLine: 'Check the scenario coverage and limitations before relying on this.',
   stoppedHeadline: 'Testing stopped before it finished',
   stoppedLine: 'No potential issues were found in the part that ran. Resume the run before relying on these results.',
+  /** A finished run where every citizen came out Unclear: nothing was decided, so it is not a clean pass. */
+  undecidedHeadline: 'Nothing could be decided in what was tested',
+  undecidedLine: (unchecked: string[]) => (unchecked.length > 0
+    ? `Every citizen's outcome is Unclear. The app can't check: ${factList(unchecked)}.`
+    : "Every citizen's outcome is Unclear. Check the Scenario coverage tab to see what was tested."),
   blockedSentence: (households: number, pct: number) =>
     `An estimated ${formatCount(households)} households (${formatPct(pct)}) could face barriers under the current simulation assumptions.`,
+  /** In place of the blocked sentence and the group figures, when the household estimate decided no household. They
+   * speak of the estimate only: the citizens' journeys may still decide outcomes and find issues. */
+  undecidedBarriers: "Barriers could not be estimated for households, because every household's outcome in this estimate is Unclear.",
+  undecidedGroups: "Group figures are not shown, because every household's outcome in this estimate is Unclear.",
   reviewIssues: 'Review issues',
   openReport: 'Go to Report',
   viewMethodology: 'View methodology',
@@ -228,12 +257,13 @@ export const overviewWords = {
   },
   groupsHeading: 'Most affected groups',
   groupsNote: 'Groups overlap, so their figures are not added together.',
-  groupBlocked: (pct: number) => `${formatPct(pct)} could face barriers`,
+  groupBlocked: (pct: number) => `${formatPct(pct)} ${overviewGroupWords.couldFace}`,
   coverageHeading: 'Simulation coverage',
   coverageHouseholds: 'Synthetic households',
   coverageCitizens: 'Citizen journeys',
   coverageRounds: 'Rounds completed',
-  scenariosLine: (tested: number, testable: number) => `${formatCount(tested)} of ${formatCount(testable)} testable scenarios tested`,
+  scenariosLine: (tested: number, testable: number, inconclusive: number) =>
+    `${formatCount(tested)} of ${formatCount(testable)} testable scenarios tested${inconclusive > 0 ? `, ${formatCount(inconclusive)} with only Unclear outcomes` : ''}`,
   noDataLine: (count: number) => `${plural(count, 'scenario')} cannot be measured with the available data`,
   evidenceHeading: 'Evidence status',
   evidenceConfirmed: (count: number) => `${formatCount(count)} confirmed by the policy rules`,
@@ -244,7 +274,8 @@ export const overviewWords = {
   clauseLimit: (clauseId: string, summary: string) => `Clause ${clauseId}: ${summary}`,
   incomplete: {
     cancelled: 'The simulation was stopped before it finished.',
-    budget: 'The AI budget limit was reached before the simulation finished.',
+    /** A run stopped by a usage or spending limit is told in the same neutral words as any other stop. */
+    budget: 'The simulation stopped before it finished.',
     other: 'The simulation stopped before it finished.',
     kept: (rounds: number) => (rounds === 0
       ? 'No round finished, so there are no results yet.'
@@ -253,7 +284,12 @@ export const overviewWords = {
   },
   emptyHeading: 'No simulation yet',
   empty: 'Nothing tested yet.',
-  statusLine: (name: string, version: number) => `${name} · Policy version ${version}`,
+  /** The top bar's line: which version this test ran on, said as a test so it never reads as the current version. */
+  statusLine: (name: string, version: number) => `${name} · Test of version ${version}`,
+  /** Under the headline when a later version exists, as in Prepare: why this test names an older version. */
+  versionNote: (version: number, latest: number) => `This test ran on version ${version}. Version ${latest}, the latest, was made in Refine.`,
+  /** The action bar's way back. */
+  back: 'Back to Population',
   emptyBody: 'Go to Population and press Start simulation.',
   emptyAction: 'Go to Population',
 } as const;
@@ -361,19 +397,26 @@ export const journeyWords = {
       excluded: () => "Falls outside the policy's eligibility as modelled. This is not in itself a policy failure.",
       unknown: () => 'The outcome cannot be determined from the confirmed rules and available information.',
     },
+    /** A blocked citizen who was only assumed to qualify: never said to meet the conditions. */
+    blockedIfQualify: 'If they qualify, they could still be unable to complete the claim.',
+    /** Why the journey went on: who is covered depends on facts the app can't check. */
+    assumed: (clauseId: string, unchecked: string[]) =>
+      `Assumed they qualify under clause ${clauseId}, because the app can't check ${unchecked.length > 0 ? factList(unchecked) : 'who is covered'}.`,
   },
+  /** The table's short form of the assumed line, under the outcome. */
+  assumedShort: 'Assumed they qualify',
 } as const;
 
 export const coverageWords = {
   heading: 'Scenario coverage',
   lead: 'A scenario is one combination of two circumstances the confirmed rules care about. Dimensions come from the confirmed policy rules and the attributes the population carries.',
-  tested: 'Tested',
+  tested: 'Tested, clear outcome',
   notTested: 'Not tested',
   insufficient: 'Insufficient data',
   notApplicable: 'Not applicable',
   inconclusive: 'Inconclusive',
   definitions: {
-    tested: 'At least one citizen was evaluated in this scenario.',
+    tested: 'At least one citizen in this scenario got a clear outcome.',
     not_tested: 'The scenario exists but no citizen was evaluated in it.',
     insufficient: 'A required attribute is not available, so the scenario cannot be measured.',
     not_applicable: 'The scenario is irrelevant to the policy, so it is not counted.',

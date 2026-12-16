@@ -1,7 +1,9 @@
 import { words } from '@constants/copy';
+import { tidyClauseText } from '@utils/clauseText';
 
 // Quoted policy text on its own paper, so the officer always knows which words are the policy's and which are the app's.
-// A clause tab on the top-left edge names the clause, its page and, when given, its version.
+// A clause tab on the top-left edge names the clause, its page and, when given, its version. A table in the clause
+// shows as plain rows, never as Markdown pipes (tidyClauseText).
 
 const FULL = { frame: 'pt-5 pr-5 pb-4 pl-9', mark: 'top-3 left-3 text-[2rem] leading-10', text: 'text-policy' };
 const COMPACT = { frame: 'pt-4 pr-4 pb-3 pl-8', mark: 'top-2.5 left-2.5 text-[1.625rem] leading-8', text: 'text-policy-compact' };
@@ -30,7 +32,7 @@ export function ClauseQuote({ clauseId, text, page, version, compact = false, cl
           <span aria-hidden="true" className={['absolute font-policy text-quote-frame select-none', size.mark].join(' ')}>
             “
           </span>
-          <p className={['max-w-policy font-policy', size.text].join(' ')}>{text}</p>
+          <p className={['max-w-policy font-policy whitespace-pre-line [overflow-wrap:anywhere]', size.text].join(' ')}>{tidyClauseText(text)}</p>
         </blockquote>
       </figure>
     </div>

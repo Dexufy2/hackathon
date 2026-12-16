@@ -19,9 +19,22 @@ Parameters:
     Default: ''
     AllowedPattern: '^(https://[a-z0-9.-]+)?$'
     Description: Optional extra web origin (no trailing slash) allowed for sign-in and API writes. Empty in production.
+  AiGuardrailId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-z0-9]{12})?$'
+    Description: >-
+      Id of the Bedrock guardrail passed on every AI call (civic-zero-dev-ai-guardrail, dyrceqp95huc). Empty runs the app
+      without it. The stack only references the guardrail; it never creates one.
+  AiGuardrailVersion:
+    Type: String
+    Default: '1'
+    AllowedPattern: '^[0-9]+$'
+    Description: Published version of that guardrail.
 Conditions:
   WithWaf: !Equals [!Ref EnableWaf, 'true']
   WithExtraOrigin: !Not [!Equals [!Ref ExtraAllowedOrigin, '']]
+  WithGuardrail: !Not [!Equals [!Ref AiGuardrailId, '']]
 Globals:
   Function:
     Runtime: nodejs22.x
@@ -41,6 +54,8 @@ Globals:
         COGNITO_DOMAIN: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'
         WEB_ORIGIN: !Sub 'https://${Frontend.DomainName}'
         ALLOWED_ORIGINS: !If [WithExtraOrigin, !Sub 'https://${Frontend.DomainName},${ExtraAllowedOrigin}', !Ref AWS::NoValue]
+        CIVIC_GUARDRAIL_ID: !If [WithGuardrail, !Ref AiGuardrailId, !Ref AWS::NoValue]
+        CIVIC_GUARDRAIL_VERSION: !Ref AiGuardrailVersion
 Resources:
   Assets:
     Type: AWS::S3::Bucket
@@ -71,7 +86,10 @@ Resources:
       FunctionCode: |
         function handler(event) {
           var request = event.request;
-          if (request.uri === '/' || request.uri.startsWith('/projects/')) request.uri = '/index.html';
+          var uri = request.uri;
+          if (uri !== '/api' && !uri.startsWith('/api/') && !/\/[^/]+\.[^/]+$/.test(uri)) {
+            request.uri = '/index.html';
+          }
           return request;
         }
   Frontend:
@@ -247,6 +265,7 @@ Resources:
       Environment:
         Variables:
           CIVIC_WORKER_NAME: !Ref Worker
+          CIVIC_AI_TIMEOUT_MS: '25000'
       Policies:
         - !Ref AppDataAccess
         - Statement:
@@ -257,27 +276,46 @@ Resources:
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/moonshotai.kimi-k3'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/moonshotai.kimi-k3'
               Condition:
                 StringEquals:
                   bedrock:InferenceProfileArn:
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
+                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
+            - !If
+              - WithGuardrail
+              - Effect: Allow
+                Action: bedrock:ApplyGuardrail
+                # The guardrail, and its APAC cross-Region profile in ap-southeast-5's destination Regions (a guardrail
+                # on the standard tier runs through the profile, so each destination Region needs the permission).
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${AiGuardrailId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-4:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-5:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+              - !Ref AWS::NoValue
       Events:
         Private:
           Type: Api
@@ -300,6 +338,9 @@ Resources:
     Properties:
       Handler: apps/api/dist/worker.handler
       Timeout: 900
+      Environment:
+        Variables:
+          CIVIC_AI_TIMEOUT_MS: '90000'
       EventInvokeConfig: { MaximumEventAgeInSeconds: 60, MaximumRetryAttempts: 1 }
       Policies:
         - !Ref AppDataAccess
@@ -308,27 +349,46 @@ Resources:
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/moonshotai.kimi-k3'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-5-5'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
                 - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
+                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/moonshotai.kimi-k3'
               Condition:
                 StringEquals:
                   bedrock:InferenceProfileArn:
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-5-5'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
                     - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
+                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
+            - !If
+              - WithGuardrail
+              - Effect: Allow
+                Action: bedrock:ApplyGuardrail
+                # The guardrail, and its APAC cross-Region profile in ap-southeast-5's destination Regions (a guardrail
+                # on the standard tier runs through the profile, so each destination Region needs the permission).
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${AiGuardrailId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-4:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-5:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+              - !Ref AWS::NoValue
   Firewall:
     Type: AWS::WAFv2::WebACL
     Condition: WithWaf

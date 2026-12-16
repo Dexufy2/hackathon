@@ -1,4 +1,7 @@
-import { FACT_LABELS, describeCitizen, uncheckedDetail, type Citizen, type FactKey, type Issue, type Journey, type Outcome, type PolicyModel, type StateCode } from '@civic/core';
+import {
+  FACT_LABELS, describeCitizen, uncheckedDetail,
+  type Citizen, type FactKey, type Issue, type Journey, type JourneyStep, type Outcome, type PolicyModel, type StateCode,
+} from '@civic/core';
 import { stateNames } from '@constants/copy';
 import { journeyWords } from './testRunCopy';
 
@@ -14,6 +17,8 @@ export interface JourneyRow {
   circumstance: string;
   source: string;
   issue?: Issue;
+  /** Says the journey went on as if the citizen qualifies; present only when it did. */
+  assumed?: string;
 }
 
 export interface JourneyFilters { query: string; region: string; outcome: 'all' | Outcome; source: string }
@@ -65,6 +70,7 @@ export function journeyRows(cases: { citizen: Citizen; journey: Journey }[], iss
   return cases.map(({ citizen, journey }) => {
     const region = regionOf(citizen);
     const issue = issues.find((candidate) => candidate.witnessIds.includes(citizen.id));
+    const assumed = assumedLine(journey);
     return {
       citizen,
       journey,
@@ -73,8 +79,42 @@ export function journeyRows(cases: { citizen: Citizen; journey: Journey }[], iss
       circumstance: circumstanceOf(citizen, journey),
       source: sourceOf(citizen),
       ...(issue ? { issue } : {}),
+      ...(assumed ? { assumed } : {}),
     };
   });
+}
+
+/** Says a journey went on as if the citizen qualifies, under which clause and which facts the app can't check, as in
+ * "Assumed they qualify under clause 3, because the app can't check vehicle ownership." None when it didn't, or when
+ * it ended Unclear on those facts, which its circumstance already names. */
+export function assumedLine(journey: Journey): string | undefined {
+  const assumed = journey.assumed;
+  if (!assumed || endedOnDataLimit(journey)) return undefined;
+  return journeyWords.drawer.assumed(assumed.clauseId, assumed.unchecked);
+}
+
+/** Says whether a journey ended Unclear only because the app can't check a fact. */
+function endedOnDataLimit(journey: Journey): boolean {
+  return journey.outcome === 'unknown' && journey.unknownCause?.kind === 'not_checkable';
+}
+
+/** The steps the drawer lists: all but an info step recording the assumption, when the assumed line already says it. */
+export function stepsToList(journey: Journey): JourneyStep[] {
+  const assumed = journey.assumed;
+  if (!assumed || endedOnDataLimit(journey)) return journey.steps;
+  return journey.steps.filter((step) => !isAssumptionNote(step, assumed));
+}
+
+/** Says whether a step is the info note of an assumption, matched by its rule, or by its clause when it names no rule. */
+function isAssumptionNote(step: JourneyStep, assumed: NonNullable<Journey['assumed']>): boolean {
+  if (step.result !== 'info') return false;
+  return step.ruleId ? step.ruleId === assumed.ruleId : step.clauseId === assumed.clauseId;
+}
+
+/** The potential consequence of a journey; a blocked citizen only assumed to qualify is never said to meet the conditions. */
+export function consequenceOf(journey: Journey): string {
+  if (journey.outcome === 'blocked' && journey.assumed) return journeyWords.drawer.blockedIfQualify;
+  return journeyWords.drawer.consequences[journey.outcome](journey.routeVia);
 }
 
 /** Keeps the rows matching the search (name, ID or circumstance, any case) and the three filters. */

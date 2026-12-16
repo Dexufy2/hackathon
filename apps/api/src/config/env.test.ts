@@ -41,11 +41,54 @@ describe('config.models and config.pricesPerMTok', () => {
     expect(config.pricesPerMTok.sim).toEqual({ in: 0.30, out: 2.50 });
   });
 
-  it('reads the policy with Sonnet 5.5, priced high so the spend cap errs safe, and lets it choose the tool', async () => {
+  it('reads the policy with Sonnet 4.6 for now, priced at its rates, with a forced tool call', async () => {
     vi.resetModules();
     const { config } = await import('./env.js');
-    expect(config.models.reading).toBe('global.anthropic.claude-sonnet-5-5');
+    expect(config.models.reading).toBe('global.anthropic.claude-sonnet-4-6');
     expect(config.pricesPerMTok.reading).toEqual({ in: 3, out: 15 });
-    expect(config.autoToolChoiceModels).toContain(config.models.reading);
+    expect(config.autoToolChoiceModels).not.toContain(config.models.reading);
+  });
+});
+
+describe('config.aiTimeoutMs', () => {
+  async function timeoutFor(value: string): Promise<number> {
+    vi.stubEnv('CIVIC_AI_TIMEOUT_MS', value);
+    vi.resetModules();
+    return (await import('./env.js')).config.aiTimeoutMs;
+  }
+
+  it('defaults to 90000 ms when CIVIC_AI_TIMEOUT_MS is not set', async () => {
+    expect(await timeoutFor('')).toBe(90_000);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('takes a positive number in milliseconds', async () => {
+    expect(await timeoutFor('25000')).toBe(25_000);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('falls back to 90000 ms for invalid values, warning once', async () => {
+    expect(await timeoutFor('0')).toBe(90_000);
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(String(warned.mock.calls[0]?.[0])).toContain('CIVIC_AI_TIMEOUT_MS');
+  });
+});
+
+describe('config.guardrail', () => {
+  /** Imports a fresh config with the guardrail variables set to the given texts (blank means not set). */
+  async function guardrailFor(id: string, version = ''): Promise<{ id: string; version: string; enabled: boolean }> {
+    vi.stubEnv('CIVIC_GUARDRAIL_ID', id);
+    vi.stubEnv('CIVIC_GUARDRAIL_VERSION', version);
+    vi.resetModules();
+    return (await import('./env.js')).config.guardrail;
+  }
+
+  it('is off with no guardrail id', async () => {
+    expect(await guardrailFor('')).toEqual({ id: '', version: '1', enabled: false });
+  });
+
+  it('is on with an id, at version 1 unless a version is set', async () => {
+    expect(await guardrailFor('dyrceqp95huc')).toEqual({ id: 'dyrceqp95huc', version: '1', enabled: true });
+    expect(await guardrailFor('dyrceqp95huc', '2')).toEqual({ id: 'dyrceqp95huc', version: '2', enabled: true });
   });
 });

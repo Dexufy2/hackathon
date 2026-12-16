@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { PolicyModel } from '@civic/core';
 import { ActionBar } from '@components/ActionBar/ActionBar';
@@ -7,14 +6,14 @@ import { ApprovalLine } from '@components/ApprovalLine/ApprovalLine';
 import { Button } from '@components/ui/button';
 import { prepareWords } from '@constants/copy';
 import { cn } from '@utils/cn';
+import { prepareLocalWords } from './prepareCopy';
 import type { BarJob } from './ReadingStatus';
-import { confirmUsesAi } from './readingFacts';
 import { reviewCounts } from './reviewFacts';
 
-// The bar that stays at the foot of the review: how many clarifications are resolved (and how many stay marked as
-// uncertain) on the left, and Confirm & continue on the right, held back with its reason until it can run. When
-// confirming will call the AI (an answer is "Write my own reading" or "Not sure") it says so.
-// Once confirmed it shows the confirmation record and the way on to Population.
+// The bar that stays at the foot of the review: how many clarifications are resolved (and how many were answered Not
+// sure) on the left, and Confirm & continue on the right, held back with its reason until it can run. Once confirmed
+// it shows the confirmation record, why it names version 1 when a later version exists, and the way on to Population.
+// It sits at the foot of the window even when the page is short, such as an empty policy check.
 
 export interface ConfirmFooterProps {
   model: PolicyModel | null;
@@ -24,6 +23,8 @@ export interface ConfirmFooterProps {
   unsavedClauses?: string[];
   confirming?: boolean;
   stillConfirming?: boolean;
+  /** Under the confirmation record when a later version exists, saying which version this reading is. */
+  versionNote?: string;
   onConfirm: () => void;
   onNext: () => void;
 }
@@ -31,48 +32,42 @@ export interface ConfirmFooterProps {
 /** Shows the sticky confirmation footer. */
 export function ConfirmFooter(props: ConfirmFooterProps) {
   return (
-    <ActionBar aria-label={prepareWords.footerLabel}>
-      {props.confirmed ? <ConfirmedRecord confirmed={props.confirmed} onNext={props.onNext} /> : <ConfirmAction {...props} />}
+    <ActionBar aria-label={prepareWords.footerLabel} className="mt-auto">
+      {props.confirmed ? (
+        <ConfirmedRecord confirmed={props.confirmed} versionNote={props.versionNote} onNext={props.onNext} />
+      ) : (
+        <ConfirmAction {...props} />
+      )}
     </ActionBar>
   );
 }
 
 /** The progress on the left and Confirm & continue on the right. */
 function ConfirmAction({ model, job, unsavedClauses = [], confirming = false, stillConfirming = false, onConfirm }: ConfirmFooterProps) {
-  const noteId = useId();
   const counts = model ? reviewCounts(model) : null;
   const reason = holdReason({ hasModel: Boolean(model), job, open: counts?.open ?? 0, unsavedClauses, stillConfirming });
-  const aiNote = !reason && model && confirmUsesAi(model) ? prepareWords.confirmUsesAi : undefined;
   return (
     <>
       <div className="min-w-0">{counts && job.state !== 'running' && <Progress resolved={counts.resolved} total={counts.questions} uncertain={counts.uncertain} />}</div>
-      <div className="grid justify-items-start gap-1 sm:justify-items-end">
-        <ActionWithReason
-          label={prepareWords.confirm}
-          disabledReason={reason}
-          busy={confirming}
-          onClick={onConfirm}
-          aria-describedby={aiNote ? noteId : undefined}
-          className="flex-row-reverse justify-end text-left sm:text-right"
-        />
-        {aiNote && (
-          <p id={noteId} className="text-meta text-ink-muted sm:text-right">
-            {aiNote}
-          </p>
-        )}
-      </div>
+      <ActionWithReason
+        label={prepareWords.confirm}
+        disabledReason={reason}
+        busy={confirming}
+        onClick={onConfirm}
+        className="flex-row-reverse justify-end text-left sm:text-right"
+      />
     </>
   );
 }
 
-/** "3 of 5 questions resolved", a segmented meter, and how many stay marked as uncertain. */
+/** "3 of 5 questions resolved", a segmented meter, and how many were answered Not sure. */
 function Progress({ resolved, total, uncertain }: { resolved: number; total: number; uncertain: number }) {
   if (total === 0) return <p className="text-table font-semibold text-ink">{prepareWords.noQuestionsToResolve}</p>;
   return (
     <div className="grid gap-1.5">
       <p className="text-table font-semibold tabular-nums text-ink">
         {prepareWords.resolvedOf(resolved, total)}
-        {uncertain > 0 && <span className="font-normal text-ink-muted">{` · ${prepareWords.uncertainNote(uncertain)}`}</span>}
+        {uncertain > 0 && <span className="font-normal text-ink-muted">{` · ${prepareLocalWords.notSureNote(uncertain)}`}</span>}
       </p>
       <span aria-hidden="true" className="flex w-full max-w-60 gap-1">
         {Array.from({ length: total }, (_, at) => (
@@ -100,11 +95,20 @@ function holdReason({ hasModel, job, open, unsavedClauses, stillConfirming }: Ho
   return open > 0 ? prepareWords.answerFirst(open) : undefined;
 }
 
-/** Shows the confirmation record and the way on to Population. */
-function ConfirmedRecord({ confirmed, onNext }: { confirmed: { what: string; at?: string }; onNext: () => void }) {
+interface ConfirmedRecordProps {
+  confirmed: { what: string; at?: string };
+  versionNote?: string;
+  onNext: () => void;
+}
+
+/** Shows the confirmation record, which version it is when a later one exists, and the way on to Population. */
+function ConfirmedRecord({ confirmed, versionNote, onNext }: ConfirmedRecordProps) {
   return (
     <>
-      <ApprovalLine what={confirmed.what} at={confirmed.at} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
+        <ApprovalLine what={confirmed.what} at={confirmed.at} />
+        {versionNote && <p className="max-w-[60ch] text-meta text-ink-muted">{versionNote}</p>}
+      </div>
       <Button onClick={onNext}>
         {prepareWords.goToPopulation}
         <ArrowRight aria-hidden="true" data-icon="inline-end" />

@@ -40,11 +40,11 @@ describe('JourneyStepItem', () => {
     expect(passed.querySelector('svg circle[fill="currentColor"]')).not.toBeNull();
   });
 
-  it('draws the dashed Unknown sign on an unknown step, hidden from screen readers', () => {
+  it('draws the dashed Unclear sign on an unknown step, hidden from screen readers', () => {
     const unsure = renderStep('unknown');
     const sign = unsure.querySelector('svg');
     expect(sign).toHaveAttribute('aria-hidden', 'true');
     expect(sign?.querySelector('circle[stroke-dasharray]')).not.toBeNull();
-    expect(unsure).toHaveTextContent('Unknown');
+    expect(unsure).toHaveTextContent('Unclear');
   });
 });

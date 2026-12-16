@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, Lock } from 'lucide-react';
 import { Link } from 'react-router';
 import { shellWords, stepLockedHint, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
@@ -10,7 +10,11 @@ import { useStepUnlockMotion } from './useStepUnlockMotion';
 // Done, current and ready steps link to their screens. A locked step is plain text with one compact word, "Locked";
 // what unlocks it is a tooltip on hover and keyboard focus (and its description for screen readers), so the rail
 // carries no stacked explanatory lines. On Home, where no policy check is open, the rail is a quiet preview of the
-// journey: numbered names, no state words, no links and no step marked "Active".
+// journey: numbered names, no state words, no links and no step marked "Active". Keyboard focus draws the rail's
+// yellow ring at once (RAIL_FOCUS): the links fade their colours on hover but never their outline, so the ring is never
+// caught as the page's dark blue on the dark-blue rail. On a short window (under 54rem tall) the stops close up to their
+// own height, so with the signed-in card the whole rail, Sign out included, fits a 1366x768 window without scrolling;
+// the items, their order and colours stay as they are. A locked step's hint opens beside the rail, never over a step.
 
 export interface StepNavProps {
   projectId: string | null;
@@ -29,9 +33,9 @@ export function StepNav({ projectId, current, states, loading = false, preview =
   const scope = useRef<HTMLElement>(null);
   useStepUnlockMotion(scope, states);
   return (
-    <nav ref={scope} aria-label={shellWords.steps} aria-busy={loading || undefined} data-surface="rail">
+    <nav ref={scope} aria-label={shellWords.steps} aria-busy={loading || undefined} data-surface="rail" data-step-rail="">
       {preview && <p className="mb-3 text-meta text-rail-soft rail:mb-4">{stepPreviewWords.lead}</p>}
-      <ol className="flex flex-wrap gap-x-4 gap-y-2.5 rail:block rail:space-y-1">
+      <ol className="flex flex-wrap gap-x-4 gap-y-2.5 rail:block rail:space-y-1 rail:[@media(max-height:54rem)]:space-y-0">
         {stepOrder.map((step, index) => {
           const isLast = index === stepOrder.length - 1;
           if (preview) return <PreviewItem key={step} step={step} number={index + 1} isLast={isLast} />;
@@ -52,6 +56,9 @@ export function StepNav({ projectId, current, states, loading = false, preview =
   );
 }
 
+/** The rail's keyboard focus ring: yellow, shown only on keyboard focus, with only text and fill colours fading. */
+const RAIL_FOCUS = 'transition-[color,background-color,text-decoration-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rail-focus';
+
 /** Builds a step's screen path with the project id encoded, as the API paths are. */
 function stepPath(projectId: string, step: StepKey): string {
   return `/projects/${encodeURIComponent(projectId)}/${step}`;
@@ -60,7 +67,7 @@ function stepPath(projectId: string, step: StepKey): string {
 /** Joins a stop's classes: room for the marker, and the rail line down to the next stop unless it is the last. */
 function stopClasses(isLast: boolean): string {
   return cn(
-    'relative pl-8 rail:min-h-[3.5rem] rail:pl-9',
+    'relative pl-8 rail:min-h-[3.5rem] rail:pl-9 rail:[@media(max-height:54rem)]:min-h-[3.125rem]',
     !isLast && "rail:after:absolute rail:after:top-[30px] rail:after:-bottom-1 rail:after:left-[11px] rail:after:w-0.5 rail:after:bg-rail-line rail:after:content-['']",
   );
 }
@@ -116,7 +123,8 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
           to={href}
           aria-current={isOnScreen ? 'step' : undefined}
           className={cn(
-            'block rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white no-underline transition-colors',
+            'block rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white no-underline',
+            RAIL_FOCUS,
             isCurrent
               ? 'bg-white/[0.14] ring-1 ring-white/25 ring-inset hover:bg-white/[0.18]'
               : 'hover:bg-rail-hover hover:underline hover:underline-offset-3',
@@ -133,24 +141,37 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
  * A locked step's name and "Locked", reachable by keyboard, with what unlocks it as a tooltip shown on hover and focus.
  * The tooltip is the label's description, so a screen reader hears "Population Locked" then "Locked. Confirm the
  * reading to unlock"; title gives the same words to pointer users whose browser shows native tooltips. The drawn
- * tooltip shows on the desktop rail only, so it never pushes the narrow top band sideways.
+ * tooltip shows on the desktop rail only, so it never pushes the narrow top band sideways. It opens just past the
+ * rail's right edge, level with the step, so it never covers the step below; it is fixed to the window because the
+ * rail scrolls, and a scrolling box would clip anything that reaches past its edge.
  */
 function LockedLabel({ step, hint, children }: { step: StepKey; hint: string; children: ReactNode }) {
   const tipId = `step-lock-hint-${step}`;
+  const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
+  const show = (event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    const label = event.currentTarget.getBoundingClientRect();
+    const rail = event.currentTarget.closest('aside')?.getBoundingClientRect();
+    setSpot({ top: label.top + label.height / 2, left: (rail?.right ?? label.right) + 8 });
+  };
+  const hide = () => setSpot(null);
   return (
-    <span className="group/lock relative block">
+    <span className="relative block" onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide}>
       <span
         tabIndex={0}
         title={hint}
         aria-describedby={tipId}
-        className="block cursor-default rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white/80 hover:bg-white/[0.06]"
+        className={cn('block cursor-default rounded-control px-2.5 py-1.5 -ml-2.5 leading-[22px] font-semibold text-white/80 hover:bg-white/[0.06]', RAIL_FOCUS)}
       >
         {children}
       </span>
       <span
         id={tipId}
         role="tooltip"
-        className="pointer-events-none absolute top-full left-0 z-30 mt-1 hidden w-max max-w-[calc(var(--rail-width)-3rem)] rounded-control bg-ink px-2.5 py-1.5 text-caption leading-4 font-normal text-white shadow-overlay rail:group-focus-within/lock:block rail:group-hover/lock:block"
+        style={spot ?? undefined}
+        className={cn(
+          'pointer-events-none fixed z-50 hidden w-max max-w-64 -translate-y-1/2 rounded-control bg-ink px-2.5 py-1.5 text-caption leading-4 font-normal text-white shadow-overlay',
+          spot && 'rail:block',
+        )}
       >
         {hint}
       </span>

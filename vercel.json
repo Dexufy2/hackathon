@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://bqphh1qh92.execute-api.ap-southeast-5.amazonaws.com/prod/api/:path*"
+      "destination": "https://miojl1bfa1.execute-api.ap-southeast-5.amazonaws.com/prod/api/:path*"
     },
     {
       "source": "/((?!api/|assets/|samples/).*)",

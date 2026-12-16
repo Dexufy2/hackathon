@@ -1,18 +1,24 @@
-import type { Ref } from 'react';
+import { useId, useState, type Ref } from 'react';
 import type { Clause, ClauseReading, PolicyRule, Question } from '@civic/core';
 import { Button } from '@components/ui/button';
 import { prepareWords, words } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { readingText } from '@utils/readingText';
 import { PassageLink } from './ClarificationCard';
+import { prepareLocalWords } from './prepareCopy';
 import { answerText, clauseStatus, type ClauseStatusKey } from './reviewFacts';
 import { RuleTable } from './RuleTable';
 
 // One clause in four layers the officer can scan: the header (number, title, page and status pills), Civic Zero's
-// plain-English interpretation, the rules extracted from it as compact tables, then the source and actions. The
+// plain-English interpretation, the rules extracted from it as compact tables, then the source and actions. A heading
+// too long to be a title, such as a letterhead read as the first clause, sits under the header as a quiet line of two
+// rows that opens in full on request, so it never pushes the real clauses down. The
 // policy's own words are not repeated here: "View original passage" highlights them in the document beside the
 // cards. While the reading is open, a clause with a question offers Confirm interpretation (accepting the proposed
 // reading, when there is one) and Edit interpretation (writing the officer's own reading in its clarification).
+
+/** Longer than this, a clause heading is the document's title block or a sentence, not a title for the card. */
+const TITLE_LENGTH = 80;
 
 const STATUS_LOOK: Record<ClauseStatusKey, string> = {
   rule: 'border-can/40 bg-can-tint text-can',
@@ -47,6 +53,8 @@ export function ClauseCard({ ref, ...props }: ClauseCardProps) {
   const status = clauseStatus(reading);
   const open = questions.find((question) => !question.answer);
   const answered = questions.filter((question) => question.answer);
+  const heading = clause.heading?.trim();
+  const shortHeading = heading && heading.length <= TITLE_LENGTH ? heading : undefined;
   return (
     <article
       ref={ref}
@@ -59,17 +67,18 @@ export function ClauseCard({ ref, ...props }: ClauseCardProps) {
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <h3 className="min-w-0 text-title text-ink">
           {`${words.clause} ${clause.id}`}
-          {clause.heading && <span className="font-normal text-ink-muted">{` · ${clause.heading}`}</span>}
+          {shortHeading && <span className="font-normal text-ink-muted">{` · ${shortHeading}`}</span>}
         </h3>
         <ul className="flex flex-wrap items-center gap-1.5">
           <Pill className="border-hairline bg-subtle text-ink-muted tabular-nums">{prepareWords.pagePill(clause.page)}</Pill>
           <Pill className={STATUS_LOOK[status]}>{prepareWords.status[status]}</Pill>
           {open && !confirmed && <Pill className="border-side-effect/40 bg-side-effect-tint text-side-effect">{prepareWords.needsAnswer}</Pill>}
           {answered.some((question) => question.answer?.kind === 'not_sure') && (
-            <Pill className="border-dashed border-unknown bg-unknown-tint text-unknown">{prepareWords.uncertain}</Pill>
+            <Pill className="border-hairline bg-subtle text-ink-muted">{prepareLocalWords.answeredNotSure}</Pill>
           )}
         </ul>
       </header>
+      {heading && !shortHeading && <LongHeading text={heading} />}
 
       <section className="grid gap-1">
         <p className="max-w-policy text-body leading-relaxed text-ink">{reading?.plainSummary || prepareWords.notInterpreted}</p>
@@ -140,6 +149,26 @@ function CardActions({ open, answered, saving, busy = false, onConfirmInterpreta
     <Button variant="ghost" size="sm" className="text-signboard underline underline-offset-3 hover:bg-transparent" onClick={() => onChangeAnswer(first.id)}>
       {prepareWords.changeAnswer}
     </Button>
+  );
+}
+
+/** A heading too long to title the card, as two quiet rows under the header, with a toggle to read it all. */
+function LongHeading({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="-mt-2 grid justify-items-start gap-1">
+      <p id={id} className={cn('max-w-policy text-table text-ink-muted', !open && 'line-clamp-2')}>{text}</p>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        className="cursor-pointer text-meta font-semibold text-signboard underline-offset-3 hover:underline"
+      >
+        {open ? prepareLocalWords.showLessHeading : prepareLocalWords.showFullHeading}
+      </button>
+    </div>
   );
 }
 

@@ -4,8 +4,9 @@ import {
   type AiCall, type Citizen, type Clause, type ClauseId, type Issue, type Journey, type JourneyStep, type Outcome, type PolicyModel,
   type Result,
 } from '@civic/core';
-import { callForJson } from '../bedrockService.js';
+import { callForJson, type Prompt } from '../bedrockService.js';
 import { describeForJudge } from './judgeDescription.js';
+import { ISSUE_EXPLAINER_SYSTEM } from './prompts.js';
 
 // "Ask about this issue": the fast model answers the officer's question from the issue's clause and at most 5 of its
 // test citizens' journeys, and says it doesn't know otherwise. A citizen is described by factor levels, code labels
@@ -28,17 +29,6 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
   route_open: 'Can claim', blocked: 'Blocked', excluded: 'Not covered by this policy', unknown: 'Unknown',
 };
 
-const SYSTEM = `You answer a programme officer's question about one issue found while testing a government household cash-aid policy.
-
-Hard rules:
-1. Answer only from the clause and the test citizens' journeys given. When they don't hold the answer, such as a budget, date or figure they never state, say plainly that you don't know from this clause and these journeys.
-2. When the officer asks how to fix the issue and a journey is Blocked or Unknown at this clause, suggest one or two changes to the clause's wording that would let those test citizens through, using only what the clause and journeys show, and say that any change should be checked with a retest before it is adopted. When no journey is Blocked or Unknown at this clause, say plainly that these journeys show no one stopped by it, instead of inventing a change.
-3. When the clause text and a journey step disagree, say so in one sentence: the app's reading of this clause may need checking.
-4. You never decide whether anyone gets the aid. A rules engine decided every outcome; never contradict it.
-5. answer is at most four short sentences in plain English and active voice. Use these words for outcomes: Can claim, Blocked, Unknown, and "Not covered by this policy" (never "ineligible"). Call the problem an issue.
-6. clauseIds lists the clause numbers you relied on. Never invent a clause number.
-7. Answer only by calling the tool.`;
-
 /** Describes one journey step by its label, clause and result. Its sentence is kept only when it is a fixed template:
  * a decided coverage step quotes the person's own figures, and a step whose rule can't be found is not trusted. */
 function describeStep(model: PolicyModel, step: JourneyStep): string {
@@ -59,21 +49,22 @@ function describeWitness(model: PolicyModel, witness: Witness, n: number): strin
   ].join('\n');
 }
 
-/** Builds the prompt: the issue title, its clause, at most 5 test citizens and the officer's question. */
-function buildPrompt(input: AskInput): string {
+/** Builds the prompt: the issue title, its clause, at most 5 test citizens and the officer's question. The question is
+ * marked as the officer's words, so the guardrail checks it and not the clause. */
+function buildPrompt(input: AskInput): Prompt {
   const witnesses = input.witnesses.slice(0, MAX_WITNESSES).map((witness, i) => describeWitness(input.model, witness, i + 1));
-  return [
+  const context = [
     `Issue: ${input.issue.title}`,
     `Clause ${input.clause.id}:\n${input.clause.text}`,
     `Test citizens this issue affects:\n${witnesses.length > 0 ? witnesses.join('\n\n') : 'None.'}`,
-    `The officer's question:\n${input.question}`,
   ].join('\n\n');
+  return [`${context}\n\nThe officer's question:\n`, { officer: input.question }];
 }
 
 /** Asks the fast model about one issue; clause numbers the policy doesn't have are dropped from the answer. */
 export async function answerAboutIssue(input: AskInput, onSpend?: SpendLog): Promise<Result<{ data: IssueAnswer; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'ask about an issue', tier: 'fast', system: SYSTEM, prompt: buildPrompt(input),
+    purpose: 'ask about an issue', tier: 'fast', system: ISSUE_EXPLAINER_SYSTEM, prompt: buildPrompt(input),
     schema: AnswerSchema, toolName: 'answer_question', maxTokens: 700, onSpend,
   });
   if (!asked.ok) return asked;

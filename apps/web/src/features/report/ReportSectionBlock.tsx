@@ -1,7 +1,7 @@
 import { AiSuggestion } from '@components/AiSuggestion/AiSuggestion';
 import { reportWords } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
-import { hasContent, paragraphsOf } from './reportFormat';
+import { hasContent, paragraphsOf, readableListLines, readableReportText } from './reportFormat';
 import { ReportTableView } from './ReportTableView';
 
 // One numbered section of the A4 sheet. A section the API marks aiWritten sits inside the "Suggested by AI" frame on
@@ -43,18 +43,18 @@ function SectionBody({ section, headingId, stale }: Omit<ReportSectionBlockProps
   );
 }
 
-/** Writes the section's paragraphs, list and table exactly as the API gave them. */
+/** Writes the section's paragraphs, list and table as the API gave them, in the app's words (readableReportText). */
 function SectionContent({ section, headingId }: { section: ReportSection; headingId: string }) {
   return (
     <div className="mt-2 text-body text-ink">
       {paragraphsOf(section.body).map((paragraph, index) => (
         <p key={index} className="mt-2 whitespace-pre-line first:mt-0">
-          {paragraph}
+          {readableReportText(paragraph)}
         </p>
       ))}
       {section.list && (
         <ul className="mt-2 list-disc space-y-1 pl-5 marker:text-ink-muted">
-          {section.list.map((line, index) => (
+          {readableListLines(section.list).map((line, index) => (
             <li key={index}>{line}</li>
           ))}
         </ul>

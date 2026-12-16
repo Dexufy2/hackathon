@@ -23,14 +23,15 @@ describe('AppShell', () => {
 
   it('names the policy version in the top bar', () => {
     renderShell();
-    expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 2');
+    expect(screen.getByText(/Latest version/)).toHaveTextContent('Latest version 2');
+    expect(screen.getByText(/Latest version/)).toHaveAttribute('title', expect.stringMatching(/earlier version names it/));
     expect(screen.getByRole('banner')).not.toHaveTextContent(/Spent so far|USD/);
     expect(screen.queryByText(/This run/)).not.toBeInTheDocument();
   });
 
   it('says when the newest version is not confirmed yet', () => {
     renderShell({ policy: { number: 1, confirmed: false } });
-    expect(screen.getByText(/Policy version/)).toHaveTextContent('Policy version 1, not confirmed');
+    expect(screen.getByText(/Latest version/)).toHaveTextContent('Latest version 1, not confirmed');
   });
 
   it('says there is no policy yet', () => {
@@ -47,7 +48,7 @@ describe('AppShell', () => {
 
   it('omits the policy pill when policy is undefined', () => {
     renderShell({ policy: undefined });
-    expect(screen.queryByText(/Policy version/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Latest version/)).not.toBeInTheDocument();
     expect(screen.queryByText('No policy yet')).not.toBeInTheDocument();
   });
 
