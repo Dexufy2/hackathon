@@ -20,6 +20,18 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
 
+/** Lists facts mid-sentence, the first three then a count, as in "vehicle ownership, occupation, age and 2 more". */
+export function factList(facts: string[]): string {
+  const named = facts.slice(0, 3).map(lowerFirstWord);
+  const more = facts.length - named.length;
+  return more > 0 ? `${named.join(', ')} and ${formatCount(more)} more` : named.join(', ');
+}
+
+/** Lower-cases the first letter of an ordinary word ("Vehicle ownership"), leaving names such as "BUDI" or "MyKad". */
+function lowerFirstWord(text: string): string {
+  return /^[A-Z][a-z]*(?=[\s,-]|$)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
+
 /** Writes an elapsed time in seconds as "45 s", "2 min 05 s" or "1 h 02 min". */
 export function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -57,7 +69,7 @@ export const evidenceWords: Record<EvidenceKind, { label: string; meaning: strin
 /** The four outcomes with the one definition every Step 3 screen uses. */
 export const outcomeDefinitions: Record<Outcome, { label: string; definition: string }> = {
   route_open: { label: 'Can claim', definition: 'Meets the modelled eligibility and access requirements.' },
-  blocked: { label: 'Blocked', definition: 'Meets the eligibility conditions as modelled but meets a barrier to claiming.' },
+  blocked: { label: 'Blocked', definition: 'Meets, or is assumed to meet, the eligibility conditions as modelled, but faces a barrier to claiming.' },
   excluded: { label: 'Not covered', definition: "Falls outside the policy's eligibility or scope as modelled. Not in itself a policy failure." },
   unknown: { label: 'Unclear', definition: 'Cannot be reliably classified from the confirmed rules and available information.' },
 };
@@ -210,8 +222,17 @@ export const overviewWords = {
   clearLine: 'Check the scenario coverage and limitations before relying on this.',
   stoppedHeadline: 'Testing stopped before it finished',
   stoppedLine: 'No potential issues were found in the part that ran. Resume the run before relying on these results.',
+  /** A finished run where every citizen came out Unclear: nothing was decided, so it is not a clean pass. */
+  undecidedHeadline: 'Nothing could be decided in what was tested',
+  undecidedLine: (unchecked: string[]) => (unchecked.length > 0
+    ? `Every citizen's outcome is Unclear. The app can't check: ${factList(unchecked)}.`
+    : "Every citizen's outcome is Unclear. Check the Scenario coverage tab to see what was tested."),
   blockedSentence: (households: number, pct: number) =>
     `An estimated ${formatCount(households)} households (${formatPct(pct)}) could face barriers under the current simulation assumptions.`,
+  /** In place of the blocked sentence and the group figures, when the household estimate decided no household. They
+   * speak of the estimate only: the citizens' journeys may still decide outcomes and find issues. */
+  undecidedBarriers: "Barriers could not be estimated for households, because every household's outcome in this estimate is Unclear.",
+  undecidedGroups: "Group figures are not shown, because every household's outcome in this estimate is Unclear.",
   reviewIssues: 'Review issues',
   openReport: 'Go to Report',
   viewMethodology: 'View methodology',
@@ -375,7 +396,14 @@ export const journeyWords = {
       excluded: () => "Falls outside the policy's eligibility as modelled. This is not in itself a policy failure.",
       unknown: () => 'The outcome cannot be determined from the confirmed rules and available information.',
     },
+    /** A blocked citizen who was only assumed to qualify: never said to meet the conditions. */
+    blockedIfQualify: 'If they qualify, they could still be unable to complete the claim.',
+    /** Why the journey went on: who is covered depends on facts the app can't check. */
+    assumed: (clauseId: string, unchecked: string[]) =>
+      `Assumed they qualify under clause ${clauseId}, because the app can't check ${unchecked.length > 0 ? factList(unchecked) : 'who is covered'}.`,
   },
+  /** The table's short form of the assumed line, under the outcome. */
+  assumedShort: 'Assumed they qualify',
 } as const;
 
 export const coverageWords = {

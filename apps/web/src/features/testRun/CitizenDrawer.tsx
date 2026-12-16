@@ -5,7 +5,7 @@ import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { factValueText } from '@components/CitizenCard/factValueText';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
-import { clauseOf, decidingClauseOf, type JourneyRow } from './citizenJourneys';
+import { clauseOf, consequenceOf, decidingClauseOf, stepsToList, type JourneyRow } from './citizenJourneys';
 import { EvidenceLabel, OutcomeWord } from './Step3Parts';
 import { journeyWords } from './testRunCopy';
 
@@ -78,7 +78,6 @@ export function CitizenDrawer({ row, model, onClose, onOpenIssue }: CitizenDrawe
   const clauseId = decidingClauseOf(journey);
   const clause = clauseId ? clauseOf(model, clauseId) : undefined;
   const simulation = journey.simulation;
-  const via = journey.routeVia;
 
   useEffect(() => {
     const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -135,6 +134,7 @@ export function CitizenDrawer({ row, model, onClose, onOpenIssue }: CitizenDrawe
           <DrawerSection title={w.outcome}>
             <p className="text-body"><OutcomeWord outcome={journey.outcome} /></p>
             <p className="text-meta text-ink-muted">{`${row.circumstance} · ${row.source}`}</p>
+            {row.assumed && <p className="text-table text-ink">{row.assumed}</p>}
           </DrawerSection>
 
           <DrawerSection title={w.profile}>
@@ -154,7 +154,7 @@ export function CitizenDrawer({ row, model, onClose, onOpenIssue }: CitizenDrawe
           <DrawerSection title={w.journey}>
             <p className="text-meta text-ink-muted">{w.journeyVersion(journey.version)}</p>
             <ol className="grid gap-2">
-              {journey.steps.map((step, index) => {
+              {stepsToList(journey).map((step, index) => {
                 const sign = STEP_SIGNS[step.result];
                 return (
                   <li key={`${index}-${step.ruleId ?? step.label}`} className="flex items-start gap-2.5">
@@ -203,7 +203,7 @@ export function CitizenDrawer({ row, model, onClose, onOpenIssue }: CitizenDrawe
           )}
 
           <DrawerSection title={w.consequence}>
-            <p className="text-table text-ink">{w.consequences[journey.outcome](via)}</p>
+            <p className="text-table text-ink">{consequenceOf(journey)}</p>
           </DrawerSection>
 
           {citizen.story.trim() && (citizen.origin === 'stratified' || simulation) && (

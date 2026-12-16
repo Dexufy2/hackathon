@@ -100,7 +100,8 @@ test.describe('Step 3 completed overview', () => {
     await openTest(page);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Simulation overview' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: /potential issues? identified|No potential issues/ })).toBeVisible();
+    // The fixture's run decides outcomes and its issues come from groupIssues, so the summary leads with them.
+    await expect(page.getByRole('heading', { level: 2, name: /^\d+ potential issues? found in version 1$/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { level: 3, name: 'Estimated population impact' })).toBeVisible();
     await expect(page.getByText('Of 1,489,300 households in Sabah, Sarawak and Labuan')).toBeVisible();
