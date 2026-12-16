@@ -35,9 +35,9 @@ const KIND_BY_NAME = new Map<string, ThrownKind>([
 ]);
 
 const MESSAGES: Record<ThrownKind, string> = {
-  auth_expired: 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.',
+  auth_expired: 'The AI service connection expired. Wait a moment, then press Resume. If this continues, contact your Civic Zero administrator.',
   throttled: 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.',
-  model_denied: "This AWS account can't use the AI model yet. Turn on model access in the Amazon Bedrock console, then press Resume.",
+  model_denied: 'The AI service is not available right now. Wait a moment, then press Resume, or contact your Civic Zero administrator.',
   timeout: 'The AI took too long to answer. Press Resume to try again.',
   unknown: 'Something went wrong. Please try again.',
 };

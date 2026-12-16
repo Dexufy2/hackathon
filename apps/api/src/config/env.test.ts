@@ -49,3 +49,27 @@ describe('config.models and config.pricesPerMTok', () => {
     expect(config.autoToolChoiceModels).not.toContain(config.models.reading);
   });
 });
+
+describe('config.aiTimeoutMs', () => {
+  async function timeoutFor(value: string): Promise<number> {
+    vi.stubEnv('CIVIC_AI_TIMEOUT_MS', value);
+    vi.resetModules();
+    return (await import('./env.js')).config.aiTimeoutMs;
+  }
+
+  it('defaults to 90000 ms when CIVIC_AI_TIMEOUT_MS is not set', async () => {
+    expect(await timeoutFor('')).toBe(90_000);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('takes a positive number in milliseconds', async () => {
+    expect(await timeoutFor('25000')).toBe(25_000);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('falls back to 90000 ms for invalid values, warning once', async () => {
+    expect(await timeoutFor('0')).toBe(90_000);
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(String(warned.mock.calls[0]?.[0])).toContain('CIVIC_AI_TIMEOUT_MS');
+  });
+});

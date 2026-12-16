@@ -76,7 +76,14 @@ describe('proposeFix', () => {
   });
 
   it('fails with the error kind when the call fails', async () => {
-    setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
-    expect(await proposeFix({ issue, model })).toMatchObject({ ok: false, kind: 'throttled' });
+    vi.useFakeTimers();
+    try {
+      setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
+      const pending = proposeFix({ issue, model });
+      await vi.runAllTimersAsync();
+      expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
