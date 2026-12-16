@@ -54,8 +54,16 @@ Parameters:
     ConstraintDescription: Leave empty, or enter a valid email address.
     Description: Optional second team email that also receives the alarm emails. Leave empty for none.
 
+  TertiaryAlertEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([^@\s]+@[^@\s]+\.[^@\s]+)?$'
+    ConstraintDescription: Leave empty, or enter a valid email address.
+    Description: Optional third team email that also receives the alarm emails. Leave empty for none.
+
 Conditions:
   WithSecondaryEmail: !Not [!Equals [!Ref SecondaryAlertEmail, '']]
+  WithTertiaryEmail: !Not [!Equals [!Ref TertiaryAlertEmail, '']]
 
 Resources:
   AlertTopic:
@@ -78,6 +86,14 @@ Resources:
       TopicArn: !Ref AlertTopic
       Protocol: email
       Endpoint: !Ref SecondaryAlertEmail
+
+  TertiaryAlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: WithTertiaryEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref TertiaryAlertEmail
 
   # AWS's own alarm email can't be laid out, so each alarm calls this function, which writes a plain letter and sends it
   # through the same topic. If the function fails, AlertEmailFailedAlarm sends AWS's own email instead.
