@@ -135,7 +135,8 @@
         "cloudfront:DescribeFunction",
         "cloudfront:GetFunction",
         "cloudfront:UpdateFunction",
-        "cloudfront:PublishFunction"
+        "cloudfront:PublishFunction",
+        "cloudfront:ListTagsForResource"
       ],
       "Resource": "arn:aws:cloudfront::ACCOUNT_ID:function/civic-zero-spa"
     },

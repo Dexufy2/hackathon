@@ -21,6 +21,8 @@ import { recordSpend, spentSoFar } from './spendLedger.js';
 
 // Bedrock JSON calls: one tool call per request (forced, unless the model refuses that), checked with Zod, priced, and returned as an AiCall.
 // Every send first checks the app-wide AI budget, and every billed attempt is added to its running total.
+// When a tier's model is down (throttled, refused or timed out) the request goes to the tier's backup model from
+// config.backups, and the tier keeps using the backup for config.backupCooldownMs before trying its main model again.
 
 export type ModelTier = 'reasoning' | 'reading' | 'fast' | 'sim';
 export type ConverseSend = (input: ConverseCommandInput, options?: { abortSignal?: AbortSignal }) => Promise<ConverseCommandOutput>;
@@ -50,7 +52,9 @@ export interface JsonRequest<T> {
   onSpend?: (call: AiCall) => void;
 }
 
-interface Attempt { response: ConverseCommandOutput; latencyMs: number }
+// The model a request goes to and its list price; backup is true for a tier's backup model.
+interface Route { modelId: string; price: { in: number; out: number }; backup: boolean }
+interface Attempt { response: ConverseCommandOutput; latencyMs: number; route: Route }
 // One round trip: the reply when one came back, what it means, and the issue to retry with when it was malformed.
 interface Ask<T> { attempt?: Attempt; verdict: Result<T>; retryIssue?: string }
 // Zod's JSON Schema type is wider than the SDK's document type, though every value it holds is plain JSON.
@@ -69,6 +73,9 @@ const RETRYABLE_ERROR_NAMES = new Set(['ThrottlingException', 'ServiceUnavailabl
 
 let client: BedrockRuntimeClient | undefined;
 let send: ConverseSend = sendToBedrock;
+// When each tier's main model last failed with an outage, as the time its backup stops being used first.
+const mainDownUntil = new Map<ModelTier, number>();
+const OUTAGE_KINDS: ReadonlySet<string> = new Set(['throttled', 'model_denied', 'timeout']);
 // Process-wide limit: at most aiConcurrency requests are on the wire, whichever job sent them.
 let inFlight = 0;
 const waitingForSlot: (() => void)[] = [];
@@ -109,11 +116,34 @@ async function sendToBedrock(input: ConverseCommandInput, options?: { abortSigna
 /** Swaps the network call for a fake in tests; call it with nothing to restore the real one. */
 export function setSendForTests(fn?: ConverseSend): void {
   send = fn ?? sendToBedrock;
+  mainDownUntil.clear();
 }
 
-/** Checks whether prompt cachePoints should be sent for the given model tier (disabled for Nova / sim). */
-function supportsPromptCaching(tier: ModelTier): boolean {
-  return tier !== 'sim' && !config.models[tier].toLowerCase().includes('nova');
+/** The tier's main model at the tier's configured price. */
+function mainRoute(tier: ModelTier): Route {
+  return { modelId: config.models[tier], price: config.pricesPerMTok[tier], backup: false };
+}
+
+/** The tier's backup model, or undefined when the tier has none. */
+function backupRoute(tier: ModelTier): Route | undefined {
+  const backup = config.backups[tier];
+  return backup ? { ...backup, backup: true } : undefined;
+}
+
+/** Picks where a new request goes: the backup while the main model is cooling down after an outage, else the main model. */
+function routeFor(tier: ModelTier): Route {
+  const backup = backupRoute(tier);
+  return backup && (mainDownUntil.get(tier) ?? 0) > Date.now() ? backup : mainRoute(tier);
+}
+
+/** The output limit for one request: the caller's, raised for thinking models whose reasoning shares it. */
+function maxTokensFor<T>(req: JsonRequest<T>, route: Route): number {
+  return Math.max(req.maxTokens, config.minOutputTokens[route.modelId] ?? 0);
+}
+
+/** Checks whether prompt cachePoints should be sent: not for the sim tier, Nova models or models that reject them. */
+function supportsPromptCaching(tier: ModelTier, modelId: string): boolean {
+  return tier !== 'sim' && !modelId.toLowerCase().includes('nova') && !config.noPromptCacheModels.includes(modelId);
 }
 
 /** Forces the one tool, except for models that refuse a forced call; those choose, and the prompt says to call it. */
@@ -122,11 +152,7 @@ export function toolChoiceFor(modelId: string, toolName: string): ToolChoice {
 }
 
 /** Builds the Converse input: optional document/cachedContext, prompt, maxTokens, and the answer tool. */
-function buildInput<T>(
-  req: JsonRequest<T>,
-  prompt: string,
-  useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier),
-): ConverseCommandInput {
+function buildInput<T>(req: JsonRequest<T>, route: Route, prompt: string, useCache: boolean): ConverseCommandInput {
   const inputSchema = z.toJSONSchema(req.schema, { target: 'draft-07' }) as ToolJsonSchema;
 
   const system: SystemContentBlock[] = [{ text: req.system }];
@@ -154,13 +180,13 @@ function buildInput<T>(
   content.push({ text: prompt });
 
   return {
-    modelId: config.models[req.tier],
+    modelId: route.modelId,
     system,
     messages: [{ role: 'user', content }],
-    inferenceConfig: { maxTokens: req.maxTokens },
+    inferenceConfig: { maxTokens: maxTokensFor(req, route) },
     toolConfig: {
       tools,
-      toolChoice: toolChoiceFor(config.models[req.tier], req.toolName),
+      toolChoice: toolChoiceFor(route.modelId, req.toolName),
     },
   };
 }
@@ -234,9 +260,9 @@ async function checkBudget(): Promise<Result<true>> {
 }
 
 /** Computes USD cost for one Bedrock TokenUsage block, including cache read/write rates. */
-function usageCost(tier: ModelTier, usage: ConverseCommandOutput['usage']): number {
-  return estimateCost(
-    tier,
+function usageCost(route: Route, usage: ConverseCommandOutput['usage']): number {
+  return priceTokens(
+    route.price,
     usage?.inputTokens ?? 0,
     usage?.outputTokens ?? 0,
     usage?.cacheReadInputTokens ?? 0,
@@ -245,9 +271,9 @@ function usageCost(tier: ModelTier, usage: ConverseCommandOutput['usage']): numb
 }
 
 /** Adds one billed attempt's estimated cost to the app's running total, logging one line when it wasn't saved. */
-async function recordAttemptCost(tier: ModelTier, response: ConverseCommandOutput): Promise<void> {
+async function recordAttemptCost(route: Route, response: ConverseCommandOutput): Promise<void> {
   if (!response.usage) return;
-  const usd = usageCost(tier, response.usage);
+  const usd = usageCost(route, response.usage);
   const recorded = await recordSpend(usd);
   if (recorded.ok) return;
   // A failed write's raw error was already logged by writeFileAtomic; this says what it means for the budget.
@@ -324,17 +350,19 @@ async function invokeWithinDeadline(
 }
 
 /** Sends one request and times it; falls back once without cachePoints on cache ValidationException, and retries
- * up to 3 times after 1, 2 and 4 s on throttling or service-unavailable errors without exceeding deadline. */
-async function sendOnce<T>(req: JsonRequest<T>, prompt: string, deadline: number): Promise<Result<Attempt>> {
+ * up to 3 times after 1, 2 and 4 s on throttling or service-unavailable errors without exceeding deadline. A main
+ * model that has a backup is not retried: the backup is its retry, so the request switches without waiting. */
+async function sendOnce<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Result<Attempt>> {
   const started = Date.now();
   const jobSignal = identity.getStore()?.signal;
-  let useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier);
+  let useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier, route.modelId);
+  const retryDelays: readonly number[] = !route.backup && backupRoute(req.tier) ? [] : RETRY_DELAYS_MS;
 
   for (let retry = 0; ; retry += 1) {
     if (jobSignal?.aborted) return fail('Job cancelled', 'cancelled');
     try {
-      const response = await invokeWithinDeadline(buildInput(req, prompt, useCache), deadline, jobSignal);
-      return ok({ response, latencyMs: Date.now() - started });
+      const response = await invokeWithinDeadline(buildInput(req, route, prompt, useCache), deadline, jobSignal);
+      return ok({ response, latencyMs: Date.now() - started, route });
     } catch (cause) {
       if (jobSignal?.aborted) return fail('Job cancelled', 'cancelled');
       if (useCache && isCacheValidationError(cause)) {
@@ -342,7 +370,7 @@ async function sendOnce<T>(req: JsonRequest<T>, prompt: string, deadline: number
         retry -= 1;
         continue;
       }
-      const delayMs = RETRY_DELAYS_MS[retry];
+      const delayMs = retryDelays[retry];
       if (!isRetryableError(cause) || delayMs === undefined || deadline - Date.now() <= delayMs) {
         return failFromError(cause);
       }
@@ -353,19 +381,19 @@ async function sendOnce<T>(req: JsonRequest<T>, prompt: string, deadline: number
 }
 
 /** Within a slot: checks the budget, sends one request, and records what the reply cost, so the next caller sees it. */
-async function sendTimed<T>(req: JsonRequest<T>, prompt: string, deadline: number): Promise<Result<Attempt>> {
+async function sendTimed<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Result<Attempt>> {
   if (!(await takeSlot(deadline))) return failFromError(timeoutError(config.aiTimeoutMs));
   try {
     if (config.storage === 'aws') {
       if (identity.getStore()?.signal?.aborted) return fail('Job cancelled', 'cancelled');
       const reservedInput = estimateReservedInputTokens(req, prompt);
-      const reserved = await reserveSpend(Math.ceil(1e6 * estimateCost(req.tier, reservedInput, req.maxTokens)));
+      const reserved = await reserveSpend(Math.ceil(1e6 * priceTokens(route.price, reservedInput, maxTokensFor(req, route))));
       if (!reserved.ok) return reserved;
       let actualMicros = 0;
       try {
-        const sent = await sendOnce(req, prompt, deadline);
+        const sent = await sendOnce(req, route, prompt, deadline);
         if (sent.ok && sent.data.response.usage) {
-          actualMicros = Math.ceil(1e6 * usageCost(req.tier, sent.data.response.usage));
+          actualMicros = Math.ceil(1e6 * usageCost(route, sent.data.response.usage));
         }
         return sent;
       } finally {
@@ -378,8 +406,8 @@ async function sendTimed<T>(req: JsonRequest<T>, prompt: string, deadline: numbe
     }
     const allowed = await checkBudget();
     if (!allowed.ok) return allowed;
-    const sent = await sendOnce(req, prompt, deadline);
-    if (sent.ok) await recordAttemptCost(req.tier, sent.data.response);
+    const sent = await sendOnce(req, route, prompt, deadline);
+    if (sent.ok) await recordAttemptCost(route, sent.data.response);
     return sent;
   } catch (cause) {
     return failFromError(cause);
@@ -407,8 +435,8 @@ function judgeReply<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): O
 }
 
 /** Sends one request and judges its reply; a cut-off answer fails at once with kind max_tokens instead of retrying. */
-async function askOnce<T>(req: JsonRequest<T>, prompt: string, deadline: number): Promise<Ask<T>> {
-  const sent = await sendTimed(req, prompt, deadline);
+async function askOnce<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Ask<T>> {
+  const sent = await sendTimed(req, route, prompt, deadline);
   if (!sent.ok) return { verdict: sent };
   const attempt = sent.data;
   if (attempt.response.stopReason === 'max_tokens') return { attempt, verdict: fail(CUT_OFF, 'max_tokens') };
@@ -428,7 +456,17 @@ export function estimateCost(
   cacheReadInputTokens = 0,
   cacheWriteInputTokens = 0,
 ): number {
-  const price = config.pricesPerMTok[tier];
+  return priceTokens(config.pricesPerMTok[tier], inputTokens, outputTokens, cacheReadInputTokens, cacheWriteInputTokens);
+}
+
+/** Prices token counts at one model's list price, including prompt cache rates. */
+function priceTokens(
+  price: { in: number; out: number },
+  inputTokens: number,
+  outputTokens: number,
+  cacheReadInputTokens = 0,
+  cacheWriteInputTokens = 0,
+): number {
   return (
     (inputTokens / 1e6) * price.in +
     (cacheReadInputTokens / 1e6) * price.in * CACHE_READ_RATE +
@@ -443,16 +481,18 @@ function recordCall<T>(req: JsonRequest<T>, attempts: Attempt[], output: unknown
   const cacheRead = attempts.reduce((sum, a) => sum + (a.response.usage?.cacheReadInputTokens ?? 0), 0);
   const cacheWrite = attempts.reduce((sum, a) => sum + (a.response.usage?.cacheWriteInputTokens ?? 0), 0);
   const outputTokens = attempts.reduce((sum, a) => sum + (a.response.usage?.outputTokens ?? 0), 0);
+  const answeredBy = attempts.at(-1)?.route ?? mainRoute(req.tier);
   return {
     id: `ai-${randomUUID().slice(0, 8)}`,
     purpose: req.purpose,
-    modelId: config.models[req.tier],
+    modelId: answeredBy.modelId,
     inputTokens: regularInput + cacheRead + cacheWrite,
     outputTokens,
     latencyMs: attempts.reduce((sum, a) => sum + a.latencyMs, 0),
-    costUsd: estimateCost(req.tier, regularInput, outputTokens, cacheRead, cacheWrite),
+    costUsd: attempts.reduce((sum, a) => sum + usageCost(a.route, a.response.usage), 0),
     output,
     at: new Date().toISOString(),
+    ...(answeredBy.backup ? { backup: true } : {}),
   };
 }
 
@@ -472,11 +512,23 @@ function settle<T>(req: JsonRequest<T>, earlier: Ask<T>[], last: Ask<T>): Result
   return last.verdict;
 }
 
+/** Asks once on the route; when the main model is down, marks it down and asks the tier's backup instead. */
+async function askWithBackup<T>(req: JsonRequest<T>, route: Route, prompt: string, deadline: number): Promise<Ask<T>> {
+  const ask = await askOnce(req, route, prompt, deadline);
+  const backup = backupRoute(req.tier);
+  if (ask.verdict.ok || route.backup || !backup || !OUTAGE_KINDS.has(ask.verdict.kind ?? '')) return ask;
+  mainDownUntil.set(req.tier, Date.now() + config.backupCooldownMs);
+  console.warn(`[civic-zero] ${route.modelId} is unavailable (${ask.verdict.kind}); the ${req.purpose} request goes to the backup model ${backup.modelId}.`);
+  return askOnce(req, backup, prompt, deadline);
+}
+
 /** Asks a model for JSON through a forced tool call; retries once with the validation error when the answer is malformed. */
 export async function callForJson<T>(req: JsonRequest<T>): Promise<Result<{ data: T; call: AiCall }>> {
+  // One time limit covers the whole request, the backup included, so a switch never outlasts the Lambda.
   const deadline = Date.now() + config.aiTimeoutMs;
-  const first = await askOnce(req, req.prompt, deadline);
+  const first = await askWithBackup(req, routeFor(req.tier), req.prompt, deadline);
   if (first.verdict.ok || first.retryIssue === undefined) return settle(req, [], first);
-  const second = await askOnce(req, addRetryNote(req.prompt, first.retryIssue), deadline);
+  // The retry stays on the model that gave the malformed answer.
+  const second = await askWithBackup(req, first.attempt?.route ?? routeFor(req.tier), addRetryNote(req.prompt, first.retryIssue), deadline);
   return settle(req, [first], second);
 }

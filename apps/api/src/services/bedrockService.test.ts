@@ -167,14 +167,20 @@ describe('callForJson', () => {
 
   it('returns throttled when Bedrock still throttles after all retries', async () => {
     vi.useFakeTimers();
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const send = vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' }));
       setSendForTests(send);
       const pending = callForJson(request);
       await vi.runAllTimersAsync();
       expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
-      expect(send).toHaveBeenCalledTimes(4);
+      // One try on the main model, which switches at once, then the backup with its 3 retries.
+      expect(send).toHaveBeenCalledTimes(5);
+      expect(send.mock.calls.map((c) => (c[0] as ConverseCommandInput).modelId)).toEqual([
+        config.models.fast, ...Array(4).fill(config.backups.fast?.modelId),
+      ]);
     } finally {
+      warned.mockRestore();
       vi.useRealTimers();
     }
   });
@@ -447,7 +453,7 @@ describe('prompt caching, document blocks, and cache pricing', () => {
       vi.useFakeTimers();
       try {
         awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
-        const pending = identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
+        const pending = identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson({ ...request, tier: 'sim' }));
         await vi.runAllTimersAsync();
         const throttled = await pending;
         expect(throttled).toMatchObject({ ok: false, kind: 'throttled' });
@@ -605,14 +611,14 @@ describe('prompt caching, document blocks, and cache pricing', () => {
           expect(visionRes.ok).toBe(true);
         }
 
-        // 3. One throttled chunk failure exhausting retries (must refund 100%)
+        // 3. One throttled chunk failure exhausting retries (must refund 100%), on the sim tier, which has no backup model
         vi.useFakeTimers();
         let throttledRes;
         try {
           const pending = awsBedrock.callForJson({
             ...request,
             purpose: 'policy reading',
-            tier: 'fast',
+            tier: 'sim',
             maxTokens: 4500,
             cacheSystem: true,
             cachedContext,
@@ -818,7 +824,8 @@ describe('the process-wide Bedrock call limit', () => {
     const failed = Object.assign(new Error('denied'), { name: 'AccessDeniedException' });
     const held = heldSend(async (n) => { if (n < config.aiConcurrency) throw failed; return reply({ greeting: 'Hello' }); });
     setSendForTests(held.send);
-    const calls = Array.from({ length: config.aiConcurrency + 2 }, () => callForJson(request));
+    // The sim tier has no backup model, so a throttled call fails instead of switching.
+    const calls = Array.from({ length: config.aiConcurrency + 2 }, () => callForJson({ ...request, tier: 'sim' }));
     await held.drain(config.aiConcurrency + 2);
     const results = await Promise.all(calls);
     expect(results.filter((r) => !r.ok)).toHaveLength(config.aiConcurrency);
@@ -827,7 +834,92 @@ describe('the process-wide Bedrock call limit', () => {
   });
 });
 
+describe('callForJson backup model', () => {
+  const throttled = () => Object.assign(new Error('slow down'), { name: 'ThrottlingException' });
+  const backupOf = (tier: 'reading' | 'fast') => config.backups[tier]!;
+  let logged: ReturnType<typeof vi.spyOn>;
+  let warned: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => { setSendForTests(); vi.useRealTimers(); logged.mockRestore(); warned.mockRestore(); });
+
+  it('sends the request to the tier backup when the main model is throttled, and prices it at the backup price', async () => {
+    const send = vi.fn().mockRejectedValueOnce(throttled()).mockResolvedValueOnce(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    const r = await callForJson(request);
+    if (!r.ok) throw new Error(r.error);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect((send.mock.calls[0]?.[0] as ConverseCommandInput).modelId).toBe(config.models.fast);
+    expect((send.mock.calls[1]?.[0] as ConverseCommandInput).modelId).toBe(backupOf('fast').modelId);
+    const price = backupOf('fast').price;
+    expect(r.data.call).toMatchObject({ modelId: backupOf('fast').modelId, backup: true });
+    expect(r.data.call.costUsd).toBeCloseTo((1000 / 1e6) * price.in + (200 / 1e6) * price.out, 10);
+  });
+
+  it('also switches when the main model is refused or times out', async () => {
+    for (const name of ['AccessDeniedException', 'ModelTimeoutException']) {
+      const send = vi.fn().mockRejectedValueOnce(Object.assign(new Error('no'), { name })).mockResolvedValueOnce(reply({ greeting: 'Hi' }));
+      setSendForTests(send);
+      expect(await callForJson(request)).toMatchObject({ ok: true, data: { call: { backup: true } } });
+      expect(send).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('sends a thinking backup no cache points and a raised output limit', async () => {
+    const send = vi.fn().mockRejectedValueOnce(throttled()).mockResolvedValueOnce(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    await callForJson({ ...request, tier: 'reading', cacheSystem: true, cachedContext: 'Definitions.' });
+    const main = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    const backup = send.mock.calls[1]?.[0] as ConverseCommandInput;
+    expect(JSON.stringify(main)).toContain('cachePoint');
+    expect(backup.modelId).toBe(backupOf('reading').modelId);
+    expect(JSON.stringify(backup)).not.toContain('cachePoint');
+    expect(backup.inferenceConfig?.maxTokens).toBe(config.minOutputTokens[backupOf('reading').modelId]);
+  });
+
+  it('keeps using the backup during the cooldown, then tries the main model again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const send = vi.fn().mockRejectedValueOnce(throttled()).mockResolvedValue(reply({ greeting: 'Hello' }));
+    setSendForTests(send);
+    await callForJson(request);
+    await callForJson(request);
+    expect((send.mock.calls[2]?.[0] as ConverseCommandInput).modelId).toBe(backupOf('fast').modelId);
+    vi.setSystemTime(Date.now() + config.backupCooldownMs + 1);
+    await callForJson(request);
+    expect((send.mock.calls[3]?.[0] as ConverseCommandInput).modelId).toBe(config.models.fast);
+  });
+
+  it('does not switch for a malformed or cut-off answer', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ greeting: 42 }));
+    setSendForTests(send);
+    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(send.mock.calls.map((c) => (c[0] as ConverseCommandInput).modelId)).toEqual([config.models.fast, config.models.fast]);
+    send.mockReset().mockResolvedValue(reply({ greeting: 'Hel' }, 'max_tokens'));
+    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'max_tokens' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no backup for the simulation tier, and fails when the backup is down too', async () => {
+    vi.useFakeTimers();
+    const send = vi.fn().mockRejectedValue(throttled());
+    setSendForTests(send);
+    const sim = callForJson({ ...request, tier: 'sim' });
+    await vi.runAllTimersAsync();
+    expect(await sim).toMatchObject({ ok: false, kind: 'throttled' });
+    expect(send.mock.calls.every((c) => (c[0] as ConverseCommandInput).modelId === config.models.sim)).toBe(true);
+    send.mockClear();
+    const fast = callForJson(request);
+    await vi.runAllTimersAsync();
+    expect(await fast).toMatchObject({ ok: false, kind: 'throttled' });
+    expect((send.mock.calls.at(-1)?.[0] as ConverseCommandInput).modelId).toBe(config.backups.fast?.modelId);
+  });
+});
+
 describe('retry backoff and total time limit', () => {
+  // The sim tier has no backup model, so its requests retry; a tier with a backup switches instead (tested below).
+  const noBackup = { ...request, tier: 'sim' as const };
   let logged: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -851,7 +943,7 @@ describe('retry backoff and total time limit', () => {
     setSendForTests(send);
 
     const start = Date.now();
-    const pending = callForJson(request);
+    const pending = callForJson(noBackup);
     await vi.runAllTimersAsync();
     const res = await pending;
 
@@ -870,7 +962,7 @@ describe('retry backoff and total time limit', () => {
     setSendForTests(send);
 
     const start = Date.now();
-    const pending = callForJson(request);
+    const pending = callForJson(noBackup);
     await vi.runAllTimersAsync();
     const res = await pending;
 
@@ -882,13 +974,13 @@ describe('retry backoff and total time limit', () => {
   it('never retries timeouts or non-transient errors', async () => {
     const sendTimeout = vi.fn().mockRejectedValue(Object.assign(new Error('slow model'), { name: 'ModelTimeoutException' }));
     setSendForTests(sendTimeout);
-    const timeoutRes = await callForJson(request);
+    const timeoutRes = await callForJson(noBackup);
     expect(timeoutRes).toMatchObject({ ok: false, kind: 'timeout' });
     expect(sendTimeout).toHaveBeenCalledTimes(1);
 
     const sendQuota = vi.fn().mockRejectedValue(Object.assign(new Error('quota'), { name: 'ServiceQuotaExceededException' }));
     setSendForTests(sendQuota);
-    const quotaRes = await callForJson(request);
+    const quotaRes = await callForJson(noBackup);
     expect(quotaRes).toMatchObject({ ok: false, kind: 'throttled' });
     expect(sendQuota).toHaveBeenCalledTimes(1);
   });
@@ -909,7 +1001,7 @@ describe('retry backoff and total time limit', () => {
       apiBedrock.setSendForTests(hangingSend);
 
       const t0 = Date.now();
-      const pendingHang = apiBedrock.callForJson(request);
+      const pendingHang = apiBedrock.callForJson(noBackup);
       await vi.advanceTimersByTimeAsync(25_000);
       const hangRes = await pendingHang;
 
@@ -932,7 +1024,7 @@ describe('retry backoff and total time limit', () => {
       apiBedrock.setSendForTests(slowThrottleSend);
 
       const t1 = Date.now();
-      const pendingSlow = apiBedrock.callForJson(request);
+      const pendingSlow = apiBedrock.callForJson(noBackup);
       await vi.runAllTimersAsync();
       const slowRes = await pendingSlow;
 
@@ -975,16 +1067,47 @@ describe('retry backoff and total time limit', () => {
         .mockResolvedValueOnce(reply({ greeting: 'Recovered AWS' }));
       awsBedrock.setSendForTests(send);
 
-      const pending = identity.run({ owner: 'alice', operation: 'job-retry' }, () => awsBedrock.callForJson(request));
+      const pending = identity.run({ owner: 'alice', operation: 'job-retry' }, () => awsBedrock.callForJson(noBackup));
       await vi.runAllTimersAsync();
       const res = await pending;
 
       expect(res).toMatchObject({ ok: true, data: { data: { greeting: 'Recovered AWS' } } });
       expect(send).toHaveBeenCalledTimes(3);
       expect(reserveSpend).toHaveBeenCalledTimes(1);
-      expect(settlements).toEqual([Math.ceil(1e6 * ONE_ATTEMPT_USD)]);
+      expect(settlements).toEqual([Math.ceil(1e6 * awsBedrock.estimateCost('sim', 1000, 200))]);
     } finally {
       vi.doUnmock('./cloudSpend.js');
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
+  });
+
+  it('switches a throttled main model to its backup at once, and never lets the backup outlast the time limit', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AI_TIMEOUT_MS', '25000');
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const apiBedrock = await import('./bedrockService.js');
+      const { config: apiConfig } = await import('../config/env.js');
+      const throttledThenOk = vi.fn()
+        .mockRejectedValueOnce(Object.assign(new Error('busy'), { name: 'ThrottlingException' }))
+        .mockResolvedValueOnce(reply({ greeting: 'From backup' }));
+      apiBedrock.setSendForTests(throttledThenOk);
+      const t0 = Date.now();
+      const switched = await apiBedrock.callForJson(request);
+      expect(switched).toMatchObject({ ok: true, data: { call: { backup: true } } });
+      expect(Date.now() - t0).toBe(0);
+      expect((throttledThenOk.mock.calls[1]?.[0] as ConverseCommandInput).modelId).toBe(apiConfig.backups.fast?.modelId);
+
+      apiBedrock.setSendForTests(vi.fn(() => new Promise<ConverseCommandOutput>(() => {})));
+      const t1 = Date.now();
+      const pending = apiBedrock.callForJson(request);
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(await pending).toMatchObject({ ok: false, kind: 'timeout' });
+      expect(Date.now() - t1).toBe(25_000);
+    } finally {
+      warned.mockRestore();
       vi.unstubAllEnvs();
       vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
       vi.resetModules();

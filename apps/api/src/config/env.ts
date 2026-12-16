@@ -84,6 +84,20 @@ export const config = {
   // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out, Nova 2 Lite $0.30 in / $2.50 out.
   // reading is priced at Sonnet 4.6 rates; Sonnet 5.5 lists lower ($2 in / $10 out), so the price stays safe when reading moves back to it.
   pricesPerMTok: { reasoning: { in: 3, out: 15 }, reading: { in: 3, out: 15 }, fast: { in: 1, out: 5 }, sim: { in: 0.30, out: 2.50 } },
+  // Backup models, from another provider: a request whose tier model is down (throttled, refused or timed out) is sent
+  // here instead, and the tier keeps using the backup for backupCooldownMs. sim has none: when the simulation's AI fails,
+  // the simulator already keeps the code's own result for those citizens. Prices are the AWS list prices for ap-southeast-5.
+  // Chosen by a blind comparison on the 3 sample policies (Dec 2026): Kimi K3 read more accurately than Sonnet 4.6.
+  backups: {
+    reasoning: { modelId: 'global.moonshotai.kimi-k3', price: { in: 3, out: 15 } },
+    reading: { modelId: 'global.moonshotai.kimi-k3', price: { in: 3, out: 15 } },
+    fast: { modelId: 'global.amazon.nova-2-lite-v1:0', price: { in: 0.41, out: 3.39 } },
+  } as Partial<Record<'reasoning' | 'reading' | 'fast' | 'sim', { modelId: string; price: { in: number; out: number } }>>,
+  backupCooldownMs: 60_000,
+  // Models that reject Bedrock prompt cachePoints.
+  noPromptCacheModels: ['global.moonshotai.kimi-k3'] as readonly string[],
+  // Thinking models whose hidden reasoning shares the output limit: each request to them gets at least this many tokens.
+  minOutputTokens: { 'global.moonshotai.kimi-k3': 16_000 } as Readonly<Record<string, number>>,
   // Models that refuse a forced tool call: requests to them let the model choose, and every prompt says to answer only by calling the tool.
   autoToolChoiceModels: ['global.anthropic.claude-sonnet-5-5'] as readonly string[],
   // CIVIC_DATA_DIR lets tests point the project store at a temp folder.

@@ -84,6 +84,11 @@ describe('mergeJudgements', () => {
     expect(issues[1]?.aiNote).toBe("Can't tell. Clause 10 is silent on helpers. Clauses relied on: 10.");
   });
 
+  it('says in the note when the backup AI model wrote the judgement', () => {
+    const issues = mergeJudgements({ register: [], judged: [{ ...judged(a1), backup: true }], unclear: cases, version: 2 });
+    expect(issues[0]?.aiNote).toBe("Can't tell. Clause 10 is silent on helpers. Clauses relied on: 10. Written by the backup AI model while the main one was unavailable, so check it with extra care.");
+  });
+
   it("keeps a judged key's id, status, history and first version, and refreshes its witnesses and note", () => {
     const earlier: Issue = {
       ...confirmed, id: 'CZ-007', key: a1.key, type: 'judgement', witnessIds: ['OLD'], firstSeenVersion: 1,
