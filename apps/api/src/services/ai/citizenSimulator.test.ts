@@ -544,6 +544,13 @@ describe('mergeSimulation on a journey that assumed who is covered', () => {
     expect(journey.steps.at(-1)).toMatchObject({ ruleId: 'sim:procedural:10', result: 'fail', detail: 'Has no internet to acknowledge online.' });
   });
 
+  it('keeps an assumed journey Unclear when the barrier is on the clause whose coverage it assumed', () => {
+    const base = caseOf('H1');
+    const onCoverage = { ...answer('H1', 'procedural_barrier'), clauseId: '4', reasoning: 'Has no personal diesel vehicle.' };
+    const { journey } = mergeSimulation(base, onCoverage, known);
+    expect(journey).toEqual({ ...base.journey, simulation: expect.objectContaining({ flag: 'procedural_barrier', clauseIds: ['4'] }) });
+  });
+
   it('only notes an unclear clause, leaving the journey Unclear for the data limit', () => {
     const base = caseOf('H1');
     const { journey } = mergeSimulation(base, answer('H1', 'unclear_clause'), known);
