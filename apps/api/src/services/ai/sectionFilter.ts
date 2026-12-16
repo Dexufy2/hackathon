@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { estimateClauseTokens, type AiCall, type Clause, type Result } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
+import { SECTION_FILTER_SYSTEM } from './prompts.js';
 
 // Deterministic + single-Haiku section relevance pre-filter: skips non-rule boilerplate sections
 // (forewords, vision/mission, org charts, governance committees, blank forms) on long policies
@@ -49,31 +50,6 @@ const EMPTY_PLACEHOLDER_BODY = /^(?:tiada|n\/a|na|tbd|none|nil|[-–—.\s]*)$/i
 const FilterSchema = z.object({
   skipSectionIds: z.array(z.string()),
 });
-
-const FILTER_SYSTEM = `You triage sections of a Malaysian government household cash-aid policy (written in Bahasa Melayu or English) BEFORE detailed rule extraction.
-Your job is to identify ONLY clearly non-rule administrative or boilerplate sections that are safe to skip.
-
-Sections that ARE boilerplate and safe to skip (when they contain no eligibility or claim rules):
-- Foreword / Preface (Kata Aluan, Prakata)
-- Background / History (Latar Belakang)
-- Objectives / General Purpose (Objektif, Tujuan)
-- Vision / Mission (Visi, Misi)
-- Organisational Chart (Carta Organisasi)
-- Governance Committees / Secretariat (Tadbir Urus, Jawatankuasa)
-- Acknowledgements (Penghargaan)
-- Closing Remarks (Penutup)
-- Blank Application Forms or Templates (Borang Permohonan) that contain only empty fill-in fields and no eligibility criteria
-
-Sections you MUST CONSERVATIVELY KEEP (never list in skipSectionIds):
-- Definitions / Interpretation (Takrif, Tafsiran, Definitions)
-- Eligibility criteria, income/age/household/residency conditions (Syarat Kelayakan, Pendapatan)
-- Benefit / rate tables and schedules (Jadual, Kadar Bantuan)
-- Exclusions / Disqualifications (Pengecualian, Tidak Layak)
-- Appeals (Rayuan)
-- Deadlines, claim windows, or payment/acknowledgement steps, channels, and proxy rules (Tarikh Tutup, Tuntutan)
-- ANY section where you are unsure — when in doubt, KEEP it.
-
-Answer only by calling the tool with skipSectionIds containing ONLY clearly boilerplate section IDs (or an empty array if none should be skipped).`;
 
 /** Collapses whitespace and truncates text cleanly to a maximum character length. */
 function compactText(raw: string, maxChars: number): string {
@@ -221,7 +197,7 @@ export async function filterRelevantClauses(
     asked = await callForJson({
       purpose: 'section relevance filter',
       tier: 'fast',
-      system: FILTER_SYSTEM,
+      system: SECTION_FILTER_SYSTEM,
       prompt: formatSectionIndex(title, sections),
       schema: FilterSchema,
       toolName: 'select_sections_to_skip',

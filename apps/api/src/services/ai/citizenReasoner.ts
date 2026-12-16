@@ -5,6 +5,7 @@ import {
 } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
 import { describeForJudge } from './judgeDescription.js';
+import { CITIZEN_REASONER_SYSTEM } from './prompts.js';
 
 // The AI Citizen Reasoner: gives its view on one case the rules couldn't decide because the policy leaves a
 // rule unclear. The outcome stays 'unknown'; the view only raises a "Needs your judgement" issue. The citizen
@@ -19,14 +20,6 @@ const JudgementSchema = z.object({
   reasoning: z.string().min(1),
   clauseIds: z.array(z.string()),
 });
-
-const SYSTEM = `You help a programme officer with one case that a rules engine could not decide, because the policy leaves a rule unclear.
-
-Hard rules:
-1. You never decide the outcome. Give your view only: likely_route when the policy most likely leaves this person a way to get the aid, likely_blocked when it most likely does not, cannot_tell when the text gives no basis either way.
-2. Rely only on the policy clauses given. reasoning is two or three plain-English sentences that say which words you relied on and what stays unclear.
-3. clauseIds lists the clause numbers you relied on. Never invent a clause number.
-4. Answer only by calling the tool.`;
 
 /** Describes one journey step by its label, clause and result. Only an unknown step keeps its sentence:
  * that sentence is a fixed template, while other steps can quote the citizen's own figures. */
@@ -54,7 +47,7 @@ function buildPrompt(input: JudgeInput): string {
 /** Asks the fast model for its view on one policy_unclear journey; clause numbers the policy doesn't have are dropped. */
 export async function judgeUnknown(input: JudgeInput, onSpend?: SpendLog): Promise<Result<{ data: Judgement; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'citizen judgement', tier: 'fast', system: SYSTEM, prompt: buildPrompt(input),
+    purpose: 'citizen judgement', tier: 'fast', system: CITIZEN_REASONER_SYSTEM, prompt: buildPrompt(input),
     schema: JudgementSchema, toolName: 'record_judgement', maxTokens: 800, onSpend,
   });
   if (!asked.ok) return asked;

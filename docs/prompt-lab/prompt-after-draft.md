@@ -1,6 +1,6 @@
 # CRAFT rewrite (draft, not in the app yet)
 
-Fill in the BEFORE answers first (`prompt-tests.md`), then review this draft as a team. Nothing here is live until it's pasted into `SYSTEM` in `apps/api/src/services/ai/issueExplainer.ts` and deployed.
+Fill in the BEFORE answers first (`prompt-tests.md`), then review this draft as a team. Nothing here is live until it's pasted into `ISSUE_EXPLAINER_SYSTEM` in `apps/api/src/services/ai/prompts.ts` and deployed.
 
 ## How the current prompt scores on CRAFT
 
@@ -59,6 +59,6 @@ Trust:
 ## Before you paste it in
 
 1. Read every line. If one looks wrong, ask "what does this line protect against?" (the table above), then change it.
-2. Paste the agreed text into `SYSTEM` (keep the backticks around it).
+2. Paste the agreed text into `ISSUE_EXPLAINER_SYSTEM` in `apps/api/src/services/ai/prompts.ts` (keep the backticks around it).
 3. Run `npm -w apps/api run test`. `issueExplainer.test.ts` checks that some phrases are still in the prompt, such as "only from the clause and the test citizens' journeys", "don't know", "never decide" and "retest". This draft keeps all of them, so if you reword a line and a test fails, put the phrase back.
 4. Push to `development-vercel`, then to `development`. The dev API redeploys after CI passes.

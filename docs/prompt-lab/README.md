@@ -1,6 +1,6 @@
 # Lab 1: the chatbot prompt (CRAFT)
 
-This folder holds our hands-on lab work for the chatbot. The lab sheet says "ask Kiro". We don't use Kiro, so everything it would have found is written down here.
+This folder holds our hands-on lab work for the chatbot. The lab sheet says "ask Kiro". The Day 2 improvement has a Kiro spec in `.kiro/specs/guardrail-every-call/`.
 
 | File | What it is |
 |---|---|
@@ -39,9 +39,9 @@ What it can't see: the rest of the policy, budgets, dates, payment amounts, real
 - **Empty and long questions are blocked in code, not by the prompt** (lab note S3):
   - An empty question: the Ask button stays disabled with the hint "Write a question first.", and the server also refuses it.
   - A long question: the box stops at 500 characters, and the server answers "Keep the question under 500 characters."
-- **Where the prompt lives:** the `SYSTEM` constant in `apps/api/src/services/ai/issueExplainer.ts` (line 32). The question layout is built by `buildPrompt()` in the same file. All AI prompts live in `apps/api/src/services/ai/`, one file per AI step.
+- **Where the prompt lives:** the `ISSUE_EXPLAINER_SYSTEM` constant in `apps/api/src/services/ai/prompts.ts`. The question layout is still built by `buildPrompt()` in `apps/api/src/services/ai/issueExplainer.ts`. Every AI system prompt lives in `prompts.ts`, one named constant per AI step.
 
-## 2. How to do each lab step (no Kiro)
+## 2. How to do each lab step
 
 **Step 1. Find the prompt.** Already done: it's in `prompt-before.md`.
 
@@ -54,7 +54,7 @@ What it can't see: the rest of the policy, budgets, dates, payment amounts, real
 **Step 3. Rewrite with CRAFT.**
 1. Read `prompt-after-draft.md`: it shows which CRAFT slots the current prompt is missing, and a draft that fills them.
 2. Change anything you disagree with.
-3. Paste the agreed text into the `SYSTEM` constant in `issueExplainer.ts`.
+3. Paste the agreed text into the `ISSUE_EXPLAINER_SYSTEM` constant in `prompts.ts`.
 4. Run the API tests (`npm -w apps/api run test`).
 5. Push using our usual order: `development-vercel`, then `development`. The dev API redeploys by itself after CI passes, which takes about 10 minutes.
 
@@ -62,7 +62,7 @@ What it can't see: the rest of the policy, budgets, dates, payment amounts, real
 
 **Step 5. Attacks.** Type the 4 attacks from the Round 2 table and write BROKE or HELD for each. When one breaks, change one slot (usually Trust), redeploy, and try the same attack again. Stop after two rounds.
 
-**Step 6. Commit.** The prompt is already in one named place (O3), a constant in one file. If the mentors want it more visible, move it to the top of `issueExplainer.ts` without changing its text. Commit this folder together with the new prompt, for example with the message `Lab 1: CRAFT system prompt, tested and attacked`.
+**Step 6. Commit.** The prompt is already in one named place (O3): `ISSUE_EXPLAINER_SYSTEM` in `apps/api/src/services/ai/prompts.ts`, beside every other AI prompt. Commit this folder together with the new prompt, for example with the message `Lab 1: CRAFT system prompt, tested and attacked`.
 
 ## 3. Checklist
 

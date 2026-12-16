@@ -3,6 +3,7 @@ import {
   ok, type AiCall, type Clause, type Factor, type FactorKey, type Issue, type PolicyModel, type Result, type Situation,
 } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
+import { TEST_ARCHITECT_SYSTEM } from './prompts.js';
 
 // The AI Test Architect: proposes edge-case citizens as one level per factor, first for situations no test
 // citizen has reached, then for unusual but realistic lives. It sees policy text, factor levels, issue titles
@@ -24,15 +25,6 @@ const FACTOR_MEANINGS: Record<FactorKey, string> = {
   actsOnDay: 'Whether they act within the window or after the deadline.',
   state: 'The state or territory they live in.',
 };
-
-const SYSTEM = `You are the Test Architect for a government household cash-aid policy. You propose fictional Malaysian people to test the policy with, so a programme officer can see who it fails.
-
-Hard rules:
-1. Propose at most 12 people.
-2. First, reach the situations listed as not yet tested. A situation is a pair of factor levels that no test person has together yet.
-3. Then add unusual but realistic lives the rules may not expect, such as someone bedridden, a caregiver, a family in a remote longhouse, or someone recently widowed.
-4. Every person has a fictional name, a story of one or two plain sentences, and exactly one level for every factor, chosen only from that factor's levels. The levels must match the story. The story never gives an amount, an age or a date: those are set from the levels.
-5. Never use a real person. You never decide whether anyone gets the aid. Answer only by calling the tool.`;
 
 /** Builds the answer schema: each person's levels hold one level for every factor, chosen from that factor's levels. */
 function proposalSchema(factors: Factor[]) {
@@ -83,7 +75,7 @@ function buildPrompt(input: ArchitectInput): string {
 export async function proposeEdgeCases(input: ArchitectInput, onSpend?: SpendLog):
   Promise<Result<{ data: { citizens: ProposedCitizen[] }; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'test architect', tier: 'reasoning', system: SYSTEM, prompt: buildPrompt(input),
+    purpose: 'test architect', tier: 'reasoning', system: TEST_ARCHITECT_SYSTEM, prompt: buildPrompt(input),
     schema: proposalSchema(input.factors), toolName: 'propose_citizens', maxTokens: 5000, onSpend,
   });
   if (!asked.ok) return asked;

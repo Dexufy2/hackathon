@@ -4,6 +4,7 @@ import type {
 } from '@civic/core';
 import { runLimits } from '../appSettings.js';
 import { callForJson } from '../bedrockService.js';
+import { CITIZEN_SIMULATOR_SYSTEM } from './prompts.js';
 
 // Batched Nova 2 Lite citizen simulator. Runs strictly after deterministic runJourney on public
 // OpenDOSM stratified citizens (100 citizens = 10 × 10 batches, concurrency <= 3). Enriches names
@@ -47,19 +48,6 @@ const BatchSimulationSchema = z.object({
 
 type SimulatedCitizen = z.infer<typeof SimulatedCitizenSchema>;
 interface IndexedCase { index: number; item: SimulatedCase }
-
-const SYSTEM = `You simulate realistic Malaysian citizens navigating a government policy for a programme officer.
-
-Hard rules:
-1. Never change any citizen's OpenDOSM facts, numeric figures, or hard eligibility cutoffs (income, age, poverty status, state, citizenship, internet access, or rules-engine outcome).
-2. For each citizen, provide a grounded Malaysian name matching their sex and state background, and a concise 1-2 sentence realistic lived story matching their exact OpenDOSM profile.
-3. Identify up to 4 concrete practical or procedural barriers they may face under this policy (such as informal cash income with no payslip, MyDigital ID or smartphone lockout for rural seniors, missing documents, transport distance to counters, or ambiguous clause wording).
-4. Cite ONLY exact clause IDs from the provided policy clauses. Never invent a clause ID.
-5. Set assessment to:
-   - "deterministic_ok" when the rules engine already reflects their situation with no additional practical blocker or clause ambiguity.
-   - "procedural_barrier" when a specific policy clause creates a real practical/procedural blocker for them (must provide a valid clauseId and non-empty practicalBarriers).
-   - "unclear_clause" when a specific policy clause's wording is genuinely ambiguous for their situation (must provide a valid clauseId and non-empty reasoning).
-6. Return one entry per citizen with their exact citizenId. Answer only by calling the tool.`;
 
 /** Formats a citizen's fact lookup cleanly. */
 function factValue(citizen: Citizen, key: string): string | number | boolean | undefined {
@@ -299,7 +287,7 @@ export async function simulateCitizens(input: SimulateBatchInput): Promise<Simul
       result = await callForJson({
         purpose: 'citizen simulation',
         tier: 'sim',
-        system: SYSTEM,
+        system: CITIZEN_SIMULATOR_SYSTEM,
         prompt: buildPrompt(input.model, slice.map((entry) => entry.item)),
         schema: BatchSimulationSchema,
         toolName: 'simulate_citizens',

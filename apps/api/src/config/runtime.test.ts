@@ -22,7 +22,7 @@ async function readConfig(env: Record<string, string>) {
 }
 it('defaults to loopback, local SSO and the Vite origin and honors port precedence', async () => {
   expect(await readConfig({ API_HOST: '', AWS_PROFILE: '', PORT: '', API_PORT: '', WEB_ORIGIN: '', ALLOWED_ORIGINS: '', WEB_PORT: '5174' }))
-    .toMatchObject({ host: '127.0.0.1', apiPort: 8787, awsProfile: 'civic-zero', origins: ['http://localhost:5174'] });
+    .toMatchObject({ host: '127.0.0.1', apiPort: 8787, awsProfile: 'civic-zero-sandbox-193', origins: ['http://localhost:5174'] });
   expect((await readConfig({ PORT: '4242' })).apiPort).toBe(4242);
   expect((await readConfig({ API_PORT: '4000', ALLOWED_ORIGINS: 'https://a.example, https://b.example' })).origins)
     .toEqual(['https://a.example', 'https://b.example']);
