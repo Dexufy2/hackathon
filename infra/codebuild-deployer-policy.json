@@ -110,7 +110,21 @@
         "s3:GetBucketPublicAccessBlock",
         "s3:PutBucketPublicAccessBlock",
         "s3:GetEncryptionConfiguration",
-        "s3:PutEncryptionConfiguration"
+        "s3:PutEncryptionConfiguration",
+        "s3:GetBucketVersioning",
+        "s3:PutBucketVersioning",
+        "s3:GetLifecycleConfiguration",
+        "s3:PutLifecycleConfiguration"
+      ],
+      "Resource": "arn:aws:s3:::civic-zero-web-ACCOUNT_ID-ap-southeast-5"
+    },
+    {
+      "Sid": "S3FrontendBucketReadConfig",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucket*",
+        "s3:Get*Configuration",
+        "s3:ListTagsForResource"
       ],
       "Resource": "arn:aws:s3:::civic-zero-web-ACCOUNT_ID-ap-southeast-5"
     },
@@ -150,6 +164,17 @@
       "Resource": "arn:aws:cloudfront::ACCOUNT_ID:origin-access-control/OAC_ID"
     },
     {
+      "Sid": "CloudFrontCivicResponseHeadersPolicy",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateResponseHeadersPolicy",
+        "cloudfront:GetResponseHeadersPolicy",
+        "cloudfront:UpdateResponseHeadersPolicy",
+        "cloudfront:DeleteResponseHeadersPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
       "Sid": "LambdaCivicFunctions",
       "Effect": "Allow",
       "Action": [
@@ -165,9 +190,47 @@
         "lambda:GetFunctionEventInvokeConfig",
         "lambda:TagResource",
         "lambda:UntagResource",
-        "lambda:ListTags"
+        "lambda:ListTags",
+        "lambda:GetFunctionConcurrency",
+        "lambda:PutFunctionConcurrency",
+        "lambda:DeleteFunctionConcurrency"
       ],
-      "Resource": "arn:aws:lambda:ap-southeast-5:ACCOUNT_ID:function:civic-zero-*"
+      "Resource": [
+        "arn:aws:lambda:ap-southeast-5:ACCOUNT_ID:function:civic-zero-ApiFunction-*",
+        "arn:aws:lambda:ap-southeast-5:ACCOUNT_ID:function:civic-zero-Worker-*"
+      ]
+    },
+    {
+      "Sid": "LambdaCivicLogGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:DeleteLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DeleteRetentionPolicy",
+        "logs:TagResource",
+        "logs:UntagResource",
+        "logs:TagLogGroup",
+        "logs:ListTagsForResource",
+        "logs:ListTagsLogGroup",
+        "logs:GetDataProtectionPolicy",
+        "logs:DescribeIndexPolicies"
+      ],
+      "Resource": [
+        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/lambda/civic-zero-api",
+        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/lambda/civic-zero-api:*",
+        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/lambda/civic-zero-worker",
+        "arn:aws:logs:ap-southeast-5:ACCOUNT_ID:log-group:/aws/lambda/civic-zero-worker:*"
+      ]
+    },
+    {
+      "Sid": "LogsDescribeForCivicLogGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:DescribeLogGroups",
+        "logs:DescribeResourcePolicies"
+      ],
+      "Resource": "*"
     },
     {
       "Sid": "ApiGatewayCivicRestApi",
@@ -183,6 +246,33 @@
         "arn:aws:apigateway:ap-southeast-5::/restapis/REST_API_ID",
         "arn:aws:apigateway:ap-southeast-5::/restapis/REST_API_ID/*"
       ]
+    },
+    {
+      "Sid": "WafRegionalCivicApi",
+      "Effect": "Allow",
+      "Action": [
+        "wafv2:CreateWebACL",
+        "wafv2:GetWebACL",
+        "wafv2:UpdateWebACL",
+        "wafv2:DeleteWebACL",
+        "wafv2:AssociateWebACL",
+        "wafv2:DisassociateWebACL",
+        "wafv2:GetWebACLForResource",
+        "wafv2:ListTagsForResource",
+        "wafv2:TagResource",
+        "wafv2:UntagResource",
+        "apigateway:SetWebACL"
+      ],
+      "Resource": [
+        "arn:aws:wafv2:ap-southeast-5:ACCOUNT_ID:regional/webacl/*",
+        "arn:aws:apigateway:ap-southeast-5::/restapis/REST_API_ID/stages/prod"
+      ]
+    },
+    {
+      "Sid": "WafCivicHandlerLookup",
+      "Effect": "Allow",
+      "Action": "payments:GetConnectedAccount",
+      "Resource": "*"
     },
     {
       "Sid": "CognitoCivicPoolConfig",
@@ -217,9 +307,6 @@
         "iam:GetRolePolicy",
         "iam:PutRolePolicy",
         "iam:DeleteRolePolicy",
-        "iam:AttachRolePolicy",
-        "iam:DetachRolePolicy",
-        "iam:UpdateAssumeRolePolicy",
         "iam:TagRole",
         "iam:ListAttachedRolePolicies",
         "iam:ListRolePolicies"
@@ -228,6 +315,40 @@
         "arn:aws:iam::ACCOUNT_ID:role/civic-zero-ApiFunctionRole-*",
         "arn:aws:iam::ACCOUNT_ID:role/civic-zero-WorkerRole-*"
       ]
+    },
+    {
+      "Sid": "IamCivicAttachAppDataAccessOnly",
+      "Effect": "Allow",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::ACCOUNT_ID:role/civic-zero-ApiFunctionRole-*",
+        "arn:aws:iam::ACCOUNT_ID:role/civic-zero-WorkerRole-*"
+      ],
+      "Condition": {
+        "ArnLike": {
+          "iam:PolicyARN": "arn:aws:iam::ACCOUNT_ID:policy/civic-zero-AppDataAccess-*"
+        }
+      }
+    },
+    {
+      "Sid": "IamCivicMigrateOffLambdaBasicExecution",
+      "Effect": "Allow",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::ACCOUNT_ID:role/civic-zero-ApiFunctionRole-*",
+        "arn:aws:iam::ACCOUNT_ID:role/civic-zero-WorkerRole-*"
+      ],
+      "Condition": {
+        "ArnEquals": {
+          "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        }
+      }
     },
     {
       "Sid": "IamPassCivicLambdaRoles",
@@ -254,6 +375,17 @@
         "iam:DeletePolicyVersion"
       ],
       "Resource": "arn:aws:iam::ACCOUNT_ID:policy/civic-zero-AppDataAccess-*"
+    },
+    {
+      "Sid": "DenyEverythingAfterEvent",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "DateGreaterThan": {
+          "aws:CurrentTime": "2027-01-19T00:00:00Z"
+        }
+      }
     }
   ]
 }
