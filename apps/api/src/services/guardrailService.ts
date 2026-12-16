@@ -15,7 +15,9 @@ import { recordSpend } from './spendLedger.js';
 // Screens text with the Bedrock guardrail outside a model call (ApplyGuardrail): an uploaded policy before it is read,
 // and AI answers, which reach the officer through a tool call the guardrail never checks. Real policy wording can trip
 // the content filters, so a document is refused only for a prompt attack; any other finding on it is logged and let
-// through. Every chunk sent is charged to the AI budget. Logs name filters and confidence, never the matched text.
+// through. Plain answers about a policy can trip a denied topic or a weaker content match (2 of 58 saved answers did on
+// guardrail version 2), so an answer is refused only for a content filter blocking with high confidence. Every chunk
+// sent is charged to the AI budget. Logs name filters and confidence, never the matched text.
 
 export type GuardrailSource = 'INPUT' | 'OUTPUT';
 export type GuardrailSend = (input: ApplyGuardrailCommandInput, options?: { abortSignal?: AbortSignal }) => Promise<ApplyGuardrailCommandOutput>;
@@ -40,8 +42,8 @@ export function setApplyGuardrailForTests(fn?: GuardrailSend): void {
 }
 
 /** Screens text with the guardrail chunk by chunk, stopping at the first block. Passes at once with the guardrail off or
- * blank text. INPUT (an uploaded document) fails with kind blocked only for a prompt attack, OUTPUT (an AI answer) for
- * any block; an SDK error or the time limit fails with its own kind. */
+ * blank text. INPUT (an uploaded document) fails with kind blocked only for a prompt attack, OUTPUT (an AI answer) only
+ * for a high-confidence content-filter block; an SDK error or the time limit fails with its own kind. */
 export async function screenWithGuardrail(text: string, source: GuardrailSource, purpose: string): Promise<Result<true>> {
   if (!config.guardrail.enabled || !text.trim()) return ok(true);
   const deadline = Date.now() + config.aiTimeoutMs;
@@ -121,7 +123,7 @@ function judgeCheck(response: ApplyGuardrailCommandOutput, source: GuardrailSour
   const checks = response.assessments ?? [];
   const labels = [...new Set(checks.flatMap(guardrailFindings).filter((f) => f.action && f.action !== 'NONE').map((f) => f.label))];
   const named = labels.length > 0 ? labels.join(', ') : 'no findings';
-  const blocked = source === 'INPUT' ? checks.some(hasPromptAttack) : checks.some(hasBlock);
+  const blocked = source === 'INPUT' ? checks.some(hasPromptAttack) : checks.some(hasSureContentBlock);
   if (!blocked) {
     console.warn(`[civic-zero] The guardrail flagged the ${purpose} (${source}) and it went on unblocked: ${named}.`);
     return ok(true);
@@ -135,7 +137,7 @@ function hasPromptAttack(check: GuardrailAssessment): boolean {
   return (check.contentPolicy?.filters ?? []).some((filter) => filter.type === 'PROMPT_ATTACK' && filter.action === 'BLOCKED');
 }
 
-/** Checks whether any of the guardrail's policies blocked the text. */
-function hasBlock(check: GuardrailAssessment): boolean {
-  return guardrailFindings(check).some((finding) => finding.action === 'BLOCKED');
+/** Checks whether a content filter blocked the text with high confidence. */
+function hasSureContentBlock(check: GuardrailAssessment): boolean {
+  return (check.contentPolicy?.filters ?? []).some((filter) => filter.action === 'BLOCKED' && filter.confidence === 'HIGH');
 }

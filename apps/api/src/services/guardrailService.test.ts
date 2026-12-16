@@ -25,6 +25,11 @@ const OTHER_FINDINGS: GuardrailAssessment = {
   wordPolicy: { customWords: [], managedWordLists: [{ match: 'rudeword', type: 'PROFANITY', action: 'BLOCKED' }] },
   sensitiveInformationPolicy: { piiEntities: [{ match: 'aminah@example.com', type: 'EMAIL', action: 'ANONYMIZED' }], regexes: [] },
 };
+// What blocked two real answers on guardrail version 2: a medium-confidence content match and a denied topic.
+const SOFT_FINDINGS: GuardrailAssessment = {
+  contentPolicy: { filters: [{ type: 'MISCONDUCT', confidence: 'MEDIUM', action: 'BLOCKED' }] },
+  topicPolicy: { topics: [{ name: 'personal-legal-representation', type: 'DENY', action: 'BLOCKED' }] },
+};
 const MASKED_ONLY: GuardrailAssessment = {
   sensitiveInformationPolicy: { piiEntities: [{ match: 'aminah@example.com', type: 'EMAIL', action: 'ANONYMIZED' }], regexes: [] },
 };
@@ -62,9 +67,13 @@ describe('screenWithGuardrail', () => {
     expect(lines.join('\n')).not.toMatch(/rudeword|aminah|violent|Ignore/);
   });
 
-  it('refuses an AI answer for any block, but not for a masked detail', async () => {
-    setApplyGuardrailForTests(vi.fn().mockResolvedValueOnce(checked(OTHER_FINDINGS)).mockResolvedValueOnce(checked(MASKED_ONLY)));
+  it('refuses an AI answer only for a high-confidence content block; a denied topic, a weaker match or a masked detail passes', async () => {
+    setApplyGuardrailForTests(vi.fn()
+      .mockResolvedValueOnce(checked(OTHER_FINDINGS))
+      .mockResolvedValueOnce(checked(SOFT_FINDINGS))
+      .mockResolvedValueOnce(checked(MASKED_ONLY)));
     expect(await screenWithGuardrail('An answer.', 'OUTPUT', 'impact report')).toEqual({ ok: false, error: ANSWER_BLOCKED, kind: 'blocked' });
+    expect(await screenWithGuardrail('Change clause 2, not clause 3.', 'OUTPUT', 'ask about an issue')).toEqual({ ok: true, data: true });
     expect(await screenWithGuardrail('Write to aminah@example.com.', 'OUTPUT', 'impact report')).toEqual({ ok: true, data: true });
   });
 
