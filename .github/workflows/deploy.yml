@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       waf:
-        description: Enable regional rate-based WAF protection (disabled by default)
+        description: Regional rate-based WAF protection (on by default; every push to main deploys with it on)
         type: boolean
-        default: false
+        default: true
+      lock_signup:
+        description: Self sign-up. keep leaves it as the stack has it; lock lets only an administrator create users.
+        type: choice
+        options: [keep, lock, unlock]
+        default: keep
 permissions:
   contents: read
 concurrency:
@@ -82,16 +87,28 @@ jobs:
           sam validate --lint --region "$AWS_REGION" -t infra/template.yaml
           sam build -t infra/template.yaml
           node scripts/smokeLambda.mjs
+      # A failed stack update rolls back automatically (CloudFormation's default), so a bad template never stays
+      # half-applied; the next step's checks then catch a stack that updated but serves a broken site.
       - name: Apply SAM stack
         if: steps.guard.outputs.should_deploy == 'true'
         env:
-          WAF: ${{ github.event_name == 'workflow_dispatch' && inputs.waf && 'true' || 'false' }}
+          WAF: ${{ github.event_name == 'workflow_dispatch' && !inputs.waf && 'false' || 'true' }}
+          LOCK_SIGNUP: ${{ github.event_name == 'workflow_dispatch' && inputs.lock_signup || 'keep' }}
         run: |
+          # LockSelfSignup is passed only when asked to change it; otherwise sam deploy keeps the stack's current value,
+          # so a push to main never reopens sign-up that was locked by hand.
+          lock=()
+          case "$LOCK_SIGNUP" in
+            lock) lock=(LockSelfSignup=true) ;;
+            unlock) lock=(LockSelfSignup=false) ;;
+          esac
           sam deploy --stack-name civic-zero --region "$AWS_REGION" \
             --s3-bucket "$SAM_DEPLOY_BUCKET" --s3-prefix civic-zero \
             --capabilities CAPABILITY_IAM \
             --parameter-overrides EnableWaf="$WAF" GlobalBudgetUsd=10 UserBudgetUsd=2 \
-              AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1 \
+              AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2 \
+              AlertTopicArn=arn:aws:sns:ap-southeast-5:086848359830:civic-zero-readiness-alerts \
+              "${lock[@]}" \
             --no-confirm-changeset --no-fail-on-empty-changeset
       - name: Publish SPA and verify public routes
         if: steps.guard.outputs.should_deploy == 'true'
@@ -108,7 +125,14 @@ jobs:
           invalidation=$(aws cloudfront create-invalidation --distribution-id "$dist" --paths '/*' --query Invalidation.Id --output text)
           aws cloudfront wait invalidation-completed --distribution-id "$dist" --id "$invalidation"
           curl -fsS --retry 4 "$web/" | grep -q 'id="root"'
+          headers=$(curl -fsSI "$web/")
+          grep -qi '^content-security-policy:' <<<"$headers"
+          grep -qi '^x-frame-options: DENY' <<<"$headers"
+          grep -qi '^strict-transport-security:.*includeSubDomains' <<<"$headers"
           curl -fsS "$api/api/health" | jq -e '.status == "ok"'
           curl -fsS "$api/api/auth/config" | jq -e '.enabled'
           curl -fsS "$api/api/datapack" | jq -e '.states | length > 0'
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/api/projects")" = 401
+          # The throttled AI POST routes and the paths that fall through to /api/{proxy+} both still need a sign-in.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$api/api/projects/x/runs")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/api/projects/x/runs/current")" = 401
