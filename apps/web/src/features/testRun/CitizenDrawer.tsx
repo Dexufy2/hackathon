@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, CircleHelp, Dot, X, type LucideIcon } from 'lucide-react';
 import type { Citizen, Fact, FactKey, JourneyStep, PolicyModel } from '@civic/core';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { ClauseQuote } from '@components/ClauseQuote/ClauseQuote';
 import { factValueText } from '@components/CitizenCard/factValueText';
 import { Button } from '@components/ui/button';
@@ -211,6 +212,8 @@ export function CitizenDrawer({ row, model, onClose, onOpenIssue }: CitizenDrawe
               <p className="text-table text-ink">{citizen.story}</p>
             </DrawerSection>
           )}
+
+          {simulation && <AiNotice about="simulation" />}
         </div>
 
         <footer className="flex flex-none flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle/60 px-5 py-4">
