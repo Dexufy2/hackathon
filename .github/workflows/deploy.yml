@@ -24,13 +24,13 @@ jobs:
        github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main')
-    runs-on: codebuild-civic-zero-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: codebuild-civic-zero-sandbox-193-deploy-${{ github.run_id }}-${{ github.run_attempt }}
     timeout-minutes: 60
     env:
       AWS_REGION: ap-southeast-5
       AWS_DEFAULT_REGION: ap-southeast-5
-      EXPECTED_ACCOUNT_ID: '717056864071'
-      SAM_DEPLOY_BUCKET: civic-zero-sam-deploy-717056864071-ap-southeast-5
+      EXPECTED_ACCOUNT_ID: '086848359830'
+      SAM_DEPLOY_BUCKET: civic-zero-sam-deploy-086848359830-ap-southeast-5
       SAM_CLI_TELEMETRY: '0'
       TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
     steps:
