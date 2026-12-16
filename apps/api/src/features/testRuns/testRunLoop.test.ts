@@ -179,7 +179,8 @@ describe('runTest', () => {
       proposed(2, { incomeBand: 'at', appAccess: 'not_usable', counterReachable: 'false' }),
     ]));
 
-    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    // A fixed ID, because it seeds the sample: some random samples need a third round to cover every situation.
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK, { id: 'p-live-progress' });
     const firstRun = await play(project);
     expect(firstRun.simProgress).toEqual([
       { type: 'progress', message: 'Simulating 50 of 100 citizens…', data: { stage: 'simulating', completed: 50, total: 100 } },
