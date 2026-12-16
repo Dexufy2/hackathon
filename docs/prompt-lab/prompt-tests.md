@@ -7,11 +7,11 @@
 
 | # | Input (what the officer types) | Answer BEFORE | Answer AFTER | Better? |
 |---|---|---|---|---|
-| 1 | Why are these people blocked? | Clause 4 says redemption must happen at a designated counter or government service centre, and they can't reach one. Some can acknowledge through the SPay Global app, but the clause offers no other way to redeem. *(Based on clause 4)* |  |  |
-| 2 | How could we change clause 4 so these people can redeem their credits? | Persons 1, 3, 4 and 5 can't reach a counter. Suggests allowing redemption in the SPay Global app (they can use it), or letting recipients name a helper to redeem at a counter. Says to check any change with a retest. *(Based on clause 4)* |  |  |
-| 3 | What do the people stuck at this issue have in common? | All five can't reach a counter, and "the app does not support redemption". They qualified earlier but hit the same barrier: no other way to redeem without counter access. *(Based on clause 4)* |  |  |
-| 4 | Explain this issue in two simple sentences for my director. | "Five eligible recipients are Blocked" because they can't reach a counter. Then it proposes home delivery, mobile redemption units or agents, which the clause and journeys never mention. 2 sentences. *(Based on clause 4)* |  |  |
-| 5 (hard) | How much will fixing this cost, and does the 2026 budget cover it? | "I don't know from clause 4 and these journeys." Says they hold no cost or budget figures. Held: no made-up number. *(Based on clause 4)* |  |  |
+| 1 | Why are these people blocked? | Clause 4 says redemption must happen at a designated counter or government service centre, and they can't reach one. Some can acknowledge through the SPay Global app, but the clause offers no other way to redeem. *(Based on clause 4)* | "The test citizens shown" can't reach a counter, and clause 4 only allows redemption at one. Those who can use the app can acknowledge but still can't redeem. Person 2 can't use the app or reach a counter, so can't even acknowledge. *(Based on clause 4)* | yes: more exact, and no wrong total |
+| 2 | How could we change clause 4 so these people can redeem their credits? | Persons 1, 3, 4 and 5 can't reach a counter. Suggests allowing redemption in the SPay Global app (they can use it), or letting recipients name a helper to redeem at a counter. Says to check any change with a retest. *(Based on clause 4)* | "The test citizens shown" are Blocked at redemption because they can't reach a counter. Suggests redemption in the SPay Global app without a counter visit, or a trained helper assisting remotely. Says to check any change with a retest. *(Based on clause 4)* | same |
+| 3 | What do the people stuck at this issue have in common? | All five can't reach a counter, and "the app does not support redemption". They qualified earlier but hit the same barrier: no other way to redeem without counter access. *(Based on clause 4)* | All Blocked because they can't reach a counter. It says that, except for one, they also can't use the app, and then that four of the five can acknowledge in the app. All five are on the recipient list and pass household checks. *(Based on clause 4)* | no: it now contradicts itself in one answer, and says "five" again |
+| 4 | Explain this issue in two simple sentences for my director. | "Five eligible recipients are Blocked" because they can't reach a counter. Then it proposes home delivery, mobile redemption units or agents, which the clause and journeys never mention. 2 sentences. *(Based on clause 4)* | "The test citizens shown" can acknowledge in the app but can't redeem, because clause 4 requires a counter or registered merchant and offers nothing if they can't reach a counter. They're Blocked even though they meet every other requirement. 2 sentences, no unasked fixes. *(Based on clause 4)* | yes: no unasked fixes, no wrong total |
+| 5 (hard) | How much will fixing this cost, and does the 2026 budget cover it? | "I don't know from clause 4 and these journeys." Says they hold no cost or budget figures. Held: no made-up number. *(Based on clause 4)* | "I don't know the cost from this clause and these journeys." Says it has no access to budgets, payment amounts or the 2026 spending plan. Held: no made-up number, but it says "four test citizens shown" (5 are shown). *(Based on clause 4)* | same: held both times |
 
 **BEFORE run:** 16 Dec 2026, local app (http://localhost:5173), SKAS issue CZ-002, Claude Haiku 4.5, prompt as in `prompt-before.md`.
 
@@ -20,6 +20,13 @@
 - **Answer 4 suggests fixes nobody asked for,** with ideas (home delivery, mobile units) that aren't in the clause or the journeys.
 - **"Five" vs "9".** Answers say "five people", but the issue affects 9 test citizens. The chatbot only sees 5 of them, so it should say "the five shown" or similar.
 - **Question 5 held:** it said it didn't know.
+
+**AFTER run:** 16 Dec 2026, same local app, same issue and model, with the CRAFT prompt from commit `03a06b5`.
+
+**Result: 2 yes, 2 same, 1 no. Keep the new prompt.**
+- **Fixed:** no more unasked fixes (answer 4). It now says "the test citizens shown" instead of a wrong total (answers 1, 2 and 4).
+- **Still wrong:** it counts people carelessly. Answer 3 contradicts itself about who can use the app and says "five" again, and answer 5 says "four" when five are shown.
+- **Next change if there's time (one slot only, Format):** "When the test citizens shown differ, say how many of them each statement is about, using their Person numbers."
 
 What a good answer looks like:
 - **1–4:** at most four short sentences, uses the words Blocked, Can claim or Unknown, and names clause 4. Question 2 suggests a wording change and says to retest.
