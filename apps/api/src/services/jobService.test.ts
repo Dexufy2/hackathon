@@ -48,7 +48,7 @@ describe('jobService', () => {
     expect(getJob(id)?.events).toEqual([{
       type: 'failed',
       kind: 'auth_expired',
-      message: 'The AI service connection expired. Wait a moment, then press Resume. If this continues, contact your Civic Zero administrator.',
+      message: 'The AI service connection expired. Wait a moment, then try again. If this continues, contact your Civic Zero administrator.',
     }]);
   });
 

@@ -33,10 +33,10 @@ const KIND_BY_NAME = new Map<string, ThrownKind>([
 ]);
 
 const MESSAGES: Record<ThrownKind, string> = {
-  auth_expired: 'The AI service connection expired. Wait a moment, then press Resume. If this continues, contact your Civic Zero administrator.',
-  throttled: 'Amazon Bedrock is busy right now. Wait a minute, then press Resume.',
-  model_denied: 'The AI service is not available right now. Wait a moment, then press Resume, or contact your Civic Zero administrator.',
-  timeout: 'The AI took too long to answer. Press Resume to try again.',
+  auth_expired: 'The AI service connection expired. Wait a moment, then try again. If this continues, contact your Civic Zero administrator.',
+  throttled: 'Amazon Bedrock is busy right now. Wait a minute, then try again.',
+  model_denied: 'The AI service is not available right now. Wait a moment, then try again, or contact your Civic Zero administrator.',
+  timeout: 'The AI took too long to answer. Please try again.',
   unknown: 'Something went wrong. Please try again.',
 };
 
