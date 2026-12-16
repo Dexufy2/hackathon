@@ -237,7 +237,7 @@ export const routeErrorWords = {
 /** Shown under the Ask AI question box, once on each screen that shows AI wording, and beside a simulated citizen. */
 export const aiNoticeWords = {
   notice: 'Answers are written by AI and may be wrong. Check the clause in the original policy.',
-  simulation: 'This story and its barriers are written by AI and may be wrong. The rules engine decides the outcome.',
+  simulation: 'This story and its barriers are written by AI and may be wrong. The rules engine decides who is covered.',
 } as const;
 
 // The Report step (Task 22): the A4 impact report, its AI-written summary, and saving it as a PDF.
