@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --conditions=development src/main.ts",
+    "dev": "node --watch --import tsx --conditions=development src/main.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit -p .",
     "build": "tsc -p tsconfig.build.json",
