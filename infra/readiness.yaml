@@ -1,0 +1,191 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Civic Zero email alerts: an SNS topic and CloudWatch error alarms for the production (civic-zero) and development
+  (civic-zero-dev) stacks. A person with account access deploys it once. The monthly budget is separate
+  (infra/budget.json), because CloudFormation in ap-southeast-5 does not support AWS::Budgets::Budget.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: Enter a valid email address for budget and alarm notifications.
+    Description: Email address to receive AWS Budget alerts and CloudWatch alarm notifications.
+
+  ProdApiFunctionName:
+    Type: String
+    MinLength: 1
+    Description: Physical Lambda function name for the production (civic-zero) ApiFunction.
+
+  ProdWorkerFunctionName:
+    Type: String
+    MinLength: 1
+    Description: Physical Lambda function name for the production (civic-zero) Worker function.
+
+  ProdApiName:
+    Type: String
+    MinLength: 1
+    Description: REST API name for the production (civic-zero) API Gateway.
+
+  DevApiFunctionName:
+    Type: String
+    MinLength: 1
+    Description: Physical Lambda function name for the development (civic-zero-dev) ApiFunction.
+
+  DevWorkerFunctionName:
+    Type: String
+    MinLength: 1
+    Description: Physical Lambda function name for the development (civic-zero-dev) Worker function.
+
+  DevApiName:
+    Type: String
+    MinLength: 1
+    Description: REST API name for the development (civic-zero-dev) API Gateway.
+
+  ApiStageName:
+    Type: String
+    Default: prod
+    MinLength: 1
+    Description: API Gateway stage name monitored for 5XX errors (prod in both stacks).
+
+Resources:
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${AWS::StackName}-alerts'
+      DisplayName: Civic Zero Alerts
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  ProdApiLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-api-lambda-errors'
+      AlarmDescription: Production API Lambda recorded 1 or more errors in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ProdApiFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  ProdWorkerLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-worker-lambda-errors'
+      AlarmDescription: Production Worker Lambda recorded 1 or more errors in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ProdWorkerFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  ProdApiGateway5XXAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-apigw-5xx'
+      AlarmDescription: Production API Gateway returned 1 or more 5XX errors in 5 minutes.
+      Namespace: AWS/ApiGateway
+      MetricName: 5XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Ref ProdApiName
+        - Name: Stage
+          Value: !Ref ApiStageName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  DevApiLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-dev-api-lambda-errors'
+      AlarmDescription: Development API Lambda recorded 1 or more errors in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DevApiFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  DevWorkerLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-dev-worker-lambda-errors'
+      AlarmDescription: Development Worker Lambda recorded 1 or more errors in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DevWorkerFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+  DevApiGateway5XXAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-dev-apigw-5xx'
+      AlarmDescription: Development API Gateway returned 1 or more 5XX errors in 5 minutes.
+      Namespace: AWS/ApiGateway
+      MetricName: 5XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Ref DevApiName
+        - Name: Stage
+          Value: !Ref ApiStageName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+
+Outputs:
+  AlertTopicArn:
+    Description: ARN of the SNS topic receiving CloudWatch alarm notifications.
+    Value: !Ref AlertTopic

@@ -23,7 +23,7 @@ import { recordSpend, spentSoFar } from './spendLedger.js';
 // Every send first checks the app-wide AI budget, and every billed attempt is added to its running total.
 
 export type ModelTier = 'reasoning' | 'reading' | 'fast' | 'sim';
-export type ConverseSend = (input: ConverseCommandInput) => Promise<ConverseCommandOutput>;
+export type ConverseSend = (input: ConverseCommandInput, options?: { abortSignal?: AbortSignal }) => Promise<ConverseCommandOutput>;
 
 export interface BedrockDocument {
   name: string;
@@ -56,7 +56,6 @@ interface Ask<T> { attempt?: Attempt; verdict: Result<T>; retryIssue?: string }
 // Zod's JSON Schema type is wider than the SDK's document type, though every value it holds is plain JSON.
 type ToolJsonSchema = ToolInputSchema.JsonMember['json'];
 
-const REQUEST_TIMEOUT_MS = 90_000;
 const CUT_OFF = 'The AI answer was cut off';
 const MALFORMED = 'The AI answer did not match the expected format.';
 const MAX_DOC_NAME_LENGTH = 100;
@@ -65,6 +64,8 @@ const BYTES_PER_PDF_PAGE_FALLBACK = 50_000;
 const RESERVED_INPUT_HEADROOM_TOKENS = 1024;
 const CACHE_READ_RATE = 0.1;
 const CACHE_WRITE_RATE = 1.25;
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
+const RETRYABLE_ERROR_NAMES = new Set(['ThrottlingException', 'ServiceUnavailableException']);
 
 let client: BedrockRuntimeClient | undefined;
 let send: ConverseSend = sendToBedrock;
@@ -92,16 +93,17 @@ function getClient(): BedrockRuntimeClient {
   client ??= new BedrockRuntimeClient({
     region: config.awsRegion,
     ...bedrockCredentials(config.credentialSource, config.awsProfile),
-    maxAttempts: config.storage === 'aws' ? 1 : 4,
+    // Retries happen in sendOnce so every attempt stays inside the total deadline and spend caps.
+    maxAttempts: 1,
     // disableConcurrentStreams keeps the client's own default for its HTTP/2 handler.
-    requestHandler: { requestTimeout: REQUEST_TIMEOUT_MS, disableConcurrentStreams: true },
+    requestHandler: { requestTimeout: config.aiTimeoutMs, disableConcurrentStreams: true },
   });
   return client;
 }
 
 /** Sends one Converse request over the network. */
-async function sendToBedrock(input: ConverseCommandInput): Promise<ConverseCommandOutput> {
-  return getClient().send(new ConverseCommand(input));
+async function sendToBedrock(input: ConverseCommandInput, options?: { abortSignal?: AbortSignal }): Promise<ConverseCommandOutput> {
+  return getClient().send(new ConverseCommand(input), options);
 }
 
 /** Swaps the network call for a fake in tests; call it with nothing to restore the real one. */
@@ -189,13 +191,31 @@ function estimateReservedInputTokens<T>(req: JsonRequest<T>, prompt: string): nu
   return textTokens + docTokens + RESERVED_INPUT_HEADROOM_TOKENS;
 }
 
-/** Waits for a free request slot; slots are handed out in the order calls asked for them. */
-async function takeSlot(): Promise<void> {
+/** Waits for a free request slot until deadline; returns false when the deadline runs out first. */
+async function takeSlot(deadline: number): Promise<boolean> {
   if (inFlight < config.aiConcurrency) {
     inFlight += 1;
-    return;
+    return true;
   }
-  await new Promise<void>((resolve) => waitingForSlot.push(resolve));
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return false;
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const onSlot = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      const idx = waitingForSlot.indexOf(onSlot);
+      if (idx >= 0) waitingForSlot.splice(idx, 1);
+      resolve(false);
+    }, remaining);
+    waitingForSlot.push(onSlot);
+  });
 }
 
 /** Frees a request slot by handing it straight to the next waiting call, if any. */
@@ -234,29 +254,107 @@ async function recordAttemptCost(tier: ModelTier, response: ConverseCommandOutpu
   console.error(`[civic-zero] The AI spend total was not saved to spend.json (USD ${usd.toFixed(6)} this call): ${recorded.error} If the app restarts before the next save, that spend is not counted.`);
 }
 
-/** Sends one request and times it; retries once without cachePoints if Bedrock rejects caching. */
-async function sendOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
-  const started = Date.now();
-  const useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier);
-  try {
-    const response = await send(buildInput(req, prompt, useCache));
-    return ok({ response, latencyMs: Date.now() - started });
-  } catch (cause) {
-    if (useCache && isCacheValidationError(cause)) {
-      try {
-        const response = await send(buildInput(req, prompt, false));
-        return ok({ response, latencyMs: Date.now() - started });
-      } catch (retryCause) {
-        return failFromError(retryCause);
-      }
+/** Builds a TimeoutError matching AWS SDK / Node timeout classification in errorParser. */
+function timeoutError(limitMs: number): Error {
+  return Object.assign(new Error(`Bedrock request exceeded ${limitMs} ms time limit`), { name: 'TimeoutError' });
+}
+
+/** Checks whether a thrown error is a transient throttling or service-unavailable error worth retrying. */
+function isRetryableError(cause: unknown): boolean {
+  if (typeof cause !== 'object' || cause === null) return false;
+  const name = (cause as { name?: unknown }).name;
+  return typeof name === 'string' && RETRYABLE_ERROR_NAMES.has(name);
+}
+
+/** Sleeps for ms unless the job's abort signal fires first; returns false when aborted. */
+async function waitMs(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
+  return new Promise<boolean>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Runs one send() bounded by the remaining time before deadline and optional job cancellation. */
+async function invokeWithinDeadline(
+  input: ConverseCommandInput,
+  deadline: number,
+  jobSignal?: AbortSignal,
+): Promise<ConverseCommandOutput> {
+  if (jobSignal?.aborted) throw Object.assign(new Error('Job cancelled'), { name: 'AbortError' });
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw timeoutError(config.aiTimeoutMs);
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
+  const work = send(input, { abortSignal: controller.signal });
+  work.catch(() => {});
+
+  const guard = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err = timeoutError(config.aiTimeoutMs);
+      controller.abort(err);
+      reject(err);
+    }, remaining);
+    if (jobSignal) {
+      onAbort = (): void => {
+        const err = Object.assign(new Error('Job cancelled'), { name: 'AbortError' });
+        controller.abort(err);
+        reject(err);
+      };
+      jobSignal.addEventListener('abort', onAbort, { once: true });
     }
-    return failFromError(cause);
+  });
+
+  try {
+    return await Promise.race([work, guard]);
+  } finally {
+    clearTimeout(timer);
+    if (jobSignal && onAbort) jobSignal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Sends one request and times it; falls back once without cachePoints on cache ValidationException, and retries
+ * up to 3 times after 1, 2 and 4 s on throttling or service-unavailable errors without exceeding deadline. */
+async function sendOnce<T>(req: JsonRequest<T>, prompt: string, deadline: number): Promise<Result<Attempt>> {
+  const started = Date.now();
+  const jobSignal = identity.getStore()?.signal;
+  let useCache = Boolean(req.cacheSystem) && supportsPromptCaching(req.tier);
+
+  for (let retry = 0; ; retry += 1) {
+    if (jobSignal?.aborted) return fail('Job cancelled', 'cancelled');
+    try {
+      const response = await invokeWithinDeadline(buildInput(req, prompt, useCache), deadline, jobSignal);
+      return ok({ response, latencyMs: Date.now() - started });
+    } catch (cause) {
+      if (jobSignal?.aborted) return fail('Job cancelled', 'cancelled');
+      if (useCache && isCacheValidationError(cause)) {
+        useCache = false;
+        retry -= 1;
+        continue;
+      }
+      const delayMs = RETRY_DELAYS_MS[retry];
+      if (!isRetryableError(cause) || delayMs === undefined || deadline - Date.now() <= delayMs) {
+        return failFromError(cause);
+      }
+      const waited = await waitMs(delayMs, jobSignal);
+      if (!waited) return fail('Job cancelled', 'cancelled');
+    }
   }
 }
 
 /** Within a slot: checks the budget, sends one request, and records what the reply cost, so the next caller sees it. */
-async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result<Attempt>> {
-  await takeSlot();
+async function sendTimed<T>(req: JsonRequest<T>, prompt: string, deadline: number): Promise<Result<Attempt>> {
+  if (!(await takeSlot(deadline))) return failFromError(timeoutError(config.aiTimeoutMs));
   try {
     if (config.storage === 'aws') {
       if (identity.getStore()?.signal?.aborted) return fail('Job cancelled', 'cancelled');
@@ -265,7 +363,7 @@ async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result
       if (!reserved.ok) return reserved;
       let actualMicros = 0;
       try {
-        const sent = await sendOnce(req, prompt);
+        const sent = await sendOnce(req, prompt, deadline);
         if (sent.ok && sent.data.response.usage) {
           actualMicros = Math.ceil(1e6 * usageCost(req.tier, sent.data.response.usage));
         }
@@ -280,7 +378,7 @@ async function sendTimed<T>(req: JsonRequest<T>, prompt: string): Promise<Result
     }
     const allowed = await checkBudget();
     if (!allowed.ok) return allowed;
-    const sent = await sendOnce(req, prompt);
+    const sent = await sendOnce(req, prompt, deadline);
     if (sent.ok) await recordAttemptCost(req.tier, sent.data.response);
     return sent;
   } catch (cause) {
@@ -309,8 +407,8 @@ function judgeReply<T>(response: ConverseCommandOutput, schema: z.ZodType<T>): O
 }
 
 /** Sends one request and judges its reply; a cut-off answer fails at once with kind max_tokens instead of retrying. */
-async function askOnce<T>(req: JsonRequest<T>, prompt: string): Promise<Ask<T>> {
-  const sent = await sendTimed(req, prompt);
+async function askOnce<T>(req: JsonRequest<T>, prompt: string, deadline: number): Promise<Ask<T>> {
+  const sent = await sendTimed(req, prompt, deadline);
   if (!sent.ok) return { verdict: sent };
   const attempt = sent.data;
   if (attempt.response.stopReason === 'max_tokens') return { attempt, verdict: fail(CUT_OFF, 'max_tokens') };
@@ -376,8 +474,9 @@ function settle<T>(req: JsonRequest<T>, earlier: Ask<T>[], last: Ask<T>): Result
 
 /** Asks a model for JSON through a forced tool call; retries once with the validation error when the answer is malformed. */
 export async function callForJson<T>(req: JsonRequest<T>): Promise<Result<{ data: T; call: AiCall }>> {
-  const first = await askOnce(req, req.prompt);
+  const deadline = Date.now() + config.aiTimeoutMs;
+  const first = await askOnce(req, req.prompt, deadline);
   if (first.verdict.ok || first.retryIssue === undefined) return settle(req, [], first);
-  const second = await askOnce(req, addRetryNote(req.prompt, first.retryIssue));
+  const second = await askOnce(req, addRetryNote(req.prompt, first.retryIssue), deadline);
   return settle(req, [first], second);
 }

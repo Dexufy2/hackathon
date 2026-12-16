@@ -45,7 +45,11 @@ describe('jobService', () => {
   it('fails the job with the parsed error when the work throws', async () => {
     const id = startJob('test', 'p-1', async () => { throw Object.assign(new Error('expired'), { name: 'ExpiredTokenException' }); });
     await vi.waitFor(() => expect(getJob(id)?.status).toBe('failed'));
-    expect(getJob(id)?.events).toEqual([{ type: 'failed', kind: 'auth_expired', message: 'Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.' }]);
+    expect(getJob(id)?.events).toEqual([{
+      type: 'failed',
+      kind: 'auth_expired',
+      message: 'The AI service connection expired. Wait a moment, then press Resume. If this continues, contact your Civic Zero administrator.',
+    }]);
   });
 
   it('aborts the signal on cancel and reports a cancelled failure when the work throws', async () => {

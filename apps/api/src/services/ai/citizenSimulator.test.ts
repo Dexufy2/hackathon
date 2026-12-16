@@ -335,35 +335,42 @@ describe('simulateCitizens', () => {
   });
 
   it('gracefully falls back when 1 batch throttles (90 simulated, 10 fallback, zero crash)', async () => {
-    const model = fixtureModel(['app']);
-    const cases = makeStratifiedCases(100);
-    const failedBatchId = cases[30]!.citizen.id; // Batch 4 (indices 30..39)
+    vi.useFakeTimers();
+    try {
+      const model = fixtureModel(['app']);
+      const cases = makeStratifiedCases(100);
+      const failedBatchId = cases[30]!.citizen.id; // Batch 4 (indices 30..39)
 
-    setSendForTests(vi.fn(async (input: ConverseCommandInput) => {
-      const ids = idsFromPrompt(input);
-      if (ids.includes(failedBatchId)) {
-        throw Object.assign(new Error('Too many requests'), { name: 'ThrottlingException' });
+      setSendForTests(vi.fn(async (input: ConverseCommandInput) => {
+        const ids = idsFromPrompt(input);
+        if (ids.includes(failedBatchId)) {
+          throw Object.assign(new Error('Too many requests'), { name: 'ThrottlingException' });
+        }
+        return simReply(ids.map((id) => ({
+          citizenId: id,
+          name: `OK ${id}`,
+          story: `Lived story for ${id}.`,
+          practicalBarriers: [],
+          assessment: 'deterministic_ok',
+        })));
+      }));
+
+      const pending = simulateCitizens({ model, cases });
+      await vi.runAllTimersAsync();
+      const output = await pending;
+      expect(output.simulatedCount).toBe(90);
+      expect(output.fallbackCount).toBe(10);
+      expect(output.calls).toHaveLength(9);
+      // Failed batch 30..39 kept exact deterministic data
+      for (let i = 30; i < 40; i += 1) {
+        expect(output.cases[i]).toEqual(cases[i]);
       }
-      return simReply(ids.map((id) => ({
-        citizenId: id,
-        name: `OK ${id}`,
-        story: `Lived story for ${id}.`,
-        practicalBarriers: [],
-        assessment: 'deterministic_ok',
-      })));
-    }));
-
-    const output = await simulateCitizens({ model, cases });
-    expect(output.simulatedCount).toBe(90);
-    expect(output.fallbackCount).toBe(10);
-    expect(output.calls).toHaveLength(9);
-    // Failed batch 30..39 kept exact deterministic data
-    for (let i = 30; i < 40; i += 1) {
-      expect(output.cases[i]).toEqual(cases[i]);
+      // Remaining 90 enriched
+      expect(output.cases[0]!.citizen.name).toBe(`OK ${cases[0]!.citizen.id}`);
+      expect(output.cases[99]!.citizen.name).toBe(`OK ${cases[99]!.citizen.id}`);
+    } finally {
+      vi.useRealTimers();
     }
-    // Remaining 90 enriched
-    expect(output.cases[0]!.citizen.name).toBe(`OK ${cases[0]!.citizen.id}`);
-    expect(output.cases[99]!.citizen.name).toBe(`OK ${cases[99]!.citizen.id}`);
   });
 
   it('stops starting new batches when beforeCall returns a stop (e.g. cancelled) and falls back cleanly', async () => {

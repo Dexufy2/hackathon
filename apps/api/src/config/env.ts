@@ -89,6 +89,8 @@ export const config = {
   // CIVIC_DATA_DIR lets tests point the project store at a temp folder.
   dataDir: readEnv('CIVIC_DATA_DIR', fileURLToPath(new URL('../../.data', import.meta.url))),
   dataPackPath: fileURLToPath(new URL('../../data/datapack-my.json', import.meta.url)),
+  // Total time limit (ms) for one AI request, including retries and waits (25 s on API Lambda, 90 s on Worker/local).
+  aiTimeoutMs: readPositiveNumber('CIVIC_AI_TIMEOUT_MS', 90_000),
   runCostCapUsd: 1.0,
   // The app-wide AI budget: no Bedrock call starts once the estimated spend in spend.json reaches it.
   spendLimitUsd: readPositiveNumber('CIVIC_SPEND_LIMIT_USD', 10),

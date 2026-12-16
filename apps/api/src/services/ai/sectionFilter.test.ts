@@ -180,8 +180,16 @@ describe('filterRelevantClauses', () => {
     const onSpend = vi.fn<(call: AiCall) => void>();
 
     // Case 1: Bedrock throttling error
-    setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
-    const throttled = await filterRelevantClauses(clauses, 'Garis Panduan SKAS 2026', onSpend);
+    vi.useFakeTimers();
+    let throttled;
+    try {
+      setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
+      const pending = filterRelevantClauses(clauses, 'Garis Panduan SKAS 2026', onSpend);
+      await vi.runAllTimersAsync();
+      throttled = await pending;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(throttled).toEqual({ kept: clauses, skipped: [], usedAi: false });
 
     // Case 2: Invalid tool output (billed twice via retry, reported through onSpend)

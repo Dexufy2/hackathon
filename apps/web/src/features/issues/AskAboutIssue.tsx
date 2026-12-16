@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { AiSuggestion } from '@components/AiSuggestion/AiSuggestion';
 import { JobProgressLine } from '@components/JobProgressLine/JobProgressLine';
 import { RecordChange } from '@components/RecordChange/RecordChange';
@@ -71,6 +72,7 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
       <p id={hintId} className="mt-1.5 text-meta text-ink-muted">
         {issuesWords.askHint}
       </p>
+      <AiNotice className="mt-1.5" />
       <ActionWithReason
         className="mt-2.5"
         label={issuesWords.askButton}

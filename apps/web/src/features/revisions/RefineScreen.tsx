@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { readableIssueTitle, type Clause, type ClauseId, type FixSuggestion, type Issue, type PolicyVersion, type Question } from '@civic/core';
 import { ActionBar } from '@components/ActionBar/ActionBar';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import type { ClauseSource } from '@components/CitizenCard/CitizenCard';
 import { Pane } from '@components/Pane/Pane';
 import { QuestionCard, type QuestionAnswer } from '@components/QuestionCard/QuestionCard';
@@ -114,6 +115,7 @@ export function RefineScreen(props: RefineScreenProps) {
   const used = draftState.draft.usedSuggestion;
   return (
     <div className="flex min-w-0 flex-col gap-gutter">
+      <AiNotice />
       <div className="grid grid-cols-1 items-start gap-gutter split:grid-cols-[minmax(0,1.8fr)_minmax(300px,360px)] design:grid-cols-[minmax(0,1fr)_360px]">
         <ChangePanel
           {...props}
