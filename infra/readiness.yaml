@@ -47,6 +47,16 @@ Parameters:
     MinLength: 1
     Description: API Gateway stage name monitored for 5XX errors (prod in both stacks).
 
+  SecondaryAlertEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([^@\s]+@[^@\s]+\.[^@\s]+)?$'
+    ConstraintDescription: Leave empty, or enter a valid email address.
+    Description: Optional second team email that also receives the alarm emails. Leave empty for none.
+
+Conditions:
+  WithSecondaryEmail: !Not [!Equals [!Ref SecondaryAlertEmail, '']]
+
 Resources:
   AlertTopic:
     Type: AWS::SNS::Topic
@@ -60,6 +70,126 @@ Resources:
       TopicArn: !Ref AlertTopic
       Protocol: email
       Endpoint: !Ref AlertEmail
+
+  SecondaryAlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: WithSecondaryEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref SecondaryAlertEmail
+
+  # AWS's own alarm email can't be laid out, so each alarm calls this function, which writes a plain letter and sends it
+  # through the same topic. If the function fails, AlertEmailFailedAlarm sends AWS's own email instead.
+  AlertEmailRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: send-alert-email
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: sns:Publish, Resource: !Ref AlertTopic }
+
+  AlertEmailFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-alert-email'
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt AlertEmailRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      Environment:
+        Variables:
+          TOPIC: !Ref AlertTopic
+      Code:
+        ZipFile: |
+          const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
+          const LINE = '-'.repeat(60);
+          const PARTS = {
+            'api-lambda-errors': ['The main app service', 'Pages may not load, or a button may show an error.',
+              'One or more requests to the app stopped with an error.'],
+            'worker-lambda-errors': ['The background AI service', 'A policy reading, citizen test, fix or report may have stopped early.',
+              'One or more background AI jobs did not finish normally.'],
+            'apigw-5xx': ['The connection between the website and the app', 'Some actions may fail. Trying again may work.',
+              'The app answered one or more requests with a server error.'],
+            'api-lambda-throttles': ['The main app service', 'Pages may be slow or a button may show an error.',
+              'AWS turned away one or more requests to the app because too many arrived at once.'],
+            'lambda-throttles': ['The background AI service', 'A policy reading, citizen test, fix or report may start late or stop early.',
+              'AWS turned away one or more background AI jobs because too many arrived at once.'],
+            'api-duration-p95': ['The main app service', 'Pages and buttons may feel slow.',
+              'The slowest 5% of requests to the app took longer than 22 seconds.'],
+            'apigw-4xx': ['The connection between the website and the app', 'People may be unable to sign in, or may be told to slow down.',
+              'The app refused 25 or more requests in 5 minutes (sign-in, limit or firewall refusals).'],
+          };
+          const section = (title, lines) => [title.toUpperCase(), LINE, ...lines, ''];
+          exports.compose = (event) => {
+            const data = event.alarmData;
+            const live = data.alarmName.includes('-prod-');
+            const site = live ? 'Live website (production)' : 'Test website (development)';
+            const key = Object.keys(PARTS).find((name) => data.alarmName.endsWith(name));
+            const [part, effect, what] = PARTS[key] ?? ['Civic Zero', 'Some features may not work.', 'A monitoring check failed.'];
+            const test = data.state.reason.startsWith('Readiness test');
+            const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' })
+              .format(new Date(data.state.timestamp));
+            const link = `https://${event.region}.console.aws.amazon.com/cloudwatch/home?region=${event.region}#alarmsV2:alarm/${data.alarmName}`;
+            return {
+              Subject: `${test ? '[TEST] ' : ''}Civic Zero alert: ${live ? 'live' : 'test'} website needs attention`,
+              Message: ['CIVIC ZERO', 'Service Alert', '', 'Dear Civic Zero Team,', '',
+                test ? 'This is a TEST message. Nothing is broken and no action is needed.'
+                  : 'Our monitoring found a problem. Please read the summary below.', '',
+                ...section('1. Summary', [`Where:    ${site}`, `Part:     ${part}`, `When:     ${when} (Malaysia time)`,
+                  `Status:   ${test ? 'Test only' : 'Needs attention'}`]),
+                ...section('2. What happened', [what]),
+                ...section('3. What users may notice', [effect]),
+                ...section('4. What to do', ['1. Open the website and try the step again.',
+                  '2. If it fails, tell the technical team and forward this email.', '3. Do not delete any saved policy.']),
+                ...section('5. For the technical team', [`Alarm:    ${data.alarmName}`, `Reason:   ${data.state.reason}`, `Details:  ${link}`]),
+                'Yours faithfully,', 'Civic Zero Monitoring', '', 'This is an automatic message. Please do not reply.'].join('\n'),
+            };
+          };
+          exports.handler = (event) => new SNSClient({}).send(new PublishCommand({ TopicArn: process.env.TOPIC, ...exports.compose(event) }));
+
+  AlertEmailLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-alert-email'
+      RetentionInDays: 7
+
+  AlertEmailPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt AlertEmailFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: lambda.alarms.cloudwatch.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  AlertEmailFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-alert-email-failed'
+      AlarmDescription: Civic Zero could not write an alert email. Open CloudWatch and check the other alarms now.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AlertEmailFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
 
   ProdApiLambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -79,7 +209,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - !Ref AlertTopic
+        - !GetAtt AlertEmailFunction.Arn
 
   ProdWorkerLambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -99,7 +229,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - !Ref AlertTopic
+        - !GetAtt AlertEmailFunction.Arn
 
   ProdApiGateway5XXAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -121,7 +251,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - !Ref AlertTopic
+        - !GetAtt AlertEmailFunction.Arn
 
   DevApiLambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -141,7 +271,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - !Ref AlertTopic
+        - !GetAtt AlertEmailFunction.Arn
 
   DevWorkerLambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -161,7 +291,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - !Ref AlertTopic
+        - !GetAtt AlertEmailFunction.Arn
 
   DevApiGateway5XXAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -183,7 +313,89 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - !Ref AlertTopic
+        - !GetAtt AlertEmailFunction.Arn
+
+  ProdLambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-lambda-throttles'
+      AlarmDescription: Production Worker Lambda was throttled 1 or more times in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ProdWorkerFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !GetAtt AlertEmailFunction.Arn
+
+  ProdApiLambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-api-lambda-throttles'
+      AlarmDescription: Production API Lambda was throttled 1 or more times in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ProdApiFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !GetAtt AlertEmailFunction.Arn
+
+  ProdApiDurationP95Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-api-duration-p95'
+      AlarmDescription: Production API Lambda p95 duration was over 22 seconds in 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ProdApiFunctionName
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 22000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !GetAtt AlertEmailFunction.Arn
+
+  ProdApiGateway4XXAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-prod-apigw-4xx'
+      AlarmDescription: Production API Gateway returned 25 or more 4XX errors in 5 minutes (Cognito outage, or 429 budget/WAF spike).
+      Namespace: AWS/ApiGateway
+      MetricName: 4XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Ref ProdApiName
+        - Name: Stage
+          Value: !Ref ApiStageName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 25
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !GetAtt AlertEmailFunction.Arn
 
 Outputs:
   AlertTopicArn:
