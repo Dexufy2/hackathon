@@ -1,8 +1,8 @@
 import type { Citizen } from '../types/citizen.js';
 import type { Journey, JourneyStep } from '../types/journey.js';
 import type { Channel, PolicyModel, PolicyRule } from '../types/policy.js';
-import { coverageStep, deadlineStep, listStep, routeStep } from './journeyDetails.js';
-import type { CategoryCheck, RuleOfKind, RuleVerdict } from './rulesEngine.js';
+import { assumedStep, coverageStep, deadlineStep, listStep, routeStep } from './journeyDetails.js';
+import type { CategoryCheck, RuleOfKind, RuleVerdict, UnknownCause } from './rulesEngine.js';
 import {
   checkCategory, checkDeadline, checkGap, checkRecipientList, evaluateEligibility, factGap, findRoute, isUncheckable, rulesOfKind,
   splitEligibility,
@@ -10,10 +10,12 @@ import {
 
 // runJourney walks one citizen through one policy version and is the only thing in the product
 // that decides an outcome. Order: who is covered, recipient list, each step by order, deadlines.
-// The first check that doesn't pass ends the journey.
+// The first check that doesn't pass ends the journey, with one exception: when only facts the app
+// can't check leave who is covered open, the journey assumes the citizen qualifies and tests the rest.
 
 type JourneyEnd = Pick<Journey, 'outcome' | 'blockedBy' | 'unknownCause'>;
-interface Stage { steps: JourneyStep[]; end?: JourneyEnd; via?: Channel }
+type Assumption = NonNullable<Journey['assumed']>;
+interface Stage { steps: JourneyStep[]; end?: JourneyEnd; via?: Channel; assumed?: Assumption }
 interface RuleCheck { step: JourneyStep; verdict: RuleVerdict; onFail: JourneyEnd }
 
 /** Ends a journey as blocked by one rule's requirement. */
@@ -57,7 +59,14 @@ function checkCategories(rules: PolicyRule[], citizen: Citizen): { rule: RuleOfK
   return checked;
 }
 
-/** Stage 1: who is covered. No passing category means excluded, unless a missing or uncheckable fact leaves it open. */
+/** Names what a journey may assume when only facts the app can't check leave who is covered open; nothing for any other cause. */
+function assumptionOf(cause: UnknownCause | undefined): Assumption | undefined {
+  if (cause?.kind !== 'not_checkable' || !cause.ruleId || !cause.clauseId || !cause.unchecked) return undefined;
+  return { ruleId: cause.ruleId, clauseId: cause.clauseId, unchecked: cause.unchecked };
+}
+
+/** Stage 1: who is covered. No passing category means excluded, unless a missing or uncheckable fact leaves it open.
+ * When only uncheckable facts leave it open, the stage also says what it assumed, so the later stages still run. */
 function checkCoverage(rules: PolicyRule[], citizen: Citizen): Stage {
   const checked = checkCategories(rules, citizen);
   const steps = checked.map(({ rule, check }) => coverageStep(rule, check));
@@ -67,7 +76,9 @@ function checkCoverage(rules: PolicyRule[], citizen: Citizen): Stage {
   const gap = checked.find(({ check }) => check.unknownFact !== undefined);
   const unchecked = checked.filter(({ rule, check }) => check.result === 'unknown' && isUncheckable(rule)).map(({ rule }) => rule);
   const unknownCause = gap?.check.unknownFact ? factGap(gap.rule, gap.check.unknownFact) : checkGap(unchecked);
-  return { steps, end: unknownEnd({ result: 'unknown', unknownCause }) };
+  const end = unknownEnd({ result: 'unknown', unknownCause });
+  const assumed = assumptionOf(unknownCause);
+  return assumed ? { steps: [...steps, assumedStep(assumed)], end, assumed } : { steps, end };
 }
 
 /** Stage 2: the recipient list. Off the list with no appeal means blocked. */
@@ -95,18 +106,31 @@ function checkDeadlines(rules: PolicyRule[], citizen: Citizen): Stage {
   });
 }
 
-const STAGES = [checkCoverage, checkLists, checkSteps, checkDeadlines];
+const LATER_STAGES = [checkLists, checkSteps, checkDeadlines];
 
-/** Walks one citizen through one policy version and decides the outcome. */
-export function runJourney(model: PolicyModel, version: number, citizen: Citizen): Journey {
+/** Runs the stages after who is covered, in order, until one doesn't pass; keeps the first route used. */
+function checkLaterStages(rules: PolicyRule[], citizen: Citizen): Stage {
   const steps: JourneyStep[] = [];
   let via: Channel | undefined;
-  for (const stage of STAGES) {
-    const result = stage(model.rules, citizen);
+  for (const stage of LATER_STAGES) {
+    const result = stage(rules, citizen);
     steps.push(...result.steps);
     via ??= result.via;
-    if (result.end) return { citizenId: citizen.id, version, steps, ...result.end };
+    if (result.end) return { steps, end: result.end };
   }
-  const open: Journey = { citizenId: citizen.id, version, outcome: 'route_open', steps };
-  return via ? { ...open, routeVia: via } : open;
+  return via ? { steps, via } : { steps };
+}
+
+/** Walks one citizen through one policy version and decides the outcome. A journey that assumed who is covered keeps
+ * that assumption and is never route_open: it ends where a later stage ends, or stays unknown for the data limit. */
+export function runJourney(model: PolicyModel, version: number, citizen: Citizen): Journey {
+  const start = { citizenId: citizen.id, version };
+  const coverage = checkCoverage(model.rules, citizen);
+  if (coverage.end && !coverage.assumed) return { ...start, steps: coverage.steps, ...coverage.end };
+  const later = checkLaterStages(model.rules, citizen);
+  const steps = [...coverage.steps, ...later.steps];
+  if (coverage.end && coverage.assumed) return { ...start, steps, ...(later.end ?? coverage.end), assumed: coverage.assumed };
+  if (later.end) return { ...start, steps, ...later.end };
+  const open: Journey = { ...start, outcome: 'route_open', steps };
+  return later.via ? { ...open, routeVia: later.via } : open;
 }

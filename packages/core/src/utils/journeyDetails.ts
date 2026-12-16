@@ -1,5 +1,5 @@
 import type { Citizen, Citizenship, FactKey, StateCode } from '../types/citizen.js';
-import type { JourneyStep } from '../types/journey.js';
+import type { Journey, JourneyStep } from '../types/journey.js';
 import type { Channel, ChoiceCondition, ClauseId, PolicyRule } from '../types/policy.js';
 import { CITIZENSHIP_NAMES, STATE_NAMES } from './factLabels.js';
 import type { Unknown } from './factReader.js';
@@ -108,6 +108,13 @@ export function coverageStep(rule: RuleOfKind<'eligibility'>, check: CategoryChe
     ? `Clause ${rule.clauseId} sets no limits for this group`
     : `${joinConditions(deciding.map(describeCondition))} in clause ${rule.clauseId}`;
   return stepFor(rule, { label, result: check.result, detail });
+}
+
+/** Builds the info step saying the app assumed the citizen qualifies under a clause whose facts it can't check. */
+export function assumedStep(assumed: NonNullable<Journey['assumed']>): JourneyStep {
+  const { ruleId, clauseId, unchecked } = assumed;
+  const detail = `The app assumed they qualify under clause ${clauseId} to test the later steps, because it can't check: ${unchecked.join(', ')}`;
+  return { label: 'Assumed to qualify', clauseId, ruleId, result: 'info', detail };
 }
 
 /** Says why a citizen got past the recipient list, without claiming a fact that isn't known. */

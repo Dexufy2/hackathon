@@ -334,18 +334,30 @@ describe('runTest', () => {
     expect(judgements[0]?.witnessIds).toEqual(Array.from({ length: 8 }, (_, n) => `CZ-ROW-000${n + 1}`));
   });
 
-  it('leaves people Unclear behind a fact the app cannot check, with no issue and no judgement', async () => {
+  it('leaves people Unclear behind a fact the app cannot check when every later step passes, with no issue and no judgement', async () => {
     mockArchitect.mockResolvedValue(proposals([]));
     judgeAnswers();
     const model = proxyUnclearModel();
     const vehicle = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
-    const rows = Array.from({ length: 8 }, (_, n) => [String(3000 + n * 10), 'tidak', 'tidak', 'ya']);
+    const rows = Array.from({ length: 8 }, (_, n) => [String(3000 + n * 10), 'ya', 'tidak', 'ya']);
     const project = await makePrivateProject(vehicle, rows);
     const { run } = await play(project);
     expect(run.journeys.length).toBeGreaterThan(0);
-    expect(run.journeys.every((j: Journey) => j.outcome === 'unknown' && j.unknownCause?.kind === 'not_checkable')).toBe(true);
+    expect(run.journeys.every((j: Journey) => j.outcome === 'unknown' && j.unknownCause?.kind === 'not_checkable' && j.assumed)).toBe(true);
     expect(mockJudge).not.toHaveBeenCalled();
     expect((await reload(project.id)).issues).toEqual([]);
+  });
+
+  it('raises a confirmed issue when people assumed to qualify are blocked by a later step', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    const model = fixtureModel(['app']);
+    const vehicle = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
+    const project = await makePrivateProject(vehicle, [['3000', 'tidak', 'tidak', 'tidak'], ['3100', 'ya', 'tidak', 'tidak']]);
+    const { run } = await play(project);
+    expect(run.journeys.map((j: Journey) => [j.outcome, j.assumed?.ruleId])).toEqual([['blocked', 'R4'], ['unknown', 'R4']]);
+    const issues = (await reload(project.id)).issues;
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ key: '10:step:channel', kind: 'no_route', type: 'confirmed', witnessIds: [run.journeys[0]?.citizenId] });
   });
 
   it('keeps every issue id meaning the same issue when a later round finds a new confirmed issue', async () => {
