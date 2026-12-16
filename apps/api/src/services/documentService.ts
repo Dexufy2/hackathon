@@ -1,5 +1,6 @@
 import { fail, ok, type AiCall, type Result } from '@civic/core';
 import { extractDocxText, hasZipSignature, MAX_DOCX_BYTES } from './docxService.js';
+import { screenWithGuardrail } from './guardrailService.js';
 import type { JobListener } from './jobService.js';
 import { extractPdfText, hasPdfSignature, MAX_PDF_BYTES } from './pdfService.js';
 
@@ -103,13 +104,18 @@ function withinTextLimit(result: IngestResult): Result<IngestResult> {
   return chars > MAX_POLICY_CHARS ? fail(TOO_MUCH_TEXT, 'too_large') : ok(result);
 }
 
-/** Validates and extracts pages from a .pdf, .docx, .txt, or .md policy upload, at most 300,000 characters. Never throws. */
+/** Validates and extracts pages from a .pdf, .docx, .txt, or .md policy upload, at most 300,000 characters, then has the
+ * guardrail screen the text for a prompt attack (kind blocked). Never throws. */
 export async function ingestPolicyDocument(
   upload: PolicyUpload,
   options?: IngestOptions,
 ): Promise<Result<IngestResult>> {
   const extracted = await extractPages(upload, options);
-  return extracted.ok ? withinTextLimit(extracted.data) : extracted;
+  if (!extracted.ok) return extracted;
+  const limited = withinTextLimit(extracted.data);
+  if (!limited.ok) return limited;
+  const screened = await screenWithGuardrail(limited.data.pages.join('\n\n'), 'INPUT', 'policy upload');
+  return screened.ok ? limited : screened;
 }
 
 /** Extracts the pages of a validated upload with the reader its format needs. */

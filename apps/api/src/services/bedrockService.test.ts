@@ -56,6 +56,12 @@ describe('callForJson', () => {
   beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterEach(() => { setSendForTests(); logged.mockRestore(); });
 
+  it('refuses to reach AWS under Vitest when no fake is installed', async () => {
+    setSendForTests();
+    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'unknown' });
+    expect(JSON.stringify(logged.mock.calls)).toContain('Tests must not call AWS: install a fake with setSendForTests / setApplyGuardrailForTests');
+  });
+
   it('sends one forced tool with the schema and maxTokens only', async () => {
     const send = vi.fn().mockResolvedValue(reply({ greeting: 'Hello' }));
     setSendForTests(send);
@@ -197,7 +203,7 @@ describe('callForJson', () => {
     }
   });
 
-  it('routes the sim tier to Nova 2 Lite, prices at $0.30/1M in and $2.50/1M out, and strips cachePoint blocks', async () => {
+  it('routes the sim tier to Nova 2 Lite, prices at $0.41/1M in and $3.39/1M out, and strips cachePoint blocks', async () => {
     const usage = { inputTokens: 2800, outputTokens: 1400, totalTokens: 4200 };
     const send = vi.fn().mockResolvedValue(reply({ greeting: 'Halo' }, 'tool_use', usage));
     setSendForTests(send);
@@ -223,12 +229,12 @@ describe('callForJson', () => {
     ]);
     expect(JSON.stringify(input)).not.toContain('cachePoint');
 
-    // Exact Nova 2 Lite cost: (2800/1e6)*0.30 + (1400/1e6)*2.50 = 0.00084 + 0.00350 = 0.00434 USD.
+    // Exact Nova 2 Lite cost: (2800/1e6)*0.41 + (1400/1e6)*3.39 = 0.001148 + 0.004746 = 0.005894 USD.
     const expectedUsd = estimateCost('sim', 2800, 1400);
-    expect(expectedUsd).toBeCloseTo(0.00434, 10);
-    expect(r.data.call.costUsd).toBeCloseTo(0.00434, 10);
+    expect(expectedUsd).toBeCloseTo(0.005894, 10);
+    expect(r.data.call.costUsd).toBeCloseTo(0.005894, 10);
     expect(r.data.call.modelId).toBe('global.amazon.nova-2-lite-v1:0');
-    expect(ledger.totalUsd).toBeCloseTo(0.00434, 10);
+    expect(ledger.totalUsd).toBeCloseTo(0.005894, 10);
   });
 
   it('reserves and settles AWS spend with try/finally for the sim tier (both success and failure)', async () => {
@@ -265,10 +271,10 @@ describe('callForJson', () => {
         awsBedrock.callForJson({ ...request, tier: 'sim', maxTokens: 4096 }),
       );
       expect(okRes.ok).toBe(true);
-      // Actual Nova 2 Lite cost: $0.00434 -> 4340 micros
-      expect(settlements).toEqual([4340]);
-      // Reservation stays tiny (~$0.011 = 11,000 micros)
-      expect(reservations[0]).toBeGreaterThan(4340);
+      // Actual Nova 2 Lite cost: $0.005894 -> 5894 micros
+      expect(settlements).toEqual([5894]);
+      // Reservation stays tiny (~$0.014 = 14,000 micros)
+      expect(reservations[0]).toBeGreaterThan(5894);
       expect(reservations[0]).toBeLessThan(20_000);
 
       // Throttled sim call -> must refund 100% (settle(0)) after retries without multiplying reservations
@@ -281,7 +287,7 @@ describe('callForJson', () => {
         await vi.runAllTimersAsync();
         const errRes = await pending;
         expect(errRes).toMatchObject({ ok: false, kind: 'throttled' });
-        expect(settlements).toEqual([4340, 0]);
+        expect(settlements).toEqual([5894, 0]);
       } finally {
         vi.useRealTimers();
       }
@@ -484,15 +490,21 @@ describe('prompt caching, document blocks, and cache pricing', () => {
       expect(noUsage.ok).toBe(true);
       expect(settlements).toEqual([0, 0]);
 
-      // 3. Settlement error is caught and logged safely without masking the underlying Bedrock result
+      // 3. Settlement error is caught and logged by its name alone, never its message or DynamoDB details, without
+      // masking the underlying Bedrock result
+      const settleError = Object.assign(new Error('Transaction cancelled for USER#aminah@example.com'), {
+        name: 'TransactionCanceledException', CancellationReasons: [{ Code: 'ConditionalCheckFailed', Item: { pk: 'USER#aminah' } }],
+      });
       reserveSpend.mockResolvedValueOnce({
         ok: true as const,
-        data: vi.fn(async () => { throw new Error('DynamoDB transient error'); }),
+        data: vi.fn(async () => { throw settleError; }),
       });
       awsBedrock.setSendForTests(vi.fn().mockResolvedValue(reply({ greeting: 'Still OK' })));
       const resilient = await identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
       expect(resilient).toMatchObject({ ok: true, data: { data: { greeting: 'Still OK' } } });
-      expect(logged).toHaveBeenCalled();
+      const settleLine = logged.mock.calls.find((call: unknown[]) => String(call[0]).includes('Failed to settle'));
+      expect(settleLine).toEqual([expect.stringMatching(/^\[civic-zero\] Failed to settle reserved AI spend \(\d+ micros\):$/), { name: 'TransactionCanceledException' }]);
+      expect(JSON.stringify(logged.mock.calls)).not.toMatch(/aminah|Transaction cancelled|ConditionalCheckFailed/);
     } finally {
       vi.doUnmock('./cloudSpend.js');
       vi.unstubAllEnvs();
@@ -889,6 +901,19 @@ describe('callForJson backup model', () => {
     expect(backup.modelId).toBe(backupOf('reading').modelId);
     expect(JSON.stringify(backup)).not.toContain('cachePoint');
     expect(backup.inferenceConfig?.maxTokens).toBe(config.minOutputTokens[backupOf('reading').modelId]);
+  });
+
+  it('never sends a request that turned backups off to the backup: it retries the main model, even during the cooldown', async () => {
+    vi.useFakeTimers();
+    const send = vi.fn().mockRejectedValueOnce(throttled()).mockResolvedValueOnce(reply({ greeting: 'From backup' }))
+      .mockRejectedValue(throttled());
+    setSendForTests(send);
+    await callForJson(request); // the fast model is now cooling down
+    const pending = callForJson({ ...request, allowBackup: false });
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
+    const models = send.mock.calls.slice(2).map(([input]) => (input as ConverseCommandInput).modelId);
+    expect(models).toEqual([config.models.fast, config.models.fast, config.models.fast, config.models.fast]);
   });
 
   it('keeps using the backup during the cooldown, then tries the main model again', async () => {

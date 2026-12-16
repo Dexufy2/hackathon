@@ -493,14 +493,14 @@ describe('simulateCitizens', () => {
       expect(result.fallbackCount).toBe(0);
       expect(result.calls).toHaveLength(10);
 
-      // Exact Nova 2 Lite cost: 10 batches * ((2800/1e6)*$0.30 + (1400/1e6)*$2.50) = 10 * $0.00434 = $0.0434
+      // Exact Nova 2 Lite cost: 10 batches * ((2800/1e6)*$0.41 + (1400/1e6)*$3.39) = 10 * $0.005894 = $0.05894
       const reportedCostUsd = result.calls.reduce((sum, call) => sum + call.costUsd, 0);
       const settledRunUsd = (balances.get('USER#alice|SPEND#job-sim-100') ?? 0) / 1e6;
       const settledUserUsd = (balances.get('USER#alice|SPEND') ?? 0) / 1e6;
       const settledGlobalUsd = (balances.get('GLOBAL|SPEND') ?? 0) / 1e6;
       const peakRunUsd = peakRunMicros / 1e6;
 
-      expect(reportedCostUsd).toBeCloseTo(0.0434, 6);
+      expect(reportedCostUsd).toBeCloseTo(0.05894, 6);
       expect(reportedCostUsd).toBeLessThan(0.10);
       // AWS spend ledger matches actual cost with zero leak across run, user, and global counters!
       expect(settledRunUsd).toBeCloseTo(reportedCostUsd, 6);
