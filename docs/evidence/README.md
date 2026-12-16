@@ -10,7 +10,7 @@ Every file in this folder, and what it proves. AWS evidence comes from account `
 | [t1-ai-unavailable.png](t1-ai-unavailable.png) | T1 | Officers see a clear message when the AI cannot be reached. | Done |
 | [c3-provisioned-throughput.png](c3-provisioned-throughput.png) | C3 | The Bedrock console in ap-southeast-5 has no Provisioned Throughput page, so there are no throughput commitments. The CLI check is under [C3](#c3-no-provisioned-throughput). | Done |
 | [c5-sample-log.txt](c5-sample-log.txt) | C5 | All 7 log groups keep logs for 7 days, and the production API logs hold no personal data. | Done |
-| `o1-alarm-email.png` | O1 | A CloudWatch alarm reaches the team by email. Test alarm details are under [O1](#o1-alarm-email). | Waiting for the owner's screenshot |
+| [o1-alarm-email.png](o1-alarm-email.png) | O1 | A CloudWatch alarm reaches the team by email: the test alert of 17 December 2026, 00:46 MYT, arrived naming the alarm and the test reason. Test alarm details are under [O1](#o1-alarm-email). | Done |
 | [t3-rollback-drill.md](t3-rollback-drill.md) | T3 | Timed re-deploy of the last known-good commit on the dev stack: healthy again 220 s after the start, data unchanged. | Done |
 | `t4-prod-uses/` | T4 | Three signed-in uses of the live site after the production release. | Filled in after the release |
 
