@@ -2,6 +2,7 @@ import type { Citizen, StateCode } from '../types/citizen.js';
 import { StateCodeSchema } from '../types/citizen.js';
 import type { DataPack, StateData } from '../types/dataPack.js';
 import type {
+  AssumedCoverage,
   ImpactDelta,
   OutcomeBreakdown,
   OutcomeCount,
@@ -14,13 +15,7 @@ import type {
 import type { Journey, Outcome } from '../types/journey.js';
 import type { PolicyModel } from '../types/policy.js';
 import { readChoice, readNumber } from './factReader.js';
-import {
-  checkDeadline,
-  checkRecipientList,
-  evaluateEligibility,
-  findRoute,
-  rulesOfKind,
-} from './rulesEngine.js';
+import { runJourney } from './journeyRunner.js';
 import { generateStratifiedCitizens } from './stratifiedCitizens.js';
 
 // OpenDOSM-weighted population impact projection, 10,000-profile in-memory statistical
@@ -64,6 +59,14 @@ interface OutcomeAccumulator {
   notCoveredC: number;
   unclearW: number;
   unclearC: number;
+}
+
+// Households whose journey assumed who is covered (journey.assumed): their weight, the Blocked ones, and the facts assumed.
+interface AssumedAccumulator {
+  count: number;
+  weight: number;
+  blockedWeight: number;
+  unchecked: string[];
 }
 
 interface VulnerableGroupSpec {
@@ -171,6 +174,26 @@ function toBreakdown(acc: OutcomeAccumulator): OutcomeBreakdown {
   };
 }
 
+/** Adds one household's weight when its journey assumed who is covered; any other journey adds nothing. */
+function addAssumed(acc: AssumedAccumulator, journey: Pick<Journey, 'outcome' | 'assumed'>, weight: number): void {
+  if (!journey.assumed) return;
+  acc.count += 1;
+  acc.weight += weight;
+  if (journey.outcome === 'blocked') acc.blockedWeight += weight;
+  for (const fact of journey.assumed.unchecked) {
+    if (!acc.unchecked.includes(fact)) acc.unchecked.push(fact);
+  }
+}
+
+/** Gives the impact's assumedCoverage, with its share of all households rounded as the outcome shares are, or nothing
+ * when no household was assumed, so an estimate that assumed nothing keeps its shape. */
+function toAssumedCoverage(acc: AssumedAccumulator, overall: OutcomeAccumulator): { assumedCoverage?: AssumedCoverage } {
+  if (acc.count === 0) return {};
+  const totalWeighted = overall.eligibleW + overall.blockedW + overall.notCoveredW + overall.unclearW;
+  const { pct, households } = toOutcomeCount(acc.weight, totalWeighted, acc.count);
+  return { assumedCoverage: { unchecked: [...acc.unchecked], households, pct, blockedHouseholds: Math.round(acc.blockedWeight) } };
+}
+
 function readStateCode(citizen: Citizen): StateCode | undefined {
   const value = readChoice(citizen, 'state', StateCodeSchema.options);
   return value === 'unknown' ? undefined : value;
@@ -227,6 +250,7 @@ export function computePopulationImpact(input: PopulationImpactInput): Populatio
     : stateOrder;
 
   const overallAcc = emptyAcc();
+  const assumedAcc: AssumedAccumulator = { count: 0, weight: 0, blockedWeight: 0, unchecked: [] };
   const byState: StateImpact[] = [];
   const allRecords: WeightedRecord[] = [];
   let totalHouseholds = 0;
@@ -247,6 +271,7 @@ export function computePopulationImpact(input: PopulationImpactInput): Populatio
     for (const { citizen, journey } of entries) {
       addOutcome(stateAcc, journey.outcome, stateWeight);
       addOutcome(overallAcc, journey.outcome, stateWeight);
+      addAssumed(assumedAcc, journey, stateWeight);
       allRecords.push({ citizen, outcome: journey.outcome, state: code, weight: stateWeight });
     }
 
@@ -287,6 +312,7 @@ export function computePopulationImpact(input: PopulationImpactInput): Populatio
     byState,
     vulnerableGroups,
     dataYear,
+    ...toAssumedCoverage(assumedAcc, overallAcc),
   };
 }
 
@@ -360,6 +386,7 @@ export function runStatisticalMicrosimulation(options: MicrosimulationOptions): 
   }
 
   const overallAcc = emptyAcc();
+  const assumedAcc: AssumedAccumulator = { count: 0, weight: 0, blockedWeight: 0, unchecked: [] };
   const groupAccs = VULNERABLE_GROUPS.map(spec => ({
     spec,
     sampleSize: 0,
@@ -367,46 +394,18 @@ export function runStatisticalMicrosimulation(options: MicrosimulationOptions): 
     acc: emptyAcc(),
   }));
 
-  const eligibilityRules = rulesOfKind(options.model.rules, 'eligibility');
-  const listRules = rulesOfKind(options.model.rules, 'list_required');
-  const stepRules = rulesOfKind(options.model.rules, 'step').sort((a, b) => a.order - b.order);
-  const deadlineRules = rulesOfKind(options.model.rules, 'deadline');
-
-  const evaluateOutcome = (citizen: Citizen): Outcome => {
-    const elig = evaluateEligibility(eligibilityRules, citizen);
-    if (elig.result === 'fail') return 'excluded';
-    if (elig.result === 'unknown') return 'unknown';
-
-    for (const rule of listRules) {
-      const verdict = checkRecipientList(rule, citizen);
-      if (verdict.result === 'fail') return 'blocked';
-      if (verdict.result === 'unknown') return 'unknown';
-    }
-
-    for (const rule of stepRules) {
-      const verdict = findRoute(rule, citizen);
-      if (verdict.result === 'fail') return 'blocked';
-      if (verdict.result === 'unknown') return 'unknown';
-    }
-
-    for (const rule of deadlineRules) {
-      const verdict = checkDeadline(rule, citizen);
-      if (verdict.result === 'fail') return 'excluded';
-      if (verdict.result === 'unknown') return 'unknown';
-    }
-
-    return 'route_open';
-  };
-
   for (const citizen of profiles) {
     const code = readStateCode(citizen);
     if (!code) continue;
     const bucket = stateBuckets.get(code);
     if (!bucket) continue;
-    const outcome = evaluateOutcome(citizen);
+    // The same runJourney the citizens go through, so the estimate and the journeys share one rulebook.
+    const journey = runJourney(options.model, version, citizen);
+    const outcome = journey.outcome;
     const weight = bucket.weight;
     addOutcome(bucket.acc, outcome, weight);
     addOutcome(overallAcc, outcome, weight);
+    addAssumed(assumedAcc, journey, weight);
 
     for (const group of groupAccs) {
       if (!group.spec.matches(citizen)) continue;
@@ -450,6 +449,7 @@ export function runStatisticalMicrosimulation(options: MicrosimulationOptions): 
     dataYear,
     method: 'statistical_microsimulation',
     caveat,
+    ...toAssumedCoverage(assumedAcc, overallAcc),
   };
 }
 
@@ -501,5 +501,6 @@ export function computeImpactDelta(
     unclearHouseholdsDelta: after.overall.unclear.households - before.overall.unclear.households,
     unclearPctDelta: round1(after.overall.unclear.pct - before.overall.unclear.pct),
     byStateDelta,
+    ...(before.assumedCoverage || after.assumedCoverage ? { assumedCoverage: true } : {}),
   };
 }

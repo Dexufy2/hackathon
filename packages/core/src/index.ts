@@ -26,11 +26,11 @@ export type { Outcome, JourneyStep, SimulationNote, Journey, UnknownCauseKind } 
 
 export type {
   ImpactMethod, OutcomeCount, OutcomeBreakdown, StateImpact, VulnerableGroupKey, VulnerableGroupImpact,
-  PopulationImpact, StateImpactDelta, ImpactDelta,
+  PopulationImpact, StateImpactDelta, ImpactDelta, AssumedCoverage,
 } from './types/impact.js';
 export {
   ImpactMethodSchema, OutcomeCountSchema, OutcomeBreakdownSchema, StateImpactSchema, VulnerableGroupKeySchema,
-  VulnerableGroupImpactSchema, PopulationImpactSchema, StateImpactDeltaSchema, ImpactDeltaSchema,
+  VulnerableGroupImpactSchema, PopulationImpactSchema, StateImpactDeltaSchema, ImpactDeltaSchema, AssumedCoverageSchema,
 } from './types/impact.js';
 
 export type { Severity, IssueKind, IssueStatus, Issue } from './types/issue.js';

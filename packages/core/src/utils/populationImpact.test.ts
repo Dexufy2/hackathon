@@ -3,7 +3,9 @@ import type { Citizen, CitizenProfile, StateCode } from '../types/citizen.js';
 import type { DataPack, PercentileBin, StateData } from '../types/dataPack.js';
 import { ImpactDeltaSchema, PopulationImpactSchema } from '../types/impact.js';
 import type { Journey, Outcome } from '../types/journey.js';
+import type { PolicyModel } from '../types/policy.js';
 import { runJourney } from './journeyRunner.js';
+import { checkDeadline, checkRecipientList, evaluateEligibility, findRoute, rulesOfKind } from './rulesEngine.js';
 import {
   DEFAULT_MICROSIM_COUNT,
   MICROSIM_CAVEAT,
@@ -525,6 +527,28 @@ describe('runStatisticalMicrosimulation', () => {
     expect(delta.byStateDelta).toHaveLength(2);
   });
 
+  it('estimates with the same rulebook as the citizens when who is covered rests on a fact the app cannot check', () => {
+    const states: StateCode[] = ['SGR', 'SBH'];
+    const seed = 'assumed-seed:microsim';
+    const model = vehicleModel();
+    const micro = runStatisticalMicrosimulation({ model, dataPack: ALL_16_PACK, states, seed, version: 1, count: 1000 })!;
+    const profiles = generateStratifiedCitizens({ dataPack: ALL_16_PACK, states, seed, version: 1, count: 1000, lightweight: true });
+    const journeys = profiles.map(citizen => runJourney(model, 1, citizen));
+    const expected = computePopulationImpact({ dataPack: ALL_16_PACK, citizens: profiles, journeys, states })!;
+
+    expect(micro.overall).toEqual(expected.overall);
+    expect(micro.byState).toEqual(expected.byState);
+    expect(micro.vulnerableGroups).toEqual(expected.vulnerableGroups);
+    expect(micro.assumedCoverage).toEqual(expected.assumedCoverage);
+    expect(PopulationImpactSchema.safeParse(micro).success).toBe(true);
+    // Everyone under the income limit is assumed to own a vehicle; some of them then can't use the app and are Blocked.
+    expect(micro.overall.blocked.households).toBeGreaterThan(0);
+    expect(micro.assumedCoverage?.unchecked).toEqual(['Vehicle ownership']);
+    // Upper bound: an assumed household never counts as Can claim, and every Blocked one here rests on the assumption.
+    expect(micro.overall.eligible.households).toBe(0);
+    expect(micro.assumedCoverage?.blockedHouseholds).toBe(micro.overall.blocked.households);
+  });
+
   it('returns null when no matched states have valid household counts or count <= 0', () => {
     const model = fixtureModel(['app']);
     expect(runStatisticalMicrosimulation({ model, dataPack: ALL_16_PACK, states: [], seed: 'x' })).toBeNull();
@@ -534,5 +558,128 @@ describe('runStatisticalMicrosimulation', () => {
       states: [{ ...DATA_PACK.states[0]!, households: { year: 2024, count: 0 } }],
     };
     expect(runStatisticalMicrosimulation({ model, dataPack: zeroHouseholdsPack, states: ['SGR'], seed: 'x' })).toBeNull();
+  });
+});
+
+/** The app-only fixture model whose income category also needs vehicle ownership, which the app can't check. */
+function vehicleModel(): PolicyModel {
+  const model = fixtureModel(['app']);
+  const income = model.rules.find(rule => rule.id === 'R4');
+  if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
+  return model;
+}
+
+/** The app-or-counter fixture model with every stage: citizens only, a senior category, a list with an unclear appeal,
+ * a second step whose proxy rule is unclear, and a deadline. */
+function everyStageModel(): PolicyModel {
+  const model = fixtureModel(['app', 'counter']);
+  model.rules.push(
+    { id: 'R2', clauseId: '2', quote: 'q', source: 'document', kind: 'eligibility', category: 'Citizens', requiredForAll: true,
+      conditions: [{ field: 'citizenship', op: 'in', values: ['citizen'] }] },
+    { id: 'R5', clauseId: '5', quote: 'q', source: 'document', kind: 'eligibility', category: 'Senior', conditions: [{ field: 'age', op: '>=', value: 60 }] },
+    { id: 'R7', clauseId: '7', quote: 'q', source: 'document', kind: 'list_required', appealAvailable: 'unknown' },
+    { id: 'R11', clauseId: '11', quote: 'q', source: 'document', kind: 'step', stepName: 'redeem', order: 2, channels: ['counter'], proxyAllowed: 'unknown' },
+    { id: 'R12', clauseId: '12', quote: 'q', source: 'document', kind: 'deadline', stepName: 'redeem', lateOutcome: 'excluded' },
+  );
+  return model;
+}
+
+/** The estimate's own copy of the journey rules from before it used runJourney (populationImpact.ts at ab0b7e5, word for
+ * word), kept as the reference the estimate must still match wherever who is covered can be checked. */
+function referenceOutcome(model: PolicyModel, citizen: Citizen): Outcome {
+  const eligibilityRules = rulesOfKind(model.rules, 'eligibility');
+  const listRules = rulesOfKind(model.rules, 'list_required');
+  const stepRules = rulesOfKind(model.rules, 'step').sort((a, b) => a.order - b.order);
+  const deadlineRules = rulesOfKind(model.rules, 'deadline');
+  const elig = evaluateEligibility(eligibilityRules, citizen);
+  if (elig.result === 'fail') return 'excluded';
+  if (elig.result === 'unknown') return 'unknown';
+  for (const rule of listRules) {
+    const verdict = checkRecipientList(rule, citizen);
+    if (verdict.result === 'fail') return 'blocked';
+    if (verdict.result === 'unknown') return 'unknown';
+  }
+  for (const rule of stepRules) {
+    const verdict = findRoute(rule, citizen);
+    if (verdict.result === 'fail') return 'blocked';
+    if (verdict.result === 'unknown') return 'unknown';
+  }
+  for (const rule of deadlineRules) {
+    const verdict = checkDeadline(rule, citizen);
+    if (verdict.result === 'fail') return 'excluded';
+    if (verdict.result === 'unknown') return 'unknown';
+  }
+  return 'route_open';
+}
+
+describe('one rulebook: the estimate decides each household with runJourney', () => {
+  const profiles = generateStratifiedCitizens({
+    dataPack: ALL_16_PACK, states: ALL_16_PACK.states.map(s => s.code), seed: 'equivalence:microsim', version: 1, count: 3000, lightweight: true,
+  });
+
+  it.each([
+    ['the Appendix A fixture (app only)', fixtureModel(['app'])],
+    ['a model with every stage', everyStageModel()],
+  ])('gives every profile the same outcome as the old copy on %s, so checkable policies do not move', (_name, model) => {
+    const outcomes = new Set<Outcome>();
+    const mismatches: string[] = [];
+    for (const citizen of profiles) {
+      const journey = runJourney(model, 1, citizen);
+      outcomes.add(journey.outcome);
+      if (journey.assumed) mismatches.push(`${citizen.id} assumed`);
+      const reference = referenceOutcome(model, citizen);
+      if (journey.outcome !== reference) mismatches.push(`${citizen.id}: ${reference} -> ${journey.outcome}`);
+    }
+    expect(mismatches).toEqual([]);
+    expect(outcomes.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('differs from the old copy only where it assumed who is covered, and never makes an assumed household Can claim', () => {
+    const model = vehicleModel();
+    const journeys = profiles.map(citizen => ({ citizen, journey: runJourney(model, 1, citizen) }));
+    const assumed = journeys.filter(({ journey }) => journey.assumed);
+    expect(assumed.length).toBeGreaterThan(0);
+    for (const { citizen, journey } of journeys) {
+      if (journey.assumed) expect([referenceOutcome(model, citizen), journey.outcome === 'route_open']).toEqual(['unknown', false]);
+      else expect(journey.outcome).toBe(referenceOutcome(model, citizen));
+    }
+    expect(assumed.some(({ journey }) => journey.outcome === 'blocked')).toBe(true);
+  });
+});
+
+describe('assumedCoverage', () => {
+  const vehicle = { ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership'] };
+  const vehicleAndTax = { ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership', 'Road tax'] };
+  const citizens = [
+    makeCitizen('SGR-1', 'SGR', 'stratified'), makeCitizen('SGR-2', 'SGR', 'stratified'),
+    ...[1, 2, 3, 4, 5].map(n => makeCitizen(`SBH-${n}`, 'SBH', 'stratified')),
+  ];
+
+  it('weights the households whose outcome rests on an assumption, the Blocked ones among them, and the facts, first seen first', () => {
+    const journeys: Journey[] = [
+      { ...makeJourney('SGR-1', 'blocked'), assumed: vehicle }, // 500k assumed, blocked
+      makeJourney('SGR-2', 'route_open'),
+      { ...makeJourney('SBH-1', 'unknown'), assumed: vehicleAndTax }, // 100k assumed
+      { ...makeJourney('SBH-2', 'blocked'), assumed: vehicle }, // 100k assumed, blocked
+      makeJourney('SBH-3', 'blocked'),
+      makeJourney('SBH-4', 'excluded'),
+      makeJourney('SBH-5', 'unknown'),
+    ];
+    const impact = computePopulationImpact({ dataPack: DATA_PACK, citizens, journeys, states: ['SGR', 'SBH'] })!;
+    expect(impact.assumedCoverage).toEqual({
+      unchecked: ['Vehicle ownership', 'Road tax'], households: 700000, pct: 46.7, blockedHouseholds: 600000,
+    });
+    expect(impact.overall.blocked.households).toBe(700000);
+    expect(PopulationImpactSchema.safeParse(impact).success).toBe(true);
+  });
+
+  it('is left out when no household was assumed, and the delta flags either side that has it', () => {
+    const plain = computePopulationImpact({ dataPack: DATA_PACK, citizens, journeys: citizens.map(c => makeJourney(c.id, 'route_open')) })!;
+    expect(plain).not.toHaveProperty('assumedCoverage');
+    const assumedJourneys = citizens.map(c => ({ ...makeJourney(c.id, 'blocked'), assumed: vehicle }));
+    const assumed = computePopulationImpact({ dataPack: DATA_PACK, citizens, journeys: assumedJourneys })!;
+    expect(computeImpactDelta(plain, plain, 1, 2)).not.toHaveProperty('assumedCoverage');
+    expect(computeImpactDelta(plain, assumed, 1, 2).assumedCoverage).toBe(true);
+    expect(computeImpactDelta(assumed, plain, 1, 2).assumedCoverage).toBe(true);
   });
 });

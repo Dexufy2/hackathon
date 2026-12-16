@@ -256,10 +256,15 @@ describe('writeReport', () => {
       summary: 'Di Sarawak, 426500 isi rumah (62.5%) Boleh menuntut manakala 170600 isi rumah (25%) Disekat oleh Fasal 10 (CZ-001). Bagi kumpulan Miskin Tegar, 81888 isi rumah (80%) Boleh menuntut dan bagi Warga Emas, 40944 isi rumah (30%) Disekat. Perubahan versi 1 ke versi 2 meningkatkan isi rumah Boleh menuntut sebanyak 68240 (10%).',
       recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 untuk membantu 40944 isi rumah Warga Emas yang Disekat.'],
     };
+    // Once every number is checked against the facts, long numbers gain thousands commas for reading.
+    const shownText = {
+      summary: 'Di Sarawak, 426,500 isi rumah (62.5%) Boleh menuntut manakala 170,600 isi rumah (25%) Disekat oleh Fasal 10 (CZ-001). Bagi kumpulan Miskin Tegar, 81,888 isi rumah (80%) Boleh menuntut dan bagi Warga Emas, 40,944 isi rumah (30%) Disekat. Perubahan versi 1 ke versi 2 meningkatkan isi rumah Boleh menuntut sebanyak 68,240 (10%).',
+      recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 untuk membantu 40,944 isi rumah Warga Emas yang Disekat.'],
+    };
     const sendValid = vi.fn().mockResolvedValue(reply(validText));
     setSendForTests(sendValid);
     const res = await writeReport(factsWithImpact);
-    expect(res).toMatchObject({ ok: true, data: { data: validText } });
+    expect(res).toMatchObject({ ok: true, data: { data: shownText } });
 
     const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
     expect(system).toContain("vulnerable-group impacts by each group's label");
@@ -273,7 +278,7 @@ describe('writeReport', () => {
       .mockResolvedValueOnce(reply(validText));
     setSendForTests(sendForeign);
     const retried = await writeReport(factsWithImpact);
-    expect(retried).toMatchObject({ ok: true, data: { data: validText } });
+    expect(retried).toMatchObject({ ok: true, data: { data: shownText } });
     const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
     expect(retryPrompt).toContain('These numbers are not in the facts: 999888.');
   });
@@ -317,10 +322,14 @@ describe('writeReport', () => {
       summary: 'Melalui mikrosimulasi statistik ke atas 10000 profil sintetik OpenDOSM, dianggarkan 426500 isi rumah (62.5%) Boleh menuntut manakala 170600 isi rumah (25%) Disekat pada Fasal 10 (CZ-001); anggapan tertakluk kepada model populasi sintetik OpenDOSM.',
       recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 bagi membantu 170600 isi rumah yang Disekat.'],
     };
+    const shownMicrosimText = {
+      summary: 'Melalui mikrosimulasi statistik ke atas 10,000 profil sintetik OpenDOSM, dianggarkan 426,500 isi rumah (62.5%) Boleh menuntut manakala 170,600 isi rumah (25%) Disekat pada Fasal 10 (CZ-001); anggapan tertakluk kepada model populasi sintetik OpenDOSM.',
+      recommendations: ['Selesaikan isu CZ-001 pada Fasal 10 bagi membantu 170,600 isi rumah yang Disekat.'],
+    };
     const sendValid = vi.fn().mockResolvedValue(reply(validMicrosimText));
     setSendForTests(sendValid);
     const res = await writeReport(microsimFacts);
-    expect(res).toMatchObject({ ok: true, data: { data: validMicrosimText } });
+    expect(res).toMatchObject({ ok: true, data: { data: shownMicrosimText } });
 
     const { system, prompt } = promptsOf(sendValid.mock.calls[0]?.[0] as ConverseCommandInput);
     expect(system).toContain('statistical microsimulation of populationImpact.sampleSize modelled profiles');
@@ -334,7 +343,7 @@ describe('writeReport', () => {
       .mockResolvedValueOnce(reply(validMicrosimText));
     setSendForTests(sendForeign);
     const retried = await writeReport(microsimFacts);
-    expect(retried).toMatchObject({ ok: true, data: { data: validMicrosimText } });
+    expect(retried).toMatchObject({ ok: true, data: { data: shownMicrosimText } });
     const { prompt: retryPrompt } = promptsOf(sendForeign.mock.calls[1]?.[0] as ConverseCommandInput);
     expect(retryPrompt).toContain('These numbers are not in the facts: 25000.');
   });
