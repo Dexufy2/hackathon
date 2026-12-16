@@ -26,6 +26,8 @@ const KIND_BY_NAME = new Map<string, ThrownKind>([
   ['ThrottlingException', 'throttled'],
   ['ServiceQuotaExceededException', 'throttled'],
   ['ServiceUnavailableException', 'throttled'],
+  ['ModelNotReadyException', 'throttled'],
+  ['InternalServerException', 'throttled'],
   ['AccessDeniedException', 'model_denied'],
   ['ResourceNotFoundException', 'model_denied'],
   ['TimeoutError', 'timeout'],
