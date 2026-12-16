@@ -21,6 +21,7 @@ const mockSim = vi.mocked(simulateCitizens);
 
 // config reads CIVIC_DATA_DIR when first imported, so the loop and stores are imported after the env is stubbed.
 let runTest: typeof import('./testRunLoop.js')['runTest'];
+let runJob: typeof import('./testRunLoop.js')['runJob'];
 let store: typeof import('../../services/projectStore.js');
 let uploads: typeof import('../../services/uploadStore.js');
 let dataDir: string;
@@ -28,7 +29,7 @@ let dataDir: string;
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'civic-testruns-'));
   vi.stubEnv('CIVIC_DATA_DIR', dataDir);
-  runTest = (await import('./testRunLoop.js')).runTest;
+  ({ runTest, runJob } = await import('./testRunLoop.js'));
   store = await import('../../services/projectStore.js');
   uploads = await import('../../services/uploadStore.js');
 });
@@ -263,6 +264,21 @@ describe('runTest', () => {
     const { run } = await play(project);
     expect(run).toMatchObject({ status: 'incomplete', stopReason: 'The AI service is busy. Partial results are saved.', rounds: 1 });
     expect(run.journeys.length).toBeGreaterThan(0);
+  });
+
+  it('marks the job with the fault when the AI cut the run short, and not when the run finished', async () => {
+    const lastEvent = async () => {
+      const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+      const events: JobEvent[] = [];
+      await runJob(project, (event) => { events.push(event); }, new AbortController().signal);
+      return events.at(-1);
+    };
+    mockArchitect.mockResolvedValue(ok({ data: { citizens: [] }, call: fakeCall() }));
+    const finished = await lastEvent();
+    expect(finished).toMatchObject({ type: 'done' });
+    expect(finished).not.toHaveProperty('fault');
+    mockArchitect.mockResolvedValue(fail(BEDROCK_BUSY, 'throttled'));
+    expect(await lastEvent()).toEqual({ type: 'done', data: { runId: 'run-1' }, fault: 'throttled' });
   });
 
   it('ends incomplete with the exact budget message when the AI budget is used up, keeping journeys', async () => {

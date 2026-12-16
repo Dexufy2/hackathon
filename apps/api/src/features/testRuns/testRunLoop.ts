@@ -22,7 +22,8 @@ interface RunState {
   plan: RunPlan; signal: AbortSignal; run: Run; previousImpact?: PreviousImpact; microsimDone: boolean;
   tested: Case[]; judged: JudgedCase[]; issues: Issue[]; calls: AiCall[]; savedCalls: number;
 }
-interface Stop { reason: string; complete: boolean; stoppedRound?: number }
+// fault is the failure kind that stopped the run early; a cancelled run has none.
+interface Stop { reason: string; complete: boolean; stoppedRound?: number; fault?: string }
 
 const MAX_ROUNDS = 3;
 const JUDGE_LIMIT = 6;
@@ -135,7 +136,7 @@ function progressEvent(state: RunState, round: number): JobEvent {
 
 /** Turns a failure into the run's stop reason and records the round it stopped in; throttling gets one fixed sentence. */
 function stopFor(failure: Failure, round: number): Stop {
-  return { reason: failure.kind === 'throttled' ? BUSY : failure.error, complete: false, stoppedRound: round };
+  return { reason: failure.kind === 'throttled' ? BUSY : failure.error, complete: false, stoppedRound: round, fault: failure.kind ?? 'unknown' };
 }
 
 /** Decides whether the run ends after a round: every situation tested from round 2 on, or all 3 rounds played. */
@@ -212,19 +213,27 @@ async function closeRun(state: RunState, stop: Stop): Promise<Result<Run>> {
 
 /** Tests a project's latest confirmed version in up to 3 rounds, saving after each; gives the finished run. */
 export async function runTest(project: Project, emit: JobListener, signal: AbortSignal): Promise<Result<Run>> {
+  const played = await playTest(project, emit, signal);
+  return played.ok ? ok(played.data.run) : played;
+}
+
+/** Plays a test and gives the saved run, with the failure kind that stopped it early, if any. */
+async function playTest(project: Project, emit: JobListener, signal: AbortSignal): Promise<Result<{ run: Run; fault?: string }>> {
   const plan = await planRun(project);
   if (!plan.ok) return plan;
   const opened = await openRun(plan.data, signal);
   if (!opened.ok) return opened;
   const stop = await playRounds(opened.data, emit);
-  return closeRun(opened.data, stop);
+  const closed = await closeRun(opened.data, stop);
+  return closed.ok ? ok({ run: closed.data, ...(stop.fault && { fault: stop.fault }) }) : closed;
 }
 
 /** The run job: tests the project and ends with the run's id, or with the plain reason no run could start. */
 export async function runJob(project: Project, emit: JobListener, signal: AbortSignal): Promise<void> {
-  const tested = await runTest(project, emit, signal);
+  const tested = await playTest(project, emit, signal);
   if (!tested.ok) return emit({ type: 'failed', message: tested.error, kind: tested.kind ?? 'unknown' });
-  emit({ type: 'done', data: { runId: tested.data.id } });
+  const { run, fault } = tested.data;
+  emit({ type: 'done', data: { runId: run.id }, ...(fault && { fault }) });
 }
 
 /** Checks the project can be tested and starts the run job in the background; returns the job id. */

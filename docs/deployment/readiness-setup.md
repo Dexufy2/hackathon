@@ -65,7 +65,7 @@ The stack creates the alert topic and alarms. The budget is created by the secon
 
 - A **USD 20 monthly AWS Budget** (`IncludeCredit: false`, so promotional credits are excluded from the threshold calculation) sending emails at **50%**, **75%**, and **100%** actual spend.
 - One **SNS email topic** for operational alarm alerts.
-- **Six CloudWatch alarms** (1 or more errors in 5 minutes): API Lambda errors, Worker Lambda errors, and API Gateway 5XX errors for both `civic-zero` and `civic-zero-dev`.
+- **Six CloudWatch alarms** (1 or more errors in 5 minutes): API Lambda errors, Worker Lambda errors, and API Gateway 5XX errors for both `civic-zero` and `civic-zero-dev`. A background AI job that fails because of the system (AI busy, refused, too slow, wrong answer format or budget used up) counts as a Worker error. A wrong file, a conflict or a cancelled job does not.
 
 Replace `alerts@example.com` with your monitored inbox:
 
