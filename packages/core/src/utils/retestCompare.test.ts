@@ -33,6 +33,18 @@ describe('compareVersions', () => {
     expect(compareVersions({ before, after, intents: ['change_eligibility'] }).transitions[0]?.kind).toBe('intended_change');
     expect(compareVersions({ before, after, intents: ['add_route'] }).transitions[0]?.kind).toBe('side_effect');
   });
+  it('drops the barrier key when a fix leaves a citizen assumed to qualify Unclear, without counting them as fixed', () => {
+    const vehicle = (ch: Channel[]) => {
+      const model = fixtureModel(ch);
+      model.rules = model.rules.map(r => (r.kind === 'eligibility' ? { ...r, unchecked: ['Vehicle ownership'] } : r));
+      return model;
+    };
+    const before = fixtureCitizens().map(c => runJourney(vehicle(['app']), 1, c));
+    const after = fixtureCitizens().map(c => runJourney(vehicle(['app', 'counter']), 2, c));
+    const h2 = compareVersions({ before, after, intents: ['add_route'] }).transitions.find(t => t.citizenId === 'H2');
+    expect(h2).toMatchObject({ before: 'blocked', after: 'unknown', kind: 'unchanged_other', issueKeyBefore: '10:step:channel' });
+    expect(h2).not.toHaveProperty('issueKeyAfter');
+  });
   it('carries the unclear key for a policy_unclear citizen', () => {
     const unclear: Journey = { ...journey('A', 'unknown'), unknownCause: { kind: 'policy_unclear', clauseId: '10', ruleId: 'R10' } };
     const r = compareVersions({ before: [journey('A', 'route_open')], after: [unclear], intents: [] });

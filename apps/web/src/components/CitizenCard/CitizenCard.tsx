@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { FACT_LABELS, describeCitizen, type Citizen, type ClauseId, type Journey } from '@civic/core';
 import { citizenBrowserWords, words } from '@constants/copy';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { FactTag } from '@components/FactTag/FactTag';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { factValueText } from './factValueText';
@@ -64,6 +65,7 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
               <p className="mt-1 text-table text-ink">{citizen.story}</p>
             </div>
           )}
+          {simulation && <AiNotice about="simulation" className="mt-2" />}
         </section>
         <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -109,9 +111,11 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
   );
 }
 
-/** Finds the step where a journey ended without a claim: the first unknown step, or the last failed one; -1 when it can claim. */
+/** Finds the step where a journey ended without a claim, -1 when it can claim: the last failed step, or for an Unclear
+ * journey the first unknown step, or the last one when it assumed who is covered and went on to later steps. */
 function endingStepIndex(journey: Journey): number {
   if (journey.outcome === 'route_open') return -1;
-  if (journey.outcome === 'unknown') return journey.steps.findIndex((step) => step.result === 'unknown');
-  return journey.steps.findLastIndex((step) => step.result === 'fail');
+  if (journey.outcome !== 'unknown') return journey.steps.findLastIndex((step) => step.result === 'fail');
+  if (journey.assumed) return journey.steps.findLastIndex((step) => step.result === 'unknown');
+  return journey.steps.findIndex((step) => step.result === 'unknown');
 }

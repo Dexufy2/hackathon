@@ -21,6 +21,7 @@ const mockSim = vi.mocked(simulateCitizens);
 
 // config reads CIVIC_DATA_DIR when first imported, so the loop and stores are imported after the env is stubbed.
 let runTest: typeof import('./testRunLoop.js')['runTest'];
+let runJob: typeof import('./testRunLoop.js')['runJob'];
 let store: typeof import('../../services/projectStore.js');
 let uploads: typeof import('../../services/uploadStore.js');
 let dataDir: string;
@@ -28,7 +29,7 @@ let dataDir: string;
 beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'civic-testruns-'));
   vi.stubEnv('CIVIC_DATA_DIR', dataDir);
-  runTest = (await import('./testRunLoop.js')).runTest;
+  ({ runTest, runJob } = await import('./testRunLoop.js'));
   store = await import('../../services/projectStore.js');
   uploads = await import('../../services/uploadStore.js');
 });
@@ -178,7 +179,8 @@ describe('runTest', () => {
       proposed(2, { incomeBand: 'at', appAccess: 'not_usable', counterReachable: 'false' }),
     ]));
 
-    const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+    // A fixed ID, because it seeds the sample: some random samples need a third round to cover every situation.
+    const project = await makeProject(fixtureModel(['app']), ONLY_SWK, { id: 'p-live-progress' });
     const firstRun = await play(project);
     expect(firstRun.simProgress).toEqual([
       { type: 'progress', message: 'Simulating 50 of 100 citizens…', data: { stage: 'simulating', completed: 50, total: 100 } },
@@ -265,6 +267,21 @@ describe('runTest', () => {
     expect(run.journeys.length).toBeGreaterThan(0);
   });
 
+  it('marks the job with the fault when the AI cut the run short, and not when the run finished', async () => {
+    const lastEvent = async () => {
+      const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
+      const events: JobEvent[] = [];
+      await runJob(project, (event) => { events.push(event); }, new AbortController().signal);
+      return events.at(-1);
+    };
+    mockArchitect.mockResolvedValue(ok({ data: { citizens: [] }, call: fakeCall() }));
+    const finished = await lastEvent();
+    expect(finished).toMatchObject({ type: 'done' });
+    expect(finished).not.toHaveProperty('fault');
+    mockArchitect.mockResolvedValue(fail(BEDROCK_BUSY, 'throttled'));
+    expect(await lastEvent()).toEqual({ type: 'done', data: { runId: 'run-1' }, fault: 'throttled' });
+  });
+
   it('ends incomplete with the exact budget message when the AI budget is used up, keeping journeys', async () => {
     mockArchitect.mockResolvedValue(fail(BUDGET_USED_UP, 'budget'));
     const project = await makeProject(fixtureModel(['app']), ONLY_SWK);
@@ -318,18 +335,30 @@ describe('runTest', () => {
     expect(judgements[0]?.witnessIds).toEqual(Array.from({ length: 8 }, (_, n) => `CZ-ROW-000${n + 1}`));
   });
 
-  it('leaves people Unclear behind a fact the app cannot check, with no issue and no judgement', async () => {
+  it('leaves people Unclear behind a fact the app cannot check when every later step passes, with no issue and no judgement', async () => {
     mockArchitect.mockResolvedValue(proposals([]));
     judgeAnswers();
     const model = proxyUnclearModel();
     const vehicle = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
-    const rows = Array.from({ length: 8 }, (_, n) => [String(3000 + n * 10), 'tidak', 'tidak', 'ya']);
+    const rows = Array.from({ length: 8 }, (_, n) => [String(3000 + n * 10), 'ya', 'tidak', 'ya']);
     const project = await makePrivateProject(vehicle, rows);
     const { run } = await play(project);
     expect(run.journeys.length).toBeGreaterThan(0);
-    expect(run.journeys.every((j: Journey) => j.outcome === 'unknown' && j.unknownCause?.kind === 'not_checkable')).toBe(true);
+    expect(run.journeys.every((j: Journey) => j.outcome === 'unknown' && j.unknownCause?.kind === 'not_checkable' && j.assumed)).toBe(true);
     expect(mockJudge).not.toHaveBeenCalled();
     expect((await reload(project.id)).issues).toEqual([]);
+  });
+
+  it('raises a confirmed issue when people assumed to qualify are blocked by a later step', async () => {
+    mockArchitect.mockResolvedValue(proposals([]));
+    const model = fixtureModel(['app']);
+    const vehicle = { ...model, rules: model.rules.map((rule) => (rule.kind === 'eligibility' ? { ...rule, unchecked: ['Vehicle ownership'] } : rule)) };
+    const project = await makePrivateProject(vehicle, [['3000', 'tidak', 'tidak', 'tidak'], ['3100', 'ya', 'tidak', 'tidak']]);
+    const { run } = await play(project);
+    expect(run.journeys.map((j: Journey) => [j.outcome, j.assumed?.ruleId])).toEqual([['blocked', 'R4'], ['unknown', 'R4']]);
+    const issues = (await reload(project.id)).issues;
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ key: '10:step:channel', kind: 'no_route', type: 'confirmed', witnessIds: [run.journeys[0]?.citizenId] });
   });
 
   it('keeps every issue id meaning the same issue when a later round finds a new confirmed issue', async () => {

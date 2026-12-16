@@ -3,6 +3,7 @@ import {
   fail, ok, type AiCall, type ChangeIntent, type Clause, type Issue, type IssueKind, type PolicyModel, type Result,
 } from '@civic/core';
 import { callForJson } from '../bedrockService.js';
+import { FIX_PROPOSER_SYSTEM } from './prompts.js';
 
 // The AI Fix Proposer: suggests new wording for one clause to resolve one issue. The suggestion is only stored: a
 // person decides whether it becomes a version. It sees the policy text, its rules, the issue and how many test
@@ -29,15 +30,6 @@ const KIND_WORDS: Record<IssueKind, string> = {
   unclear_rule: 'this clause leaves a rule unclear, so some outcomes are unknown',
   wording: 'the wording of this clause is unclear',
 };
-
-const SYSTEM = `You suggest a fix for one issue in a government household cash-aid policy, for a programme officer to review.
-
-Hard rules:
-1. Change one clause. clauseId is its number and newText is its full new wording, written as policy text. Never invent a clause number.
-2. Make the smallest change that fixes the issue. Keep the rest of the clause as it is.
-3. expectedEffect says in one or two plain-English sentences who the change helps. tradeoff says in one or two sentences what it costs or risks, such as work for staff or people it might stop covering.
-4. suggestedIntents lists what the change does: add_route adds another way to complete a step, change_eligibility changes who qualifies, clarify_wording makes the wording clearer.
-5. You never decide whether anyone gets the aid, and the officer decides whether to use your wording. Answer only by calling the tool.`;
 
 /** Formats clauses as labelled blocks of text for a prompt. */
 function formatClauses(clauses: Clause[]): string {
@@ -68,7 +60,7 @@ function checkProposal(model: PolicyModel, proposal: FixProposal): Result<FixPro
 /** Asks the reasoning model for one clause change that fixes an issue; a refused answer is still reported through onSpend. */
 export async function proposeFix(input: FixInput, onSpend?: SpendLog): Promise<Result<{ data: FixProposal; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'fix proposal', tier: 'reasoning', system: SYSTEM, prompt: buildPrompt(input),
+    purpose: 'fix proposal', tier: 'reasoning', system: FIX_PROPOSER_SYSTEM, prompt: buildPrompt(input),
     schema: FixSchema, toolName: 'propose_fix', maxTokens: 1500, onSpend,
   });
   if (!asked.ok) return asked;

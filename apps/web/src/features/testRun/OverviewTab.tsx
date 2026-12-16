@@ -3,7 +3,7 @@ import { Button } from '@components/ui/button';
 import { outcomeTones, statusClassNames } from '@constants/theme';
 import { cn } from '@utils/cn';
 import { figureClass, figureTextClass } from '@utils/figure';
-import { mostAffected, type CitizenMix, type IssueSummary, type UnmodelledClause } from './overviewFacts';
+import { allHouseholdsUnclear, mostAffected, type CitizenMix, type IssueSummary, type UnmodelledClause } from './overviewFacts';
 import type { CoverageSummary } from './scenarioCoverage';
 import { DistributionBar, EvidenceLabel, Figure, OutcomeWord, Section } from './Step3Parts';
 import { OUTCOME_ORDER, formatCount, formatPct, overviewGroupWords, overviewWords as w } from './testRunCopy';
@@ -93,7 +93,9 @@ function ImpactSummary({ impact, places }: { impact: PopulationImpact; places: s
         })}
       </dl>
       <DistributionBar shares={shares} label={w.distributionLabel} compact />
-      <p className="max-w-[72ch] text-table text-ink">{w.blockedSentence(impact.overall.blocked.households, impact.overall.blocked.pct)}</p>
+      <p className="max-w-[72ch] text-table text-ink">
+        {allHouseholdsUnclear(impact) ? w.undecidedBarriers : w.blockedSentence(impact.overall.blocked.households, impact.overall.blocked.pct)}
+      </p>
     </Section>
   );
 }
@@ -118,10 +120,18 @@ function SampleSummary({ sample }: { sample: Record<Outcome, number> }) {
   );
 }
 
-/** The vulnerable groups ranked by their blocked share, as labelled bars; never added together. */
+/** The vulnerable groups ranked by their blocked share, as labelled bars; never added together. One note instead when
+ * every household in the estimate is Unclear, since a row of 0.0% would read as no one facing barriers. */
 function AffectedGroups({ impact }: { impact: PopulationImpact }) {
   const groups = mostAffected(impact);
   if (groups.length === 0) return null;
+  if (allHouseholdsUnclear(impact)) {
+    return (
+      <Section title={w.groupsHeading} aside={<EvidenceLabel kind="modelled" />}>
+        <p className="text-table text-ink">{w.undecidedGroups}</p>
+      </Section>
+    );
+  }
   const top = Math.max(...groups.map((group) => group.outcomes.blocked.pct), 1);
   return (
     <Section title={w.groupsHeading} aside={<EvidenceLabel kind="modelled" />}>

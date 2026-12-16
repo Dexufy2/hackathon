@@ -2,7 +2,7 @@
 
 Civic Zero is a live web application on AWS (Malaysia, `ap-southeast-5`) where a Malaysian policy officer uploads a draft aid policy (PDF, Word, text, or Markdown), reviews how the AI read each clause, and tests it against synthetic citizens grounded in official DOSM public data or their own private CSV list. Officers investigate who gets blocked and why, revise policy clauses and replay the exact same citizens to catch fixes and side effects, and export an A4 impact report.
 
-The AI (Amazon Bedrock) reads the PDF, proposes edge cases, explains issues, suggests alternative wording, and writes the report summary. It never decides an outcome: every outcome comes from the deterministic rules engine in `@civic/core`, so retests make no AI calls and results are repeatable.
+The AI (Amazon Bedrock) reads the PDF, proposes edge cases, explains issues, suggests alternative wording, and writes the report summary. It never decides an outcome: every outcome comes from the deterministic rules engine in `@civic/core`, so replaying the same citizens makes no AI calls and gives repeatable results. Only the clauses an officer edits are read again by the AI.
 
 - **Production:** https://d1rivuayqi1a5o.cloudfront.net (`main` → stack `civic-zero`)
 - **Development:** https://d26n52rcciw7gb.cloudfront.net (`development` → stack `civic-zero-dev`)
@@ -36,7 +36,7 @@ Every Bedrock call uses cross-Region inference profiles from `ap-southeast-5` (`
 | `global.anthropic.claude-haiku-4-5-20251001-v1:0` | `fast` | Scanned/visual PDF page transcription (`pdfService`), boilerplate section pre-filter (`sectionFilter`), unclear-journey judgement (`citizenReasoner`), and Ask AI issue Q&A (`issueExplainer`). |
 | `global.amazon.nova-2-lite-v1:0` | `sim` | Synthetic citizen simulation (`citizenSimulator`). |
 
-Why these models: Sonnet 4.6 does the work that needs the most careful reading of long policy text, because the sandbox account refuses Sonnet 5.5. Haiku 4.5 costs a third of Sonnet's list price, so it handles short, frequent tasks. Nova 2 Lite has the lowest list price of the three, so it runs the many synthetic-citizen calls. We chose on task, access and price; we did not run a side-by-side benchmark.
+Why these models: Sonnet 4.6 does the work that needs the most careful reading of long policy text, because the sandbox account refuses Sonnet 5.5. Haiku 4.5 costs a third of Sonnet's list price, so it handles short, frequent tasks. Nova 2 Lite has the lowest list price of the three, so it runs the many synthetic-citizen calls. We chose on task, access and price, then checked the choice with a blind test on the 3 sample policies: see [Model choice](docs/model-choice.md) for the results and the backup model for each tier.
 
 ## How to run it locally
 
@@ -66,15 +66,25 @@ Merging a reviewed PR into `development` or `main` runs `CI`, then automatically
   ```
 - **Manual local SSO fallback:** Build and package (`npm ci && npm run build && npm run smoke:prod && bash scripts/packageLambda.sh`), run `sam build -t infra/template.yaml`, deploy with `--profile civic-zero-sandbox-193`, then sync `apps/web/dist/` to `FrontendBucket` and invalidate CloudFront. Full commands are in [AWS deployment](docs/deployment/aws-deployment.md).
 - **Bedrock guardrail (on every AI call):** Every Bedrock call passes the guardrail `civic-zero-dev-ai-guardrail` (`dyrceqp95huc`, version 1), which both deploy workflows set through `AiGuardrailId` and `AiGuardrailVersion`. As input it checks only what the officer types (the "Ask about this issue" question and Clarify answers), so policy wording is not blocked as an attack. A blocked request shows a plain message and is not retried. See [Readiness setup](docs/deployment/readiness-setup.md) for the guardrail, the manual budget, SNS, alarm, and 7-day log retention setup.
-- **Temporary deploy credentials:** All deployment credentials are temporary IAM roles (no static AWS keys) and will be removed after the event on **18 January 2027** (30 days after the finale). Two old unused roles (`civic-zero-codebuild-deployer` and `civic-zero-dev-codebuild-deployer`) are also to be removed manually by an operator with account access.
+- **Temporary deploy credentials:** All deployment credentials are temporary IAM roles (no static AWS keys) and will be removed after the event on **18 January 2027** (one month after the finale). Two old unused roles (`civic-zero-codebuild-deployer` and `civic-zero-dev-codebuild-deployer`) are also to be removed manually by an operator with account access.
 
 ## Roll back
 
-To roll production (`civic-zero`) back to the known-good release tag `last-working-2026-12-17`:
+**In one sentence:** open a pull request that puts the files of tag `last-working-2026-12-17` back on `main`, and the deploy workflow redeploys them. The tag is made on 17 December, after the last check of production.
 
-1. **Restore the tagged code on `main`:** Create a rollback PR from tag `last-working-2026-12-17` (for example `git checkout -b rollback/last-working-2026-12-17 last-working-2026-12-17`, or `git revert` the commits after the tag) and merge it to `main` (or check out `last-working-2026-12-17` locally for an emergency manual deploy).
-2. **Redeploy stack and frontend:** Let `Deploy Civic Zero` run automatically after `CI` passes on `main` (or trigger `gh workflow run deploy.yml --ref main -f waf=false`; for a local fallback, run `sam deploy --profile civic-zero-sandbox-193 ...`, rebuild/sync `apps/web/dist/`, and invalidate CloudFront `/*`).
-3. **Verify live health:** Check that the CloudFront root returns HTML containing `id="root"`, `ApiUrl/api/health` returns `{"status":"ok"}`, `ApiUrl/api/auth/config` reports `enabled: true`, and unsigned `ApiUrl/api/projects` returns HTTP `401`.
+```sh
+git fetch origin --tags
+git switch -c rollback/last-working origin/main
+git restore --source last-working-2026-12-17 --staged --worktree .
+git commit -m "Roll back to last-working-2026-12-17"
+git push -u origin rollback/last-working
+gh pr create --base main --title "Roll back to last-working-2026-12-17" --body "Restores the last working version."
+```
+
+1. Merge the pull request. `CI` runs, then `Deploy Civic Zero` updates production by itself.
+2. Check that the production link opens, sign in, and open one saved policy.
+
+Do not open the pull request from the tag itself: `main` already contains it, so there would be nothing to merge. A rollback changes the code only. Saved policies and results stay as they are.
 
 ## Folder map
 

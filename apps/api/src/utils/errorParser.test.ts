@@ -13,18 +13,22 @@ describe('parseError', () => {
     [{ name: 'TimeoutError' }, 'timeout'], [new Error('boom'), 'unknown'], ['just a string', 'unknown'], [null, 'unknown'],
   ])('classifies %o', (err, kind) => expect(parseError(err).kind).toBe(kind));
 
-  it('gives plain officer messages without developer instructions while keeping press Resume', () => {
+  it('gives plain officer messages that fit every screen, without developer instructions or a button name', () => {
     const auth = parseError({ name: 'ExpiredTokenException' }).message;
-    expect(auth).toBe('The AI service connection expired. Wait a moment, then press Resume. If this continues, contact your Civic Zero administrator.');
+    expect(auth).toBe('The AI service connection expired. Wait a moment, then try again. If this continues, contact your Civic Zero administrator.');
     expect(auth).not.toMatch(/aws sso|profile|console/i);
-    expect(auth).toContain('press Resume');
+    expect(auth).toContain('try again');
 
     const denied = parseError({ name: 'AccessDeniedException' }).message;
-    expect(denied).toBe('The AI service is not available right now. Wait a moment, then press Resume, or contact your Civic Zero administrator.');
+    expect(denied).toBe('The AI service is not available right now. Wait a moment, then try again, or contact your Civic Zero administrator.');
     expect(denied).not.toMatch(/aws|bedrock|console|model access/i);
-    expect(denied).toContain('press Resume');
+    expect(denied).toContain('try again');
 
-    expect(parseError({ name: 'TimeoutError' }).message).toContain('Press Resume');
+    expect(parseError({ name: 'TimeoutError' }).message).toContain('try again');
+    // Only the test run screen has a Resume button, so no message names it.
+    for (const name of ['ExpiredTokenException', 'AccessDeniedException', 'ThrottlingException', 'TimeoutError']) {
+      expect(parseError({ name }).message).not.toMatch(/resume/i);
+    }
     expect(parseError(new Error('boom')).message).not.toMatch(/press Resume/i);
   });
 

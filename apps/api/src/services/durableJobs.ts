@@ -67,8 +67,22 @@ export async function requestCancel(id: string) {
     ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':yes': true } }));
 }
 
+// Failures of the system, not of what the officer gave it. Each one also fails the Worker's invocation, so the Lambda
+// Errors alarm emails the team. Wrong files, conflicts and cancelled jobs stay out of it.
+const ALERT_KINDS: ReadonlySet<string> = new Set([
+  'worker', 'timeout', 'throttled', 'model_denied', 'auth_expired', 'invalid_output', 'max_tokens', 'budget', 'unknown',
+]);
+
+/** The kind of system failure a job ended with, or undefined when it worked or the cause was the officer's input. */
+function faultOf(event: JobEvent): string | undefined {
+  const kind = event.type === 'failed' ? event.kind : event.type === 'done' ? event.fault : undefined;
+  return kind !== undefined && ALERT_KINDS.has(kind) ? kind : undefined;
+}
+
 export type ExecuteJob = (kind: string, input: string, emit: JobListener, signal: AbortSignal) => Promise<void>;
 
+/** Runs one queued job and saves how it ended. After a system failure it then throws, so AWS counts the error; the retry
+ * AWS makes finds the job finished and does nothing. */
 export async function executeJob(owner: string, id: string, work: ExecuteJob) {
   const abort = new AbortController();
   await identity.run({ owner, operation: id, signal: abort.signal }, async () => {
@@ -102,10 +116,15 @@ export async function executeJob(owner: string, id: string, work: ExecuteJob) {
       await work(job.kind, await readObject(inputPath(id)), emit, abort.signal);
       await pending;
       terminal ??= { type: 'done' };
-    } catch {
+    } catch (cause) {
+      // Only the error's name: its message could hold text from the officer's document.
+      if (!abort.signal.aborted) console.error(`[civic-zero] Job ${job.kind} crashed: ${cause instanceof Error ? cause.name : 'unknown error'}`);
       terminal = { type: 'failed', kind: abort.signal.aborted ? 'cancelled' : 'worker', message: 'Job stopped. See the last saved result.' };
     } finally { clearInterval(timer); }
+    const fault = faultOf(terminal);
+    if (terminal.type === 'done') delete terminal.fault;
     await finish(id, job.projectId, 'running', terminal);
+    if (fault) throw new Error(`Job ${job.kind} failed: ${fault}`);
   });
 }
 

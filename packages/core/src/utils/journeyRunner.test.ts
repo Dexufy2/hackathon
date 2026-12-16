@@ -33,6 +33,14 @@ function modelWith(...rules: PolicyRule[]): PolicyModel {
   return model;
 }
 
+/** The app-only fixture model whose income category also needs vehicle ownership, which the app can't check. */
+function vehicleModel(): PolicyModel {
+  const model = fixtureModel(['app']);
+  const income = model.rules.find(r => r.id === 'R4');
+  if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
+  return model;
+}
+
 describe('runJourney on the Appendix A fixture', () => {
   it.each([
     ['H1', 'route_open', 'route_open', 'route_open'],
@@ -141,14 +149,11 @@ describe('runJourney details', () => {
     expect(j).not.toHaveProperty('blockedBy');
   });
   it('leaves a category with a fact the app cannot check Unclear, naming the fact as a data limit, not a policy fault', () => {
-    const m = fixtureModel(['app']);
-    const income = m.rules.find(r => r.id === 'R4');
-    if (income?.kind === 'eligibility') income.unchecked = ['Vehicle ownership'];
-    const j = runJourney(m, 1, citizen('H1'));
+    const j = runJourney(vehicleModel(), 1, citizen('H1'));
     expect(j.outcome).toBe('unknown');
     expect(j.unknownCause).toEqual({ kind: 'not_checkable', ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership'] });
-    expect(j.steps).toEqual([expect.objectContaining({ result: 'unknown', detail: "The app can't check: Vehicle ownership" })]);
-    expect(runJourney(m, 1, citizen('H5')).outcome).toBe('excluded');
+    expect(j.steps[0]).toMatchObject({ result: 'unknown', detail: "The app can't check: Vehicle ownership" });
+    expect(runJourney(vehicleModel(), 1, citizen('H5')).outcome).toBe('excluded');
   });
   it('names a category with no condition as what the app cannot check', () => {
     const m = fixtureModel(['app']);
@@ -157,11 +162,14 @@ describe('runJourney details', () => {
     const j = runJourney(m, 1, citizen('H1'));
     expect(j.unknownCause).toEqual({ kind: 'not_checkable', ruleId: 'R4', clauseId: '4', unchecked: ['Household'] });
     expect(j.steps[0]?.detail).toBe("The app can't check: Household");
+    expect(j.assumed).toEqual({ ruleId: 'R4', clauseId: '4', unchecked: ['Household'] });
   });
   it('records the missing fact behind unknown eligibility', () => {
     const j = runJourney(fixtureModel(['app']), 1, withFacts(citizen('H1'), { householdIncome: undefined }));
     expect(j.outcome).toBe('unknown');
     expect(j.unknownCause).toEqual({ kind: 'citizen_fact', factKey: 'householdIncome', ruleId: 'R4', clauseId: '4' });
+    expect(j.steps).toHaveLength(1);
+    expect(j).not.toHaveProperty('assumed');
   });
   it('gives a definite outcome to a citizen with only the facts the policy asks about', () => {
     const bare = { ...citizen('H2'), facts: citizen('H2').facts.filter(f => ['householdIncome', 'appAccess', 'counterReachable'].includes(f.key)) };
@@ -250,5 +258,64 @@ describe('runJourney recipient list and deadline', () => {
     const j = runJourney(modelWith(deadline('excluded')), 1, citizen('H1'));
     expect(j.outcome).toBe('route_open');
     expect(j.routeVia).toBe('app');
+  });
+});
+
+describe('runJourney past a category the app cannot check', () => {
+  const assumed = { ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership'] };
+
+  it('assumes the citizen qualifies, says so in one info step, and tests the later steps', () => {
+    const j = runJourney(vehicleModel(), 1, citizen('H1'));
+    expect(j.steps.map(s => [s.label, s.ruleId, s.clauseId, s.result])).toEqual([
+      ['Who is covered: Household', 'R4', '4', 'unknown'],
+      ['Assumed to qualify', 'R4', '4', 'info'],
+      ['How to acknowledge', 'R10', '10', 'pass'],
+    ]);
+    expect(j.steps[1]?.detail).toBe("The app assumed they qualify under clause 4 to test the later steps, because it can't check: Vehicle ownership");
+  });
+  it('stays Unclear with the data-limit cause when every later step passes, never Can claim', () => {
+    const j = runJourney(vehicleModel(), 1, citizen('H1'));
+    expect(j).toMatchObject({ outcome: 'unknown', assumed });
+    expect(j.unknownCause).toEqual({ kind: 'not_checkable', ...assumed });
+    expect(j).not.toHaveProperty('routeVia');
+    expect(j).not.toHaveProperty('blockedBy');
+  });
+  it('ends blocked by a later step, keeping what it assumed', () => {
+    const j = runJourney(vehicleModel(), 1, citizen('H2'));
+    expect(j).toMatchObject({ outcome: 'blocked', assumed });
+    expect(j.blockedBy).toEqual({ ruleId: 'R10', clauseId: '10', requirement: 'step:acknowledge:channel' });
+    expect(j).not.toHaveProperty('unknownCause');
+    expect(j.steps.at(-1)).toMatchObject({ ruleId: 'R10', result: 'fail' });
+  });
+  it('ends unknown on a later missing fact or unclear rule, keeping that cause and what it assumed', () => {
+    const missing = runJourney(vehicleModel(), 1, citizen('H4'));
+    expect(missing).toMatchObject({ outcome: 'unknown', assumed });
+    expect(missing.unknownCause).toEqual({ kind: 'citizen_fact', factKey: 'appAccess', ruleId: 'R10', clauseId: '10' });
+    const appeal: PolicyRule = { id: 'R7', clauseId: '7', quote: 'q', source: 'document', kind: 'list_required', appealAvailable: 'unknown' };
+    const m = vehicleModel();
+    m.rules.push(appeal);
+    const unclear = runJourney(m, 1, withFacts(citizen('H1'), { onRecipientList: false }));
+    expect(unclear).toMatchObject({ outcome: 'unknown', assumed });
+    expect(unclear.unknownCause).toEqual({ kind: 'policy_unclear', ruleId: 'R7', clauseId: '7' });
+  });
+  it('ends excluded by a later deadline, keeping what it assumed', () => {
+    const late: PolicyRule = { id: 'R11', clauseId: '11', quote: 'q', source: 'document', kind: 'deadline', stepName: 'acknowledge', lateOutcome: 'excluded' };
+    const m = vehicleModel();
+    m.rules.push(late);
+    const j = runJourney(m, 1, withFacts(citizen('H1'), { actsOnDay: 'after_deadline' }));
+    expect(j).toMatchObject({ outcome: 'excluded', assumed });
+    expect(j).not.toHaveProperty('unknownCause');
+  });
+  it('still stops at a missing citizen fact, with nothing assumed', () => {
+    const j = runJourney(vehicleModel(), 1, withFacts(citizen('H2'), { householdIncome: undefined }));
+    expect(j.outcome).toBe('unknown');
+    expect(j.unknownCause).toEqual({ kind: 'citizen_fact', factKey: 'householdIncome', ruleId: 'R4', clauseId: '4' });
+    expect(j.steps).toHaveLength(1);
+    expect(j).not.toHaveProperty('assumed');
+  });
+  it('assumes nothing for a citizen the checkable conditions already exclude', () => {
+    const j = runJourney(vehicleModel(), 1, citizen('H6'));
+    expect(j.outcome).toBe('excluded');
+    expect(j).not.toHaveProperty('assumed');
   });
 });

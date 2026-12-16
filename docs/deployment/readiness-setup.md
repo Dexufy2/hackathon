@@ -1,6 +1,6 @@
 # Readiness Setup Guide (Budget, Alarms, Logs, and Guardrail)
 
-**Status, 16 December 2026:** the alarms (stack `civic-zero-readiness`) and the budget (`civic-zero-monthly-spend`) exist, and the alert email is confirmed. 7-day log retention is set on all six log groups. The guardrail is passed on every AI call in code and in both deploy workflows; it is live on a stack once that stack is redeployed.
+**Status, 16 December 2026:** the alarms (stack `civic-zero-readiness`) and the budget (`civic-zero-monthly-spend`) exist, and the alert email is confirmed. All six log groups keep logs for 7 days. The guardrail is passed on every AI call in code and in both deploy workflows; it is live on a stack once that stack is redeployed.
 
 The automatic CodeBuild deployer roles (`civic-zero-sandbox-193-codebuild-deployer` and `civic-zero-dev-sandbox-193-codebuild-deployer`) are intentionally least-privilege and cannot create AWS Budgets, SNS topics, CloudWatch alarms, or CloudWatch log retention policies. An operator with account access runs the steps below once in `ap-southeast-5` using the `civic-zero-sandbox-193` AWS SSO profile.
 
@@ -65,7 +65,7 @@ The stack creates the alert topic and alarms. The budget is created by the secon
 
 - A **USD 20 monthly AWS Budget** (`IncludeCredit: false`, so promotional credits are excluded from the threshold calculation) sending emails at **50%**, **75%**, and **100%** actual spend.
 - One **SNS email topic** for operational alarm alerts.
-- **Six CloudWatch alarms** (1 or more errors in 5 minutes): API Lambda errors, Worker Lambda errors, and API Gateway 5XX errors for both `civic-zero` and `civic-zero-dev`.
+- **Six CloudWatch alarms** (1 or more errors in 5 minutes): API Lambda errors, Worker Lambda errors, and API Gateway 5XX errors for both `civic-zero` and `civic-zero-dev`. A background AI job that fails because of the system (AI busy, refused, too slow, wrong answer format or budget used up) counts as a Worker error. A wrong file, a conflict or a cancelled job does not.
 
 Replace `alerts@example.com` with your monitored inbox:
 
@@ -140,7 +140,7 @@ The six log groups across both stacks and CodeBuild runners are:
 - `/aws/codebuild/civic-zero-sandbox-193-deploy`
 - `/aws/codebuild/civic-zero-dev-sandbox-193-deploy`
 - `/aws/lambda/$PROD_API_FN`
-- `/aws/lambda/$PROD_WORKER_FN` *(does not exist yet in production — must be created first)*
+- `/aws/lambda/$PROD_WORKER_FN`
 - `/aws/lambda/$DEV_API_FN`
 - `/aws/lambda/$DEV_WORKER_FN`
 
@@ -191,3 +191,15 @@ Run these checks in the browser after signing in via Cognito (run the guardrail 
    - **Peninsular Malaysia Targeted Diesel Subsidy Policy (BUDI MADANI)**
    - **National Targeted Cost-of-Living Aid Policy (STR & SARA)**
 3. **Alarms in CloudWatch:** Confirm all six alarms under `civic-zero-readiness-*` appear in CloudWatch (`ap-southeast-5`) in state `OK` (not `INSUFFICIENT_DATA` once traffic arrives) and point to the confirmed SNS topic.
+4. **Prove that an alarm email arrives (no AI used):** put one development alarm into the alarm state by hand. The alert inbox should get an email within a few minutes. CloudWatch sets the alarm back to `OK` by itself at its next check.
+
+   ```sh
+   aws cloudwatch set-alarm-state \
+     --profile "$PROFILE" \
+     --region "$REGION" \
+     --alarm-name civic-zero-readiness-dev-worker-lambda-errors \
+     --state-value ALARM \
+     --state-reason "Readiness test: checking that the email arrives"
+   ```
+
+   Save a screenshot of the email in `docs/evidence/`, with the address hidden.

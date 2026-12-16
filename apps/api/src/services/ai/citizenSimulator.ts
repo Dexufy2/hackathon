@@ -4,11 +4,13 @@ import type {
 } from '@civic/core';
 import { runLimits } from '../appSettings.js';
 import { callForJson } from '../bedrockService.js';
+import { CITIZEN_SIMULATOR_SYSTEM } from './prompts.js';
 
 // Batched Nova 2 Lite citizen simulator. Runs strictly after deterministic runJourney on public
 // OpenDOSM stratified citizens (100 citizens = 10 × 10 batches, concurrency <= 3). Enriches names
 // and realistic lived stories and flags practical/procedural barriers or ambiguous clauses without
-// ever altering OpenDOSM facts or overriding deterministic excluded/blocked/unknown outcomes.
+// ever altering OpenDOSM facts or overriding deterministic excluded/blocked/unknown outcomes. A journey
+// left unknown only because it assumed who is covered passed every check, so a practical barrier blocks it.
 
 export interface SimulatedCase { citizen: Citizen; journey: Journey }
 
@@ -45,21 +47,8 @@ const BatchSimulationSchema = z.object({
   citizens: z.array(SimulatedCitizenSchema),
 });
 
-type SimulatedCitizen = z.infer<typeof SimulatedCitizenSchema>;
+export type SimulatedCitizen = z.infer<typeof SimulatedCitizenSchema>;
 interface IndexedCase { index: number; item: SimulatedCase }
-
-const SYSTEM = `You simulate realistic Malaysian citizens navigating a government policy for a programme officer.
-
-Hard rules:
-1. Never change any citizen's OpenDOSM facts, numeric figures, or hard eligibility cutoffs (income, age, poverty status, state, citizenship, internet access, or rules-engine outcome).
-2. For each citizen, provide a grounded Malaysian name matching their sex and state background, and a concise 1-2 sentence realistic lived story matching their exact OpenDOSM profile.
-3. Identify up to 4 concrete practical or procedural barriers they may face under this policy (such as informal cash income with no payslip, MyDigital ID or smartphone lockout for rural seniors, missing documents, transport distance to counters, or ambiguous clause wording).
-4. Cite ONLY exact clause IDs from the provided policy clauses. Never invent a clause ID.
-5. Set assessment to:
-   - "deterministic_ok" when the rules engine already reflects their situation with no additional practical blocker or clause ambiguity.
-   - "procedural_barrier" when a specific policy clause creates a real practical/procedural blocker for them (must provide a valid clauseId and non-empty practicalBarriers).
-   - "unclear_clause" when a specific policy clause's wording is genuinely ambiguous for their situation (must provide a valid clauseId and non-empty reasoning).
-6. Return one entry per citizen with their exact citizenId. Answer only by calling the tool.`;
 
 /** Formats a citizen's fact lookup cleanly. */
 function factValue(citizen: Citizen, key: string): string | number | boolean | undefined {
@@ -151,109 +140,85 @@ function buildPrompt(model: PolicyModel, batch: SimulatedCase[]): string {
   ].join('\n\n');
 }
 
-/** Merges one AI simulation result onto the deterministic citizen + journey while preserving all hard rules. */
-function mergeSimulation(
-  base: SimulatedCase,
-  sim: SimulatedCitizen,
-  knownClauseIds: ReadonlySet<ClauseId>,
-): SimulatedCase {
-  const { citizen, journey } = base;
-  const updatedCitizen: Citizen = {
-    ...citizen,
-    name: sim.name.trim() || citizen.name,
-    story: sim.story.trim() || citizen.story,
-  };
+/** What the simulation said about one citizen, kept only where it can be trusted: a clause id the policy has, trimmed text. */
+interface SimReading { clauseId?: ClauseId; practicalBarriers: string[]; reasoning?: string }
 
-  const validClauseId = sim.clauseId && knownClauseIds.has(sim.clauseId) ? sim.clauseId : undefined;
+/** Reads the parts of one AI answer the merge may use, dropping a clause id the policy doesn't have. */
+function readSimulation(sim: SimulatedCitizen, knownClauseIds: ReadonlySet<ClauseId>): SimReading {
   const practicalBarriers = sim.practicalBarriers.map((barrier) => barrier.trim()).filter(Boolean).slice(0, 4);
   const reasoning = sim.reasoning?.trim() || undefined;
+  const clauseId = sim.clauseId && knownClauseIds.has(sim.clauseId) ? sim.clauseId : undefined;
+  return { practicalBarriers, ...(clauseId ? { clauseId } : {}), ...(reasoning ? { reasoning } : {}) };
+}
 
-  if (journey.outcome === 'route_open') {
-    if (sim.assessment === 'procedural_barrier' && validClauseId && practicalBarriers.length > 0) {
-      const ruleId = `sim:procedural:${validClauseId}`;
-      const simulation: SimulationNote = {
-        practicalBarriers,
-        clauseIds: [validClauseId],
-        flag: 'procedural_barrier',
-      };
-      const step: JourneyStep = {
-        label: `Practical barrier (Clause ${validClauseId})`,
-        clauseId: validClauseId,
-        ruleId,
-        result: 'fail',
-        detail: reasoning ?? practicalBarriers.join('; '),
-      };
-      const { routeVia: _droppedRoute, ...rest } = journey;
-      return {
-        citizen: updatedCitizen,
-        journey: {
-          ...rest,
-          outcome: 'blocked',
-          blockedBy: { ruleId, clauseId: validClauseId, requirement: 'procedural_barrier' },
-          steps: [...journey.steps, step],
-          simulation,
-        },
-      };
-    }
+/** Picks the flag an answer earns: a barrier needs a clause and a barrier, an unclear clause a clause and a reason. */
+function flagOf(assessment: SimulatedCitizen['assessment'], read: SimReading): SimulationNote['flag'] {
+  if (assessment === 'procedural_barrier' && read.clauseId && read.practicalBarriers.length > 0) return 'procedural_barrier';
+  if (assessment === 'unclear_clause' && read.clauseId && read.reasoning) return 'unclear_clause';
+  return 'none';
+}
 
-    if (sim.assessment === 'unclear_clause' && validClauseId && reasoning) {
-      const ruleId = `sim:unclear:${validClauseId}`;
-      const simulation: SimulationNote = {
-        practicalBarriers,
-        unclearClauseNote: reasoning,
-        clauseIds: [validClauseId],
-        flag: 'unclear_clause',
-      };
-      const step: JourneyStep = {
-        label: `Clause ${validClauseId} unclear in practice`,
-        clauseId: validClauseId,
-        ruleId,
-        result: 'unknown',
-        detail: reasoning,
-      };
-      const { routeVia: _droppedRoute, ...rest } = journey;
-      return {
-        citizen: updatedCitizen,
-        journey: {
-          ...rest,
-          outcome: 'unknown',
-          unknownCause: { kind: 'policy_unclear', ruleId, clauseId: validClauseId },
-          steps: [...journey.steps, step],
-          simulation,
-        },
-      };
-    }
+/** Says whether a journey passed every check the app can make: route_open, or Unclear only because it assumed who
+ * is covered (the facts behind that are a data limit, and every later stage passed). */
+function passedEveryCheck(journey: Journey): boolean {
+  if (journey.outcome === 'route_open') return true;
+  return journey.outcome === 'unknown' && journey.unknownCause?.kind === 'not_checkable' && journey.assumed !== undefined;
+}
 
-    const simulation: SimulationNote = {
-      practicalBarriers,
-      clauseIds: validClauseId ? [validClauseId] : [],
-      flag: 'none',
-    };
-    return {
-      citizen: updatedCitizen,
-      journey: { ...journey, simulation },
-    };
-  }
+/** Ends a journey that passed every check as blocked by the practical barrier the simulation found at one clause. */
+function blockByBarrier(journey: Journey, clauseId: ClauseId, read: SimReading): Journey {
+  const ruleId = `sim:procedural:${clauseId}`;
+  const detail = read.reasoning ?? read.practicalBarriers.join('; ');
+  const step: JourneyStep = { label: `Practical barrier (Clause ${clauseId})`, clauseId, ruleId, result: 'fail', detail };
+  const { routeVia: _droppedRoute, unknownCause: _droppedCause, ...rest } = journey;
+  return {
+    ...rest,
+    outcome: 'blocked',
+    blockedBy: { ruleId, clauseId, requirement: 'procedural_barrier' },
+    steps: [...journey.steps, step],
+    simulation: { practicalBarriers: read.practicalBarriers, clauseIds: [clauseId], flag: 'procedural_barrier' },
+  };
+}
 
-  // Deterministic excluded, blocked, or unknown outcomes are NEVER overridden; only attach the note.
-  let flag: SimulationNote['flag'] = 'none';
-  let unclearClauseNote: string | undefined;
-  if (sim.assessment === 'procedural_barrier' && validClauseId && practicalBarriers.length > 0) {
-    flag = 'procedural_barrier';
-  } else if (sim.assessment === 'unclear_clause' && validClauseId && reasoning) {
-    flag = 'unclear_clause';
-    unclearClauseNote = reasoning;
-  }
-  const simulation: SimulationNote = {
-    practicalBarriers,
-    ...(unclearClauseNote ? { unclearClauseNote } : {}),
-    clauseIds: validClauseId ? [validClauseId] : [],
+/** Turns an open route unknown because the simulation found one clause unclear in practice for this citizen. */
+function unclearInPractice(journey: Journey, clauseId: ClauseId, reasoning: string, read: SimReading): Journey {
+  const ruleId = `sim:unclear:${clauseId}`;
+  const step: JourneyStep = { label: `Clause ${clauseId} unclear in practice`, clauseId, ruleId, result: 'unknown', detail: reasoning };
+  const { routeVia: _droppedRoute, ...rest } = journey;
+  return {
+    ...rest,
+    outcome: 'unknown',
+    unknownCause: { kind: 'policy_unclear', ruleId, clauseId },
+    steps: [...journey.steps, step],
+    simulation: { practicalBarriers: read.practicalBarriers, unclearClauseNote: reasoning, clauseIds: [clauseId], flag: 'unclear_clause' },
+  };
+}
+
+/** Builds the note attached to a journey whose outcome the simulation leaves as the rules decided. */
+function noteOf(flag: SimulationNote['flag'], read: SimReading): SimulationNote {
+  return {
+    practicalBarriers: read.practicalBarriers,
+    ...(flag === 'unclear_clause' && read.reasoning ? { unclearClauseNote: read.reasoning } : {}),
+    clauseIds: read.clauseId ? [read.clauseId] : [],
     flag,
   };
-  return {
-    citizen: updatedCitizen,
-    journey: { ...journey, simulation },
-  };
+}
+
+/** Merges one AI simulation result onto the deterministic citizen + journey while preserving all hard rules. A
+ * practical barrier blocks only a journey that passed every check; an unclear clause changes only an open route.
+ * Deterministic excluded, blocked and unknown outcomes are never overridden: they only get the note. */
+export function mergeSimulation(base: SimulatedCase, sim: SimulatedCitizen, knownClauseIds: ReadonlySet<ClauseId>): SimulatedCase {
+  const { citizen, journey } = base;
+  const updatedCitizen: Citizen = { ...citizen, name: sim.name.trim() || citizen.name, story: sim.story.trim() || citizen.story };
+  const read = readSimulation(sim, knownClauseIds);
+  const flag = flagOf(sim.assessment, read);
+  if (flag === 'procedural_barrier' && read.clauseId && passedEveryCheck(journey)) {
+    return { citizen: updatedCitizen, journey: blockByBarrier(journey, read.clauseId, read) };
+  }
+  if (flag === 'unclear_clause' && read.clauseId && read.reasoning && journey.outcome === 'route_open') {
+    return { citizen: updatedCitizen, journey: unclearInPractice(journey, read.clauseId, read.reasoning, read) };
+  }
+  return { citizen: updatedCitizen, journey: { ...journey, simulation: noteOf(flag, read) } };
 }
 
 /** Splits indexed cases into fixed-size batches. */
@@ -299,7 +264,7 @@ export async function simulateCitizens(input: SimulateBatchInput): Promise<Simul
       result = await callForJson({
         purpose: 'citizen simulation',
         tier: 'sim',
-        system: SYSTEM,
+        system: CITIZEN_SIMULATOR_SYSTEM,
         prompt: buildPrompt(input.model, slice.map((entry) => entry.item)),
         schema: BatchSimulationSchema,
         toolName: 'simulate_citizens',

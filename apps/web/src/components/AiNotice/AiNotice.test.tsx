@@ -14,4 +14,9 @@ describe('AiNotice', () => {
     expect(notice).toHaveClass('text-meta', 'text-ink-muted', 'mt-2');
     expect(container.querySelector('svg')).toBeNull();
   });
+
+  it('says the rules engine decides, beside a citizen the AI simulated', () => {
+    render(<AiNotice about="simulation" />);
+    expect(screen.getByText(/written by AI and may be wrong\. The rules engine decides the outcome\./)).toBeInTheDocument();
+  });
 });
