@@ -5,7 +5,10 @@ Parameters:
   EnableWaf:
     Type: String
     AllowedValues: ['true', 'false']
-    Default: 'false'
+    Default: 'true'
+    Description: >-
+      Regional WAF rate limits on the API stage. The production workflow keeps it on; the development workflow turns it
+      off so only one web ACL is billed.
   GlobalBudgetUsd:
     Type: Number
     Default: 10
@@ -21,20 +24,34 @@ Parameters:
     Description: Optional extra web origin (no trailing slash) allowed for sign-in and API writes. Empty in production.
   AiGuardrailId:
     Type: String
-    Default: ''
-    AllowedPattern: '^([a-z0-9]{12})?$'
+    Default: dyrceqp95huc
+    AllowedPattern: '^[a-z0-9]{12}$'
     Description: >-
-      Id of the Bedrock guardrail passed on every AI call (civic-zero-dev-ai-guardrail, dyrceqp95huc). Empty runs the app
-      without it. The stack only references the guardrail; it never creates one.
+      Id of the Bedrock guardrail passed on every AI call (civic-zero-dev-ai-guardrail). Required (fail-closed): an
+      empty id is rejected, so the stack can't run the AI without it. The stack only references the guardrail; it
+      never creates one.
   AiGuardrailVersion:
     Type: String
-    Default: '1'
+    Default: '2'
     AllowedPattern: '^[0-9]+$'
     Description: Published version of that guardrail.
+  AlertTopicArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]+)?$'
+    Description: >-
+      Optional SNS topic (civic-zero-readiness-alerts) that receives Worker jobs which still fail after the retry. Empty
+      sends no failure destination.
+  LockSelfSignup:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Set to true so only an administrator can create users, closing self sign-up (for example during judging).
 Conditions:
   WithWaf: !Equals [!Ref EnableWaf, 'true']
   WithExtraOrigin: !Not [!Equals [!Ref ExtraAllowedOrigin, '']]
-  WithGuardrail: !Not [!Equals [!Ref AiGuardrailId, '']]
+  WithAlertTopic: !Not [!Equals [!Ref AlertTopicArn, '']]
+  LockSignup: !Equals [!Ref LockSelfSignup, 'true']
 Globals:
   Function:
     Runtime: nodejs22.x
@@ -54,7 +71,7 @@ Globals:
         COGNITO_DOMAIN: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'
         WEB_ORIGIN: !Sub 'https://${Frontend.DomainName}'
         ALLOWED_ORIGINS: !If [WithExtraOrigin, !Sub 'https://${Frontend.DomainName},${ExtraAllowedOrigin}', !Ref AWS::NoValue]
-        CIVIC_GUARDRAIL_ID: !If [WithGuardrail, !Ref AiGuardrailId, !Ref AWS::NoValue]
+        CIVIC_GUARDRAIL_ID: !Ref AiGuardrailId
         CIVIC_GUARDRAIL_VERSION: !Ref AiGuardrailVersion
 Resources:
   Assets:
@@ -69,6 +86,20 @@ Resources:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      # Versions keep the previous index.html and bundles for a manual rollback.
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          # assets/ holds Vite's content-hashed bundles. Every deploy uploads the whole build again, which restarts the
+          # clock, so only bundles no build has used for 90 days expire. 90 (not 30) keeps the live site whole through a
+          # month-long code freeze. index.html sits at the bucket root and never expires.
+          - Id: ExpireOldHashedBundles
+            Status: Enabled
+            Prefix: assets/
+            ExpirationInDays: 90
+          - Id: ExpireOldAssetVersions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
   OriginControl:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
@@ -92,12 +123,38 @@ Resources:
           }
           return request;
         }
+  SecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-security-headers'
+        Comment: HSTS, nosniff, DENY framing, referrer policy and a CSP for the single-page app.
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, IncludeSubdomains: true, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          # The app calls its API on execute-api and signs in through Cognito (oidc-client-ts reads cognito-idp for
+          # discovery and the hosted domain for tokens). Fonts are self-hosted and index.html has no inline script.
+          # style-src needs 'unsafe-inline' for React style props and animation libraries. connect-src names the
+          # execute-api host by wildcard: naming this stack's Api here would make a cycle, because the API's CORS
+          # origin already depends on the distribution.
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub >-
+              default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;
+              img-src 'self' data: blob:;
+              connect-src 'self' https://*.execute-api.${AWS::Region}.${AWS::URLSuffix}
+              https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com https://cognito-idp.${AWS::Region}.amazonaws.com;
+              form-action 'self' https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com;
+              frame-ancestors 'none'; base-uri 'self'; object-src 'none'
   Frontend:
     Type: AWS::CloudFront::Distribution
     Properties:
       Tags: [{ Key: Application, Value: civic-zero }]
       DistributionConfig:
         Enabled: true
+        HttpVersion: http2and3
         DefaultRootObject: index.html
         Origins:
           - Id: assets
@@ -109,7 +166,7 @@ Resources:
           ViewerProtocolPolicy: redirect-to-https
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt SpaRouter.FunctionARN
@@ -191,6 +248,8 @@ Resources:
     Properties:
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
+      # Left out unless locked, so the default deploy makes no change to the pool.
+      AdminCreateUserConfig: !If [LockSignup, { AllowAdminCreateUserOnly: true }, !Ref AWS::NoValue]
       Policies:
         PasswordPolicy: { MinimumLength: 12, RequireUppercase: true, RequireLowercase: true, RequireNumbers: true, RequireSymbols: true }
   LoginDomain:
@@ -238,11 +297,34 @@ Resources:
         AllowOrigin: !Sub "'https://${Frontend.DomainName}'"
         AllowMethods: "'GET,POST,PUT,PATCH,OPTIONS'"
         AllowHeaders: "'Authorization,Content-Type'"
+      # Stage-wide limit, then tighter limits on the four POSTs that start AI work. Those four have their own API events
+      # on ApiFunction (method settings need a declared resource); every other method and path, including GET on the
+      # same paths, still falls through to /api/{proxy+}. Paths are ~1-escaped.
       MethodSettings:
         - ResourcePath: '/*'
           HttpMethod: '*'
           ThrottlingRateLimit: 25
           ThrottlingBurstLimit: 50
+          MetricsEnabled: true
+        - ResourcePath: '/~1api~1projects~1{id}~1runs'
+          HttpMethod: POST
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+          MetricsEnabled: true
+        - ResourcePath: '/~1api~1projects~1{id}~1policy'
+          HttpMethod: POST
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+          MetricsEnabled: true
+        - ResourcePath: '/~1api~1projects~1{id}~1policy~1confirm'
+          HttpMethod: POST
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
+          MetricsEnabled: true
+        - ResourcePath: '/~1api~1projects~1{id}~1amendments'
+          HttpMethod: POST
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
           MetricsEnabled: true
   AppDataAccess:
     Type: AWS::IAM::ManagedPolicy
@@ -256,49 +338,61 @@ Resources:
           - Effect: Allow
             Action: [s3:GetObject, s3:PutObject, s3:PutObjectTagging]
             Resource: !Sub '${PrivateData.Arn}/users/*'
-  ApiFunction:
-    Type: AWS::Serverless::Function
-    Metadata: { BuildMethod: makefile }
+  # IaC-owned 7-day log groups. New names: the old /aws/lambda/<function-name> groups already exist outside the stack,
+  # so declaring those would fail with AlreadyExists. They age out on their own 7-day retention.
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
     Properties:
-      Handler: apps/api/dist/lambda.handler
-      Timeout: 28
-      Environment:
-        Variables:
-          CIVIC_WORKER_NAME: !Ref Worker
-          CIVIC_AI_TIMEOUT_MS: '25000'
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-api'
+      RetentionInDays: 7
+  WorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-worker'
+      RetentionInDays: 7
+  # Explicit roles instead of SAM's generated ones, so they carry no AWSLambdaBasicExecutionRole (logs on "*"). The
+  # logical ids, trust policy and tag match what SAM generated, so CloudFormation updates the existing roles in place.
+  ApiFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Action: ['sts:AssumeRole']
+            Effect: Allow
+            Principal: { Service: [lambda.amazonaws.com] }
+      ManagedPolicyArns: [!Ref AppDataAccess]
+      Tags: [{ Key: 'lambda:createdBy', Value: SAM }]
       Policies:
-        - !Ref AppDataAccess
-        - Statement:
-            - Effect: Allow
-              Action: lambda:InvokeFunction
-              Resource: !GetAtt Worker.Arn
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/moonshotai.kimi-k3'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/moonshotai.kimi-k3'
-              Condition:
-                StringEquals:
-                  bedrock:InferenceProfileArn:
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
-            - !If
-              - WithGuardrail
+        - PolicyName: api-function-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ApiLogGroup.Arn
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Worker.Arn
+              # Only the reading tier runs in the API (policy confirm): Sonnet 4.6 and its Kimi K3 backup. These go
+              # once the confirm step moves to the Worker.
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/moonshotai.kimi-k3'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/moonshotai.kimi-k3'
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn:
+                      - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                      - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
               - Effect: Allow
                 Action: bedrock:ApplyGuardrail
                 # The guardrail, and its APAC cross-Region profile in ap-southeast-5's destination Regions (a guardrail
@@ -315,11 +409,101 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
                   - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
                   - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-              - !Ref AWS::NoValue
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Action: ['sts:AssumeRole']
+            Effect: Allow
+            Principal: { Service: [lambda.amazonaws.com] }
+      ManagedPolicyArns: [!Ref AppDataAccess]
+      Tags: [{ Key: 'lambda:createdBy', Value: SAM }]
+      Policies:
+        - PolicyName: worker-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt WorkerLogGroup.Arn
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/moonshotai.kimi-k3'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/moonshotai.kimi-k3'
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn:
+                      - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
+                      - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
+                      - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
+                      - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
+              - Effect: Allow
+                Action: bedrock:ApplyGuardrail
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${AiGuardrailId}'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-4:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-5:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
+              # Failure destination for Worker jobs (WorkerEventInvokeConfig).
+              - !If
+                - WithAlertTopic
+                - Effect: Allow
+                  Action: sns:Publish
+                  Resource: !Ref AlertTopicArn
+                - !Ref AWS::NoValue
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      Handler: apps/api/dist/lambda.handler
+      Timeout: 28
+      Role: !GetAtt ApiFunctionRole.Arn
+      ReservedConcurrentExecutions: 25
+      LoggingConfig: { LogGroup: !Ref ApiLogGroup }
+      Environment:
+        Variables:
+          CIVIC_WORKER_NAME: !Ref Worker
+          CIVIC_AI_TIMEOUT_MS: '25000'
       Events:
         Private:
           Type: Api
           Properties: { RestApiId: !Ref Api, Path: '/api/{proxy+}', Method: ANY }
+        # The four POSTs that start AI work, declared so the stage can throttle them (Api MethodSettings).
+        StartRun:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: '/api/projects/{id}/runs', Method: POST }
+        UploadPolicy:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: '/api/projects/{id}/policy', Method: POST }
+        ConfirmPolicy:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: '/api/projects/{id}/policy/confirm', Method: POST }
+        StartAmendments:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: '/api/projects/{id}/amendments', Method: POST }
         Health:
           Type: Api
           Properties: { RestApiId: !Ref Api, Path: /health, Method: GET, Auth: { Authorizer: NONE } }
@@ -338,57 +522,25 @@ Resources:
     Properties:
       Handler: apps/api/dist/worker.handler
       Timeout: 900
+      Role: !GetAtt WorkerRole.Arn
+      ReservedConcurrentExecutions: 10
+      LoggingConfig: { LogGroup: !Ref WorkerLogGroup }
       Environment:
         Variables:
           CIVIC_AI_TIMEOUT_MS: '90000'
-      EventInvokeConfig: { MaximumEventAgeInSeconds: 60, MaximumRetryAttempts: 1 }
-      Policies:
-        - !Ref AppDataAccess
-        - Statement:
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/moonshotai.kimi-k3'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-sonnet-4-6'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
-                - !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/moonshotai.kimi-k3'
-              Condition:
-                StringEquals:
-                  bedrock:InferenceProfileArn:
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-sonnet-4-6'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0'
-                    - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.moonshotai.kimi-k3'
-            - !If
-              - WithGuardrail
-              - Effect: Allow
-                Action: bedrock:ApplyGuardrail
-                # The guardrail, and its APAC cross-Region profile in ap-southeast-5's destination Regions (a guardrail
-                # on the standard tier runs through the profile, so each destination Region needs the permission).
-                Resource:
-                  - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${AiGuardrailId}'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-south-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-4:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-southeast-5:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-1:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-2:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-                  - !Sub 'arn:${AWS::Partition}:bedrock:ap-northeast-3:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0'
-              - !Ref AWS::NoValue
+  # Declared directly rather than through the function's EventInvokeConfig, because SAM drops a DestinationConfig
+  # given as !If. Same logical id SAM generated, so it is updated in place.
+  WorkerEventInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Worker
+      Qualifier: $LATEST
+      MaximumEventAgeInSeconds: 60
+      MaximumRetryAttempts: 1
+      DestinationConfig: !If
+        - WithAlertTopic
+        - OnFailure: { Destination: !Ref AlertTopicArn }
+        - !Ref AWS::NoValue
   Firewall:
     Type: AWS::WAFv2::WebACL
     Condition: WithWaf
@@ -402,6 +554,21 @@ Resources:
           Action: { Block: {} }
           Statement: { RateBasedStatement: { Limit: 600, AggregateKeyType: IP } }
           VisibilityConfig: { CloudWatchMetricsEnabled: true, SampledRequestsEnabled: false, MetricName: CivicRate }
+        # POSTs start AI work (uploads, runs, confirms, amendments): a tighter per-IP limit.
+        - Name: RatePerIpAiWrites
+          Priority: 2
+          Action: { Block: {} }
+          Statement:
+            RateBasedStatement:
+              Limit: 100
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch: { Method: {} }
+                  PositionalConstraint: EXACTLY
+                  SearchString: POST
+                  TextTransformations: [{ Priority: 0, Type: NONE }]
+          VisibilityConfig: { CloudWatchMetricsEnabled: true, SampledRequestsEnabled: false, MetricName: CivicAiWriteRate }
   StageFirewall:
     Type: AWS::WAFv2::WebACLAssociation
     Condition: WithWaf
