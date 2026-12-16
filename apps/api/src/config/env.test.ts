@@ -41,11 +41,11 @@ describe('config.models and config.pricesPerMTok', () => {
     expect(config.pricesPerMTok.sim).toEqual({ in: 0.30, out: 2.50 });
   });
 
-  it('reads the policy with Sonnet 5.5, priced high so the spend cap errs safe, and lets it choose the tool', async () => {
+  it('reads the policy with Sonnet 4.6 for now, priced at its rates, with a forced tool call', async () => {
     vi.resetModules();
     const { config } = await import('./env.js');
-    expect(config.models.reading).toBe('global.anthropic.claude-sonnet-5-5');
+    expect(config.models.reading).toBe('global.anthropic.claude-sonnet-4-6');
     expect(config.pricesPerMTok.reading).toEqual({ in: 3, out: 15 });
-    expect(config.autoToolChoiceModels).toContain(config.models.reading);
+    expect(config.autoToolChoiceModels).not.toContain(config.models.reading);
   });
 });

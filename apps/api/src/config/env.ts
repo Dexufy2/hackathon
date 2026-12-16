@@ -73,14 +73,16 @@ export const config = {
   awsProfile: readEnv('AWS_PROFILE', 'civic-zero'),
   awsRegion: readEnv('AWS_REGION', 'ap-southeast-5'),
   // reading reads the policy into rules (Reading and Prepare); it has its own tier so the reader's model can change alone.
+  // Temporarily Sonnet 4.6: the AWS account now hosting the stacks still refuses Sonnet 5.5. Set it back to
+  // 'global.anthropic.claude-sonnet-5-5' once that account can call it (autoToolChoiceModels already lists it).
   models: {
     reasoning: 'global.anthropic.claude-sonnet-4-6',
-    reading: 'global.anthropic.claude-sonnet-5-5',
+    reading: 'global.anthropic.claude-sonnet-4-6',
     fast: 'global.anthropic.claude-haiku-4-5-20251001-v1:0',
     sim: 'global.amazon.nova-2-lite-v1:0',
   },
   // USD per million tokens, list prices: Sonnet 4.6 $3 in / $15 out, Haiku 4.5 $1 in / $5 out, Nova 2 Lite $0.30 in / $2.50 out.
-  // Sonnet 5.5 lists at $2 in / $10 out; reading is priced at Sonnet 4.6 rates so the spend cap errs high until the Bedrock rate is confirmed.
+  // reading is priced at Sonnet 4.6 rates; Sonnet 5.5 lists lower ($2 in / $10 out), so the price stays safe when reading moves back to it.
   pricesPerMTok: { reasoning: { in: 3, out: 15 }, reading: { in: 3, out: 15 }, fast: { in: 1, out: 5 }, sim: { in: 0.30, out: 2.50 } },
   // Models that refuse a forced tool call: requests to them let the model choose, and every prompt says to answer only by calling the tool.
   autoToolChoiceModels: ['global.anthropic.claude-sonnet-5-5'] as readonly string[],

@@ -76,7 +76,7 @@ describe('callForJson', () => {
     await callForJson({ ...request, tier: 'reading' });
     const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
     expect(input.modelId).toBe(config.models.reading);
-    expect(input.toolConfig?.toolChoice).toEqual({ auto: {} });
+    expect(input.toolConfig?.toolChoice).toEqual(toolChoiceFor(config.models.reading, 'give_greeting'));
   });
 
   it('returns the data and a priced AiCall', async () => {
