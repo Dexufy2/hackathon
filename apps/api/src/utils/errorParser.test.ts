@@ -13,8 +13,20 @@ describe('parseError', () => {
     [{ name: 'TimeoutError' }, 'timeout'], [new Error('boom'), 'unknown'], ['just a string', 'unknown'], [null, 'unknown'],
   ])('classifies %o', (err, kind) => expect(parseError(err).kind).toBe(kind));
 
-  it('tells the officer how to sign in again', () =>
-    expect(parseError({ name: 'ExpiredTokenException' }).message).toBe('Your AWS sign-in has expired. Run aws sso login --profile civic-zero, then press Resume.'));
+  it('gives plain officer messages without developer instructions while keeping press Resume', () => {
+    const auth = parseError({ name: 'ExpiredTokenException' }).message;
+    expect(auth).toBe('The AI service connection expired. Wait a moment, then press Resume. If this continues, contact your Civic Zero administrator.');
+    expect(auth).not.toMatch(/aws sso|profile|console/i);
+    expect(auth).toContain('press Resume');
+
+    const denied = parseError({ name: 'AccessDeniedException' }).message;
+    expect(denied).toBe('The AI service is not available right now. Wait a moment, then press Resume, or contact your Civic Zero administrator.');
+    expect(denied).not.toMatch(/aws|bedrock|console|model access/i);
+    expect(denied).toContain('press Resume');
+
+    expect(parseError({ name: 'TimeoutError' }).message).toContain('Press Resume');
+    expect(parseError(new Error('boom')).message).not.toMatch(/press Resume/i);
+  });
 
   it('logs the raw error once', () => {
     const cause = new Error('boom');
