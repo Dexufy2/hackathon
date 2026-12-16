@@ -1,0 +1,40 @@
+C5 evidence: log retention and a sample production log line
+Captured 2026-12-17 00:48 MYT (2026-12-16 16:48 UTC) from account 086848359830, region ap-southeast-5.
+
+1. Log retention
+Command:
+  aws logs describe-log-groups --profile civic-zero-sandbox-193 --region ap-southeast-5 \
+    --query 'logGroups[].[logGroupName,retentionInDays]' --output table
+
+These are all 7 log groups in the region (not filtered by prefix). Every one keeps logs for 7 days.
+
+--------------------------------------------------------------
+|                      DescribeLogGroups                     |
++-------------------------------------------------------+----+
+|  /aws/codebuild/civic-zero-dev-sandbox-193-deploy     |  7 |
+|  /aws/codebuild/civic-zero-sandbox-193-deploy         |  7 |
+|  /aws/lambda/civic-zero-ApiFunction-n1ENbrU5f6UP      |  7 |
+|  /aws/lambda/civic-zero-Worker-N2xQXxKAjo1i           |  7 |
+|  /aws/lambda/civic-zero-dev-ApiFunction-Mxtxmvdkc5Pm  |  7 |
+|  /aws/lambda/civic-zero-dev-Worker-IlrJuudA8kpe       |  7 |
+|  /aws/lambda/civic-zero-readiness-alert-email         |  7 |
++-------------------------------------------------------+----+
+
+2. Sample production log line
+Log group: /aws/lambda/civic-zero-ApiFunction-n1ENbrU5f6UP (production API)
+Stream:    2026/12/16/[$LATEST]0cf7cdbfe16c407da2dfbb19241dd069
+Timestamp: 2026-12-16T15:38:47Z (1797435527390)
+Message:
+REPORT RequestId: bb7a42c3-7377-4e8d-9c45-f182f92f6f0c	Duration: 104.42 ms	Billed Duration: 105 ms	Memory Size: 1024 MB	Max Memory Used: 162 MB
+
+Redaction: none was needed. The line holds only Lambda platform figures (request id, duration,
+memory). The request id is a random AWS value that links nothing to a person.
+
+3. What the production API writes to its logs
+All 188 events in this log group from the last 7 days were read. Every one is a Lambda platform
+line: 59 START, 59 END, 59 REPORT, 11 INIT_START. The app writes no request bodies, prompts,
+policy text, citizen rows, names, emails, phone numbers, NRICs or tokens.
+
+4. Check of this file
+grep for email addresses, NRIC patterns (YYMMDD-PB-####), bearer tokens, JWTs and AWS access keys:
+no matches.
