@@ -481,7 +481,10 @@ Resources:
       Handler: apps/api/dist/lambda.handler
       Timeout: 28
       Role: !GetAtt ApiFunctionRole.Arn
-      ReservedConcurrentExecutions: 25
+      # A hard cap, set above the stage throttle (25/s, burst 50) so API Gateway turns a burst away with 429 before
+      # Lambda would throttle it into a 5xx. Twice the burst, because the gateway's token bucket lets some extra through
+      # and a policy confirm can hold a slot for up to 25 s (2/s on that route alone is about 50 at once).
+      ReservedConcurrentExecutions: 100
       LoggingConfig: { LogGroup: !Ref ApiLogGroup }
       Environment:
         Variables:
