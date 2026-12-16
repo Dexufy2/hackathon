@@ -165,9 +165,18 @@ describe('callForJson', () => {
     expect(onSpend).not.toHaveBeenCalled();
   });
 
-  it('returns throttled when Bedrock still throttles after the SDK retries', async () => {
-    setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
-    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
+  it('returns throttled when Bedrock still throttles after all retries', async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' }));
+      setSendForTests(send);
+      const pending = callForJson(request);
+      await vi.runAllTimersAsync();
+      expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
+      expect(send).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('routes the sim tier to Nova 2 Lite, prices at $0.30/1M in and $2.50/1M out, and strips cachePoint blocks', async () => {
@@ -244,13 +253,20 @@ describe('callForJson', () => {
       expect(reservations[0]).toBeGreaterThan(4340);
       expect(reservations[0]).toBeLessThan(20_000);
 
-      // Throttled sim call -> must refund 100% (settle(0))
-      awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
-      const errRes = await identity.run({ owner: 'alice', operation: 'job-sim' }, () =>
-        awsBedrock.callForJson({ ...request, tier: 'sim', maxTokens: 4096 }),
-      );
-      expect(errRes).toMatchObject({ ok: false, kind: 'throttled' });
-      expect(settlements).toEqual([4340, 0]);
+      // Throttled sim call -> must refund 100% (settle(0)) after retries without multiplying reservations
+      vi.useFakeTimers();
+      try {
+        awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
+        const pending = identity.run({ owner: 'alice', operation: 'job-sim' }, () =>
+          awsBedrock.callForJson({ ...request, tier: 'sim', maxTokens: 4096 }),
+        );
+        await vi.runAllTimersAsync();
+        const errRes = await pending;
+        expect(errRes).toMatchObject({ ok: false, kind: 'throttled' });
+        expect(settlements).toEqual([4340, 0]);
+      } finally {
+        vi.useRealTimers();
+      }
     } finally {
       vi.doUnmock('./cloudSpend.js');
       vi.unstubAllEnvs();
@@ -428,10 +444,17 @@ describe('prompt caching, document blocks, and cache pricing', () => {
       const { identity } = await import('./identity.js');
 
       // 1. Throttled Bedrock call -> must settle to 0 (zero leak!)
-      awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
-      const throttled = await identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
-      expect(throttled).toMatchObject({ ok: false, kind: 'throttled' });
-      expect(settlements).toEqual([0]);
+      vi.useFakeTimers();
+      try {
+        awsBedrock.setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('throttled'), { name: 'ThrottlingException' })));
+        const pending = identity.run({ owner: 'alice', operation: 'job-err' }, () => awsBedrock.callForJson(request));
+        await vi.runAllTimersAsync();
+        const throttled = await pending;
+        expect(throttled).toMatchObject({ ok: false, kind: 'throttled' });
+        expect(settlements).toEqual([0]);
+      } finally {
+        vi.useRealTimers();
+      }
 
       // 2. Response with missing usage -> must settle to 0 (zero leak!)
       awsBedrock.setSendForTests(vi.fn().mockResolvedValue({
@@ -533,12 +556,12 @@ describe('prompt caching, document blocks, and cache pricing', () => {
         if (idx === 1 || idx === 2) {
           return reply({ greeting: `vision-${idx}` }, 'tool_use', { inputTokens: 7000, outputTokens: 2000, totalTokens: 9000 });
         }
-        // Call 3: Simulated transient throttle (must refund 100%, 0 leak!)
-        if (idx === 3) {
+        // Calls 3-6: Simulated throttled call exhausting all 3 retries (must refund 100%, 0 leak!)
+        if (idx >= 3 && idx <= 6) {
           throw Object.assign(new Error('rate limit'), { name: 'ThrottlingException' });
         }
-        // Call 4: Chunk 1 (cache write 3500, regular 3000, output 1800)
-        if (idx === 4) {
+        // Call 7: Chunk 1 (cache write 3500, regular 3000, output 1800)
+        if (idx === 7) {
           return reply({ greeting: 'chunk-1' }, 'tool_use', {
             inputTokens: 3000,
             cacheWriteInputTokens: 3500,
@@ -547,9 +570,9 @@ describe('prompt caching, document blocks, and cache pricing', () => {
             totalTokens: 8300,
           });
         }
-        // Calls 5-8: Chunks 2-5 (cache read 3500, regular 3000, output 1800)
+        // Calls 8-11: Chunks 2-5 (cache read 3500, regular 3000, output 1800)
         expect(input.modelId).toBe(config.models.fast);
-        return reply({ greeting: `chunk-${idx - 3}` }, 'tool_use', {
+        return reply({ greeting: `chunk-${idx - 6}` }, 'tool_use', {
           inputTokens: 3000,
           cacheWriteInputTokens: 0,
           cacheReadInputTokens: 3500,
@@ -582,16 +605,24 @@ describe('prompt caching, document blocks, and cache pricing', () => {
           expect(visionRes.ok).toBe(true);
         }
 
-        // 3. One throttled chunk failure (must refund 100%)
-        const throttledRes = await awsBedrock.callForJson({
-          ...request,
-          purpose: 'policy reading',
-          tier: 'fast',
-          maxTokens: 4500,
-          cacheSystem: true,
-          cachedContext,
-          prompt: bigClausePrompt,
-        });
+        // 3. One throttled chunk failure exhausting retries (must refund 100%)
+        vi.useFakeTimers();
+        let throttledRes;
+        try {
+          const pending = awsBedrock.callForJson({
+            ...request,
+            purpose: 'policy reading',
+            tier: 'fast',
+            maxTokens: 4500,
+            cacheSystem: true,
+            cachedContext,
+            prompt: bigClausePrompt,
+          });
+          await vi.runAllTimersAsync();
+          throttledRes = await pending;
+        } finally {
+          vi.useRealTimers();
+        }
         expect(throttledRes).toMatchObject({ ok: false, kind: 'throttled' });
 
         // 4. Five concurrent/pooled Haiku 4.5 cached clause-reading chunks
@@ -704,9 +735,16 @@ describe('the app-wide AI budget', () => {
   });
 
   it('records nothing when the request failed before Bedrock billed it', async () => {
-    setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
-    expect(await callForJson(request)).toMatchObject({ ok: false, kind: 'throttled' });
-    expect(recordSpend).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      setSendForTests(vi.fn().mockRejectedValue(Object.assign(new Error('slow down'), { name: 'ThrottlingException' })));
+      const pending = callForJson(request);
+      await vi.runAllTimersAsync();
+      expect(await pending).toMatchObject({ ok: false, kind: 'throttled' });
+      expect(recordSpend).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('checks the budget again before the retry, reporting the billed first attempt', async () => {
@@ -777,8 +815,8 @@ describe('the process-wide Bedrock call limit', () => {
   });
 
   it('frees the slot of a call that fails, so waiting calls still run', async () => {
-    const throttled = Object.assign(new Error('slow down'), { name: 'ThrottlingException' });
-    const held = heldSend(async (n) => { if (n < config.aiConcurrency) throw throttled; return reply({ greeting: 'Hello' }); });
+    const failed = Object.assign(new Error('denied'), { name: 'AccessDeniedException' });
+    const held = heldSend(async (n) => { if (n < config.aiConcurrency) throw failed; return reply({ greeting: 'Hello' }); });
     setSendForTests(held.send);
     const calls = Array.from({ length: config.aiConcurrency + 2 }, () => callForJson(request));
     await held.drain(config.aiConcurrency + 2);
@@ -786,5 +824,170 @@ describe('the process-wide Bedrock call limit', () => {
     expect(results.filter((r) => !r.ok)).toHaveLength(config.aiConcurrency);
     expect(results.filter((r) => r.ok)).toHaveLength(2);
     expect(held.counts.most).toBeLessThanOrEqual(config.aiConcurrency);
+  });
+});
+
+describe('retry backoff and total time limit', () => {
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    setSendForTests();
+    logged.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('retries throttling and service-unavailable errors after 1, 2 and 4 s and succeeds when Bedrock recovers', async () => {
+    const attemptTimes: number[] = [];
+    const send = vi.fn(async () => {
+      attemptTimes.push(Date.now());
+      if (attemptTimes.length === 1) throw Object.assign(new Error('rate limit'), { name: 'ThrottlingException' });
+      if (attemptTimes.length === 2) throw Object.assign(new Error('unavailable'), { name: 'ServiceUnavailableException' });
+      if (attemptTimes.length === 3) throw Object.assign(new Error('rate limit'), { name: 'ThrottlingException' });
+      return reply({ greeting: 'Recovered' });
+    });
+    setSendForTests(send);
+
+    const start = Date.now();
+    const pending = callForJson(request);
+    await vi.runAllTimersAsync();
+    const res = await pending;
+
+    expect(res).toMatchObject({ ok: true, data: { data: { greeting: 'Recovered' } } });
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(attemptTimes.map((t) => t - start)).toEqual([0, 1_000, 3_000, 7_000]);
+    expect(recordSpend).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops after 3 retries (4 attempts total) when throttling persists', async () => {
+    const attemptTimes: number[] = [];
+    const send = vi.fn(async () => {
+      attemptTimes.push(Date.now());
+      throw Object.assign(new Error('still busy'), { name: 'ThrottlingException' });
+    });
+    setSendForTests(send);
+
+    const start = Date.now();
+    const pending = callForJson(request);
+    await vi.runAllTimersAsync();
+    const res = await pending;
+
+    expect(res).toMatchObject({ ok: false, kind: 'throttled' });
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(attemptTimes.map((t) => t - start)).toEqual([0, 1_000, 3_000, 7_000]);
+  });
+
+  it('never retries timeouts or non-transient errors', async () => {
+    const sendTimeout = vi.fn().mockRejectedValue(Object.assign(new Error('slow model'), { name: 'ModelTimeoutException' }));
+    setSendForTests(sendTimeout);
+    const timeoutRes = await callForJson(request);
+    expect(timeoutRes).toMatchObject({ ok: false, kind: 'timeout' });
+    expect(sendTimeout).toHaveBeenCalledTimes(1);
+
+    const sendQuota = vi.fn().mockRejectedValue(Object.assign(new Error('quota'), { name: 'ServiceQuotaExceededException' }));
+    setSendForTests(sendQuota);
+    const quotaRes = await callForJson(request);
+    expect(quotaRes).toMatchObject({ ok: false, kind: 'throttled' });
+    expect(sendQuota).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces a 25 s total time limit across hanging calls and slow retries when CIVIC_AI_TIMEOUT_MS=25000', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AI_TIMEOUT_MS', '25000');
+
+    try {
+      const apiBedrock = await import('./bedrockService.js');
+
+      // 1. Hanging call aborts and fails with timeout at exactly 25 s without retrying.
+      let receivedSignal: AbortSignal | undefined;
+      const hangingSend = vi.fn((_input, options?: { abortSignal?: AbortSignal }) => {
+        receivedSignal = options?.abortSignal;
+        return new Promise<ConverseCommandOutput>(() => {});
+      });
+      apiBedrock.setSendForTests(hangingSend);
+
+      const t0 = Date.now();
+      const pendingHang = apiBedrock.callForJson(request);
+      await vi.advanceTimersByTimeAsync(25_000);
+      const hangRes = await pendingHang;
+
+      expect(hangRes).toMatchObject({ ok: false, kind: 'timeout' });
+      expect(Date.now() - t0).toBe(25_000);
+      expect(hangingSend).toHaveBeenCalledTimes(1);
+      expect(receivedSignal?.aborted).toBe(true);
+
+      // 2. Slow throttles stop retrying before exceeding 25 s total (never sleep past deadline).
+      let slowAttempt = 0;
+      const slowThrottleSend = vi.fn(
+        () =>
+          new Promise<ConverseCommandOutput>((_resolve, reject) => {
+            slowAttempt += 1;
+            // Attempt 1 fails at 12 s -> waits 1 s (13 s); attempt 2 fails at 10.5 s (23.5 s) -> 1.5 s left <= 2 s backoff, stops!
+            const duration = slowAttempt === 1 ? 12_000 : 10_500;
+            setTimeout(() => reject(Object.assign(new Error('busy'), { name: 'ThrottlingException' })), duration);
+          }),
+      );
+      apiBedrock.setSendForTests(slowThrottleSend);
+
+      const t1 = Date.now();
+      const pendingSlow = apiBedrock.callForJson(request);
+      await vi.runAllTimersAsync();
+      const slowRes = await pendingSlow;
+
+      expect(slowRes).toMatchObject({ ok: false, kind: 'throttled' });
+      expect(slowThrottleSend).toHaveBeenCalledTimes(2);
+      expect(Date.now() - t1).toBe(23_500);
+      expect(Date.now() - t1).toBeLessThanOrEqual(25_000);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
+  });
+
+  it('keeps AWS spend reservation single-shot across throttle retries and settles exact cost on recovery', async () => {
+    vi.resetModules();
+    vi.stubEnv('CIVIC_AUTH_MODE', 'cognito');
+    vi.stubEnv('CIVIC_STORAGE', 'aws');
+    vi.stubEnv('CIVIC_TABLE', 'state');
+    vi.stubEnv('CIVIC_DATA_BUCKET', 'bucket');
+    vi.stubEnv('COGNITO_USER_POOL_ID', 'ap-southeast-5_test');
+    vi.stubEnv('COGNITO_CLIENT_ID', 'client');
+    vi.stubEnv('COGNITO_DOMAIN', 'https://test.invalid');
+    vi.stubEnv('CIVIC_AI_TIMEOUT_MS', '25000');
+
+    const settlements: number[] = [];
+    const reserveSpend = vi.fn(async () => ({
+      ok: true as const,
+      data: vi.fn(async (actual: number) => { settlements.push(actual); }),
+    }));
+    vi.doMock('./cloudSpend.js', () => ({ reserveSpend }));
+
+    try {
+      const awsBedrock = await import('./bedrockService.js');
+      const { identity } = await import('./identity.js');
+
+      const send = vi.fn()
+        .mockRejectedValueOnce(Object.assign(new Error('busy'), { name: 'ThrottlingException' }))
+        .mockRejectedValueOnce(Object.assign(new Error('down'), { name: 'ServiceUnavailableException' }))
+        .mockResolvedValueOnce(reply({ greeting: 'Recovered AWS' }));
+      awsBedrock.setSendForTests(send);
+
+      const pending = identity.run({ owner: 'alice', operation: 'job-retry' }, () => awsBedrock.callForJson(request));
+      await vi.runAllTimersAsync();
+      const res = await pending;
+
+      expect(res).toMatchObject({ ok: true, data: { data: { greeting: 'Recovered AWS' } } });
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(reserveSpend).toHaveBeenCalledTimes(1);
+      expect(settlements).toEqual([Math.ceil(1e6 * ONE_ATTEMPT_USD)]);
+    } finally {
+      vi.doUnmock('./cloudSpend.js');
+      vi.unstubAllEnvs();
+      vi.stubEnv('CIVIC_SPEND_LIMIT_USD', '10');
+      vi.resetModules();
+    }
   });
 });
