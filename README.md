@@ -36,7 +36,7 @@ Every Bedrock call uses cross-Region inference profiles from `ap-southeast-5` (`
 | `global.anthropic.claude-haiku-4-5-20251001-v1:0` | `fast` | Scanned/visual PDF page transcription (`pdfService`), boilerplate section pre-filter (`sectionFilter`), unclear-journey judgement (`citizenReasoner`), and Ask AI issue Q&A (`issueExplainer`). |
 | `global.amazon.nova-2-lite-v1:0` | `sim` | Synthetic citizen simulation (`citizenSimulator`). |
 
-Why these models: Sonnet 4.6 does the work that needs the most careful reading of long policy text, because the sandbox account refuses Sonnet 5.5. Haiku 4.5 costs a third of Sonnet's list price, so it handles short, frequent tasks. Nova 2 Lite has the lowest list price of the three, so it runs the many synthetic-citizen calls. We chose on task, access and price; we did not run a side-by-side benchmark.
+Why these models: Sonnet 4.6 does the work that needs the most careful reading of long policy text, because the sandbox account refuses Sonnet 5.5. Haiku 4.5 costs a third of Sonnet's list price, so it handles short, frequent tasks. Nova 2 Lite has the lowest list price of the three, so it runs the many synthetic-citizen calls. We chose on task, access and price, then checked the choice with a blind test on the 3 sample policies: see [Model choice](docs/model-choice.md) for the results and the backup model for each tier.
 
 ## How to run it locally
 
