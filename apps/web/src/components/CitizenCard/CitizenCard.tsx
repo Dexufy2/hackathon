@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { FACT_LABELS, describeCitizen, type Citizen, type ClauseId, type Journey } from '@civic/core';
 import { citizenBrowserWords, words } from '@constants/copy';
+import { AiNotice } from '@components/AiNotice/AiNotice';
 import { FactTag } from '@components/FactTag/FactTag';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { factValueText } from './factValueText';
@@ -64,6 +65,7 @@ export function CitizenCard({ citizen, journey, clauseText, className }: Citizen
               <p className="mt-1 text-table text-ink">{citizen.story}</p>
             </div>
           )}
+          {simulation && <AiNotice about="simulation" className="mt-2" />}
         </section>
         <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">

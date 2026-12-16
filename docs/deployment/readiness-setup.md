@@ -1,6 +1,6 @@
 # Readiness Setup Guide (Budget, Alarms, Logs, and Guardrail)
 
-**Status, 16 December 2026:** the alarms (stack `civic-zero-readiness`) and the budget (`civic-zero-monthly-spend`) exist, and the alert email is confirmed. The guardrail is not connected yet, and log retention is not set yet.
+**Status, 16 December 2026:** the alarms (stack `civic-zero-readiness`) and the budget (`civic-zero-monthly-spend`) exist, and the alert email is confirmed. All six log groups keep logs for 7 days. The guardrail is not connected yet.
 
 The automatic CodeBuild deployer roles (`civic-zero-sandbox-193-codebuild-deployer` and `civic-zero-dev-sandbox-193-codebuild-deployer`) are intentionally least-privilege and cannot create AWS Budgets, SNS topics, CloudWatch alarms, or CloudWatch log retention policies. An operator with account access runs the steps below once in `ap-southeast-5` using the `civic-zero-sandbox-193` AWS SSO profile.
 
@@ -131,7 +131,7 @@ AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1
 
 For a manual `sam deploy` fallback once `security/ai-hardening` is merged, append `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=1` to `--parameter-overrides`. That sets `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION` on both Lambda functions and grants `bedrock:ApplyGuardrail` on the guardrail and its APAC cross-Region profile.
 
-## 5. Set 7-day retention on every existing log group (not done yet)
+## 5. Set 7-day retention on every existing log group (done 16 December 2026)
 
 Checklist item C5, a Should item. This permanently deletes logs older than 7 days.
 
@@ -140,7 +140,7 @@ The six log groups across both stacks and CodeBuild runners are:
 - `/aws/codebuild/civic-zero-sandbox-193-deploy`
 - `/aws/codebuild/civic-zero-dev-sandbox-193-deploy`
 - `/aws/lambda/$PROD_API_FN`
-- `/aws/lambda/$PROD_WORKER_FN` *(does not exist yet in production — must be created first)*
+- `/aws/lambda/$PROD_WORKER_FN`
 - `/aws/lambda/$DEV_API_FN`
 - `/aws/lambda/$DEV_WORKER_FN`
 
@@ -191,3 +191,15 @@ Run these checks in the browser after signing in via Cognito (run the guardrail 
    - **Peninsular Malaysia Targeted Diesel Subsidy Policy (BUDI MADANI)**
    - **National Targeted Cost-of-Living Aid Policy (STR & SARA)**
 3. **Alarms in CloudWatch:** Confirm all six alarms under `civic-zero-readiness-*` appear in CloudWatch (`ap-southeast-5`) in state `OK` (not `INSUFFICIENT_DATA` once traffic arrives) and point to the confirmed SNS topic.
+4. **Prove that an alarm email arrives (no AI used):** put one development alarm into the alarm state by hand. The alert inbox should get an email within a few minutes. CloudWatch sets the alarm back to `OK` by itself at its next check.
+
+   ```sh
+   aws cloudwatch set-alarm-state \
+     --profile "$PROFILE" \
+     --region "$REGION" \
+     --alarm-name civic-zero-readiness-dev-worker-lambda-errors \
+     --state-value ALARM \
+     --state-reason "Readiness test: checking that the email arrives"
+   ```
+
+   Save a screenshot of the email in `docs/evidence/`, with the address hidden.
