@@ -123,3 +123,37 @@ test('Report hides chrome and shows only the A4 sheet in print media', async ({ 
   await expect(page.locator('aside[data-surface="rail"]')).toBeVisible();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
+
+test('Report switches to Bahasa Malaysia with the same figures, and prints the A4 sheet in Bahasa Malaysia', async ({ page }) => {
+  const server = await openExample(page);
+  await visitStep(page, 'Report', 'Contents');
+  const sheet = page.locator('[data-report-sheet]');
+  const figures = async (): Promise<string[]> => ((await sheet.textContent()) ?? '').match(/[+-]?\d[\d,.]*/g) ?? [];
+  const english = await figures();
+  expect(english.length).toBeGreaterThan(10);
+
+  // The radios are drawn as a segmented control, so the officer presses the language's name.
+  await page.getByRole('radiogroup', { name: 'Report language' }).getByText('Bahasa Malaysia').click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Laporan Impak Dasar: SKAS 2026 example' })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]lang=ms\b/);
+  await expect(sheet).toHaveAttribute('lang', 'ms');
+  await expect(sheet.getByRole('heading', { level: 3, name: '1 Ringkasan' })).toBeVisible();
+  await expect(sheet.getByRole('heading', { level: 3, name: '4 Isu mengikut tahap keterukan' })).toBeVisible();
+  expect(await figures()).toEqual(english);
+  await expectNoHorizontalOverflow(page);
+
+  // The choice is kept in the address, so a reload (and the print that follows) stays in Bahasa Malaysia.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 2, name: 'Laporan Impak Dasar: SKAS 2026 example' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Bahasa Malaysia' })).toBeChecked();
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(sheet).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Laporan Impak Dasar: SKAS 2026 example' })).toBeVisible();
+  await expect(page.getByRole('radiogroup')).not.toBeVisible();
+  await expect(page.locator('[data-slot="pane-actions"]')).not.toBeVisible();
+  const overflowing = await sheet.locator('table').evaluateAll((tables) => tables.filter((table) => table.scrollWidth > table.clientWidth + 1).length);
+  expect(overflowing, 'report tables wider than the printed sheet').toBe(0);
+  await page.emulateMedia({ media: 'screen' });
+  expect(server.refused, 'writes that would have reached the real API').toEqual([]);
+});

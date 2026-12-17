@@ -110,7 +110,7 @@ function answerProjects(route: Route, request: Request, state: MockApi): Promise
   if (method === 'POST' && state.example && path === `/api/projects/${EXAMPLE_ID}/amendments/approve`) return askApproval(route, request, state);
   const example = servedExample(state);
   if (method === 'GET' && example && (path === `/api/projects/${EXAMPLE_ID}` || path.startsWith(`/api/projects/${EXAMPLE_ID}/`))) {
-    return answerExample(route, path, example);
+    return answerExample(route, path, example, new URL(request.url()).searchParams.get('language'));
   }
   if (method === 'POST' && path.endsWith('/delete')) {
     state.pastTests = state.pastTests.filter((project) => path !== `/api/projects/${project.id}/delete`);
@@ -153,7 +153,7 @@ function servedExample(state: MockApi): Project | undefined {
 }
 
 /** Answers GET routes on the example project: project JSON, running test check, issues, issue detail and report. */
-function answerExample(route: Route, path: string, example: Project): Promise<void> {
+function answerExample(route: Route, path: string, example: Project, language: string | null): Promise<void> {
   const base = `/api/projects/${EXAMPLE_ID}`;
   if (path === base) return json(route, example);
   if (path === `${base}/runs/current`) return json(route, { error: 'No test is running for this project.' }, 404);
@@ -163,7 +163,7 @@ function answerExample(route: Route, path: string, example: Project): Promise<vo
     const detail = buildExampleIssueDetail(example, issueId);
     return json(route, detail.body, detail.status);
   }
-  if (path === `${base}/report`) return json(route, buildExampleReport(example));
+  if (path === `${base}/report`) return json(route, buildExampleReport(example, language === 'ms' ? 'ms' : 'en'));
   return json(route, { error: "This project doesn't exist." }, 404);
 }
 

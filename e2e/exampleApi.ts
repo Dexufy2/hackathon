@@ -181,13 +181,15 @@ function retestsSection(project: Project): MockReportSection {
   };
 }
 
-/** Builds the 9 report sections matching the API's GET /report shape. */
-export function buildExampleReport(project: Project): MockReport {
+/** Builds the 9 report sections matching the API's GET /report shape, with the summary saved in the asked language:
+ * the English one, or the Bahasa Malaysia one (reportMs), never one in place of the other. */
+export function buildExampleReport(project: Project, language: 'en' | 'ms' = 'en'): MockReport {
   const version = latestConfirmed(project);
   const run = project.runs.at(-1);
-  const recommendations = project.report?.recommendations ?? [];
+  const saved = language === 'ms' ? project.reportMs : project.report;
+  const recommendations = saved?.recommendations ?? [];
   const summary: MockReportSection = {
-    title: 'Summary', aiWritten: true, body: project.report?.summary ?? '',
+    title: 'Summary', aiWritten: true, body: saved?.summary ?? '',
     ...(recommendations.length > 0 ? { list: recommendations } : {}),
   };
   const untested: MockReportSection = {
@@ -207,5 +209,5 @@ export function buildExampleReport(project: Project): MockReport {
     summary, versionsSection(project, version), testedSection(project), issuesSection(project),
     examplesSection(project, version), retestsSection(project), untested, limits, signOff,
   ];
-  return { sections, ...(project.report?.at ? { writtenAt: project.report.at } : {}), stale: false };
+  return { sections, ...(saved?.at ? { writtenAt: saved.at } : {}), stale: false };
 }
