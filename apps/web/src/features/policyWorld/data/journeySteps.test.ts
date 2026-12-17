@@ -29,7 +29,7 @@ describe('amountInClause', () => {
 describe('journeySteps', () => {
   it('keeps every engine step in order with its clause, result and plain sentence', () => {
     const [, bob] = fixtureCitizens();
-    const steps = journeySteps(runJourney(fixtureModel(['app']), 1, bob!));
+    const steps = journeySteps(fixtureModel(['app']), runJourney(fixtureModel(['app']), 1, bob!));
     expect(steps).toEqual([
       { label: expect.any(String), clauseRef: '4', result: 'pass', text: 'Household income RM3,900 is under the RM4,670 limit in clause 4' },
       { label: expect.any(String), clauseRef: '10', result: 'blocked', text: "Can't use the app and clause 10 allows no other way to acknowledge" },
@@ -37,8 +37,46 @@ describe('journeySteps', () => {
   });
 
   it('marks an open question as unclear', () => {
-    const steps = journeySteps(skasJourney('CZ-R2-0001'));
+    const steps = journeySteps(skasV3, skasJourney('CZ-R2-0001'));
     expect(steps.at(-1)).toMatchObject({ clauseRef: '9', result: 'unclear' });
+  });
+});
+
+/** The fixture policy with a second coverage category: seniors aged 60 and above, any income, paid RM600. */
+function twoCategoryModel(): PolicyModel {
+  const model = fixtureModel(['app']);
+  const quote = 'Category 2 Senior: aged 60 and above receives RM600';
+  return {
+    ...model,
+    clauses: [...model.clauses, { id: '5', page: 1, text: `${quote}.` }],
+    rules: [...model.rules, { id: 'R5', clauseId: '5', quote, source: 'document', kind: 'eligibility', category: 'Senior', conditions: [{ field: 'age', op: '>=', value: 60 }] }],
+  };
+}
+
+/** Faridah with a high income and the given age, so only the senior category can cover her. */
+function richFaridah(age: number) {
+  const [faridah] = fixtureCitizens();
+  const facts = faridah!.facts.map((fact) => (fact.key === 'householdIncome' ? { ...fact, value: 9000 } : fact));
+  return { ...faridah!, facts: [...facts, { key: 'age' as const, value: age, source: 'assumed' as const }] };
+}
+
+describe('journeySteps with more than one coverage category', () => {
+  it('drops a failed category when a later one covers the citizen, so the walk does not stop there', () => {
+    const model = twoCategoryModel();
+    const journey = runJourney(model, 1, richFaridah(65));
+    expect(journey.steps.map((step) => [step.ruleId, step.result])).toEqual([['R4', 'fail'], ['R5', 'pass'], ['R10', 'pass']]);
+    expect(journeySteps(model, journey).map((step) => [step.clauseRef, step.result])).toEqual([['5', 'pass'], ['10', 'pass']]);
+    expect(benefitOf(model, journey)).toBe(600);
+  });
+
+  it('keeps only the first failure when no category covers the citizen', () => {
+    const model = twoCategoryModel();
+    const journey = runJourney(model, 1, richFaridah(40));
+    expect(journey.outcome).toBe('excluded');
+    expect(journeySteps(model, journey)).toEqual([
+      { label: expect.any(String), clauseRef: '4', result: 'blocked', text: 'Household income RM9,000 is not under the RM4,670 limit in clause 4' },
+    ]);
+    expect(benefitOf(model, journey)).toBe(0);
   });
 });
 

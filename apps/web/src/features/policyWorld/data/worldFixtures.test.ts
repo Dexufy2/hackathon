@@ -15,6 +15,27 @@ function changes(world: typeof skasWorldData): Record<string, number> {
   return counts;
 }
 
+/** Checks a walk that ends at its first blocked stop tells the truth: an eligible walk is never stopped, a blocked or
+ * not-covered walk ends on its one blocked stop, and an unclear walk is never blocked. */
+function expectTrueWalks(world: typeof skasWorldData): void {
+  for (const citizen of world.citizens) {
+    for (const side of ['original', 'amended'] as const) {
+      const journey = citizen.journey?.[side];
+      expect(journey, `${citizen.id} ${side}`).toBeDefined();
+      const results = journey!.steps.map((step) => step.result);
+      const label = `${citizen.id} ${side}: ${results.join(',')}`;
+      expect(journey!.outcome, label).toBe(citizen.outcome[side]);
+      expect(results.length, label).toBeGreaterThan(0);
+      if (journey!.outcome === 'eligible') expect(results.every((result) => result === 'pass' || result === 'info'), label).toBe(true);
+      if (journey!.outcome === 'blocked' || journey!.outcome === 'not_covered') {
+        expect(results.indexOf('blocked'), label).toBe(results.length - 1);
+        expect(journey!.benefitRm, label).toBe(0);
+      }
+      if (journey!.outcome === 'unclear') expect(results, label).not.toContain('blocked');
+    }
+  }
+}
+
 describe('skasWorldData', () => {
   it('is the SKAS 2026 example as the builder sees it', () => {
     expect(buildWorldData(skasProject as unknown as WorldSource)).toEqual(skasWorldData);
@@ -28,6 +49,12 @@ describe('skasWorldData', () => {
     expect(skasWorldData.totals.original.eligible).toBe(2);
     expect(skasWorldData.totals.amended.eligible).toBe(4);
   });
+
+  it('gives every person a true walk, and the stated amount to those who can claim', () => {
+    expectTrueWalks(skasWorldData);
+    const paid = skasWorldData.citizens.filter((citizen) => citizen.outcome.amended === 'eligible');
+    expect(paid.map((citizen) => citizen.journey?.amended.benefitRm)).toEqual([1100, 1100, 1100, 1100]);
+  });
 });
 
 describe('sideEffectWorldData', () => {
@@ -35,5 +62,6 @@ describe('sideEffectWorldData', () => {
     expect(buildWorldData(sideEffectProject())).toEqual(sideEffectWorldData);
     expect(sideEffectWorldData.citizens.filter((citizen) => citizen.change === 'newly_blocked').map((citizen) => citizen.id)).toEqual(['H7']);
     expect(sideEffectWorldData.citizens.filter((citizen) => citizen.change === 'newly_helped').map((citizen) => citizen.id)).toEqual(['H2']);
+    expectTrueWalks(sideEffectWorldData);
   });
 });

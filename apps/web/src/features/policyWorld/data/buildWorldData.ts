@@ -3,12 +3,14 @@ import {
   type Citizen, type Journey, type Outcome as EngineOutcome, type PolicyVersion as SavedVersion, type ProjectResponse,
   type StateCode,
 } from '@civic/core';
-import type { Change, Outcome, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import type { Change, CitizenJourney, Outcome, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { namesForIds } from './displayName';
+import { benefitOf, journeySteps } from './journeySteps';
 
 // Builds Policy World's people from a project with no AI call: every citizen of the saved test suite is walked through
 // the first tested version (original) and the latest confirmed version (amended) by the rules engine, the same replay
-// the Refine step's retest makes. Each person keeps the clause and the engine's own sentence that decided them.
+// the Refine step's retest makes. Each person keeps the clause and the engine's own sentence that decided them, and
+// their whole journey under each version with the aid amount the policy states.
 
 /** The parts of a project the world is built from; the API's project answer fits it. */
 export type WorldSource = Pick<ProjectResponse, 'id' | 'name' | 'versions' | 'suite'> & { runs: { version: number }[] };
@@ -111,7 +113,10 @@ function countOutcomes(outcomes: Outcome[]): Totals {
   return totals;
 }
 
-interface Walked { citizen: Citizen; outcome: Record<PolicyVersion, Outcome>; reason: WorldCitizen['reason']; change: Change }
+interface Walked {
+  citizen: Citizen; outcome: Record<PolicyVersion, Outcome>; reason: WorldCitizen['reason']; change: Change;
+  journey: Record<PolicyVersion, CitizenJourney>;
+}
 
 /**
  * Keeps at most `cap` people, in suite order: every newly helped and newly blocked person, then an even spread of the
@@ -133,7 +138,11 @@ function walk(citizen: Citizen, original: SavedVersion, amended: SavedVersion): 
   const outcome = { original: OUTCOMES[before.outcome], amended: OUTCOMES[after.outcome] };
   const focus = focusClauseOf(before, after);
   const reason = { original: reasonOf(before, focus.before), amended: reasonOf(after, focus.after) };
-  return { citizen, outcome, reason, change: changeOf(outcome.original, outcome.amended) };
+  const journey = {
+    original: { steps: journeySteps(original.model, before), outcome: outcome.original, benefitRm: benefitOf(original.model, before) },
+    amended: { steps: journeySteps(amended.model, after), outcome: outcome.amended, benefitRm: benefitOf(amended.model, after) },
+  };
+  return { citizen, outcome, reason, change: changeOf(outcome.original, outcome.amended), journey };
 }
 
 /** Builds the world of a project: an empty one when no version was tested yet. */
@@ -147,11 +156,11 @@ export function buildWorldData(source: WorldSource): WorldData {
   const walked = source.suite.map((citizen) => walk(citizen, original, amended));
   const shown = capCitizens(walked, CITIZEN_CAP);
   const names = namesForIds(shown.map(({ citizen }) => citizen.id));
-  const citizens = shown.map(({ citizen, outcome, reason, change }): WorldCitizen => {
+  const citizens = shown.map(({ citizen, outcome, reason, change, journey }): WorldCitizen => {
     const name = names.get(citizen.id)!;
     return {
       id: citizen.id, displayName: name.name, age: ageOf(citizen), district: districtOf(citizen),
-      traits: traitsOf(citizen, amended, name.gender), outcome, reason, change,
+      traits: traitsOf(citizen, amended, name.gender), outcome, reason, change, journey,
     };
   });
   return {
