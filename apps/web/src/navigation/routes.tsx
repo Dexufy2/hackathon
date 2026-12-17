@@ -2,7 +2,7 @@ import { Suspense, type ComponentType } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import {
   FirstStepRedirect, HomeLayout, HomeRoute, ShowcaseRoute, IssueDetailRoute, IssuesRoute, NewPolicyCheckRoute, PopulationRoute,
-  PrepareRoute, ProjectLayout, RefineRoute, ReportRoute, RetestRoute, RouteError, TestRunRoute,
+  ExploreRoute, PrepareRoute, ProjectLayout, RefineRoute, ReportRoute, RetestRoute, RouteError, TestRunRoute,
 } from './lazyDoors';
 import { RouteLoading } from './RouteLoading';
 
@@ -69,6 +69,8 @@ export const routes: RouteObject[] = [
       { path: 'refine', handle: { step: 'refine' }, element: screen(RefineRoute), errorElement: screenFailed },
       { path: 'retest', handle: { step: 'retest' }, element: screen(RetestRoute), errorElement: screenFailed },
       { path: 'report', handle: { step: 'report' }, element: screen(ReportRoute), errorElement: screenFailed },
+      // Step 8: the Policy World town. Phaser loads only inside this screen, never with the route table.
+      { path: 'explore', handle: { step: 'explore' }, element: screen(ExploreRoute), errorElement: screenFailed },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
