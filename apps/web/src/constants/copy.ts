@@ -346,6 +346,8 @@ export const issuesWords = {
   askButton: 'Ask',
   askHint: 'The AI answers from this clause and these test citizens.',
   writeQuestion: 'Write a question first.',
+  questionTooLong: (length: number, max: number) =>
+    `This question is too long: ${length.toLocaleString('en-GB')} characters. Shorten it to ${max.toLocaleString('en-GB')} or fewer.`,
   thinking: 'Thinking about your question',
   /** Labels the question an answer is for, shown above that answer. */
   youAsked: 'You asked',
@@ -748,6 +750,8 @@ export const prepareWords = {
     "Civic Zero won't guess. The clause stays marked as uncertain, so the test run and the report show it as unclear instead of as a firm rule.",
   ownReadingLabel: 'What does this clause mean?',
   writeFirst: 'Write what this clause means first.',
+  ownReadingTooLong: (length: number, max: number) =>
+    `Your reading is too long: ${length.toLocaleString('en-GB')} characters. Shorten it to ${max.toLocaleString('en-GB')} or fewer.`,
   chooseFirst: 'Choose an answer first.',
   saveAndContinue: 'Save and continue',
   saveAnswer: 'Save answer',
@@ -878,6 +882,8 @@ export const ruleWords = {
   livesIn: (states: string) => `lives in ${states}`,
   or: 'or',
   whoQualifies: (category: string, conditions: string) => `Who qualifies (${category}): ${conditions}.`,
+  // A category whose every condition rests on facts the app can't check, so it has no condition to list.
+  onlyUnchecked: (facts: string) => (facts ? `only facts the app can't check (${facts})` : `no condition the app can check`),
   requiredOfAll: (category: string, conditions: string) => `Everyone covered must meet (${category}): ${conditions}.`,
   onList: 'Only people on the recipient list can claim.',
   appeal: { yes: 'An appeal is allowed.', no: 'No appeal.', unknown: 'Whether an appeal is allowed is unknown.' },

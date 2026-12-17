@@ -50,14 +50,28 @@ function describeWitness(model: PolicyModel, witness: Witness, n: number): strin
   ].join('\n');
 }
 
+/** Lists which people each test level and outcome is true of, worked out here because the model miscounts people. */
+function groupFacts(model: PolicyModel, witnesses: Witness[]): string {
+  const groups = new Map<string, number[]>();
+  witnesses.forEach((witness, i) => {
+    const facts = [...describeForJudge(model, witness.citizen).levels, `outcome ${OUTCOME_WORDS[witness.journey.outcome]}`];
+    for (const fact of new Set(facts)) groups.set(fact, [...(groups.get(fact) ?? []), i + 1]);
+  });
+  return [...groups]
+    .map(([fact, people]) => `- ${fact}: ${people.length === witnesses.length ? `all ${people.length} shown` : `Person ${people.join(', Person ')}`}`)
+    .join('\n');
+}
+
 /** Builds the prompt: the issue title, its clause, at most 5 test citizens and the officer's question. The question is
  * marked as the officer's words, so the guardrail checks it and not the clause. */
 function buildPrompt(input: AskInput): Prompt {
-  const witnesses = input.witnesses.slice(0, MAX_WITNESSES).map((witness, i) => describeWitness(input.model, witness, i + 1));
+  const shown = input.witnesses.slice(0, MAX_WITNESSES);
+  const witnesses = shown.map((witness, i) => describeWitness(input.model, witness, i + 1));
   const context = [
     `Issue: ${input.issue.title}`,
     `Clause ${input.clause.id}:\n${input.clause.text}`,
     `Test citizens this issue affects:\n${witnesses.length > 0 ? witnesses.join('\n\n') : 'None.'}`,
+    ...(shown.length > 1 ? [`Who each fact is true of:\n${groupFacts(input.model, shown)}`] : []),
   ].join('\n\n');
   return [`${context}\n\nThe officer's question:\n`, { officer: input.question }];
 }

@@ -123,7 +123,8 @@ function partialQuestions(categories: Eligibility[], coveredForAll: Set<ChoiceFi
       id: '',
       clauseId,
       text: `In clause ${clauseId}, only ${names} checks ${NAMED_FACTS[field].asked}. Does that limit apply to everyone covered?`,
-      proposedReading: `Only ${names} checks ${NAMED_FACTS[field].asked}; the other categories let in anyone.`,
+      // Not "let in anyone": the other categories may still need facts the app can't check, such as an occupation.
+      proposedReading: `Only ${names} checks ${NAMED_FACTS[field].asked}; the other categories don't check it.`,
     }];
   }));
 }

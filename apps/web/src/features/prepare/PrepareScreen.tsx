@@ -249,9 +249,14 @@ function useClarifications(props: PrepareScreenProps, view: ReturnType<typeof us
     for (const question of questions) report(question.id, unsavedOf(question, pending[question.id]));
   }, [questions, pending]);
 
+  // Moves focus once per move to the next clarification. focusClarification is a new function on every render, so as a
+  // dependency it made this run on every keystroke and pulled focus out of the "Write my own reading" box.
+  const moveFocus = useEffectEvent(() => {
+    if (onAttention.current) focusClarification();
+  });
   useEffect(() => {
-    if (focusTick > 0 && onAttention.current) focusClarification();
-  }, [focusTick, focusClarification]);
+    if (focusTick > 0) moveFocus();
+  }, [focusTick]);
 
   /** Records a chosen answer for one question. */
   const setPending = (questionId: string, next: PendingAnswer) => setPendingMap((all) => ({ ...all, [questionId]: next }));

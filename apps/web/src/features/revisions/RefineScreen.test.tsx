@@ -66,7 +66,7 @@ describe('RefineScreen', () => {
     expect(create).toBeEnabled();
     await userEvent.click(create);
     expect(props.onCreate).toHaveBeenCalledWith(expect.objectContaining({ text: NEW_TEXT, intents: ['add_route'] }));
-  });
+  }, 15_000); // types a whole clause key by key, which runs past the 5 s default when the full suite loads the machine
 
   it('asks the three intents, with an optional note', () => {
     renderRefine();

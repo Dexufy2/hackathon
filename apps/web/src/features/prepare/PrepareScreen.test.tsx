@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { PolicyModel, PolicyVersion, Question } from '@civic/core';
@@ -186,6 +186,23 @@ describe('PrepareScreen: clarifications as decisions', () => {
     expect(footer().getByText('1 of 2 questions resolved')).toBeInTheDocument();
   });
 
+  it('keeps focus in "Write my own reading" while typing on the next clarification after a save', async () => {
+    const user = userEvent.setup();
+    const view = props();
+    const { rerender } = render(<PrepareScreen {...view} />);
+    const first = within(screen.getByRole('article', { name: OPEN[0]!.text }));
+    await user.click(first.getByRole('radio', { name: 'Accept the proposed reading' }));
+    await user.click(first.getByRole('button', { name: 'Save and continue' }));
+    rerender(<PrepareScreen {...view} version={version({ model: model([{ ...OPEN[0]!, answer: { kind: 'confirm' } }, OPEN[1]!]) })} />);
+    const next = within(screen.getByRole('article', { name: OPEN[1]!.text }));
+    await user.click(next.getByRole('radio', { name: 'Write my own reading' }));
+    const box = next.getByRole('textbox', { name: 'What does this clause mean?' });
+    await user.click(box);
+    await user.keyboard('Only single adults with no children');
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('Only single adults with no children');
+  });
+
   it('stays on the clarification and shows why when the save is refused', () => {
     render(<PrepareScreen {...props({ answerError: { questionId: 'Q3', message: 'This question no longer exists.' } })} />);
     const card = within(screen.getByRole('article', { name: OPEN[0]!.text }));
@@ -268,8 +285,14 @@ describe('PrepareScreen: clause cards, rules and the original document', () => {
     expect(card).toHaveFocus();
     expect(within(card).getByRole('radio', { name: 'Write my own reading' })).toBeChecked();
     expect(within(card).getByRole('textbox', { name: 'What does this clause mean?' })).toBeInTheDocument();
-    // The API refuses longer answers, so the box stops at the same limit.
-    expect(within(card).getByRole('textbox', { name: 'What does this clause mean?' })).toHaveAttribute('maxlength', '1000');
+    // The API refuses longer answers. Long words are kept and refused with the reason, never cut.
+    const own = within(card).getByRole('textbox', { name: 'What does this clause mean?' });
+    fireEvent.change(own, { target: { value: 'a'.repeat(1001) } });
+    expect(own).toHaveValue('a'.repeat(1001));
+    expect(within(card).getByText('Your reading is too long: 1,001 characters. Shorten it to 1,000 or fewer.')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /^Save/ })).toBeDisabled();
+    fireEvent.change(own, { target: { value: 'a'.repeat(1000) } });
+    expect(within(card).getByRole('button', { name: /^Save/ })).toBeEnabled();
   });
 
   it('lists the extracted rules with their clause, fields and the words they rest on', async () => {

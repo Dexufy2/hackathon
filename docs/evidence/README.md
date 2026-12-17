@@ -9,7 +9,7 @@ Every file in this folder, and what it proves. AWS evidence comes from account `
 | [t1-ai-too-slow.png](t1-ai-too-slow.png) | T1 | Officers see a clear message when the AI takes too long. | Done |
 | [t1-ai-unavailable.png](t1-ai-unavailable.png) | T1 | Officers see a clear message when the AI cannot be reached. | Done |
 | [c3-provisioned-throughput.png](c3-provisioned-throughput.png) | C3 | The Bedrock console in ap-southeast-5 has no Provisioned Throughput page, so there are no throughput commitments. The CLI check is under [C3](#c3-no-provisioned-throughput). | Done |
-| [c5-sample-log.txt](c5-sample-log.txt) | C5 | All 7 log groups keep logs for 7 days, and the production API logs hold no personal data. | Done |
+| [c5-sample-log.txt](c5-sample-log.txt) | C5 | All 11 log groups keep logs for 7 days, and the production API logs hold no personal data. | Done |
 | [o1-alarm-email.png](o1-alarm-email.png) | O1 | A CloudWatch alarm reaches the team by email: the test alert of 17 December 2026, 00:46 MYT, arrived naming the alarm and the test reason. Test alarm details are under [O1](#o1-alarm-email). | Done |
 | [t3-rollback-drill.md](t3-rollback-drill.md) | T3 | Timed re-deploy of the last known-good commit on the dev stack: healthy again 220 s after the start, data unchanged. | Done |
 | `t4-prod-uses/` | T4 | Three signed-in uses of the live site after the production release. | Waiting for the owner's prod recordings |
@@ -40,11 +40,11 @@ AWS returns this error at the account level. It is not a missing IAM permission:
 
 ## C5: log retention and a sample log line
 
-See [c5-sample-log.txt](c5-sample-log.txt). It was captured on 17 December 2026 at 00:48 and holds:
+See [c5-sample-log.txt](c5-sample-log.txt). It was captured on 17 December 2026 at 10:23 MYT and holds:
 
-- the `describe-log-groups` table: all 7 log groups in the region keep logs for 7 days;
-- one production API log line (a Lambda `REPORT` line with timing and memory only);
-- a count of the last 7 days of production API logs: 188 events, all Lambda platform lines, none from the app.
+- the `describe-log-groups` table: all 11 log groups in the region keep logs for 7 days;
+- one production API log line from `/aws/lambda/civic-zero-api` (a Lambda `REPORT` line with timing and memory only);
+- the latest production API log stream (`2026/12/17/civic-zero-ApiFunction-n1ENbrU5f6UP[$LATEST]4b3bc07b410846b4834061fa5228051d`): 13 events, all Lambda platform lines, none from the app.
 
 The file was checked for email addresses, NRIC numbers, tokens, access keys and citizen data. None were found.
 

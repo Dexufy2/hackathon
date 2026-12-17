@@ -11,6 +11,8 @@ import type { IssueAnswer } from '@domain/issues';
 // a calm soft-violet box right under the title with the question box, the Ask action and the grounded answer. The
 // header button opens and closes it; opened by hand, the cursor goes straight into the question box.
 
+// The API's own limit for one question.
+const MAX_QUESTION = 500;
 const FIELD =
   'mt-1.5 block min-h-24 w-full resize-y rounded-control border border-control bg-panel px-3.5 py-2.5 text-body text-ink';
 
@@ -39,6 +41,9 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
   const headingId = useId();
   const fieldId = useId();
   const hintId = useId();
+  const length = draft.trim().length;
+  // Long text is kept and refused with a reason, never cut, so the officer sees why nothing was sent.
+  const tooLong = length > MAX_QUESTION;
   const field = useRef<HTMLTextAreaElement>(null);
   const answerBlock = useRef<HTMLDivElement>(null);
   const answerSeen = useRef(answer);
@@ -63,7 +68,7 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
         ref={field}
         id={fieldId}
         rows={3}
-        maxLength={500}
+        aria-invalid={tooLong || undefined}
         aria-describedby={hintId}
         value={draft}
         onChange={(event) => onDraftChange(event.target.value)}
@@ -79,7 +84,10 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
         variant="secondary"
         size="sm"
         busy={asking}
-        disabledReason={heldReason ?? (draft.trim() ? undefined : issuesWords.writeQuestion)}
+        disabledReason={
+          heldReason ??
+          (length === 0 ? issuesWords.writeQuestion : tooLong ? issuesWords.questionTooLong(length, MAX_QUESTION) : undefined)
+        }
         onClick={onAsk}
       />
       <JobProgressLine

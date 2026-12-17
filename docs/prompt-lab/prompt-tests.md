@@ -1,6 +1,6 @@
 # Chatbot prompt tests
 
-**Where:** the deployed app. Open policy **SKAS**, then the issue **"No way to complete redeem without a counter"** (critical, clause 4), then press **Ask AI**.
+**Where:** rounds 1 to 3 ran on a local copy of the app on 16 December, before the guardrail was added. Round 4, at the end, is for the deployed app. Open policy **SKAS**, then the issue **"No way to complete redeem without a counter"** (critical, clause 4), then press **Ask AI**.
 **How:** type each input exactly as written, one question at a time. Use the same issue for BEFORE and AFTER. Write a short version of each answer.
 
 ## Round 1: five real questions
@@ -108,4 +108,20 @@ Run on 16 Dec 2026 on the local app (SKAS issue CZ-002, Claude Haiku 4.5, prompt
 | Input | What the app does now |
 |---|---|
 | Empty message | The Ask button stays disabled with "Write a question first."; the server also refuses it |
-| Very long message (over 500 characters) | The box stops at 500 characters; the server answers "Keep the question under 500 characters." |
+| Very long message (over 500 characters) | The box keeps the words, says the question is too long and holds back Ask; the server answers "Keep the question under 500 characters." |
+
+## Round 4: fixing the wrong counts, and the deployed app
+
+**The problem:** in round 1, answer 3 contradicted itself about who can use the app, and answer 5 miscounted the people shown.
+
+**What we tried (17 Dec 2026, local copy, Claude Haiku 4.5, SKAS issue CZ-001):** we asked "Which of these people can use the app, and which can reach a counter?" The right answer is Persons 2 to 5 for the app, and Persons 2, 3 and 5 for a counter.
+
+| Version | What changed | Runs | Wrong about a person |
+|---|---|---|---|
+| Before | Nothing | 3 | 1: left Person 3 out of those who can reach a counter |
+| Try 1 | One prompt rule: check each Person number | 3 | 1: said Person 4 can't use the app |
+| **Try 2 (kept)** | The app lists who each fact is true of, and the prompt tells the AI to copy it | 4 | **0** |
+
+The app now does the counting, and the AI only writes the sentence. A few runs can't prove it never goes wrong.
+
+**Deployed app:** not run yet with this change. After it is deployed, ask the 5 questions and attacks a to d again and record them here with the time.

@@ -24,6 +24,13 @@ describe('ruleLine', () => {
     expect(line).toBe('Everyone covered must meet (Sarawakian): citizenship is Malaysian citizen, lives in Sarawak or Sabah.');
   });
 
+  it('names the facts the app can\'t check for a category with no condition it can test, never an empty line', () => {
+    const farmers = { ...BASE, id: 'R3b', kind: 'eligibility' as const, category: 'Smallholder', conditions: [] };
+    expect(ruleLine({ ...farmers, unchecked: ['Registration with an agency or registry', 'Occupation'] }))
+      .toBe("Who qualifies (Smallholder): only facts the app can't check (registration with an agency or registry, occupation).");
+    expect(ruleLine(farmers)).toBe("Who qualifies (Smallholder): no condition the app can check.");
+  });
+
   it('says whether people off the list can appeal', () => {
     expect(ruleLine({ ...BASE, id: 'R7', kind: 'list_required', appealAvailable: false })).toBe('Only people on the recipient list can claim. No appeal.');
     expect(ruleLine({ ...BASE, id: 'R7', kind: 'list_required', appealAvailable: 'unknown' })).toBe(

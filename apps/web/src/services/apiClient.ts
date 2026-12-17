@@ -1,4 +1,4 @@
-import { idToken, hostedWorkspace } from './auth';
+import { idToken } from './auth';
 import { fail, ok, type Result } from '@civic/core';
 import { apiUrl } from '@config/env';
 import { apiErrorWords } from '@constants/copy';
@@ -40,8 +40,9 @@ function encodeBody(body: unknown): Result<RequestInit> {
   if (body === undefined) return ok({});
   if (body instanceof FormData) {
     const file = body.get('file');
-    if (hostedWorkspace() && file instanceof File && file.size > 4 * 1024 * 1024) {
-      return fail('Choose a file of 4 MiB or less for the hosted workspace.', 'too_large');
+    // The API takes at most 4 MB for any upload, locally as on AWS, so the same limit applies everywhere.
+    if (file instanceof File && file.size > 4 * 1024 * 1024) {
+      return fail('Choose a file of 4 MiB or less.', 'too_large');
     }
     return ok({ body });
   }

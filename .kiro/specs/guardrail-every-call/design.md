@@ -1,6 +1,6 @@
 # Design: guardrail on every model call
 
-> **Status: Implemented and synced to codebase (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81`); WA-10 infrastructure hardening landed in `828828d` and `8f0f9c2` (PR #43); WA-10 API hardening landed in `269df69` and `c16c5a3` (`rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost counting, fail-closed AWS Lambda env). Production was released from `main` at `d40d1f9` (tag `last-working-2026-12-17-v2`).
+> **Status: Implemented and synced to codebase (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81`); WA-10 infrastructure hardening landed in `828828d` and `8f0f9c2` (PR #43); WA-10 API hardening landed in `269df69` and `c16c5a3` (`rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost counting, fail-closed AWS Lambda env). Production was released from `main` at `91bf7c7` (tag `last-working-2026-12-17-v3`).
 
 ## Overview
 
@@ -53,7 +53,8 @@ feature route or job (features/*)
 
 ```ts
 export function requireGuardrail(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env.AWS_EXECUTION_ENV?.trim() || env.AWS_LAMBDA_RUNTIME_API?.trim())
+  return Boolean(env.AWS_LAMBDA_RUNTIME_API?.trim())
+    || Boolean(env.AWS_EXECUTION_ENV?.trim().startsWith('AWS_Lambda_'))
     || env.CIVIC_REQUIRE_GUARDRAIL?.trim() === 'true';
 }
 const guardrailId = required('CIVIC_GUARDRAIL_ID', requireGuardrail(process.env));
@@ -138,7 +139,7 @@ export type Prompt = string | readonly (string | OfficerText)[];
 | `filterRelevantClauses` (section filter) | `fast` | Keeps every clause; reading continues and logs the block |
 | `pdfService.ts` `transcribeFlaggedPages` | `fast` | Scanned PDF upload job fails with kind `blocked` |
 | `rereadClauses` → `revisionWorkflow.ts` | `reading` | Revision reading job fails with kind `blocked` |
-| `applyAnswers` → `confirmWorkflow.ts` (`ApiFunction`) | `reading` | Sync HTTP `422` with plain message |
+| `applyAnswers` → `confirmWorkflow.ts` (`Worker` on AWS) | `reading` | AWS: `202 { jobId }`, failed job event with kind `blocked`; local: HTTP `422` |
 | `answerAboutIssue` → `issueWorkflow.ts` | `fast` + `ApplyGuardrail` (`OUTPUT`) | AWS: failed job event with kind `blocked`; local: HTTP `422` |
 | `proposeEdgeCases` → `testRunLoop.ts` | `reasoning` | Test run discovery step fails with kind `blocked` |
 | `simulateCitizens` → test run | `sim` | Falls back to deterministic rule outcome (`markFallback`); logs the block |

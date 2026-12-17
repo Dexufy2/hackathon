@@ -119,7 +119,7 @@ describe('named facts no rule checks', () => {
     expect(questions).toEqual([{
       id: '', clauseId: '3',
       text: 'In clause 3, only "Private Malaysian Diesel Vehicle Owner" checks where people live (state). Does that limit apply to everyone covered?',
-      proposedReading: 'Only "Private Malaysian Diesel Vehicle Owner" checks where people live (state); the other categories let in anyone.',
+      proposedReading: 'Only "Private Malaysian Diesel Vehicle Owner" checks where people live (state); the other categories don\'t check it.',
     }]);
     expect((markUnchecked(farmers) as Eligibility).unchecked).toEqual(['Occupation']);
     expect((markUnchecked(peninsular) as Eligibility).unchecked).toEqual(['Vehicle ownership']);

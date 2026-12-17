@@ -1,6 +1,6 @@
 # Requirements: guardrail on every model call
 
-> **Status: Implemented and extended to v2 in code and workflows (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81` → `main` `bf499b3`). WA-10 hardening landed in `828828d`, `8f0f9c2` (PR #43: fail-closed Guardrail v2 in template and workflows) and `269df69`, `c16c5a3` (API: `rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost accounting, and fail-closed AWS Lambda env check). Production was released from `main` at `d40d1f9` (tag `last-working-2026-12-17-v2`).
+> **Status: Implemented and extended to v2 in code and workflows (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81` → `main` `bf499b3`). WA-10 hardening landed in `828828d`, `8f0f9c2` (PR #43: fail-closed Guardrail v2 in template and workflows) and `269df69`, `c16c5a3` (API: `rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost accounting, and fail-closed AWS Lambda env check). Production was released from `main` at `91bf7c7` (tag `last-working-2026-12-17-v3`).
 
 ## Introduction
 
