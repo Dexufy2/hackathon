@@ -475,4 +475,26 @@ describe('TestRunRoute', () => {
     await userEvent.setup().click(screen.getAllByRole('button', { name: 'Go to Report' }).at(-1)!);
     expect(liveRouter.state.location.pathname).toBe('/projects/p1/report');
   });
+
+  it('scrolls to the top when the results replace the progress panel, not on each progress event', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    saved = projectWith([runOf({ status: 'running', rounds: 1 })]);
+    runningJob('j-7');
+    openTestStep();
+    expect(await screen.findByRole('button', { name: 'Stop simulation' })).toBeInTheDocument();
+    await streamFor('j-7');
+    latestStream().open();
+    scrollTo.mockClear();
+    latestStream().send(progress(1));
+    latestStream().send(progress(2));
+    await waitFor(() => expect(screen.getAllByText('Round 3 of up to 3')[0]).toBeInTheDocument());
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    saved = projectWith([runOf({ status: 'done' })]);
+    latestStream().send({ type: 'done', data: { runId: 'run-1' } });
+    expect(await screen.findByRole('heading', { level: 2, name: 'No potential issues identified in what was tested' })).toBeInTheDocument();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    scrollTo.mockRestore();
+  });
 });

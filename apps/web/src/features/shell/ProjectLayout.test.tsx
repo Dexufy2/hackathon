@@ -45,6 +45,12 @@ function openAt(url: string) {
     children: [
       { path: 'test', handle: { step: 'test' }, element: <TestScreen name="Test screen" onContext={keepContext} /> },
       { path: 'report', handle: { step: 'report' }, element: <TestScreen name="Report screen" onContext={keepContext} /> },
+      {
+        path: 'issues',
+        handle: { step: 'issues' },
+        element: <TestScreen name="Issues screen" onContext={keepContext} />,
+        children: [{ path: ':issueId', element: null }],
+      },
     ],
   }], { initialEntries: [url] });
   render(<RouterProvider router={router} />);
@@ -122,6 +128,20 @@ describe('ProjectLayout', () => {
     await act(() => router.navigate('/projects/p1/report'));
     await screen.findByRole('heading', { level: 2, name: 'Report screen' });
     expect(document.title).toBe('Report · SKAS 2026 · Civic Zero');
+  });
+
+  it('opens each new step at the top of the page, but keeps the place when moving inside one step', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    const router = openAt('/projects/p1/test');
+    await screen.findByRole('heading', { level: 2, name: 'Test screen' });
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    scrollTo.mockClear();
+    await act(() => router.navigate('/projects/p1/issues'));
+    await screen.findByRole('heading', { level: 2, name: 'Issues screen' });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    await act(() => router.navigate('/projects/p1/issues/CZ-001'));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    scrollTo.mockRestore();
   });
 
   it('hands the screen every step state, so a locked step opened by URL can show its Locked state', async () => {

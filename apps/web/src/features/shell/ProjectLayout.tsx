@@ -9,6 +9,7 @@ import {
 } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
+import { useScrollToTop } from '@hooks/useScrollToTop';
 import { accountEmail } from '@services/auth';
 import { recordProjectAccess } from '@utils/projectAccess';
 import { deriveStepStates } from '@utils/stepStates';
@@ -38,6 +39,8 @@ export function ProjectLayout() {
   const projectId = useParams().id ?? null;
   const current = useCurrentStep();
   const { project, error, reload } = useProject(projectId);
+  // A new step opens at its top; moving inside a step (an issue in the Issues list) keeps the same key, so no jump.
+  useScrollToTop(`${projectId ?? ''}/${current}`);
   const loadedId = project?.id;
   useEffect(() => {
     if (loadedId && loadedId === projectId) recordProjectAccess(accountEmail(), loadedId);

@@ -6,6 +6,7 @@ import { UnlockStepAction } from '@components/UnlockStepAction/UnlockStepAction'
 import { words } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
+import { useScrollToTop } from '@hooks/useScrollToTop';
 import { standingOf } from './runView';
 import { overviewWords, progressWords } from './testRunCopy';
 import { TestRunScreen } from './TestRunScreen';
@@ -33,6 +34,8 @@ function ProjectTestRun({ project, reload, steps, setStatusLine, setScreenTitle 
   const locked = steps.test === 'locked';
   const phase = checking ? undefined : standingOf({ events: job.events, live: job.live, run }).phase;
   const running = phase === 'running';
+  // The progress panel and the results each open at the top when one gives way to the other, not on every event.
+  useScrollToTop(running);
   const title = phase === undefined || locked ? null : running ? progressWords.pageTitle : run ? overviewWords.pageTitle : null;
   const base = `/projects/${encodeURIComponent(project.id)}`;
 
