@@ -95,6 +95,21 @@ describe('answerAboutIssue', () => {
     expect(prompt).not.toContain('Person 6');
   });
 
+  it('works out which people each fact is true of, so the model never counts them itself', async () => {
+    const send = vi.fn().mockResolvedValue(reply(ANSWER));
+    setSendForTests(send);
+    const witnesses = fixtureCitizens().slice(0, 4).map((c) => ({ citizen: c, journey: runJourney(model, 1, c) }));
+    await answerAboutIssue({ ...input, witnesses });
+    const { system, prompt } = promptsOf(send.mock.calls[0]?.[0] as ConverseCommandInput);
+    const lines = prompt.split('Who each fact is true of:')[1]!.split('\n').filter((line) => line.startsWith('- '));
+    // Each person is in exactly one group of every test level, and the groups match that person's own description.
+    for (let n = 1; n <= witnesses.length; n += 1) {
+      const own = prompt.split(`Person ${n}, described by test levels: `)[1]!.split('\n')[0]!.split(', ');
+      for (const level of own) expect(lines.find((line) => line.startsWith(`- ${level}: `))).toMatch(new RegExp(`all 4 shown|Person ${n}\\b`));
+    }
+    expect(system).toContain('never count or regroup people yourself');
+  });
+
   it('fails with the error kind when the call fails', async () => {
     vi.useFakeTimers();
     try {
