@@ -66,6 +66,25 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
+  it('carries the AI review notice in the rail and under the screen, as plain text', () => {
+    renderShell({ account: { email: 'officer@example.gov.my', onSignOut: vi.fn() } });
+    const notices = screen.getAllByText(/Estimates for an officer to check before use\./);
+    expect(notices).toHaveLength(2);
+    expect(notices[0]!.closest('[data-surface="rail"]')).not.toBeNull();
+    expect(notices[1]!.closest('main')).not.toBeNull();
+    for (const notice of notices) {
+      expect(notice).toHaveTextContent(/^AI-assisted\./);
+      expect(notice).not.toHaveAttribute('role');
+      expect(notice).not.toHaveAttribute('aria-live');
+    }
+  });
+
+  it('carries the AI review notice in the rail with no account card', () => {
+    renderShell();
+    const railNotice = screen.getAllByText(/Estimates for an officer/).find((el) => el.closest('[data-surface="rail"]'));
+    expect(railNotice).toBeDefined();
+  });
+
   it('places the screen with a short line above the title when given one', () => {
     renderShell({ eyebrow: 'Step 4 of 7' });
     expect(screen.getByText('Step 4 of 7')).toBeInTheDocument();

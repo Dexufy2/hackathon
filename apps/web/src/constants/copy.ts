@@ -77,6 +77,10 @@ export const shellWords = {
   goToStep: (step: string) => `Go to ${step}`,
   /** The browser tab inside a policy check, as in "Issues · SKAS 2026 · Civic Zero". */
   tabTitle: (step: string, check: string | null) => [step, check, 'Civic Zero'].filter(Boolean).join(' · '),
+  /** The notice every screen carries, at the foot of the desktop rail or under the screen on narrow windows. Kept
+   * to two short lines so the rail still fits a 1366 x 768 window with Sign out in view. */
+  reviewLead: 'AI-assisted.',
+  reviewNote: 'Estimates for an officer to check before use.',
 } as const;
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
@@ -258,6 +262,10 @@ export const reportWords = {
   aiPrintLine: 'Written by AI from the verified results in this report. AI wording may be wrong — check against the original policy.',
   /** Printed under an AI-written section whose results changed after it was written. */
   staleOnPaper: 'Out of date: the results changed after this summary was written.',
+  /** Printed under the title and again at the end of the sheet: the whole report needs a person's sign-off. */
+  reviewLead: 'AI-assisted draft.',
+  reviewNote:
+    'These results are estimates for review, not decisions. An authorised officer must check them against the original policy and sign off before this report is used.',
   sheetTitle: (projectName: string) => `Impact report for ${projectName}`,
   sheetLabel: 'Report sheet',
   preview: 'A4 preview',
