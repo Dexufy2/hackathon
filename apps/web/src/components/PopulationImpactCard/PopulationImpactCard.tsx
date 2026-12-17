@@ -3,7 +3,10 @@ import type { ImpactDelta, OutcomeBreakdown, OutcomeCount, PopulationImpact } fr
 import { FactTag } from '@components/FactTag/FactTag';
 import { assumedCoverageWords, populationImpactWords } from '@constants/copy';
 import { statusClassNames } from '@constants/theme';
-import { assumedBarriersSentence, assumedReason, assumedTableNote, canClaimUnknown, isUpperBound } from '@utils/assumedCoverage';
+import {
+  assumedBarriersSentence, assumedCanClaimChange, assumedReason, assumedTableNote, canClaimMinimumNote, canClaimSides,
+  canClaimUnknown, isUpperBound,
+} from '@utils/assumedCoverage';
 import { cn } from '@utils/cn';
 import { figureClass, figureTextClass } from '@utils/figure';
 
@@ -63,25 +66,30 @@ function OutcomeTile({ tile, impact }: { tile: TileConfig; impact: PopulationImp
   );
 }
 
-/** The change from one version to the next. When either side assumed who qualifies, Can claim can't be compared and
- * the Blocked change is a change in an upper bound, said in words beside it. */
-function DeltaBanner({ delta }: { delta: ImpactDelta }) {
+/** The change from one version to the next. When either side assumed who qualifies, Can claim shows both versions'
+ * counts, each minimum marked "at least" and no computed change (or can't be compared when either side has none), and
+ * the Blocked change is a change in an upper bound. */
+function DeltaBanner({ delta, impact }: { delta: ImpactDelta; impact: PopulationImpact }) {
   const assumed = delta.assumedCoverage === true;
   const blocked = populationImpactWords.blockedDelta(delta.blockedHouseholdsDelta, delta.blockedPctDelta);
+  const sides = canClaimSides(impact, delta);
+  const minimumNote = assumed ? canClaimMinimumNote(sides.before, sides.after) : undefined;
+  const canInk = !assumed || minimumNote !== undefined;
+  const note = minimumNote ? `${minimumNote} ${assumedCoverageWords.changeNote}` : assumedCoverageWords.changeNote;
   return (
     <div className="mt-3 rounded-control border border-hairline bg-subtle px-3 py-2.5">
       <p className="text-meta font-semibold text-ink">
         {populationImpactWords.beforeAfterTitle(delta.fromVersion, delta.toVersion)}
       </p>
       <div className={cn(figureTextClass, 'mt-1 flex flex-wrap gap-x-5 gap-y-1 text-table')}>
-        <span className={assumed ? 'text-ink' : statusClassNames.can.ink}>
+        <span className={canInk ? statusClassNames.can.ink : 'text-ink'}>
           {assumed
-            ? `${populationImpactWords.eligible}: ${assumedCoverageWords.changeCanClaim}`
+            ? `${populationImpactWords.eligible}: ${assumedCanClaimChange(sides.before, sides.after)}`
             : populationImpactWords.eligibleDelta(delta.eligibleHouseholdsDelta, delta.eligiblePctDelta)}
         </span>
         <span className={statusClassNames.blocked.ink}>{assumed ? assumedCoverageWords.upperBoundOf(blocked) : blocked}</span>
       </div>
-      {assumed && <p className="mt-1 text-meta text-ink-muted">{assumedCoverageWords.changeNote}</p>}
+      {assumed && <p className="mt-1 text-meta text-ink-muted">{note}</p>}
     </div>
   );
 }
@@ -146,7 +154,7 @@ export function PopulationImpactCard({ impact, delta, className }: PopulationImp
       {barriers && <p className="mt-3 text-table text-ink">{barriers}</p>}
       {reason && <p className="mt-1 text-meta text-ink-muted">{reason}</p>}
 
-      {delta && <DeltaBanner delta={delta} />}
+      {delta && <DeltaBanner delta={delta} impact={impact} />}
 
       {visibleGroups.length > 0 && (
         <div className="mt-4 border-t border-hairline pt-3">

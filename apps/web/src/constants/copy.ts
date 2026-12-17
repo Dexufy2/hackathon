@@ -1332,6 +1332,21 @@ export const assumedCoverageWords = {
   /** A Before/After comparison where either side assumed who qualifies. */
   upperBoundOf: (change: string) => `Upper bound: ${change}`,
   changeCanClaim: "Can't be compared, because who qualifies can't be checked",
+  /** Both sides of a Before/After comparison have households that surely can claim; a side that assumed who qualifies
+   * is a minimum. Two plain values, never a computed change, since a minimum's drop is mostly the method. */
+  changeCanClaimSides: (
+    before: { version: number; households: number; pct: number; minimum: boolean },
+    after: { version: number; households: number; pct: number; minimum: boolean },
+  ) => {
+    const side = (count: typeof before) =>
+      `${count.minimum ? 'at least ' : ''}${householdCount(count.households)} households (${count.pct.toFixed(1)}%) in version ${count.version}`;
+    return `${side(before)}, ${side(after)}`;
+  },
+  /** Under a comparison with a minimum: which versions' Can claim figures are minimums. */
+  changeMinimumNote: (versions: number[]) =>
+    versions.length > 1
+      ? 'Both Can claim figures are minimums: they count only households that surely qualify. More may qualify.'
+      : `The version ${versions[0]} Can claim figure is a minimum: it counts only households that surely qualify. More may qualify.`,
   changeNote: "Blocked figures include households assumed to qualify, because who qualifies depends on facts the app can't check. They are upper bounds: the true numbers can only be lower.",
 } as const;
 

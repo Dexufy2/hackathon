@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { statusClassNames } from '@constants/theme';
 import { DEFAULT_MICROSIM_COUNT, MICROSIM_CAVEAT, StateCodeSchema, type ImpactDelta, type PopulationImpact } from '@civic/core';
 import { PopulationImpactCard } from './PopulationImpactCard';
 
@@ -180,6 +181,35 @@ describe('PopulationImpactCard', () => {
     expect(within(region).queryByText('+12,400 eligible households (+4.2 pp)')).not.toBeInTheDocument();
     expect(within(region).getByText('Upper bound: -8,100 blocked households (-2.7 pp)')).toBeInTheDocument();
     expect(within(region).getByText(/They are upper bounds: the true numbers can only be lower\./)).toBeInTheDocument();
+  });
+
+  it('shows both versions\' Can claim counts, marked "at least", and no computed change when some households surely can claim on each side', () => {
+    const assumed = makeImpact({
+      assumedCoverage: { unchecked: ['Occupation'], households: 400_000, pct: 32, blockedHouseholds: 100_000 },
+    });
+    render(<PopulationImpactCard impact={assumed} delta={{ ...DELTA, assumedCoverage: true }} />);
+    const region = screen.getByRole('region', { name: 'Weighted population impact' });
+    // The tile keeps its figure: 531,250 households can claim, a firm minimum.
+    expect(within(region).getByText('531,250 households')).toBeInTheDocument();
+    expect(within(region).getByText(
+      'Eligible (Can claim): at least 518,850 households (38.3%) in version 1, at least 531,250 households (42.5%) in version 2',
+    )).toBeInTheDocument();
+    expect(within(region).queryByText(/Can't be compared|Can't be estimated/)).not.toBeInTheDocument();
+    expect(within(region).queryByText(/\+12,400 eligible/)).not.toBeInTheDocument();
+    expect(within(region).getByText(/^Both Can claim figures are minimums: they count only households that surely qualify\. More may qualify\. Blocked figures/)).toBeInTheDocument();
+  });
+
+  it('never shows a computed Can claim drop when the after side is a minimum (SKAS v1 to v2)', () => {
+    const after = makeImpact({
+      overall: { ...makeImpact().overall, eligible: { pct: 21.6, households: 140_383, sampleCount: 2160 } },
+      assumedCoverage: { unchecked: ['Student status'], households: 10_304, pct: 1.6, blockedHouseholds: 0 },
+    });
+    render(<PopulationImpactCard impact={after} delta={{ ...DELTA, eligibleHouseholdsDelta: -12_141, eligiblePctDelta: -1.9, assumedCoverage: true }} />);
+    const region = screen.getByRole('region', { name: 'Weighted population impact' });
+    const value = within(region).getByText(/^Eligible \(Can claim\): /);
+    expect(value).toHaveTextContent('at least 152,524 households (23.5%) in version 1, at least 140,383 households (21.6%) in version 2');
+    expect(value).not.toHaveTextContent(/12,141/);
+    expect(value).not.toHaveClass(statusClassNames.blocked.ink);
   });
 
   it('adds no upper-bound words when no household was assumed to qualify', () => {

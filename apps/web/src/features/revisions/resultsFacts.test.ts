@@ -107,6 +107,79 @@ describe('resultsFacts', () => {
     expect(card.headline.tone).toBe('mixed');
   });
 
+  describe('counts only the issues the rules can re-check', () => {
+    // Shaped like the saved BUDI MADANI runs: issues from the AI simulation and judgement issues come back unverified.
+    const ids = Array.from({ length: 11 }, (_, i) => `CZ-${String(i + 1).padStart(3, '0')}`);
+    const budi = project({
+      issues: ids.map((id) => issue(id, '4')),
+      versions: [project().versions[0]!, { number: 2, model, editedClauseIds: ['4'], confirmedAt: 'y', amendments: [{ clauseId: '4', addressesIssueIds: ids, rationale: 'r', edited: false }] }],
+    });
+    const check = (issueId: string, verdict: IssueOutcome['verdict'], witnessesBefore: number, witnessesAfter: number): IssueOutcome =>
+      ({ issueId, severity: 'critical', verdict, basis: verdict === 'fixed' ? 'barrier_gone' : 'barrier_persists', witnessesBefore, witnessesAfter });
+    const unverified = (issueId: string, basis: IssueOutcome['basis']): IssueOutcome => ({ issueId, severity: 'critical', verdict: 'unverified', basis, witnessesBefore: 0, witnessesAfter: 0 });
+    const ai = (...list: string[]) => list.map((id) => unverified(id, 'not_reproduced'));
+    const judged = (...list: string[]) => list.map((id) => unverified(id, 'needs_judgement'));
+    const calm = { resolved: 1, remaining: 0, newIssues: 0, regressions: 0, worseIssueIds: [], moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: false, remainingBySeverity: { critical: 0, medium: 0, low: 0 } };
+
+    it('p-68f242e4: 1 of 3 re-checkable issues fixed, and says why 8 can\'t be re-checked', () => {
+      const outcomes = [...ai('CZ-001', 'CZ-002'), check('CZ-003', 'open', 18, 2), check('CZ-004', 'fixed', 11, 0), ...ai('CZ-005', 'CZ-006'), ...judged('CZ-007', 'CZ-008'), check('CZ-009', 'open', 8, 2), ...judged('CZ-010', 'CZ-011')];
+      const headline = headlineOf(budi, result(), outcomes, calm);
+      expect(headline.title).toBe('1 of 3 re-checkable issues fixed');
+      expect(headline.recheck).toBe("Barrier hits on the re-checkable issues fell from 37 to 4. 8 issues can't be re-checked by rules: 4 found by the AI simulation, 4 need your judgement. Run a new test on version 2 to check them.");
+      expect(headline.detail).toBe('No regressions detected in evaluated scenarios.');
+      expect(headline.tone).toBe('mixed');
+    });
+
+    it('p-d10ae83a: 2 of 3 re-checkable issues fixed, with the new issue that got worse', () => {
+      const targeted = budi.versions[1]!.amendments![0]!;
+      const run = project({ ...budi, versions: [budi.versions[0]!, { ...budi.versions[1]!, amendments: [{ ...targeted, addressesIssueIds: ids.slice(0, 10) }] }] });
+      const outcomes = [check('CZ-001', 'open', 15, 12), check('CZ-002', 'fixed', 5, 0), ...ai('CZ-003'), check('CZ-004', 'fixed', 4, 0), ...ai('CZ-005', 'CZ-006'), ...judged('CZ-007', 'CZ-008', 'CZ-009', 'CZ-010'), { ...check('CZ-011', 'new', 0, 6), basis: 'new_barrier' as const }];
+      const headline = headlineOf(run, result(), outcomes, { ...calm, resolved: 2, newIssues: 1, worseIssueIds: ['CZ-011'], gotWorse: true });
+      expect(headline.title).toBe('2 of 3 re-checkable issues fixed');
+      expect(headline.recheck).toBe("Barrier hits on the re-checkable issues fell from 24 to 12. 7 issues can't be re-checked by rules: 3 found by the AI simulation, 4 need your judgement. Run a new test on version 2 to check them.");
+      expect(headline.detail).toBe('CZ-011 got worse.');
+    });
+
+    it('says the changes can\'t be re-checked when no targeted issue can be, naming only the reasons that apply', () => {
+      const outcomes = ai(...ids);
+      const headline = headlineOf(budi, result(), outcomes, { ...calm, resolved: 0 });
+      expect(headline.title).toBe("Version 2's changes can't be re-checked by rules");
+      expect(headline.recheck).toBe("11 issues can't be re-checked by rules: all found by the AI simulation. Run a new test on version 2 to check them.");
+      expect(headline.tone).toBe('mixed');
+    });
+
+    it('keeps the fix count in the sentence under a barrier-led headline', () => {
+      const outcomes = [check('CZ-001', 'fixed', 3, 0), ...judged(...ids.slice(1))];
+      const barriers = { kind: 'modelled' as const, comparison: { before: { version: 1, households: 100, pctOfModelled: 1 }, after: { version: 2, households: 300, pctOfModelled: 3 }, modelledHouseholds: 10000, fewerHouseholds: -200, reductionPct: -200 } };
+      const headline = headlineOf(budi, result(), outcomes, calm, barriers);
+      expect(headline).toMatchObject({ barrierLed: true, tone: 'worse', detail: 'Version 2 fixed the re-checkable issue.' });
+      expect(headline.recheck).toBe("Barrier hits on the re-checkable issues fell from 3 to 0. 10 issues can't be re-checked by rules: all need your judgement. Run a new test on version 2 to check them.");
+      const none = headlineOf(budi, result(), judged(...ids), calm, barriers);
+      expect(none.detail).toBe("Version 2's changes can't be re-checked by rules.");
+    });
+
+    it('words every other mix plainly: one reason, one issue, not replayed, hits that rose or stayed', () => {
+      const three = project({ ...budi, versions: [budi.versions[0]!, { ...budi.versions[1]!, amendments: [{ ...budi.versions[1]!.amendments![0]!, addressesIssueIds: ['CZ-001', 'CZ-002', 'CZ-003'] }] }] });
+      // All re-checkable issues fixed while one can't be re-checked: the title says re-checkable, the tone stays mixed.
+      const allFixed = headlineOf(three, result(), [check('CZ-001', 'fixed', 2, 0), check('CZ-002', 'fixed', 1, 0), ...judged('CZ-003')], calm);
+      expect(allFixed).toMatchObject({ title: 'Both re-checkable issues fixed', tone: 'mixed' });
+      expect(allFixed.recheck).toBe("Barrier hits on the re-checkable issues fell from 3 to 0. 1 issue can't be re-checked by rules. It needs your judgement. Run a new test on version 2 to check it.");
+      const none = headlineOf(three, result(), [check('CZ-001', 'open', 2, 5), check('CZ-002', 'open', 1, 1), unverified('CZ-003', 'not_replayed')], calm);
+      expect(none.title).toBe('Version 2 fixed none of the 2 re-checkable issues');
+      expect(none.recheck).toBe("Barrier hits on the re-checkable issues rose from 3 to 6. 1 issue can't be re-checked by rules. Its test citizens were not replayed in the retest. Run a new test on version 2 to check it.");
+      const mixed = headlineOf(three, result(), [check('CZ-001', 'open', 2, 2), ...judged('CZ-002'), unverified('CZ-003', 'not_replayed')], calm);
+      expect(mixed.title).toBe('Version 2 did not fix the re-checkable issue');
+      expect(mixed.recheck).toBe("Barrier hits on the re-checkable issues stayed at 2. 2 issues can't be re-checked by rules: 1 needs your judgement, 1 not replayed in the retest. Run a new test on version 2 to check them.");
+    });
+
+    it('reads as before when every targeted issue was re-checked', () => {
+      const outcomes = [outcome('CZ-001', 'fixed'), outcome('CZ-002', 'open')];
+      const headline = headlineOf(project(), result(), outcomes, calm);
+      expect(headline.title).toBe('1 of 2 targeted issues fixed');
+      expect(headline.recheck).toBeUndefined();
+    });
+  });
+
   it('works verdicts out from the transitions for a retest saved before verdicts existed', () => {
     const legacy = result({
       transitions: [{ citizenId: 'A', before: 'blocked', after: 'route_open', kind: 'fixed', issueKeyBefore: '10:step:channel' }],
