@@ -43,7 +43,99 @@ export const skasWorldData: WorldData = {
           "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_helped"
+      "change": "same_helped",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate S Pay Global account in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to install S Pay Global app",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can install S Pay Global app in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Acts in time to acknowledge before the deadline in clause 10"
+            }
+          ],
+          "outcome": "eligible",
+          "benefitRm": 1100
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Acts in time to acknowledge before the deadline in clause 10"
+            }
+          ],
+          "outcome": "eligible",
+          "benefitRm": 1100
+        }
+      }
     },
     {
       "id": "CZ-0002",
@@ -79,7 +171,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0003",
@@ -115,7 +245,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0004",
@@ -151,7 +319,81 @@ export const skasWorldData: WorldData = {
           "text": "Acts after the deadline to acknowledge, and clause 10 does not cover late claims"
         }
       },
-      "change": "changed_other"
+      "change": "changed_other",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "blocked",
+              "text": "Can't use the app and clause 9 allows no other way to activate S Pay Global account"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate at a counter, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge at a counter, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "blocked",
+              "text": "Acts after the deadline to acknowledge, and clause 10 does not cover late claims"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0005",
@@ -187,7 +429,99 @@ export const skasWorldData: WorldData = {
           "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_helped"
+      "change": "same_helped",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate S Pay Global account in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to install S Pay Global app",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can install S Pay Global app in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Acts in time to acknowledge before the deadline in clause 10"
+            }
+          ],
+          "outcome": "eligible",
+          "benefitRm": 1100
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Acts in time to acknowledge before the deadline in clause 10"
+            }
+          ],
+          "outcome": "eligible",
+          "benefitRm": 1100
+        }
+      }
     },
     {
       "id": "CZ-0006",
@@ -223,7 +557,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0007",
@@ -259,7 +631,33 @@ export const skasWorldData: WorldData = {
           "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0008",
@@ -295,7 +693,33 @@ export const skasWorldData: WorldData = {
           "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0009",
@@ -331,7 +755,33 @@ export const skasWorldData: WorldData = {
           "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-0010",
@@ -367,7 +817,81 @@ export const skasWorldData: WorldData = {
           "text": "Can activate at a counter, as clause 9 allows"
         }
       },
-      "change": "newly_helped"
+      "change": "newly_helped",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "unclear",
+              "text": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unclear",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate at a counter, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge at a counter, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Acts in time to acknowledge before the deadline in clause 10"
+            }
+          ],
+          "outcome": "eligible",
+          "benefitRm": 1100
+        }
+      }
     },
     {
       "id": "CZ-0011",
@@ -403,7 +927,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0001",
@@ -439,7 +1001,69 @@ export const skasWorldData: WorldData = {
           "text": "Whether they can use the app is not known, so clause 9 can't be checked"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "unclear",
+              "text": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unclear",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "unclear",
+              "text": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unclear",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0002",
@@ -475,7 +1099,69 @@ export const skasWorldData: WorldData = {
           "text": "Can't use the app or reach a counter and clause 9 allows no other way to activate"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "blocked",
+              "text": "Can't use the app and clause 9 allows no other way to activate S Pay Global account"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "blocked",
+              "text": "Can't use the app or reach a counter and clause 9 allows no other way to activate"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0003",
@@ -511,7 +1197,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0004",
@@ -547,7 +1271,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0005",
@@ -583,7 +1345,81 @@ export const skasWorldData: WorldData = {
           "text": "Can activate at a counter, as clause 9 allows"
         }
       },
-      "change": "newly_helped"
+      "change": "newly_helped",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "blocked",
+              "text": "Can't use the app and clause 9 allows no other way to activate S Pay Global account"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate at a counter, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge at a counter, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Acts in time to acknowledge before the deadline in clause 10"
+            }
+          ],
+          "outcome": "eligible",
+          "benefitRm": 1100
+        }
+      }
     },
     {
       "id": "CZ-R2-0006",
@@ -619,7 +1455,99 @@ export const skasWorldData: WorldData = {
           "text": "Acts after the deadline to acknowledge, and clause 10 does not cover late claims"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate S Pay Global account in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to install S Pay Global app",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can install S Pay Global app in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "blocked",
+              "text": "Acts after the deadline to acknowledge, and clause 10 does not cover late claims"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "pass",
+              "text": "Can activate in the app, as clause 9 allows"
+            },
+            {
+              "label": "How to acknowledge",
+              "clauseRef": "10",
+              "result": "pass",
+              "text": "Can acknowledge in the app, as clause 10 allows"
+            },
+            {
+              "label": "Deadline to acknowledge",
+              "clauseRef": "10",
+              "result": "blocked",
+              "text": "Acts after the deadline to acknowledge, and clause 10 does not cover late claims"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0007",
@@ -655,7 +1583,33 @@ export const skasWorldData: WorldData = {
           "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0008",
@@ -691,7 +1645,69 @@ export const skasWorldData: WorldData = {
           "text": "Whether they can use the app is not known, so clause 9 can't be checked"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate S Pay Global account",
+              "clauseRef": "9",
+              "result": "unclear",
+              "text": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unclear",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM4,230 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "pass",
+              "text": "On the recipient list that clause 3 relies on"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "7",
+              "result": "pass",
+              "text": "On the recipient list that clause 7 relies on"
+            },
+            {
+              "label": "How to activate",
+              "clauseRef": "9",
+              "result": "unclear",
+              "text": "Whether they can use the app is not known, so clause 9 can't be checked"
+            }
+          ],
+          "outcome": "unclear",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0009",
@@ -727,7 +1743,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0010",
@@ -763,7 +1817,33 @@ export const skasWorldData: WorldData = {
           "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0011",
@@ -799,7 +1879,33 @@ export const skasWorldData: WorldData = {
           "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "blocked",
+              "text": "Household income RM5,001 is over the RM5,000 limit in clause 4"
+            }
+          ],
+          "outcome": "not_covered",
+          "benefitRm": 0
+        }
+      }
     },
     {
       "id": "CZ-R2-0012",
@@ -835,7 +1941,45 @@ export const skasWorldData: WorldData = {
           "text": "Not on the recipient list, and clause 3 allows no appeal"
         }
       },
-      "change": "same_blocked"
+      "change": "same_blocked",
+      "journey": {
+        "original": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        },
+        "amended": {
+          "steps": [
+            {
+              "label": "Who is covered: Category 1 Household – married",
+              "clauseRef": "4",
+              "result": "pass",
+              "text": "Household type \"married\" is one of those listed and household income RM5,000 is within the RM5,000 limit in clause 4"
+            },
+            {
+              "label": "Recipient list",
+              "clauseRef": "3",
+              "result": "blocked",
+              "text": "Not on the recipient list, and clause 3 allows no appeal"
+            }
+          ],
+          "outcome": "blocked",
+          "benefitRm": 0
+        }
+      }
     }
   ],
   "totals": {
