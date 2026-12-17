@@ -103,24 +103,86 @@ export const basisWords: Record<VerdictBasis, (version: number) => string> = {
   not_reproduced: () => 'Not enough evidence: the rules alone did not show this barrier before the change, so the retest cannot check it.',
 };
 
+/** The fix counts the Results headline words: targeted issues, how many the rules re-checked and fixed, why the rest
+ * can't be re-checked, and the barrier hits on the re-checked ones before and after. */
+interface FixWords {
+  version: number;
+  targeted: number;
+  fixed: number;
+  rechecked: number;
+  unchecked: { total: number; simulation: number; judgement: number; notReplayed: number };
+  hitsBefore: number;
+  hitsAfter: number;
+}
+
+/** What the version fixed when some targeted issues can't be re-checked, as a sentence under a barrier-led headline. */
+function fixedRecheckedSentence(version: number, fixed: number, rechecked: number): string {
+  if (rechecked === 0) return `Version ${version}'s changes can't be re-checked by rules.`;
+  if (fixed === 0) return rechecked === 1 ? `Version ${version} did not fix the re-checkable issue.` : `Version ${version} fixed none of the ${rechecked} re-checkable issues.`;
+  if (fixed === rechecked) return rechecked === 1 ? `Version ${version} fixed the re-checkable issue.` : `Version ${version} fixed all ${rechecked} re-checkable issues.`;
+  return `Version ${version} fixed ${fixed} of the ${rechecked} re-checkable issues.`;
+}
+
+/** How the barrier hits on the re-checkable issues moved: "Barrier hits on them fell from 37 to 4." Empty when none. */
+function hitsSentence({ hitsBefore, hitsAfter }: FixWords): string {
+  if (hitsBefore === 0 && hitsAfter === 0) return '';
+  if (hitsAfter < hitsBefore) return `Barrier hits on the re-checkable issues fell from ${hitsBefore} to ${hitsAfter}.`;
+  if (hitsAfter > hitsBefore) return `Barrier hits on the re-checkable issues rose from ${hitsBefore} to ${hitsAfter}.`;
+  return `Barrier hits on the re-checkable issues stayed at ${hitsBefore}.`;
+}
+
+/** Why one issue can't be re-checked, as a sentence of its own. */
+const ONE_UNCHECKED = {
+  simulation: 'It was found by the AI simulation.',
+  judgement: 'It needs your judgement.',
+  notReplayed: 'Its test citizens were not replayed in the retest.',
+} as const;
+
+/** Why targeted issues can't be re-checked, naming only the reasons that apply: "8 issues can't be re-checked by
+ * rules: 4 found by the AI simulation, 4 need your judgement." With one reason, "all" replaces its count. */
+function uncheckedSentence(unchecked: FixWords['unchecked']): string {
+  const { total, simulation, judgement, notReplayed } = unchecked;
+  if (total === 1) {
+    const reason = simulation === 1 ? 'simulation' : judgement === 1 ? 'judgement' : 'notReplayed';
+    return `1 issue can't be re-checked by rules. ${ONE_UNCHECKED[reason]}`;
+  }
+  const reasons = [
+    simulation > 0 ? { count: simulation, words: 'found by the AI simulation' } : undefined,
+    judgement > 0 ? { count: judgement, words: judgement === 1 ? 'needs your judgement' : 'need your judgement' } : undefined,
+    notReplayed > 0 ? { count: notReplayed, words: 'not replayed in the retest' } : undefined,
+  ].filter((reason) => reason !== undefined);
+  const list = reasons.length === 1 ? `all ${reasons[0]!.words}` : reasons.map((reason) => `${reason.count} ${reason.words}`).join(', ');
+  return `${total} issues can't be re-checked by rules: ${list}.`;
+}
+
 /** Step 6: the executive scorecard. */
 export const resultsWords = {
-  headlineResolved: (count: number, critical: boolean) => {
-    const kind = critical ? 'critical issue' : 'targeted issue';
+  /** Every issue in scope fixed; "re-checkable" when some targeted issues can't be re-checked by rules. */
+  headlineResolved: (count: number, scope: 'critical' | 'targeted' | 're-checkable') => {
+    const kind = `${scope} issue`;
     if (count === 1) return `The ${kind} is fixed`;
     if (count === 2) return `Both ${kind}s fixed`;
     return `All ${count} ${kind}s fixed`;
   },
-  headlinePartial: (fixed: number, targeted: number) => `${fixed} of ${targeted} targeted issues fixed`,
+  headlinePartial: (fixed: number, of: number, scope: 'targeted' | 're-checkable') => `${fixed} of ${of} ${scope} issues fixed`,
   headlineNone: (version: number) => `Version ${version} did not fix the targeted issues`,
+  headlineNoneRechecked: (version: number, rechecked: number) =>
+    (rechecked === 1 ? `Version ${version} did not fix the re-checkable issue` : `Version ${version} fixed none of the ${rechecked} re-checkable issues`),
+  /** No targeted issue can be re-checked: all came from the AI simulation, need judgement, or weren't replayed. */
+  headlineNotRechecked: (version: number) => `Version ${version}'s changes can't be re-checked by rules`,
+  /** Under the headline when some targeted issues can't be re-checked: the barrier hits on the re-checkable ones
+   * (summed per issue, so never "people"), why the rest can't be re-checked, and what to do. */
+  recheckLine: (fix: FixWords) => [hitsSentence(fix), uncheckedSentence(fix.unchecked), `Run a new test on version ${fix.version} to check ${fix.unchecked.total === 1 ? 'it' : 'them'}.`].filter(Boolean).join(' '),
   /** The headline when the barrier count rose: it leads, so a partial fix never reads as good news. */
   headlineMoreHouseholds: (count: number, version: number) => `An estimated ${plural(count, 'more household faces', 'more households face')} a barrier than in version ${version}`,
   headlineMoreScenarios: (count: number, version: number) => `${plural(count, 'more test citizen faces', 'more test citizens face')} a barrier than in version ${version}`,
   headlineFewerHouseholds: (count: number, version: number) => `An estimated ${plural(count, 'fewer household faces', 'fewer households face')} a barrier than in version ${version}`,
   headlineFewerScenarios: (count: number, version: number) => `${plural(count, 'fewer test citizen faces', 'fewer test citizens face')} a barrier than in version ${version}`,
   /** What the version fixed, as a sentence under a barrier-led headline. */
-  fixedSentence: (version: number, fixed: number, targeted: number) => {
+  fixedSentence: (fix: FixWords) => {
+    const { version, fixed, targeted, rechecked } = fix;
     if (targeted === 0) return '';
+    if (rechecked < targeted) return fixedRecheckedSentence(version, fixed, rechecked);
     if (fixed === 0) return `Version ${version} did not fix the ${targeted === 1 ? 'issue' : 'issues'} it set out to fix.`;
     if (fixed === targeted) return targeted === 1 ? `Version ${version} fixed the issue it set out to fix.` : `Version ${version} fixed all ${targeted} issues it set out to fix.`;
     return `Version ${version} fixed ${fixed} of the ${targeted} issues it set out to fix.`;

@@ -13,7 +13,9 @@ import { resultsWords } from './revisionsCopy';
 // else the evaluated test citizens. Both sides always share one denominator. The colour tells the truth about the
 // outcome: positive when fewer face a barrier than in version 1, warning when more do, and amber in between. When
 // households were assumed to qualify, both sides are upper bounds and are said so, never as a measured change.
-// Regressions keep a line of their own with a warning sign, so a positive headline never hides them.
+// Regressions keep a line of their own with a warning sign, so a positive headline never hides them. When some
+// targeted issues can't be re-checked by rules, the fix count covers only the re-checkable ones and a plain line says
+// why the rest can't be, and to run a new test.
 
 const num = (value: number) => value.toLocaleString('en-GB');
 
@@ -40,6 +42,7 @@ export function ResultsHeadline({ headline, barriers, toVersion }: ResultsHeadli
         <div className="grid min-w-0 gap-1">
           <h2 id={headingId} className="text-screen text-balance text-ink tabular-nums">{headline.title}</h2>
           {headline.detail && <p className="max-w-[90ch] text-body font-semibold text-ink">{headline.detail}</p>}
+          {headline.recheck && <p className="max-w-[90ch] text-body text-ink tabular-nums">{headline.recheck}</p>}
           {headline.regressions && (
             <p className="flex items-start gap-2 text-body font-semibold text-ink">
               <WarningDiamond aria-hidden="true" className="mt-0.5 size-4.5 shrink-0 text-side-effect" />
