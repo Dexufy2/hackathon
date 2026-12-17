@@ -1,5 +1,6 @@
 import type { GameEvents, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { buildLayout, type Rect } from './layout';
+import type { StopKind } from './stops';
 
 // The engine's door for the route and the UI lane. Importing this file is cheap: Three.js and World3DScene load only
 // when mount() runs (a dynamic import), so the 3D engine adds nothing to the main bundle and a failed WebGL load is a
@@ -24,12 +25,16 @@ export { worldSound } from './audio';
 export { JOURNEY_QUEST_ID } from './constants';
 export { journeyOf, walkLength } from './journey';
 export { npcVisual, type NpcVisual } from './npcVisual';
+export { placeKey, stopPlan, type StopKind, type StopPlan } from './stops';
 
 export interface MinimapData {
   width: number;
   height: number;
   blocks: { kind: 'district' | 'civic' | 'park'; district: string | null; rect: Rect }[];
+  /** The aid office when the policy has one, else the grand hall at the head of the plaza. */
   aidOffice: Rect;
+  /** Every civic building in town, named by its kind (see place.<kind> in story/strings.ts). */
+  buildings: { kind: StopKind; rect: Rect }[];
   player: { x: number; y: number } | null;
   citizens: { id: string; x: number; y: number; change: WorldCitizen['change'] }[];
   stations: { x: number; y: number; state: 'done' | 'next' | 'later' }[];
@@ -62,6 +67,7 @@ export async function mount(container: HTMLElement, world: WorldData, events: Ga
       height: layout.height,
       blocks: layout.blocks,
       aidOffice: layout.aidOffice.rect,
+      buildings: layout.landmarks.map(({ kind, rect }) => ({ kind, rect })),
       ...scene.minimap(),
     }),
     destroy: () => scene.destroy(),

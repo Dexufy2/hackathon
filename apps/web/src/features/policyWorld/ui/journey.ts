@@ -1,17 +1,17 @@
-import { journeyOf, walkLength } from '../engine';
+import { journeyOf, placeKey, stopPlan, walkLength } from '../engine';
 import type { CitizenJourney, JourneyStep, PolicyVersion, StepKind, WorldCitizen, WorldData } from '../types';
 import type { HudKey } from './hudText';
 
 export { journeyOf, walkLength };
 
 // The citizen's journey as the HUD plays it. journeyOf and walkLength are the engine's own, so the HUD and the town
-// always agree on how many markers there are and where the walk ends. Steps map to town stops by order: aid office, documents counter, payment counter, market, then numbered stops.
+// always agree on how many markers there are and where the walk ends. Each stop is named after the building that does
+// its check (engine/stops.ts), the same building the town puts its marker at.
 
-const PLACES: HudKey[] = ['place.aidOffice', 'place.documents', 'place.payment', 'place.market'];
-
-/** The word key and number for the town stop of step `index` (0-based). */
-export function placeOf(index: number): { key: HudKey; n: number } {
-  return { key: PLACES[index] ?? 'place.other', n: index + 1 };
+/** The word key and number for the town stop of step `index` (0-based) of a citizen's walk under one version. */
+export function placeOf(world: WorldData, citizen: WorldCitizen, version: PolicyVersion, index: number): { key: HudKey; n: number } {
+  const step = journeyOf(citizen, version).steps[index];
+  return { key: step ? placeKey(stopPlan(world).kindOf(step)) : 'place.other', n: index + 1 };
 }
 
 /** Says whether the walk ends at this step. As in the engine, only a blocked step stops it; unclear leads on. */

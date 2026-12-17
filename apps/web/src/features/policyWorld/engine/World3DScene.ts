@@ -1,15 +1,17 @@
 import { motionQueries } from '@constants/theme';
 import * as THREE from 'three';
 import { placeholderStrings, fillText } from '../ui/hudText';
+import { strings as storyStrings } from '../story/strings';
 import { worldPalette } from '../ui/palette';
 import { batchResidents, batchTown } from './batchTown';
 import { dressPlaza } from './plaza';
 import { walkingRoute } from './guidedWalk';
-import type { GameEvents, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import type { GameEvents, Lang, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { worldSound } from './audio';
 import { JOURNEY_QUEST_ID as JOURNEY_QUEST } from './constants';
 import { journeyOf, walkLength } from './journey';
-import { stationPoints, type Point, type Rect, type WorldLayout } from './layout';
+import { stopStations, type LandmarkKind, type Point, type Rect, type WorldLayout } from './layout';
+import { placeKey, STOP_KINDS, stopPlan, type StopKind } from './stops';
 import { npcVisual, type NpcVisual } from './npcVisual';
 import {
   buildColliders,
@@ -21,6 +23,9 @@ import {
   clamp,
   computeChaseCamera,
   computeFirstPersonCamera,
+  computeStopCamera,
+  signFrame,
+  type SignFrame,
   findCarExitPosition,
   FP_DEFAULT_PITCH,
   FP_MAX_PITCH,
@@ -99,9 +104,29 @@ interface StationEntity {
   pointPx: Point;
   pos: Vec2;
   rig: StationMarkerRig;
+  /** The building this stop is checked at, which names it. */
+  kind: StopKind;
+  /** The heading that faces the stop's building, and that building's sign. */
+  faceYaw: number;
+  sign: SignFrame;
 }
 
-const STOP_NAMES = ['place.aidOffice', 'place.documents', 'place.payment', 'place.market'] as const;
+/** How much of the town's width, from the right, an open stop card covers: its 25rem and the gap to the edge (px). */
+const CARD_COVER_PX = 416;
+
+/** Each building's sign: its English name over its Bahasa Malaysia name, from the story's place names. */
+function buildingSigns(): Record<LandmarkKind, { title: string; subtitle: string }> {
+  const en = storyStrings('en');
+  const ms = storyStrings('ms');
+  return Object.fromEntries(STOP_KINDS.map((kind) => [kind, { title: en[placeKey(kind)], subtitle: ms[placeKey(kind)] }])) as
+    Record<LandmarkKind, { title: string; subtitle: string }>;
+}
+
+/** The name of a stop's building in the officer's language. */
+function placeName(kind: StopKind | undefined, lang: Lang): string {
+  if (!kind) return placeholderStrings[lang]['place.other'];
+  return storyStrings(lang)[placeKey(kind)] || placeholderStrings[lang][placeKey(kind)];
+}
 
 export class World3DScene {
   private readonly container: HTMLElement;
@@ -111,6 +136,8 @@ export class World3DScene {
   private readonly reg = new ResourceRegistry();
   private readonly assets: SharedAssets;
   private readonly colliders: ColliderBox[];
+  /** The town's buildings, houses, trees and ponds, without the plaza's slim props: what a stop's camera can't see through. */
+  private readonly walls: ColliderBox[];
   private readonly bounds: WorldBounds;
 
   private readonly scene = new THREE.Scene();
@@ -129,6 +156,8 @@ export class World3DScene {
   private readonly guide = document.createElement('button');
   private readonly arrows: THREE.Mesh;
   private cardView = false;
+  /** The stop whose card is open, so a resize can frame it again. */
+  private cardStop: StationEntity | null = null;
   private guideState = -1;
   private readonly reducedMotion = window.matchMedia(motionQueries.reduced);
   private readonly nearby: NpcEntity[] = [];
@@ -186,6 +215,7 @@ export class World3DScene {
     this.layout = layout;
     this.events = events;
     this.colliders = buildColliders(layout);
+    this.walls = [...this.colliders];
     this.bounds = worldBounds(layout);
     this.assets = createSharedAssets(this.reg);
 
@@ -218,7 +248,7 @@ export class World3DScene {
 
     buildSkyAndLighting(this.scene, this.reg, spawnW);
     buildGround(this.scene, layout, this.reg);
-    buildLandmarks(this.scene, layout, this.reg);
+    buildLandmarks(this.scene, layout, buildingSigns(), this.reg);
     buildHouses(this.scene, layout.houses, this.reg);
     buildTreesAndLamps(this.scene, layout.trees, layout.lamps, this.assets, this.reg);
     dressPlaza(this.scene, spawnW, this.reg, this.colliders);
@@ -328,8 +358,13 @@ export class World3DScene {
     this.buildStations();
     this.applyVisuals(false);
 
-    // Snap camera looking straight down the avenue toward Stop 1 (with neighbour & car in frame)
-    this.camYaw = 0;
+    // Snap camera looking straight down the avenue toward Stop 1 (with neighbour & car in frame). Most walks start at
+    // the grand hall straight ahead; a walk that starts elsewhere turns to face its first stop.
+    const first = this.stations[0];
+    const toFirst = first ? Math.atan2(-(first.pos.x - spawnW.x), -(first.pos.z - spawnW.z)) : 0;
+    this.player.heading = Math.abs(toFirst) < 0.02 ? 0 : toFirst;
+    this.playerRig.root.rotation.y = this.player.heading;
+    this.camYaw = this.player.heading;
     this.camPitch = CAM_DEFAULT_PITCH;
     this.fpPitch = FP_DEFAULT_PITCH;
     this.syncCameraFov();
@@ -355,6 +390,7 @@ export class World3DScene {
       this.camera.clearViewOffset();
       this.cardView = false;
     }
+    if (!paused) this.cardStop = null;
     if (paused) {
       this.keysDown.clear();
       this.player.speed = 0;
@@ -530,15 +566,19 @@ export class World3DScene {
 
     const journey = journeyOf(citizen, this.version);
     this.walkEnd = walkLength(journey);
-    const points = stationPoints(this.layout, journey.steps.length);
+    this.guideState = -1;
+    // Each stop stands at the building that does its check, the n-th stop of a kind at that building's n-th counter.
+    const plan = stopPlan(this.world);
+    const placed = stopStations(this.layout, journey.steps.map((step) => plan.kindOf(step)));
 
-    points.forEach((pointPx, index) => {
+    placed.forEach(({ point: pointPx, kind, facing }, index) => {
       const pos = pxToWorld(pointPx);
       const rig = this.markers[index] ?? createStationMarker(index + 1, this.reg);
       this.markers[index] = rig;
       rig.root.position.set(pos.x, 0, pos.z);
       this.scene.add(rig.root);
-      this.stations.push({ pointPx, pos, rig });
+      const building = this.layout.landmarks.find((landmark) => landmark.kind === kind) ?? this.layout.landmarks[0]!;
+      this.stations.push({ pointPx, pos, rig, kind, faceYaw: facing + Math.PI, sign: signFrame(building) });
     });
 
     this.paintStations();
@@ -952,10 +992,13 @@ export class World3DScene {
       this.nextStation = target.index + 1;
       this.setPaused(true);
       this.paintStations();
+      // Wide enough, the view slides left so the building stands in the part of the town the card leaves open.
       if (this.width >= 640 && this.cameraMode === 'third') {
         this.cardView = true;
-        this.camera.setViewOffset(this.width, this.height, 194, 0, this.width, this.height);
+        this.camera.setViewOffset(this.width, this.height, CARD_COVER_PX / 2, 0, this.width, this.height);
       }
+      this.cardStop = this.stations[target.index] ?? null;
+      this.faceStop(this.cardStop);
       this.updateStationsAnimation();
       this.renderer.render(this.scene, this.camera);
       this.events.onQuestProgress(JOURNEY_QUEST, this.nextStation, this.walkEnd);
@@ -970,6 +1013,39 @@ export class World3DScene {
     npc.rig.root.rotation.y = npc.heading;
     this.setPaused(true);
     this.events.onTalk(npc.citizen.id);
+  }
+
+  /**
+   * Turns to face a stop's building while its card is open. On foot the citizen steps onto the stop's ring. In third
+   * person the camera stands square in front of the building, far enough back that its sign and the stop fit in the
+   * part of the view the card leaves open, and never behind a wall or tree.
+   */
+  private faceStop(station: StationEntity | null | undefined): void {
+    if (!station) return;
+    this.camYaw = station.faceYaw;
+    if (!this.driving) {
+      this.player.x = station.pos.x;
+      this.player.z = station.pos.z;
+      this.player.heading = station.faceYaw;
+      this.playerRig.root.position.set(station.pos.x, 0, station.pos.z);
+      this.playerRig.root.rotation.y = station.faceYaw;
+    }
+    if (this.cameraMode === 'first') {
+      this.fpPitch = -0.2;
+      this.snapCameraBehindActor();
+      return;
+    }
+    const lens = {
+      fov: this.camera.fov,
+      aspect: this.width / this.height,
+      free: this.cardView ? (this.width - CARD_COVER_PX) / this.width : 1,
+    };
+    const pose = computeStopCamera(station.sign, station.pos, station.faceYaw, lens, this.walls, this.bounds, this.colliders);
+    this.camCurrentPos.set(pose.position.x, pose.position.y, pose.position.z);
+    this.camCurrentLook.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+    this.camera.position.copy(this.camCurrentPos);
+    this.camera.lookAt(this.camCurrentLook);
+    this.camera.updateMatrixWorld();
   }
 
   private toggleCar(): void {
@@ -1105,8 +1181,9 @@ export class World3DScene {
 
   private updateOverlay(): void {
     const active = Boolean(this.citizenId) && !this.paused;
-    const words = placeholderStrings[this.container.closest('[lang]')?.getAttribute('lang') === 'ms' ? 'ms' : 'en'];
-    const place = words[STOP_NAMES[this.nextStation] ?? 'place.other'];
+    const lang: Lang = this.container.closest('[lang]')?.getAttribute('lang') === 'ms' ? 'ms' : 'en';
+    const words = placeholderStrings[lang];
+    const place = placeName(this.stations[this.nextStation]?.kind, lang);
     const hidden = !active || this.driving || this.nextStation >= this.walkEnd;
     if (this.guide.hidden !== hidden) this.guide.hidden = hidden;
     const state = this.nextStation * 4 + (this.route.length ? 2 : 0) + (words === placeholderStrings.ms ? 1 : 0);
@@ -1133,8 +1210,8 @@ export class World3DScene {
     if (target?.kind === 'station') {
       const station = this.stations[target.index];
       if (station) {
-        const placeName = `${target.index + 1} · ${fillText(place, { n: target.index + 1 })}`;
-        if (this.interactLabel.textContent !== placeName) this.interactLabel.textContent = placeName;
+        const label = `${target.index + 1} · ${fillText(placeName(station.kind, lang), { n: target.index + 1 })}`;
+        if (this.interactLabel.textContent !== label) this.interactLabel.textContent = label;
         const screen = this.projectToScreen(station.pos.x, 4.3, station.pos.z);
         if (screen.visible) {
           this.interactPill.style.left = `${screen.left}px`;
@@ -1197,6 +1274,13 @@ export class World3DScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    if (this.cardStop) {
+      // A stop's card is open: keep its building framed beside the card at the new size.
+      this.cardView = w >= 640 && this.cameraMode === 'third';
+      if (this.cardView) this.camera.setViewOffset(w, h, CARD_COVER_PX / 2, 0, w, h);
+      else this.camera.clearViewOffset();
+      this.faceStop(this.cardStop);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

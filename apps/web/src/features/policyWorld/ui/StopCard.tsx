@@ -34,9 +34,9 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
 
   const isLast = index >= journey.steps.length - 1;
   const ends = endsJourney(step) || isLast;
-  const place = placeOf(index);
+  const place = placeOf(world, player, state.version, index);
   const placeName = t(place.key, { n: place.n });
-  const nextPlace = placeOf(index + 1);
+  const nextPlace = placeOf(world, player, state.version, index + 1);
   const titleId = 'policy-world-stop-title';
   const other: PolicyVersion = state.version === 'original' ? 'amended' : 'original';
 

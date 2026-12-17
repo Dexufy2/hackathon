@@ -1,4 +1,4 @@
-import type { Point, Rect, WorldLayout } from './layout';
+import type { LandmarkLayout, Point, Rect, WorldLayout } from './layout';
 
 // Pure 3D spatial, collision, movement, car kinematics, and third-person chase camera math.
 // Zero Three.js or DOM dependencies so every formula is fast and deterministic in Vitest.
@@ -380,6 +380,92 @@ export function computeChaseCamera(
     position: { x: camX, y: camY, z: camZ },
     lookAt: { x: lookX, y: focusHeight, z: lookZ },
   };
+}
+
+/** The grand hall's sign board and a side building's, in metres: width, height, and the height of its middle. */
+export const GRAND_SIGN = { width: 12, height: 2.9, y: 6.2 } as const;
+export const SIDE_SIGN = { width: 7.4, height: 1.8, y: 4.6 } as const;
+
+/** Where a building's sign hangs, in metres: the middle of its front at ground level, the sign's middle height and its width. */
+export interface SignFrame { x: number; z: number; y: number; width: number }
+
+/** The sign on a landmark's front: centred on the face it turns to the plaza, as worldBuilders hangs it. */
+export function signFrame(landmark: LandmarkLayout): SignFrame {
+  const outX = -Math.sin(landmark.facing);
+  const outZ = -Math.cos(landmark.facing);
+  const { rect } = landmark;
+  const sideways = Math.abs(outX) > 0.5;
+  const reach = sideways ? (rect.w * WORLD_SCALE) / 2 : (rect.h * WORLD_SCALE) / 2;
+  const along = (sideways ? rect.h : rect.w) * WORLD_SCALE;
+  return {
+    x: (rect.x + rect.w / 2) * WORLD_SCALE + outX * reach,
+    z: (rect.y + rect.h / 2) * WORLD_SCALE + outZ * reach,
+    y: landmark.grand ? GRAND_SIGN.y : SIDE_SIGN.y,
+    width: landmark.grand ? GRAND_SIGN.width : Math.min(SIDE_SIGN.width, along - 0.4),
+  };
+}
+
+/** The view a stop's camera frames: vertical field of view in degrees, width over height, and the share of the width
+ * the stop card leaves open (1 when no card covers the town). */
+export interface StopLens { fov: number; aspect: number; free: number }
+
+/** The stop camera stands at least this far from the building, so the stop's ring and the citizen on it stay in view (m). */
+export const STOP_CAM_MIN_BACK = 13;
+/** How much wider than the sign and the stop together the open view is, for a margin each side. */
+const STOP_FRAME_MARGIN = 1.2;
+/** Half the room kept round the citizen at the stop, along the building's front (m). */
+const STOP_STANDING_ROOM = 1.6;
+
+/**
+ * The camera while a stop's card is open: square in front of the stop's building, centred between its sign and the
+ * stop, and far enough back that both fit, with a margin, in the part of the view the card leaves open. It looks just
+ * under the sign, so the front, the sign and the stop's ring all stay in frame. It never stands behind one of the
+ * town's `walls` (buildings, houses, trees, ponds) nor outside the town, so nothing comes between it and the building;
+ * it looks past the plaza's slim `props` (bunting poles, planters, palms) but never stands inside one. `yaw` is the
+ * heading that faces the building.
+ */
+export function computeStopCamera(
+  sign: SignFrame,
+  stop: Vec2,
+  yaw: number,
+  lens: StopLens,
+  walls: readonly ColliderBox[] = [],
+  bounds?: WorldBounds,
+  props: readonly ColliderBox[] = [],
+): CameraPose {
+  const outX = Math.sin(yaw);
+  const outZ = Math.cos(yaw);
+  // Along the front, the stop sits this far to the right of the sign's middle (right of the view facing the building).
+  const offset = (stop.x - sign.x) * Math.cos(yaw) - (stop.z - sign.z) * Math.sin(yaw);
+  const left = Math.min(-sign.width / 2, offset - STOP_STANDING_ROOM);
+  const right = Math.max(sign.width / 2, offset + STOP_STANDING_ROOM);
+  const middle = (left + right) / 2;
+  const centre = { x: sign.x + Math.cos(yaw) * middle, z: sign.z - Math.sin(yaw) * middle };
+  const halfView = Math.tan((lens.fov * Math.PI) / 360) * lens.aspect * clamp(lens.free, 0.25, 1);
+  const fit = ((right - left) * STOP_FRAME_MARGIN) / (2 * halfView);
+  let back = Math.min(Math.max(fit, STOP_CAM_MIN_BACK), roomInFront(centre, outX, outZ, walls, bounds));
+  while (back > 2 && near(centre.x + outX * back, centre.z + outZ * back, props)) back -= 0.5;
+  return {
+    position: { x: centre.x + outX * back, y: sign.y, z: centre.z + outZ * back },
+    lookAt: { x: centre.x, y: sign.y * 0.55, z: centre.z },
+  };
+}
+
+/** Says whether a point stands inside, or within a hand's width of, any of the boxes. */
+function near(x: number, z: number, boxes: readonly ColliderBox[]): boolean {
+  const clearance = 0.6;
+  return boxes.some((box) => x > box.minX - clearance && x < box.maxX + clearance && z > box.minZ - clearance && z < box.maxZ + clearance);
+}
+
+/** How far out from a building's front, along (outX, outZ), the way stays clear of every wall and inside the town (m). */
+function roomInFront(from: Vec2, outX: number, outZ: number, walls: readonly ColliderBox[], bounds?: WorldBounds): number {
+  const step = 0.5;
+  const blocked = (x: number, z: number) =>
+    (bounds !== undefined && (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ)) || near(x, z, walls);
+  // Start clear of the building's own front, then walk out until something stands in the way.
+  let distance = 1.5;
+  while (distance < 80 && !blocked(from.x + outX * (distance + step), from.z + outZ * (distance + step))) distance += step;
+  return distance;
 }
 
 /**

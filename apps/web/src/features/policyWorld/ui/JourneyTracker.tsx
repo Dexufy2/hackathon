@@ -18,7 +18,7 @@ interface JourneyTrackerProps {
 
 /** The journey line for the citizen being played, under the current version. */
 export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) {
-  const { t, state } = hud;
+  const { world, t, state } = hud;
   const journey = journeyOf(player, state.version);
   const titleId = 'policy-world-journey-title';
   const list = useRef<HTMLOListElement>(null);
@@ -39,7 +39,7 @@ export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) 
         {journey.steps.map((step, index) => {
           const reached = index < state.reached;
           const next = index === state.reached;
-          const place = placeOf(index);
+          const place = placeOf(world, player, state.version, index);
           return (
             <li key={`${index}-${step.label}`} className={cn('relative flex items-start gap-2.5 rounded-control px-2 py-2', next && 'bg-selected text-signboard', !next && 'max-sm:hidden')} aria-current={next ? 'step' : undefined}>
               {index < journey.steps.length - 1 && (

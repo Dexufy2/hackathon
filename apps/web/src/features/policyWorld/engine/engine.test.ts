@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { skasWorldData } from '../data/skasWorldFixture';
 import type { WorldCitizen } from '../types';
 import { journeyOf, walkLength } from './journey';
-import { buildLayout, stationPoints } from './layout';
+import { buildLayout, stopStations } from './layout';
+import { stopPlan } from './stops';
 import { npcVisual } from './npcVisual';
 import {
   buildColliders,
@@ -74,26 +75,30 @@ describe('policyWorld 3D engine — journey & npc visuals', () => {
 });
 
 describe('policyWorld 3D engine — Malaysian civic town layout', () => {
-  it('builds a deterministic town with 4 distinct civic landmarks and supports 7+ step journeys', () => {
+  it('builds a deterministic town with one civic building per kind of check, and stops 1 to 7 at those buildings', () => {
     const layoutA = buildLayout(skasWorldData);
     const layoutB = buildLayout(skasWorldData);
-    expect(layoutA.width).toBe(layoutB.width);
-    expect(layoutA.height).toBe(layoutB.height);
-    expect(layoutA.landmarks.map((l) => l.kind)).toEqual(['aidOffice', 'documents', 'payment', 'market']);
+    expect(layoutA).toEqual(layoutB);
+    // SKAS checks household income first, then the recipient lists, the S Pay account, the app and the acknowledgement
+    expect(layoutA.landmarks.map((l) => l.kind)).toEqual(['assessment', 'registry', 'payment', 'service', 'aidOffice']);
+    expect(layoutA.landmarks.map((l) => l.grand)).toEqual([true, false, false, false, false]);
 
-    const stops4 = stationPoints(layoutA, 4);
-    expect(stops4).toHaveLength(4);
-    expect(stops4[0]).toEqual(layoutA.landmarks[0]!.station);
-    expect(stops4[3]).toEqual(layoutA.landmarks[3]!.station);
-
-    const stops7 = stationPoints(layoutA, 7);
-    expect(stops7).toHaveLength(7);
+    const plan = stopPlan(skasWorldData);
+    const azlan = skasWorldData.citizens[0]!;
+    const steps = journeyOf(azlan, 'original').steps;
+    expect(steps).toHaveLength(7);
+    const stops = stopStations(layoutA, steps.map((step) => plan.kindOf(step)));
+    expect(stops.map((stop) => stop.kind)).toEqual(['assessment', 'registry', 'registry', 'payment', 'service', 'aidOffice', 'aidOffice']);
+    // Stop 1 is the grand hall's main counter; the second recipient list check stands at the next registry counter
+    expect(stops[0]!.point).toEqual(layoutA.landmarks[0]!.station);
+    expect(stops[1]!.point).toEqual(layoutA.landmarks[1]!.counters[0]);
+    expect(stops[2]!.point).toEqual(layoutA.landmarks[1]!.counters[1]);
     // All 7 stops are distinct points inside the world
-    const keys = new Set(stops7.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`));
+    const keys = new Set(stops.map(({ point: p }) => `${Math.round(p.x)},${Math.round(p.y)}`));
     expect(keys.size).toBe(7);
   });
 
-  it('spawns player facing straight north toward Stop 1 with clear sightline, neighbour at curb, and car nearby', () => {
+  it('spawns player facing straight north toward Stop 1 at the grand hall with clear sightline, neighbour at curb, and car nearby', () => {
     const layout = buildLayout(skasWorldData);
     const colliders = buildColliders(layout);
     const bounds = worldBounds(layout);
@@ -142,7 +147,7 @@ describe('policyWorld 3D engine — physics, car kinematics & chase camera', () 
     expect(px.x).toBeCloseTo(layout.spawn.x, 4);
     expect(px.y).toBeCloseTo(layout.spawn.y, 4);
 
-    // Attempt to place inside the Aid Office building -> pushed outside
+    // Attempt to place inside the aid office building -> pushed outside
     const aidCenter = pxToWorld({
       x: layout.aidOffice.rect.x + layout.aidOffice.rect.w / 2,
       y: layout.aidOffice.rect.y + layout.aidOffice.rect.h / 2,
@@ -298,7 +303,7 @@ describe('policyWorld 3D engine — real-time pacing & driving to a stop', () =>
     expect(drive(1 / 5, 0.6)).toBeGreaterThan(fast * 0.9);
   });
 
-  it('reaches Stop 1 from a car parked against the Aid Office, and again on foot after stepping out', () => {
+  it('reaches Stop 1 from a car parked against the grand hall, and again on foot after stepping out', () => {
     const layout = buildLayout(skasWorldData);
     const colliders = buildColliders(layout);
     const bounds = worldBounds(layout);
@@ -306,7 +311,7 @@ describe('policyWorld 3D engine — real-time pacing & driving to a stop', () =>
     const stop1 = pxToWorld(layout.landmarks[0]!.station);
     expect(CAR_STATION_RADIUS).toBeGreaterThan(STATION_RADIUS);
 
-    // Hold W from the car's parking spot until it rests against the Aid Office
+    // Hold W from the car's parking spot until it rests against the grand hall
     let car: CarState = { x: start.x, z: start.z, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
     let seenInCar = false;
     for (let i = 0; i < 120; i += 1) {

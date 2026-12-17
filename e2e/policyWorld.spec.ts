@@ -17,7 +17,7 @@ import { expectNoHorizontalOverflow } from './pageChecks.js';
 // - Test 2: Full 3D Policy World flow via Step 8 "Explore" (Three.js loaded only once Explore opens, helped-only
 //   picker without "Everyone else" or Azlan, 3D canvas > 100×100, Third-Person default + V toggle to First-Person &
 //   back, Fullscreen toggle expanding canvas + clean exit, E neighbour talk with Azlan, F enter civic car + hold W
-//   north until parked at Stop 1 Aid Office + F exit + E open Stop 1 card, T Original <-> Amended toggle with live
+//   north until parked at Stop 1 Assessment Office + F exit + E open Stop 1 card, T Original <-> Amended toggle with live
 //   counter highlight, Esc pause card with F car & V camera controls + "Back to report", zero console/page errors).
 // - Test 3: No-amendment project (hasAmendment: false) shows eligible citizens only (no "Everyone else"), disables
 //   Amended policy with the plain hint, and ignores T with zero errors.
@@ -225,15 +225,15 @@ async function interactPromptText(page: Page): Promise<string> {
   return ((await pill.textContent().catch(() => '')) ?? '').trim();
 }
 
-/** How long the "[E] 1 · Aid office" prompt must stay up while driving before the car counts as parked at Stop 1. */
+/** How long the "[E] 1 · Assessment office" prompt must stay up while driving before the car counts as parked at Stop 1. */
 const STOP_PROMPT_SETTLE_MS = 800;
-/** The interact pill reads "E" then "1 · Aid office": the stop number and its place. */
-const STOP_1_PROMPT = /(?:^|\D)1 · Aid office/i;
+/** The interact pill reads "E" then "1 · Assessment office": the stop number and its place. */
+const STOP_1_PROMPT = /(?:^|\D)1 · Assessment office/i;
 
 /**
- * Boards the civic car with F, holds W to drive straight north up the avenue to Stop 1 (Aid office), steps out with F
- * and presses E to open StopCard. The car stops against the Aid office, where it still reaches Stop 1, so the poll
- * waits until the "[E] 1 · Aid office" prompt has stayed up for STOP_PROMPT_SETTLE_MS: the car has arrived, not just passed
+ * Boards the civic car with F, holds W to drive straight north up the avenue to Stop 1 (Assessment office), steps out with F
+ * and presses E to open StopCard. The car stops against the Assessment office, where it still reaches Stop 1, so the poll
+ * waits until the "[E] 1 · Assessment office" prompt has stayed up for STOP_PROMPT_SETTLE_MS: the car has arrived, not just passed
  * through. Polling instead of timing key holds keeps this steady on slow software-WebGL frames.
  */
 async function driveCarToStop1AndOpen(page: Page, captureDrivingShot: boolean): Promise<Locator> {
@@ -251,7 +251,7 @@ async function driveCarToStop1AndOpen(page: Page, captureDrivingShot: boolean): 
   await expect(carPill, 'after pressing F, car prompt should switch to Exit car').toContainText(/Exit car/i, { timeout: 5_000 });
   await waitTwoAnimationFrames(page);
 
-  // Hold W (one keydown, no repeats) so the car accelerates north up the civic boulevard to Stop 1 (Aid office).
+  // Hold W (one keydown, no repeats) so the car accelerates north up the civic boulevard to Stop 1 (Assessment office).
   await page.keyboard.down('KeyW');
   try {
     const pressedAt = Date.now();
@@ -272,7 +272,7 @@ async function driveCarToStop1AndOpen(page: Page, captureDrivingShot: boolean): 
           return Date.now() - stopSince >= STOP_PROMPT_SETTLE_MS ? 'arrived' : 'arriving';
         },
         {
-          message: 'holding W in the car should reach Stop 1 (Aid office) and keep its [E] prompt up once parked',
+          message: 'holding W in the car should reach Stop 1 (Assessment office) and keep its [E] prompt up once parked',
           timeout: 30_000,
           intervals: [100],
         },
@@ -281,14 +281,14 @@ async function driveCarToStop1AndOpen(page: Page, captureDrivingShot: boolean): 
   } finally {
     await page.keyboard.up('KeyW');
   }
-  await expect(interactPill, 'parked at the Aid office, the car should still reach Stop 1').toContainText(STOP_1_PROMPT);
+  await expect(interactPill, 'parked at the Assessment office, the car should still reach Stop 1').toContainText(STOP_1_PROMPT);
 
   // F steps out beside the driver's door, still within reach of Stop 1; E opens its card.
   await page.keyboard.press('KeyF');
   await expect(carPill, 'after pressing F again, the player should be back on foot beside the car').toContainText(/Drive car/i, { timeout: 5_000 });
-  await expect(interactPill, 'Stop 1 prompt should remain active after stepping out of car beside Aid office').toContainText(STOP_1_PROMPT, { timeout: 5_000 });
+  await expect(interactPill, 'Stop 1 prompt should remain active after stepping out of car beside Assessment office').toContainText(STOP_1_PROMPT, { timeout: 5_000 });
   await page.keyboard.press('KeyE');
-  await expect(stopCard, 'pressing E at Stop 1 (Aid office) should open StopCard').toBeVisible({ timeout: 5_000 });
+  await expect(stopCard, 'pressing E at Stop 1 (Assessment office) should open StopCard').toBeVisible({ timeout: 5_000 });
   return stopCard;
 }
 
@@ -490,10 +490,10 @@ test('3D Malaysian civic town: helped-only picker, V camera toggle, E dialogue, 
   await maybeCaptureShot(page, `${shotPrefix}-dialogue.png`);
   await closeInteractionCard(page, talkPanel);
 
-  // 6. Drivable Civic Car (F) + Drive North to Stop 1 (Aid Office) + Exit Car (F) + Open Stop 1 Card (E)
+  // 6. Drivable Civic Car (F) + Drive North to Stop 1 (Assessment Office) + Exit Car (F) + Open Stop 1 Card (E)
   const stopCard = await driveCarToStop1AndOpen(page, is1440);
   const stopText = (await stopCard.innerText()).trim();
-  expect(stopText, 'Stop 1 card should name the Aid office stop').toMatch(/Aid office/i);
+  expect(stopText, 'Stop 1 card should name the Assessment office stop').toMatch(/Assessment office/i);
   expect(stopText, 'Stop 1 card should report Passed and Clause 4').toMatch(/Passed/i);
   expect(stopText, 'Stop 1 card should cite Clause 4').toMatch(/Clause\s+4/i);
   await expectNoProhibitedCopy(page);

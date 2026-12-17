@@ -1,7 +1,7 @@
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import { figureClass } from '@utils/figure';
-import type { Lang, PolicyVersion, WorldCitizen } from '../types';
+import type { Lang, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { citizenFacts, formatRinggit } from './citizenFacts';
 import { GameCard } from './GameCard';
 import { journeyDifferences, journeyOf, lastReachedIndex, placeOf } from './journey';
@@ -52,7 +52,7 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
     >
       <div className={cn('grid gap-3', versions.length === 2 && 'sm:grid-cols-2')}>
         {versions.map((version) => (
-          <VersionResult key={version} player={player} version={version} played={version === state.version} t={t} lang={state.lang} />
+          <VersionResult key={version} world={world} player={player} version={version} played={version === state.version} t={t} lang={state.lang} />
         ))}
       </div>
 
@@ -97,6 +97,7 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
 }
 
 interface VersionResultProps {
+  world: WorldData;
   player: WorldCitizen;
   version: PolicyVersion;
   played: boolean;
@@ -105,12 +106,12 @@ interface VersionResultProps {
 }
 
 /** One side of the comparison: outcome, amount received, how far they got and what it let them do. */
-function VersionResult({ player, version, played, t, lang }: VersionResultProps) {
+function VersionResult({ world, player, version, played, t, lang }: VersionResultProps) {
   const journey = journeyOf(player, version);
   const last = lastReachedIndex(journey);
   const lastStep = journey.steps[last];
   const gotThrough = last === journey.steps.length - 1 && lastStep?.result !== 'blocked';
-  const place = placeOf(last);
+  const place = placeOf(world, player, version, last);
   const check = journey.steps.find((step) => step.check)?.check;
   const uncertain = journey.outcome === 'unclear' || Boolean(check);
   const life = check ? t(`stop.${check}`) : uncertain ? t('ending.waiting')

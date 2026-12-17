@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { JourneyStepResult, Outcome } from '../types';
 import { reactionPalette, statusPalette, talkRing, worldPalette, worldShadowAlpha } from '../ui/palette';
-import { TILE, TILES, type HouseLayout, type LandmarkLayout, type TreeLayout, type WorldLayout } from './layout';
-import { pxToWorld, WORLD_SCALE } from './physics';
+import { TILE, TILES, type HouseLayout, type LandmarkKind, type LandmarkLayout, type TreeLayout, type WorldLayout } from './layout';
+import { GRAND_SIGN, pxToWorld, SIDE_SIGN, WORLD_SCALE } from './physics';
 
 // Procedural 3D builders for Civic Zero's Malaysian Civic Town.
 // Strictly lazy-loaded through World3DScene.ts so Three.js never enters the main bundle.
@@ -392,9 +392,19 @@ function makeSignTexture(
     ctx.fillStyle = textHex;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 38px system-ui, -apple-system, sans-serif';
+    // Longer names shrink to fit the board instead of running off its edges.
+    const room = withHeart ? 2 * (512 - textStartX - 18) : 464;
+    const fit = (text: string, size: number, weight: string) => {
+      let px = size;
+      ctx.font = `${weight} ${px}px system-ui, -apple-system, sans-serif`;
+      while (px > 14 && ctx.measureText(text).width > room) {
+        px -= 2;
+        ctx.font = `${weight} ${px}px system-ui, -apple-system, sans-serif`;
+      }
+    };
+    fit(title, 38, 'bold');
     ctx.fillText(title, textStartX, 48);
-    ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+    fit(subtitle, 22, '600');
     ctx.globalAlpha = 0.88;
     ctx.fillText(subtitle, textStartX, 90);
   }
@@ -423,18 +433,48 @@ function makeStripedAwningTexture(reg: ResourceRegistry): THREE.CanvasTexture {
   return tex;
 }
 
-/** Builds all 4 distinct landmarked civic buildings around the Civic Block. */
-export function buildLandmarks(scene: THREE.Scene, layout: WorldLayout, reg: ResourceRegistry): void {
+/** The words on one building's sign: its English name above its Bahasa Malaysia name. */
+export interface BuildingSign { title: string; subtitle: string }
+
+/** Each kind's sign board colour, all carrying white lettering at 4.5:1 or more. */
+const SIGN_COLOURS: Record<LandmarkKind, string> = {
+  aidOffice: '#0B4F9C',
+  assessment: '#0E6670',
+  registry: '#7A2E46',
+  documents: '#33507A',
+  payment: '#1B6E3F',
+  market: '#B8553A',
+  service: '#5B3E8E',
+};
+
+type SideBuilder = (group: THREE.Group, depth: number, along: number, sign: THREE.Mesh, reg: ResourceRegistry) => void;
+
+/**
+ * Builds every civic building the policy's journeys use: the grand hall at the head of the plaza, and a building of
+ * its own kind at each side place. Signs carry each building's English and Bahasa Malaysia names from story/strings.
+ */
+export function buildLandmarks(
+  scene: THREE.Scene,
+  layout: WorldLayout,
+  signs: Record<LandmarkKind, BuildingSign>,
+  reg: ResourceRegistry,
+): void {
   for (const landmark of layout.landmarks) {
-    if (landmark.kind === 'aidOffice') buildAidOffice(scene, landmark, reg);
-    else if (landmark.kind === 'documents') buildDocumentsPavilion(scene, landmark, reg);
-    else if (landmark.kind === 'payment') buildPaymentKiosk(scene, landmark, reg);
-    else if (landmark.kind === 'market') buildMarketPasar(scene, landmark, reg);
+    const sign = signs[landmark.kind];
+    const colour = SIGN_COLOURS[landmark.kind];
+    if (landmark.grand) buildGrandHall(scene, landmark, sign, colour, reg);
+    else buildSideBuilding(scene, landmark, sign, colour, reg);
   }
 }
 
-/** Stop 1: Grand Signboard-blue Malaysian Aid Office with red/white heart emblem & front colonnade. */
-function buildAidOffice(scene: THREE.Scene, landmark: LandmarkLayout, reg: ResourceRegistry): void {
+/** A sign board mesh of the given size with a building's two names. */
+function signBoard(reg: ResourceRegistry, sign: BuildingSign, colour: string, width: number, height: number, withHeart = false): THREE.Mesh {
+  const texture = makeSignTexture(reg, sign.title.toUpperCase(), sign.subtitle.toUpperCase(), colour, '#FFFFFF', withHeart);
+  return new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(width, height)), reg.mat(new THREE.MeshBasicMaterial({ map: texture })));
+}
+
+/** The grand hall at the head of the plaza: a two-storey civic hall with a front colonnade and a tiered hip roof in its kind's colour. */
+function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: BuildingSign, colour: string, reg: ResourceRegistry): void {
   const w = landmark.rect.w * WORLD_SCALE;
   const d = landmark.rect.h * WORLD_SCALE;
   const cx = (landmark.rect.x + landmark.rect.w / 2) * WORLD_SCALE;
@@ -442,9 +482,11 @@ function buildAidOffice(scene: THREE.Scene, landmark: LandmarkLayout, reg: Resou
 
   const group = new THREE.Group();
   group.position.set(cx, 0, cz);
+  // Built facing south (+Z); turned to face the way its front faces.
+  group.rotation.y = landmark.facing - Math.PI;
 
   const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
-  const blueMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x0b4f9c }));
+  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: new THREE.Color(colour) }));
   const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.pavement.hex }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
   const goldMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.officerLanyard.hex }));
@@ -474,24 +516,22 @@ function buildAidOffice(scene: THREE.Scene, landmark: LandmarkLayout, reg: Resou
     group.add(pillar);
   }
 
-  // Signboard-blue roof cornice & tiered Malaysian civic hip roof
-  const cornice = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 1.35, d + 0.4)), blueMat);
+  // Roof cornice & tiered Malaysian civic hip roof in the kind's colour
+  const cornice = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 1.35, d + 0.4)), roofMat);
   cornice.position.set(0, 8.6, -0.1);
   group.add(cornice);
 
   const upperRoofGeo = reg.geo(new THREE.ConeGeometry(Math.min(w, d) * 0.72, 3.4, 4));
   upperRoofGeo.rotateY(Math.PI / 4);
-  const upperRoof = new THREE.Mesh(upperRoofGeo, blueMat);
+  const upperRoof = new THREE.Mesh(upperRoofGeo, roofMat);
   upperRoof.scale.set((w / Math.min(w, d)) * 0.94, 1, 0.86);
   upperRoof.position.set(0, 10.9, -0.1);
   group.add(upperRoof);
 
-  // Prominent front signboard with red/white heart emblem
-  const signTex = makeSignTexture(reg, 'AID OFFICE', 'PEJABAT BANTUAN', '#0B4F9C', '#FFFFFF', true);
-  const signMat = reg.mat(new THREE.MeshBasicMaterial({ map: signTex }));
-  const signBoard = new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(14.5, 3.4)), signMat);
-  signBoard.position.set(0, 6.2, d / 2 - 0.16);
-  group.add(signBoard);
+  // Prominent front signboard; the aid office's carries the red and white heart emblem
+  const board = signBoard(reg, sign, colour, GRAND_SIGN.width, GRAND_SIGN.height, landmark.kind === 'aidOffice');
+  board.position.set(0, GRAND_SIGN.y, d / 2 - 0.16);
+  group.add(board);
 
   // Glowing golden-framed front entrance portal
   const doorFrame = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(4.4, 3.3, 0.35)), goldMat);
@@ -531,16 +571,166 @@ function buildAidOffice(scene: THREE.Scene, landmark: LandmarkLayout, reg: Resou
   scene.add(group);
 }
 
-/** Stop 2: Civic Documents Counter pavilion with butter-cream walls, clay-tile gable roof & five-foot veranda. */
-function buildDocumentsPavilion(scene: THREE.Scene, landmark: LandmarkLayout, reg: ResourceRegistry): void {
-  const w = landmark.rect.w * WORLD_SCALE;
-  const d = landmark.rect.h * WORLD_SCALE;
-  const cx = (landmark.rect.x + landmark.rect.w / 2) * WORLD_SCALE;
-  const cz = (landmark.rect.y + landmark.rect.h / 2) * WORLD_SCALE;
-
+/**
+ * A side building of the plaza. Each is built round the origin with its front and sign facing west (-X), `depth`
+ * deep along X and `along` long down the front, then turned to face the way its place faces.
+ */
+function buildSideBuilding(scene: THREE.Scene, landmark: LandmarkLayout, sign: BuildingSign, colour: string, reg: ResourceRegistry): void {
+  const { rect, facing } = landmark;
+  const sideways = Math.abs(Math.sin(facing)) > 0.5;
+  const depth = (sideways ? rect.w : rect.h) * WORLD_SCALE;
+  const along = (sideways ? rect.h : rect.w) * WORLD_SCALE;
   const group = new THREE.Group();
-  group.position.set(cx, 0, cz);
+  group.position.set((rect.x + rect.w / 2) * WORLD_SCALE, 0, (rect.y + rect.h / 2) * WORLD_SCALE);
+  group.rotation.y = facing - Math.PI / 2;
 
+  const board = signBoard(reg, sign, colour, Math.min(SIDE_SIGN.width, along - 0.4), SIDE_SIGN.height, landmark.kind === 'aidOffice');
+  board.rotation.y = -Math.PI / 2;
+  SIDE_BUILDERS[landmark.kind](group, depth, along, board, reg);
+  scene.add(group);
+}
+
+const SIDE_BUILDERS: Record<LandmarkKind, SideBuilder> = {
+  aidOffice: buildSmallAidOffice,
+  assessment: buildAssessmentOffice,
+  registry: buildRegistrationOffice,
+  documents: buildDocumentsPavilion,
+  payment: buildPaymentKiosk,
+  market: buildMarketPasar,
+  service: buildServiceCentre,
+};
+
+/** Aid office: a white civic hall with a Signboard-blue hip roof, a front colonnade and the heart sign. */
+function buildSmallAidOffice(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
+  const blueMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x0b4f9c }));
+  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.pavement.hex }));
+  const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
+
+  const plinth = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.6, 0.35, d + 0.6)), trimMat);
+  plinth.position.y = 0.175;
+  group.add(plinth);
+  const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 1.8, 5.2, d - 0.8)), wallMat);
+  body.position.set(0.7, 2.95, 0);
+  group.add(body);
+  const cornice = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.2, 0.7, d + 0.2)), blueMat);
+  cornice.position.set(0, 5.75, 0);
+  group.add(cornice);
+  const roofGeo = reg.geo(new THREE.ConeGeometry(Math.max(w, d) * 0.7, 2.4, 4));
+  roofGeo.rotateY(Math.PI / 4);
+  const roof = new THREE.Mesh(roofGeo, blueMat);
+  roof.scale.set((w / Math.max(w, d)) * 1.02, 1, 1.02);
+  roof.position.set(0, 7.3, 0);
+  group.add(roof);
+  for (const pz of [-d / 2 + 0.7, -d / 6, d / 6, d / 2 - 0.7]) {
+    const pillar = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.45, 5.0, 0.45)), trimMat);
+    pillar.position.set(-w / 2 + 0.5, 2.85, pz);
+    group.add(pillar);
+  }
+  const door = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.3, 2.8, 2.6)), glassMat);
+  door.position.set(-w / 2 + 1.75, 1.75, 0);
+  group.add(door);
+  sign.position.set(-w / 2 - 0.05, 4.55, 0);
+  group.add(sign);
+}
+
+/** Assessment office: a cream two-storey office with teal louvre bands, a flat roof and a glass entrance. */
+function buildAssessmentOffice(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopCream.hex }));
+  const tealMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x0e6670 }));
+  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.pavement.hex }));
+  const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
+
+  const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.5, 0.3, d + 0.5)), trimMat);
+  base.position.y = 0.15;
+  group.add(base);
+  const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 1.2, 7.4, d - 0.6)), wallMat);
+  body.position.set(0.4, 3.85, 0);
+  group.add(body);
+  // Horizontal teal louvre bands across the front, one per storey
+  for (const y of [2.9, 6.1]) {
+    const band = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.4, 0.5, d - 0.4)), tealMat);
+    band.position.set(-w / 2 + 0.6, y, 0);
+    group.add(band);
+  }
+  // Flat roof with a parapet
+  const parapet = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 0.8, 0.7, d - 0.2)), tealMat);
+  parapet.position.set(0.4, 7.9, 0);
+  group.add(parapet);
+  // Upper ribbon window and glass entrance
+  const ribbon = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.25, 1.3, d - 2.0)), glassMat);
+  ribbon.position.set(-w / 2 + 0.75, 4.9, 0);
+  group.add(ribbon);
+  const door = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.25, 2.4, 2.4)), glassMat);
+  door.position.set(-w / 2 + 0.75, 1.5, 0);
+  group.add(door);
+  // Entrance canopy
+  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.6, 0.2, 3.4)), tealMat);
+  canopy.position.set(-w / 2 + 0.1, 2.85, 0);
+  group.add(canopy);
+  sign.position.set(-w / 2 + 0.38, 6.1, 0);
+  sign.scale.set(1, 0.9, 1);
+  group.add(sign);
+}
+
+/** Registration office: a pale civic building with a white-columned portico under a maroon gable, and a flagpole. */
+function buildRegistrationOffice(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopSky.hex }));
+  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x7a2e46 }));
+  const whiteMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
+  const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
+  const flagMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.officerLanyard.hex }));
+
+  const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.5, 0.4, d + 0.5)), whiteMat);
+  base.position.y = 0.2;
+  group.add(base);
+  const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 2.0, 5.0, d - 0.6)), wallMat);
+  body.position.set(0.8, 2.9, 0);
+  group.add(body);
+  // Gable roof running front to back, with a white pediment over the portico
+  const slopeGeo = reg.geo(new THREE.BoxGeometry(w + 0.6, 0.24, d * 0.6));
+  for (const side of [-1, 1]) {
+    const slope = new THREE.Mesh(slopeGeo, roofMat);
+    slope.position.set(0, 6.25, side * d * 0.24);
+    slope.rotation.x = side * 0.42;
+    group.add(slope);
+  }
+  const gable = new THREE.Shape();
+  gable.moveTo(-d / 2 + 0.3, 0);
+  gable.lineTo(d / 2 - 0.3, 0);
+  gable.lineTo(0, 2.0);
+  gable.closePath();
+  const pedimentGeo = reg.geo(new THREE.ShapeGeometry(gable));
+  pedimentGeo.rotateY(-Math.PI / 2);
+  const pediment = new THREE.Mesh(pedimentGeo, whiteMat);
+  pediment.position.set(-w / 2 + 0.3, 5.75, 0);
+  group.add(pediment);
+  // Portico columns
+  for (const pz of [-d / 2 + 1.0, -d / 6, d / 6, d / 2 - 1.0]) {
+    const column = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.28, 0.32, 5.0, 10)), whiteMat);
+    column.position.set(-w / 2 + 0.6, 2.9, pz);
+    group.add(column);
+  }
+  const lintel = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.2, 0.6, d - 0.4)), whiteMat);
+  lintel.position.set(-w / 2 + 0.6, 5.5, 0);
+  group.add(lintel);
+  const door = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.25, 2.6, 2.2)), glassMat);
+  door.position.set(-w / 2 + 2.05, 1.7, 0);
+  group.add(door);
+  // Flagpole beside the portico
+  const pole = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.06, 0.08, 9, 8)), whiteMat);
+  pole.position.set(-w / 2 - 0.4, 4.5, d / 2 + 0.2);
+  group.add(pole);
+  const flag = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.06, 0.9, 1.6)), flagMat);
+  flag.position.set(-w / 2 - 0.4, 8.4, d / 2 + 1.0);
+  group.add(flag);
+  sign.position.set(-w / 2 + 0.1, 4.2, 0);
+  sign.scale.set(0.95, 0.85, 1);
+  group.add(sign);
+}
+
+/** Documents counter: a butter-cream pavilion with a clay-tile roof, a five-foot veranda and a service window. */
+function buildDocumentsPavilion(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
   const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopButter.hex }));
   const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.roofClay.hex }));
   const timberMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timberDark.hex }));
@@ -555,7 +745,7 @@ function buildDocumentsPavilion(scene: THREE.Scene, landmark: LandmarkLayout, re
   body.position.set(0.5, 2.6, 0);
   group.add(body);
 
-  // Terracotta pitched roof overhanging the west counter veranda
+  // Terracotta pitched roof overhanging the counter veranda
   const roofGeo = reg.geo(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.6, 4));
   roofGeo.rotateY(Math.PI / 4);
   const roof = new THREE.Mesh(roofGeo, roofMat);
@@ -563,7 +753,7 @@ function buildDocumentsPavilion(scene: THREE.Scene, landmark: LandmarkLayout, re
   roof.position.set(0, 6.2, 0);
   group.add(roof);
 
-  // Veranda timber posts + service counter on west face (-X)
+  // Veranda timber posts + service counter on the front
   for (const pz of [-d / 2 + 0.8, 0, d / 2 - 0.8]) {
     const post = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.32, 4.5, 0.32)), timberMat);
     post.position.set(-w / 2 + 0.4, 2.55, pz);
@@ -580,29 +770,15 @@ function buildDocumentsPavilion(scene: THREE.Scene, landmark: LandmarkLayout, re
     group.add(shutter);
   }
 
-  // Signboard facing west into the plaza
-  const signTex = makeSignTexture(reg, 'DOCUMENTS', 'KAUNTER DOKUMEN', '#0B4F9C', '#FFFFFF');
-  const sign = new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(7.2, 1.75)), reg.mat(new THREE.MeshBasicMaterial({ map: signTex })));
-  sign.rotation.y = -Math.PI / 2;
   sign.position.set(-w / 2 + 0.2, 4.45, 0);
   group.add(sign);
-
-  scene.add(group);
 }
 
-/** Stop 3: Community Payment Counter kiosk in mint & cream with sloped Signboard-blue canopy. */
-function buildPaymentKiosk(scene: THREE.Scene, landmark: LandmarkLayout, reg: ResourceRegistry): void {
-  const w = landmark.rect.w * WORLD_SCALE;
-  const d = landmark.rect.h * WORLD_SCALE;
-  const cx = (landmark.rect.x + landmark.rect.w / 2) * WORLD_SCALE;
-  const cz = (landmark.rect.y + landmark.rect.h / 2) * WORLD_SCALE;
-
-  const group = new THREE.Group();
-  group.position.set(cx, 0, cz);
-
+/** Payment counter: a mint & cream kiosk with a sloped canopy roof and a glass service window. */
+function buildPaymentKiosk(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
   const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopMint.hex }));
   const creamMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopCream.hex }));
-  const blueMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x0b4f9c }));
+  const greenMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x1b6e3f }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
 
   const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 0.28, d + 0.4)), creamMat);
@@ -614,12 +790,12 @@ function buildPaymentKiosk(scene: THREE.Scene, landmark: LandmarkLayout, reg: Re
   group.add(body);
 
   // Sloped modern civic canopy roof
-  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 1.0, 0.5, d + 0.8)), blueMat);
+  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 1.0, 0.5, d + 0.8)), greenMat);
   canopy.position.set(-0.2, 4.75, 0);
   canopy.rotation.z = 0.08;
   group.add(canopy);
 
-  // Service glass window & counter ledge facing west (-X)
+  // Service glass window & counter ledge on the front
   const win = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.24, 1.5, d - 3.0)), glassMat);
   win.position.set(-w / 2 + 1.05, 2.55, 0);
   group.add(win);
@@ -627,25 +803,13 @@ function buildPaymentKiosk(scene: THREE.Scene, landmark: LandmarkLayout, reg: Re
   ledge.position.set(-w / 2 + 0.75, 1.65, 0);
   group.add(ledge);
 
-  const signTex = makeSignTexture(reg, 'PAYMENT', 'KAUNTER BAYARAN', '#0B4F9C', '#FFFFFF');
-  const sign = new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(6.8, 1.65)), reg.mat(new THREE.MeshBasicMaterial({ map: signTex })));
-  sign.rotation.y = -Math.PI / 2;
-  sign.position.set(-w / 2 - 0.65, 4.75, 0);
+  sign.position.set(-w / 2 - 0.8, 4.75, 0);
+  sign.scale.set(0.92, 0.92, 1);
   group.add(sign);
-
-  scene.add(group);
 }
 
-/** Stop 4: Malaysian Community Market (Pasar Komuniti) with red-and-cream striped awning & produce stalls. */
-function buildMarketPasar(scene: THREE.Scene, landmark: LandmarkLayout, reg: ResourceRegistry): void {
-  const w = landmark.rect.w * WORLD_SCALE;
-  const d = landmark.rect.h * WORLD_SCALE;
-  const cx = (landmark.rect.x + landmark.rect.w / 2) * WORLD_SCALE;
-  const cz = (landmark.rect.y + landmark.rect.h / 2) * WORLD_SCALE;
-
-  const group = new THREE.Group();
-  group.position.set(cx, 0, cz);
-
+/** Market: an open-air Malaysian pasar with a red-and-cream striped awning and produce stalls. */
+function buildMarketPasar(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
   const timberMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timber.hex }));
   const floorMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.plaza.hex }));
   const awningTex = makeStripedAwningTexture(reg);
@@ -678,29 +842,64 @@ function buildMarketPasar(scene: THREE.Scene, landmark: LandmarkLayout, reg: Res
 
   // Produce stalls & colorful Malaysian fruit crates (mango, lime, rambutan, papaya)
   const crateColors = [0xf2c230, 0x4c9a45, 0xd8433a, 0xf28d35];
-  const tableGeo = reg.geo(new THREE.BoxGeometry(2.2, 0.9, 3.2));
+  const tableGeo = reg.geo(new THREE.BoxGeometry(2.2, 0.9, Math.min(3.2, d / 3 - 0.4)));
   const crateGeo = reg.geo(new THREE.BoxGeometry(0.85, 0.45, 0.95));
   for (let i = 0; i < 3; i += 1) {
-    const tz = -d / 2 + 2.8 + i * 4.6;
+    const tz = -d / 3 + (i * d) / 3;
     const table = new THREE.Mesh(tableGeo, timberMat);
-    table.position.set(0.6, 0.65, tz);
+    table.position.set(-0.6, 0.65, tz);
     group.add(table);
     for (let j = 0; j < 2; j += 1) {
       const fruitMat = reg.mat(new THREE.MeshLambertMaterial({ color: crateColors[(i + j) % crateColors.length]! }));
       const crate = new THREE.Mesh(crateGeo, fruitMat);
-      crate.position.set(0.65, 1.32, tz - 0.75 + j * 1.5);
+      crate.position.set(-0.65, 1.32, tz - 0.55 + j * 1.1);
       group.add(crate);
     }
   }
 
-  // Signboard facing east (+X) into the civic plaza
-  const signTex = makeSignTexture(reg, 'MARKET', 'PASAR KOMUNITI', '#B8553A', '#FFFFFF');
-  const sign = new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(7.2, 1.7)), reg.mat(new THREE.MeshBasicMaterial({ map: signTex })));
-  sign.rotation.y = Math.PI / 2;
-  sign.position.set(w / 2 + 0.25, 4.2, 0);
+  sign.position.set(-w / 2 - 0.25, 4.2, 0);
   group.add(sign);
+}
 
-  scene.add(group);
+/** Service centre: a single-storey help centre with a full glass front, a purple canopy and an information roundel. */
+function buildServiceCentre(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopLilac.hex }));
+  const purpleMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x5b3e8e }));
+  const creamMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopCream.hex }));
+  const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
+  const whiteMat = reg.mat(new THREE.MeshBasicMaterial({ color: worldPalette.white.hex }));
+
+  const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 0.3, d + 0.4)), creamMat);
+  base.position.y = 0.15;
+  group.add(base);
+  const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 1.0, 4.4, d - 0.6)), wallMat);
+  body.position.set(0.3, 2.5, 0);
+  group.add(body);
+  const roof = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 0.6, 0.45, d)), purpleMat);
+  roof.position.set(0.3, 4.9, 0);
+  group.add(roof);
+  // Full-height glass front with a deep canopy over it
+  const glass = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.2, 2.8, d - 1.6)), glassMat);
+  glass.position.set(-w / 2 + 0.75, 1.75, 0);
+  group.add(glass);
+  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.8, 0.22, d - 0.6)), purpleMat);
+  canopy.position.set(-w / 2 + 0.1, 3.35, 0);
+  group.add(canopy);
+  // Information roundel above the canopy
+  const roundel = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.75, 0.75, 0.12, 20)), purpleMat);
+  roundel.rotation.z = Math.PI / 2;
+  roundel.position.set(-w / 2 + 0.45, 6.1, 0);
+  group.add(roundel);
+  const dot = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 10)), whiteMat);
+  dot.rotation.z = Math.PI / 2;
+  dot.position.set(-w / 2 + 0.38, 6.45, 0);
+  group.add(dot);
+  const stem = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.14, 0.62, 0.2)), whiteMat);
+  stem.position.set(-w / 2 + 0.38, 5.95, 0);
+  group.add(stem);
+  sign.position.set(-w / 2 + 0.6, 4.1, 0);
+  sign.scale.set(0.92, 0.8, 1);
+  group.add(sign);
 }
 
 /** Builds Malaysian pastel shophouses (with five-foot verandas & clay roofs) and timber kampung houses. */
