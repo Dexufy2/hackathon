@@ -99,6 +99,38 @@ function officerWords(answers: Question[], steps: Step[], step: Step): string {
     .join('\n');
 }
 
+// Words that only say where or how a step is done, so "acknowledge eligibility at counter" names the same act as
+// "acknowledge eligibility".
+const ROUTE_WORDS = new Set(['a', 'an', 'the', 'at', 'in', 'by', 'on', 'via', 'through', 'using', 'with', 'person', 'counter', 'app', 'phone', 'agent', 'online']);
+
+/** Tells whether a step only repeats one way of doing another step of its clause: the same place in the order, no act
+ * the other doesn't name, and fewer of the same channels. */
+function restates(step: Step, other: Step): boolean {
+  if (step === other || step.clauseId !== other.clauseId || step.order !== other.order) return false;
+  if (!Array.isArray(step.channels) || !Array.isArray(other.channels)) return false;
+  const wider = other.channels;
+  if (step.channels.length === 0 || step.channels.length >= wider.length || !step.channels.every((channel) => wider.includes(channel))) return false;
+  const words = (name: string): string[] => name.toLowerCase().split(/\W+/).filter((word) => word !== '' && !ROUTE_WORDS.has(word));
+  const act = words(step.stepName);
+  return act.length > 0 && act.every((word) => words(other.stepName).includes(word));
+}
+
+/** Drops a step the AI wrote twice, once with every way to do it and once more for a single way. Kept, the second would
+ * count as a further step everyone must do, and block the people the other ways let through. Its deadlines move to the
+ * step that stays. */
+function withoutRestatedSteps(rules: PolicyRule[]): PolicyRule[] {
+  const steps = rules.filter((rule): rule is Step => rule.kind === 'step');
+  const same = new Map(steps.flatMap((step) => {
+    const other = steps.find((candidate) => restates(step, candidate));
+    return other ? [[step, other] as const] : [];
+  }));
+  if (same.size === 0) return rules;
+  const renamed = new Map([...same].map(([step, other]) => [`${step.clauseId}:${step.stepName}`, other.stepName]));
+  return rules
+    .filter((rule) => rule.kind !== 'step' || !same.has(rule))
+    .map((rule) => (rule.kind === 'deadline' ? { ...rule, stepName: renamed.get(`${rule.clauseId}:${rule.stepName}`) ?? rule.stepName } : rule));
+}
+
 /** Keeps only what the AI said about these clauses: one reading each, exact quotes, sound rules, steps whose channels
  * their words (the quote's numbered item of the clause as it now stands) name, no answers; asks about doubts. A rule
  * that checks nothing goes to its reading's not-modelled list, never to a question. On Prepare, a Clarify answer that
@@ -109,7 +141,7 @@ export function cleanChunk(chunk: Clause[], raw: ReadingChunk, answers: Question
   const modelled = splitUnmodelled(rules.kept);
   const steps = modelled.rules.filter((rule): rule is Step => rule.kind === 'step');
   const guarded = guardStepChannels(modelled.rules, (step) => officerWords(answers, steps, step), chunk);
-  const kept = guarded.rules.map(markUnchecked);
+  const kept = withoutRestatedSteps(guarded.rules).map(markUnchecked);
   const misread = new Set([...rules.unsound, ...check.badQuotes.map((bad) => bad.clauseId)]);
   const doubtful = new Set([...misread, ...guarded.unrouted.map((step) => step.clauseId)]);
   const readings = noteUncheckable(firstPerClause(inChunk(chunk, raw.readings)), guarded.rules, chunk)
