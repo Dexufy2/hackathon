@@ -39,11 +39,7 @@ describe('dialogue', () => {
         },
         {
           "speaker": "Nadia",
-          "text": "Di bawah dasar ini, saya layak menerima bantuan.",
-        },
-        {
-          "speaker": "Nadia",
-          "text": "Selepas dasar ini dipinda, saya layak menerima bantuan.",
+          "text": "Saya belum tahu sama ada saya layak menerima bantuan di bawah dasar asal.",
         },
         {
           "speaker": "Fasal 4.2",
@@ -56,8 +52,8 @@ describe('dialogue', () => {
   it('keeps unclear outcomes honest and handles a null reason, age and unknown income', () => {
     const unknown = { ...citizen, age: null, traits: { householdIncome: 'unknown' } };
     const lines = getDialogue(unknown, 'original', 'en');
-    expect(lines).toHaveLength(3);
-    expect(lines[1]?.text).toContain('do not know if I can claim');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]?.text).toContain('under the amended policy');
     expect(getCitizenDialogue(unknown, 'original', 'en')).not.toHaveProperty('reason');
     expect(getDialogue(unknown, 'original', 'en')).toEqual(lines);
   });
@@ -73,10 +69,19 @@ describe('dialogue', () => {
   it.each(cases)('produces short bilingual lines for %s', (change, original, amended) => {
     const record = { ...citizen, change, outcome: { original, amended } };
     for (const lang of ['en', 'ms'] as const) {
-      expect(getDialogue(record, 'original', lang)).toHaveLength(3);
-      expect(getDialogue(record, 'amended', lang)).toHaveLength(4);
-      expect(getCitizenDialogue(record, 'amended', lang).lines).toHaveLength(1);
+      const dialogue = getCitizenDialogue(record, 'amended', lang);
+      expect(Boolean(dialogue.otherVersion)).toBe(original !== amended);
+      expect(dialogue.lines).toHaveLength(0);
+      expect(getDialogue(record, 'amended', lang)).toHaveLength(original === amended ? 2 : 3);
     }
+  });
+
+  it('explains the under-18 married household as a simulation case in both languages', () => {
+    const record = { ...citizen, displayName: 'Nadia Hassan', age: 16, traits: { householdType: 'married' } };
+    expect(getCitizenDialogue(record, 'original', 'en').lines).toEqual([
+      { speaker: 'Nadia', text: 'This simulation tests a married household with a resident under 18.' },
+    ]);
+    expect(getCitizenDialogue(record, 'original', 'ms').lines[0]?.text).toContain('berumur di bawah 18 tahun');
   });
 
   it('preserves arbitrary source text verbatim as a separate line and tolerates no clause', () => {

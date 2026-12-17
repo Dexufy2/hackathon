@@ -1,10 +1,12 @@
 import { useRef, type ReactNode } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Play } from 'lucide-react';
 import type { Citizen, RetestResult } from '@civic/core';
 import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { Pager } from '@components/Pager/Pager';
+import { Button } from '@components/ui/button';
 import { outcomeChangeWords, retestWords } from '@constants/copy';
 import { usePaged } from '@hooks/usePaged';
+import { flowChartWords } from './revisionsCopy';
 import { TransitionKindTag } from './TransitionKindTag';
 import { tableRows, type TransitionRow } from './transitionRows';
 import { useRouteReopenMotion } from './useRouteReopenMotion';
@@ -23,16 +25,29 @@ interface TransitionTableProps {
   earlier?: RetestResult[];
   /** The officer has just run this retest: the changed rows play the reopening motion once. */
   fresh?: boolean;
+  /** True when Explore (step 8) is open and each listed row may jump into Policy World. */
+  canExplore?: boolean;
+  /** Opens Explore as the chosen test citizen. */
+  onPlayCitizen?: (citizenId: string) => void;
   className?: string;
 }
 
 /** Shows each test citizen's outcome before and after the change, side effects first. */
-export function TransitionTable({ result, citizens, earlier = [], fresh = false, className }: TransitionTableProps) {
+export function TransitionTable({
+  result,
+  citizens,
+  earlier = [],
+  fresh = false,
+  canExplore = false,
+  onPlayCitizen,
+  className,
+}: TransitionTableProps) {
   const table = useRef<HTMLTableElement>(null);
   useRouteReopenMotion(table, fresh);
   const { listed, sameOutcome } = tableRows(result, earlier);
   const paged = usePaged(listed, ROWS_PER_PAGE);
   const names = new Map(citizens.map((citizen) => [citizen.id, citizen.name]));
+  const showPlay = canExplore && typeof onPlayCitizen === 'function';
 
   return (
     <div className={className}>
@@ -48,11 +63,17 @@ export function TransitionTable({ result, citizens, earlier = [], fresh = false,
                 </HeaderCell>
                 <HeaderCell>{retestWords.inVersion(result.toVersion)}</HeaderCell>
                 <HeaderCell>{retestWords.result}</HeaderCell>
+                {showPlay && <HeaderCell>{flowChartWords.actionColumn}</HeaderCell>}
               </tr>
             </thead>
             <tbody>
               {paged.items.map((row) => (
-                <Row key={row.transition.citizenId} row={row} name={names.get(row.transition.citizenId)} />
+                <Row
+                  key={row.transition.citizenId}
+                  row={row}
+                  name={names.get(row.transition.citizenId)}
+                  onPlayCitizen={showPlay ? onPlayCitizen : undefined}
+                />
               ))}
             </tbody>
           </table>
@@ -80,16 +101,18 @@ function HeaderCell({ children }: { children: ReactNode }) {
 interface RowProps {
   row: TransitionRow;
   name?: string;
+  onPlayCitizen?: (citizenId: string) => void;
 }
 
-/** Draws one citizen's row: name and id, before, arrow, after, and the kind of move. */
-function Row({ row, name }: RowProps) {
+/** Draws one citizen's row: name and id, before, arrow, after, the kind of move, and optional Explore jump. */
+function Row({ row, name, onPlayCitizen }: RowProps) {
   const { transition, kind } = row;
   const changed = transition.before !== transition.after;
+  const displayName = name ?? transition.citizenId;
   return (
     <tr data-motion-row={changed || undefined} className="border-b border-hairline align-top last:border-b-0">
       <td className="px-3 py-3">
-        <span className="font-semibold text-ink">{name ?? transition.citizenId}</span>
+        <span className="font-semibold text-ink">{displayName}</span>
         {name && <span className="font-num text-meta text-ink-muted tabular-nums">{` · ${transition.citizenId}`}</span>}
       </td>
       <td className="px-3 py-3">
@@ -107,6 +130,19 @@ function Row({ row, name }: RowProps) {
       <td className="px-3 py-3">
         <TransitionKindTag kind={kind} />
       </td>
+      {onPlayCitizen && (
+        <td className="px-3 py-2.5">
+          <Button
+            variant="outline"
+            size="xs"
+            aria-label={flowChartWords.playAsNamed(displayName)}
+            onClick={() => onPlayCitizen(transition.citizenId)}
+          >
+            <Play aria-hidden="true" className="size-3" />
+            <span>{flowChartWords.playShort}</span>
+          </Button>
+        </td>
+      )}
     </tr>
   );
 }

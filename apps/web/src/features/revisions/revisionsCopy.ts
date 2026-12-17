@@ -36,10 +36,14 @@ export const reviewWords = {
   viewEvidence: 'View supporting evidence',
   hideEvidence: 'Hide supporting evidence',
   evidenceAffects: (count: number) => `Affects ${plural(count, 'test citizen', 'test citizens')}`,
-  /** Under the reason: how many test citizens the amendment's issues reach, each person once. */
-  covers: (count: number) => `Covers ${plural(count, 'test citizen', 'test citizens')}`,
-  /** The AI's one-line trade-off of the change. */
-  tradeoff: (line: string) => `Trade-off: ${line}`,
+  /** Over the "Note:" sentence of the AI's reason, shown as a caution. */
+  checkFirst: 'Check before approving',
+  reachLabel: 'Reach',
+  /** How many test citizens the amendment's issues reach, each person once. */
+  reach: (citizens: number, issues: number) =>
+    `${plural(citizens, 'test citizen is', 'test citizens are')} affected by the ${issues === 1 ? 'issue' : 'issues'} this fixes`,
+  /** Over the AI's one-line trade-off of the change. */
+  tradeoffLabel: 'Trade-off',
   openIssue: 'Open issue',
   excluded: 'Left out of this version',
   approve: (to: number) => `Approve Version ${to} & retest`,
@@ -49,7 +53,6 @@ export const reviewWords = {
   statusLine: (version: number) => `Reviewing the draft of version ${version}`,
   fixOpen: (count: number) => `Fix all open issues (${count})`,
   backToIssues: 'Back to Issues',
-  aiLabel: 'Suggested by AI. Not approved yet.',
 } as const;
 
 /** Step 5 before any amendments exist, and while the AI drafts them. */
@@ -281,7 +284,11 @@ export const diffResultsWords = {
 export const movedWords = {
   label: 'How the test citizens moved',
   canClaimNow: 'Can claim now',
+  /** Under Can claim now, which counts only Blocked → Can claim, so it never reads as the chart's Can claim total. */
+  canClaimNowFrom: (fromVersion: number) => `Were Blocked in version ${fromVersion}`,
   stillBlocked: 'Still blocked',
+  /** Under Still blocked, which counts only Blocked → Blocked, so it never reads as the chart's Blocked total. */
+  stillBlockedFrom: (fromVersion: number, toVersion: number) => `Blocked in versions ${fromVersion} and ${toVersion}`,
   regressions: 'Regressions',
   newIssues: 'New issues',
 } as const;
@@ -312,4 +319,40 @@ export const refineStepWords = {
   wordingOf: (version: number, changed: boolean) => (changed ? `Version ${version}, your change marked` : `Version ${version}`),
   /** Above a suggestion, marked against the confirmed wording it would replace. */
   suggestedMarked: (version: number) => `Suggested wording, changes from version ${version} marked`,
+} as const;
+
+/** Step 6: the "who moved" outcome flow chart and "Play as this citizen" controls on Results. */
+export const flowChartWords = {
+  title: 'How test citizens moved',
+  svgLabel: (total: number, from: number, to: number) =>
+    `How ${plural(total, 'test citizen', 'test citizens')} moved from version ${from} to version ${to}`,
+  versionColumn: (version: number) => `Version ${version}`,
+  /** Screen-reader and button name for one band, e.g. "33 test citizens: Blocked to Unclear". */
+  bandLabel: (count: number, before: string, after: string) =>
+    `${plural(count, 'test citizen', 'test citizens')}: ${before} to ${after}`,
+  bandHeading: (count: number, before: string, after: string) =>
+    `${plural(count, 'test citizen', 'test citizens')}: ${before} → ${after}`,
+  selectHint: 'Select any band to inspect the test citizens who made that move.',
+  /** Under the chart when a band leaves Can claim for Blocked or Not covered: the moves the Regressions card counts,
+   * less the intended ones. Destinations are outcome words, as in ["Blocked", "Not covered by this policy"]. */
+  lostClaimNote: (destinations: readonly string[]) =>
+    `This chart counts every move, so Can claim to ${destinations.join(' or ')} can be higher than the Regressions card, which leaves out intended changes.`,
+  /** Under the chart when a band leaves Can claim for Unclear, a move no card above counts. */
+  unclearNote: 'No card above counts Can claim to Unclear, because only moves to Blocked or Not covered by this policy are regressions.',
+  /** Under the chart when the reading has facts the app can't check: test citizens, never households. */
+  assumedNote:
+    "Who qualifies depends on facts the app can't check. Those test citizens are assumed to qualify only to test the later steps, so one who clears every barrier shows as Unclear, not Can claim.",
+  sampledNote: (shown: number, total: number) =>
+    `Showing ${shown.toLocaleString('en-GB')} evenly sampled dots for ${total.toLocaleString('en-GB')} test citizens.`,
+  replay: 'Replay',
+  replayLabel: 'Replay how test citizens moved',
+  clear: 'Clear',
+  andMore: (count: number) => `and ${count.toLocaleString('en-GB')} more`,
+  playAsCitizen: 'Play as this citizen',
+  playAsCitizenFor: (name: string) => `Play as this citizen, ${name}`,
+  playShort: 'Play',
+  /** Accessible name for the compact table button: "Play as <name>". */
+  playAsNamed: (name: string) => `Play as ${name}`,
+  actionColumn: 'Explore',
+  empty: 'No test citizens were replayed in this retest.',
 } as const;

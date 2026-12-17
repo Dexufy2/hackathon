@@ -6,7 +6,12 @@ import { NextStopCue, PolicyWorldHud, useHudController } from './ui';
 import { worldPalette } from './ui/palette';
 import type { PolicyVersion, WorldData } from './types';
 
-interface ExploreScreenProps { world: WorldData; onBack: () => void }
+interface ExploreScreenProps {
+  world: WorldData;
+  onBack: () => void;
+  /** Starts already playing this citizen, when a "Play as this citizen" link opened Explore. */
+  initialPlayerId?: string;
+}
 
 interface AppliedJourney {
   engine: WorldEngine;
@@ -16,8 +21,8 @@ interface AppliedJourney {
 }
 
 /** The town canvas and the HUD that controls the current walk. */
-export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
-  const hud = useHudController({ world });
+export function ExploreScreen({ world, onBack, initialPlayerId }: ExploreScreenProps) {
+  const hud = useHudController({ world, initialPlayerId });
   const { events, inputLocked, state: { playerId, version, screen } } = hud;
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -78,20 +83,22 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
     if (!container) return;
     let live: WorldEngine | null = null;
     let cancelled = false;
-    mount(container, world, events).then(
-      (started) => {
-        if (cancelled) {
-          started.destroy();
-          return;
-        }
-        started.setPaused(true);
-        live = started;
-        setMounted({ world, engine: started });
-      },
-      (error: unknown) => {
-        if (!cancelled) setFailure(error instanceof Error ? error : new Error(String(error)));
-      },
-    );
+    Promise.resolve()
+      .then(() => mount(container, world, events))
+      .then(
+        (started) => {
+          if (cancelled) {
+            started.destroy();
+            return;
+          }
+          started.setPaused(true);
+          live = started;
+          setMounted({ world, engine: started });
+        },
+        (error: unknown) => {
+          if (!cancelled) setFailure(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
     return () => {
       cancelled = true;
       live?.setPaused(true);
@@ -120,16 +127,17 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
       ref={stageRef}
       data-testid="policy-world-stage"
       className={cn(
-        'relative min-h-[560px]',
-        isFullscreen && 'fixed inset-0 z-50 h-screen w-screen bg-slate-950',
+        isFullscreen
+          ? 'fixed inset-0 z-50 h-screen w-screen rounded-none bg-slate-950 overflow-hidden'
+          : 'relative flex-1 h-[calc(100dvh-5.5rem)] min-h-[calc(100vh-5.5rem)] w-full overflow-hidden rounded-xl',
       )}
-      style={isFullscreen ? undefined : { height: 'calc(100dvh - 11rem)' }}
     >
       <PolicyWorldHud
         hud={hud}
         onBackToReport={onBack}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
+        linkedCitizenId={initialPlayerId}
       >
         <div
           ref={containerRef}

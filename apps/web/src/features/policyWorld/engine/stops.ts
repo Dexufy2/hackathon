@@ -1,4 +1,4 @@
-import type { JourneyStep, WorldData } from '../types';
+import type { JourneyStep, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { journeyOf } from './journey';
 
 // Which building in town each journey step is checked at, read from what the step checks. Pure and deterministic, so
@@ -135,4 +135,119 @@ function planFor(world: WorldData): StopPlan {
 /** The HUD word key that names a building. */
 export function placeKey(kind: StopKind): `place.${StopKind}` {
   return `place.${kind}`;
+}
+
+export interface ChangedStopInfo {
+  /** Primary civic building whose rule changes most between original and amended. */
+  kind: StopKind;
+  /** Clause reference most strongly tied to the change, if any. */
+  clauseRef: string | null;
+  /** 'opened' when the amendment helps/opens access here; 'restricted' when it primarily blocks. */
+  direction: 'opened' | 'restricted';
+  newlyHelped: number;
+  newlyBlocked: number;
+}
+
+/** Finds the counterpart step in the other policy version by matching building kind + clauseRef, falling back to index. */
+function pairStep(
+  step: JourneyStep,
+  index: number,
+  otherSteps: readonly JourneyStep[],
+  plan: StopPlan,
+): JourneyStep | undefined {
+  const stepKind = plan.kindOf(step);
+  if (step.clauseRef) {
+    const exact = otherSteps.find((other) => other.clauseRef === step.clauseRef && plan.kindOf(other) === stepKind);
+    if (exact) return exact;
+    const sameClause = otherSteps.find((other) => other.clauseRef === step.clauseRef);
+    if (sameClause) return sameClause;
+  }
+  const atIndex = otherSteps[index];
+  if (atIndex && plan.kindOf(atIndex) === stepKind) return atIndex;
+  return otherSteps.find((other) => plan.kindOf(other) === stepKind);
+}
+
+/**
+ * Identifies which civic building's check changes between original and amended across the town's citizens, so the 3D
+ * town can physically open/close its counter shutter, swap its status sign, and pan to it on T.
+ */
+export function changedStopInfo(world: WorldData, plan: StopPlan = stopPlan(world)): ChangedStopInfo | null {
+  if (!world.hasAmendment) return null;
+  const scores = new Map<string, { kind: StopKind; clauseRef: string | null; weight: number }>();
+  let newlyHelped = 0;
+  let newlyBlocked = 0;
+
+  for (const citizen of world.citizens) {
+    if (citizen.change === 'newly_helped') newlyHelped += 1;
+    if (citizen.change === 'newly_blocked') newlyBlocked += 1;
+    const weight = citizen.change === 'newly_helped' || citizen.change === 'newly_blocked'
+      ? 4
+      : citizen.change === 'changed_other'
+        ? 2
+        : 1;
+    const origSteps = journeyOf(citizen, 'original').steps;
+    const amendSteps = journeyOf(citizen, 'amended').steps;
+    const recorded = new Set<string>();
+
+    origSteps.forEach((step, idx) => {
+      const other = pairStep(step, idx, amendSteps, plan);
+      if (!other || other.result !== step.result || other.label !== step.label) {
+        const kind = plan.kindOf(step);
+        const key = `${kind}:${step.clauseRef ?? ''}`;
+        if (recorded.has(key)) return;
+        recorded.add(key);
+        const cur = scores.get(key) ?? { kind, clauseRef: step.clauseRef, weight: 0 };
+        cur.weight += other && other.result !== step.result ? weight * 2 : weight;
+        scores.set(key, cur);
+      }
+    });
+  }
+
+  const best = [...scores.values()].sort(
+    (a, b) => b.weight - a.weight || STOP_KINDS.indexOf(a.kind) - STOP_KINDS.indexOf(b.kind),
+  )[0];
+  if (!best) return null;
+
+  return {
+    kind: best.kind,
+    clauseRef: best.clauseRef,
+    direction: newlyHelped >= newlyBlocked ? 'opened' : 'restricted',
+    newlyHelped,
+    newlyBlocked,
+  };
+}
+
+export type StepDiffBadge = 'original-unclear' | 'original-blocked' | 'amended-open' | 'amended-blocked' | null;
+
+/**
+ * Classifies whether a single stop on a citizen's journey changed between original and amended, so its 3D marker
+ * displays an unmistakable amber "?" / red "!" under original and flips to an emerald "✓" beacon under amended.
+ */
+export function stepDiffBadge(
+  citizen: WorldCitizen,
+  version: PolicyVersion,
+  stepIndex: number,
+  plan: StopPlan,
+): StepDiffBadge {
+  const steps = journeyOf(citizen, version).steps;
+  const step = steps[stepIndex];
+  if (!step) return null;
+  const otherVersion: PolicyVersion = version === 'original' ? 'amended' : 'original';
+  const otherSteps = journeyOf(citizen, otherVersion).steps;
+  const counterpart = pairStep(step, stepIndex, otherSteps, plan);
+
+  if (version === 'original') {
+    if (step.result === 'blocked' && (!counterpart || counterpart.result !== 'blocked')) return 'original-blocked';
+    if (step.result === 'unclear' && (!counterpart || counterpart.result === 'pass')) return 'original-unclear';
+    return null;
+  }
+
+  // Amended version
+  if (step.result === 'pass' && counterpart && (counterpart.result === 'unclear' || counterpart.result === 'blocked')) {
+    return 'amended-open';
+  }
+  if (step.result === 'blocked' && (!counterpart || counterpart.result !== 'blocked')) {
+    return 'amended-blocked';
+  }
+  return null;
 }

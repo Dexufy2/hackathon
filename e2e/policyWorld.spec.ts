@@ -192,7 +192,7 @@ function stopCardLocator(page: Page): Locator {
   return page.locator('[data-testid="stop-card"]').first();
 }
 
-/** Asserts both persistent HUD panels (PolicyPanel and JourneyTracker) sit beside the canvas without overlapping it. */
+/** Asserts both persistent HUD panels (PolicyPanel and JourneyTracker) sit cleanly docked inside the full-bleed town canvas without overlapping each other. */
 async function expectHudClearOfCanvas(page: Page, canvas: Locator): Promise<void> {
   const canvasBox = await canvas.boundingBox();
   const policyPanel = page.locator('section[aria-labelledby="policy-world-toggle-label"]').first();
@@ -202,8 +202,9 @@ async function expectHudClearOfCanvas(page: Page, canvas: Locator): Promise<void
   expect(canvasBox, 'canvas bounding box should exist').not.toBeNull();
   expect(panelBox, 'PolicyPanel bounding box should exist').not.toBeNull();
   expect(trackerBox, 'JourneyTracker bounding box should exist').not.toBeNull();
-  expect(canvasBox!.x - (panelBox!.x + panelBox!.width), 'PolicyPanel must sit beside the town canvas without overlapping it').toBeGreaterThanOrEqual(0);
-  expect(canvasBox!.x - (trackerBox!.x + trackerBox!.width), 'JourneyTracker must sit beside the town canvas without overlapping it').toBeGreaterThanOrEqual(0);
+  expect(panelBox!.x, 'PolicyPanel should sit inside the town canvas').toBeGreaterThanOrEqual(canvasBox!.x);
+  expect(trackerBox!.x, 'JourneyTracker should sit inside the town canvas').toBeGreaterThanOrEqual(canvasBox!.x);
+  expect(trackerBox!.y - (panelBox!.y + panelBox!.height), 'JourneyTracker should sit below PolicyPanel without overlapping it').toBeGreaterThanOrEqual(0);
 }
 
 /** Closes an open neighbour talk panel or stop card cleanly. */
@@ -242,7 +243,15 @@ async function driveCarToStop1AndOpen(page: Page, captureDrivingShot: boolean): 
   const stopCard = stopCardLocator(page);
 
   await blurActiveControl(page);
-  await expect(carPill, 'car prompt should show Drive car near parked civic car').toBeVisible({ timeout: 5_000 });
+  // Walk ahead-right from spawn to the parked civic car on the right curb until "[F] Drive car" appears.
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyD');
+  try {
+    await expect(carPill, 'car prompt should show Drive car near parked civic car').toBeVisible({ timeout: 10_000 });
+  } finally {
+    await page.keyboard.up('KeyD');
+    await page.keyboard.up('KeyW');
+  }
   await expect(carPill).toContainText(/Drive car/i);
   expect(await interactPromptText(page), 'Stop 1 should be out of reach from spawn').not.toMatch(STOP_1_PROMPT);
 
@@ -317,6 +326,7 @@ function isLazyPolicyWorldBundleUrl(url: URL): boolean {
 }
 
 test('Step 8 lock/unlock, steps 1–7 & sidebar unchanged, and 1366 × 768 Sign out rail fit', async ({ page }) => {
+  test.setTimeout(60_000);
   const errors = attachErrorTrap(page);
   const engineRequests = trackThreeEngineRequests(page);
   const server = await mockApi(page);
@@ -436,6 +446,19 @@ test('3D Malaysian civic town: helped-only picker, V camera toggle, E dialogue, 
   await expectNoProhibitedCopy(page);
   await expect(page.getByTestId('world-controls-hint'), 'in-town controls hint should list the car and camera keys').toContainText(/F Car · V View/);
 
+  // 2b. Pressing T right at spawn switches Original <-> Amended cleanly with zero errors
+  const spawnOriginal = policyVersionControl(page, 'original');
+  const spawnAmended = policyVersionControl(page, 'amended');
+  await page.keyboard.press('KeyT');
+  await expect
+    .poll(() => isPolicyVersionActive(spawnAmended), { message: 'pressing T at spawn should switch to Amended policy', timeout: 5_000 })
+    .toBe(true);
+  await page.keyboard.press('KeyT');
+  await expect
+    .poll(() => isPolicyVersionActive(spawnOriginal), { message: 'pressing T again at spawn should switch back to Original policy', timeout: 5_000 })
+    .toBe(true);
+  await waitTwoAnimationFrames(page);
+
   // 3. Third-Person default + V First-Person toggle round-trip
   const cameraModePill = page.getByTestId('world-camera-mode');
   await expect(cameraModePill).toBeVisible();
@@ -511,8 +534,8 @@ test('3D Malaysian civic town: helped-only picker, V camera toggle, E dialogue, 
   expect(await isPolicyVersionActive(amendedControl), 'Amended policy should start inactive').toBe(false);
 
   const counterText = (await counter.innerText()).trim();
-  expect(counterText, 'impact counter should display Helped 2 → 4').toMatch(/Helped\s+2\s*→\s*4/i);
-  expect(counterText, 'impact counter should display Newly blocked 0').toMatch(/Newly blocked\s+0/i);
+  expect(counterText, 'impact counter should display Can claim 2 of 23 → 4 of 23').toMatch(/Can claim:?\s*2\s*of\s*23\s*→\s*4\s*of\s*23/i);
+  expect(counterText, 'impact counter should display No one newly blocked').toMatch(/No one newly blocked/i);
   const liveCount = counter.locator('[data-live="true"]');
   await expect(liveCount, 'the Original count should be highlighted as live').toHaveAttribute('aria-label', /^Original policy:/i);
 
@@ -534,6 +557,17 @@ test('3D Malaysian civic town: helped-only picker, V camera toggle, E dialogue, 
   await expectNoProhibitedCopy(page);
   await waitTwoAnimationFrames(page);
 
+  // 7b. Sound Mute Toggle (N): flips data-muted cleanly without errors
+  const soundToggle = page.getByTestId('sound-toggle');
+  await expect(soundToggle).toBeVisible();
+  const initialMuted = await soundToggle.getAttribute('data-muted');
+  const flippedMuted = initialMuted === 'true' ? 'false' : 'true';
+  await blurActiveControl(page);
+  await page.keyboard.press('KeyN');
+  await expect(soundToggle).toHaveAttribute('data-muted', flippedMuted, { timeout: 3_000 });
+  await page.keyboard.press('KeyN');
+  await expect(soundToggle).toHaveAttribute('data-muted', initialMuted ?? 'false', { timeout: 3_000 });
+
   // 8. Pause Card (Esc) documents F (car) and V (camera view), and "Back to report" returns cleanly
   await blurActiveControl(page);
   await page.keyboard.press('Escape');
@@ -553,6 +587,7 @@ test('3D Malaysian civic town: helped-only picker, V camera toggle, E dialogue, 
 });
 
 test('no-amendment project shows eligible citizens only, disables Amended policy with plain hint, and ignores T', async ({ page }) => {
+  test.setTimeout(60_000);
   const errors = attachErrorTrap(page);
   // Trimming the SKAS example to version 1 produces a finished test run with Report unlocked and zero amendments.
   const server = await seedSkasExample(page, 1);

@@ -40,8 +40,8 @@ export function useSoundCues(hud: HudController): void {
   useEffect(() => {
     if (lastVersion.current === version) return;
     lastVersion.current = version;
-    worldSound.whoosh();
-  }, [version]);
+    if (screen === 'playing' || screen === 'ending') worldSound.whoosh(version);
+  }, [screen, version]);
 
   useEffect(() => {
     const was = lastScreen.current;

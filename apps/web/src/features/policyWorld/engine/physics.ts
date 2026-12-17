@@ -32,6 +32,8 @@ export const STATION_RADIUS = 4.6;
 /** In the car: the same reach measured from the car's wider body, so a car parked against a stop's building still opens it. */
 export const CAR_STATION_RADIUS = STATION_RADIUS + (CAR_RADIUS - PLAYER_RADIUS);
 export const CAR_INTERACT_RADIUS = 6.2;
+/** Tighter door-side radius for showing the floating "[F] Drive car" prompt so spawn does not open on a car prompt. */
+export const CAR_PROMPT_RADIUS = 3.4;
 
 /** Longest single simulation step (s). Longer frames are split into substeps no longer than this. */
 export const SIM_MAX_STEP = 0.05;
@@ -540,4 +542,71 @@ export function selectInteractTarget(
 /** Returns true when the on-foot player is within range to board the civic car with F. */
 export function isNearCar(playerPos: Vec2, carPos: Vec2): boolean {
   return Math.hypot(playerPos.x - carPos.x, playerPos.z - carPos.z) <= CAR_INTERACT_RADIUS;
+}
+
+/** Returns true only when the player walks right up beside the car door to reveal the floating Drive car prompt. */
+export function isNearCarDoor(playerPos: Vec2, carPos: Vec2): boolean {
+  return Math.hypot(playerPos.x - carPos.x, playerPos.z - carPos.z) <= CAR_PROMPT_RADIUS;
+}
+
+/**
+ * Computes a calm, elevated sunlit fly-over camera circling the civic plaza before a citizen is selected.
+ * When reducedMotion is true, holds the hero establishing angle still without orbital drift.
+ */
+export function computeOverviewCamera(center: Vec2, elapsedSec: number, reducedMotion = false): CameraPose {
+  const angle = -0.32 + (reducedMotion ? 0 : Math.sin(elapsedSec * 0.16) * 0.42);
+  const radius = 27.5;
+  const height = 19.2;
+  return {
+    position: {
+      x: center.x + Math.sin(angle) * radius,
+      y: height,
+      z: center.z + Math.cos(angle) * radius,
+    },
+    lookAt: {
+      x: center.x,
+      y: 2.2,
+      z: center.z - 3.5,
+    },
+  };
+}
+
+/**
+ * Computes a crisp front-facing showcase camera looking at a changed policy building (its shutter, signboard,
+ * and waiting queue) for the brief policy-switch pan.
+ */
+export function computeShowcaseCamera(sign: SignFrame, facing: number, back = 13.5, height = 4.6): CameraPose {
+  const outX = -Math.sin(facing);
+  const outZ = -Math.cos(facing);
+  return {
+    position: {
+      x: sign.x + outX * back,
+      y: height,
+      z: sign.z + outZ * back,
+    },
+    lookAt: {
+      x: sign.x,
+      y: Math.min(sign.y * 0.62, 2.7),
+      z: sign.z,
+    },
+  };
+}
+
+/** Squared 2D distance from point (px, pz) to line segment (ax, az)-(bx, bz). */
+export function pointToSegmentDistSq(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-8) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  const t = clamp(((px - ax) * abx + (pz - az) * abz) / lenSq, 0, 1);
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
 }

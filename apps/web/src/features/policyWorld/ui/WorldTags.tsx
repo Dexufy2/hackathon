@@ -72,17 +72,18 @@ const resultLook: Record<JourneyStepResult, { tone: StatusTone; Icon: Sign; dash
 interface ResultBadgeProps {
   result: JourneyStepResult;
   t: HudTranslate;
+  appeal?: boolean;
   className?: string;
 }
 
-/** Shows how one stop went, such as the stop octagon and "Blocked". */
-export function ResultBadge({ result, t, className }: ResultBadgeProps) {
+/** Shows how one stop went, such as the stop octagon and "Blocked", or "Allowed on appeal". */
+export function ResultBadge({ result, t, appeal = false, className }: ResultBadgeProps) {
   const { tone, Icon, dashed } = resultLook[result];
   const look = statusClassNames[tone];
   return (
-    <span data-result={result} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
+    <span data-result={result} data-appeal={appeal || undefined} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {t(`result.${result}`)}
+      {t(appeal ? 'result.appeal' : `result.${result}`)}
     </span>
   );
 }
@@ -113,5 +114,48 @@ export function KeyCap({ children, className }: { children: string; className?: 
     >
       {children}
     </kbd>
+  );
+}
+
+const AVATAR_TONES = [
+  'bg-signboard text-white',
+  'bg-can-tint text-can border border-can/30',
+  'bg-unknown-tint text-unknown border border-unknown/30',
+  'bg-selected text-signboard border border-signboard/25',
+  'bg-subtle text-ink border border-control',
+] as const;
+
+/** Deterministic initials badge for a citizen, so picker, stop cards and neighbour panels share one identity mark. */
+export function CitizenAvatar({
+  id,
+  name,
+  size = 'md',
+  className,
+}: {
+  id: string;
+  name: string;
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const initials = parts.length >= 2
+    ? `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase()
+    : (parts[0]?.slice(0, 2) ?? 'CZ').toUpperCase();
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const tone = AVATAR_TONES[hash % AVATAR_TONES.length];
+
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-grid shrink-0 place-items-center rounded-full font-semibold select-none',
+        size === 'sm' ? 'size-7 text-caption' : 'size-9 text-meta',
+        tone,
+        className,
+      )}
+    >
+      {initials}
+    </span>
   );
 }

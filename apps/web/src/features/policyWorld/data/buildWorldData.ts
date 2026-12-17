@@ -1,11 +1,11 @@
 import {
-  STATE_NAMES, levelOf, readableJourneyStep, runJourney,
+  STATE_NAMES, levelOf, readableJourneyStep, runJourney, splitEligibility,
   type Citizen, type Journey, type Outcome as EngineOutcome, type PolicyVersion as SavedVersion, type ProjectResponse,
-  type StateCode,
+  type PolicyModel, type StateCode,
 } from '@civic/core';
 import type { Change, CitizenJourney, Outcome, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { namesForIds } from './displayName';
-import { benefitOf, journeySteps } from './journeySteps';
+import { amountInClause, categoryNames, journeySteps } from './journeySteps';
 
 // Builds Policy World's people from a project with no AI call: every citizen of the saved test suite is walked through
 // the first tested version (original) and the latest confirmed version (amended) by the rules engine, the same replay
@@ -29,7 +29,7 @@ const MUST_KEEP: readonly Change[] = ['newly_helped', 'newly_blocked'];
 
 /** Picks the original (first tested) and amended (latest confirmed after it) versions; null when nothing was tested. */
 export function pickVersions(source: WorldSource): { original: SavedVersion; amended: SavedVersion | null } | null {
-  const confirmed = source.versions.filter((version) => version.confirmedAt);
+  const confirmed = source.versions.filter((version) => version.confirmedAt).sort((a, b) => a.number - b.number);
   const tested = source.runs.map((run) => run.version);
   const firstTested = tested.length > 0 ? Math.min(...tested) : undefined;
   const original = confirmed.find((version) => version.number === firstTested) ?? confirmed[0];
@@ -85,16 +85,25 @@ function traitsOf(citizen: Citizen, version: SavedVersion, gender: string): Worl
   const traits: WorldCitizen['traits'] = Object.fromEntries(citizen.facts.map((fact) => [fact.key, fact.value]));
   traits.gender = gender;
   const state = traits.state;
-  if (typeof state === 'string' && state in STATE_NAMES) traits.stateName = STATE_NAMES[state as StateCode];
+  if (typeof state === 'string' && Object.hasOwn(STATE_NAMES, state)) traits.stateName = STATE_NAMES[state as StateCode];
   const band = levelOf('incomeBand', version.model, citizen);
   if (band !== null) traits.incomeBand = band;
   return traits;
 }
 
-/** The district a person lives in: their state's full name, or the unknown area. */
+function place(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const label = value.trim();
+  return label && label.toLowerCase() !== 'unknown' ? label : undefined;
+}
+
+/** Uses geographic facts supplied by the source, including extra fields on older project exports. */
 function districtOf(citizen: Citizen): string {
-  const state = citizen.facts.find((fact) => fact.key === 'state')?.value;
-  return typeof state === 'string' && state in STATE_NAMES ? STATE_NAMES[state as StateCode] : UNKNOWN_DISTRICT;
+  const facts = Object.fromEntries(citizen.facts.map((fact) => [fact.key, fact.value]));
+  const state = place(facts.state);
+  const stateName = state && Object.hasOwn(STATE_NAMES, state) ? STATE_NAMES[state as StateCode] : state;
+  const labels = [place(facts.areaName) ?? place(facts.area), place(facts.district), stateName, place(facts.stratum)];
+  return [...new Set(labels.filter(Boolean))].join(' · ') || UNKNOWN_DISTRICT;
 }
 
 /** A person's age when the facts give a number; null otherwise. */
@@ -119,28 +128,115 @@ interface Walked {
 }
 
 /**
- * Keeps at most `cap` people, in suite order: every newly helped and newly blocked person, then an even spread of the
- * rest so the mix of outcomes stays true to the whole suite.
+ * Keeps all newly helped and newly blocked people. Fills remaining slots with district representatives
+ * and an even spread of the rest, returning everyone in suite order.
  */
-export function capCitizens<T extends { change: Change }>(people: T[], cap: number): T[] {
+export function capCitizens<T extends { change: Change; district?: string }>(people: T[], cap: number): T[] {
   if (people.length <= cap) return people;
   const kept = new Set(people.filter((person) => MUST_KEEP.includes(person.change)));
+  const districts = new Set([...kept].map((person) => person.district));
+  for (const person of people) {
+    if (kept.size >= cap) break;
+    if (!person.district || districts.has(person.district)) continue;
+    kept.add(person);
+    districts.add(person.district);
+  }
   const rest = people.filter((person) => !kept.has(person));
   const room = Math.max(0, cap - kept.size);
   for (let slot = 0; slot < room; slot += 1) kept.add(rest[Math.floor((slot * rest.length) / room)]!);
   return people.filter((person) => kept.has(person));
 }
 
+type BenefitReader = (journey: Journey) => number | null;
+const MONEY = /\bRM\s*(\d[\d,]*(?:\.\d+)?)/gi;
+const VARIABLE_AWARD = /^\s*(?:[–—-]|to\b|or\b|\/\s*l\b|per\s+litre\b|(?:per|for each)\s+child\b)/i;
+const RANGE_START = /\bRM\s*[\d,.]+\s*(?:[–—-]|to|or)\s*$/i;
+
+/** Find a fixed award without borrowing another occurrence in the same clause. */
+function fixedAward(text: string): number | null {
+  const awards = new Set<number>();
+  for (const match of text.matchAll(MONEY)) {
+    const end = match.index + match[0].length;
+    const isolated = text.slice(0, match.index).replace(MONEY, '$1') + match[0] + text.slice(end).replace(MONEY, '$1');
+    const amount = amountInClause(isolated);
+    if (amount === null) continue;
+    if (VARIABLE_AWARD.test(text.slice(end)) || RANGE_START.test(text.slice(0, match.index))) return null;
+    awards.add(amount);
+  }
+  return awards.size === 1 ? [...awards][0]! : null;
+}
+
+function startsCategory(line: string, name: string): boolean {
+  const label = line.trimStart().toLowerCase();
+  const prefix = name.toLowerCase();
+  return label.startsWith(prefix) && !/^\w/.test(label.slice(prefix.length));
+}
+
+/** Read fixed annual payouts from SKAS and STR table rows. Amount ranges and SARA credit are separate. */
+function annualTableAwards(text: string, names: string[], allNames: string[]): number[] {
+  const heading = /(?:total\s+annual\s+entitlement[^\n]*|annual\s+benefit)\s*\n/i.exec(text);
+  if (!heading) return [];
+  const rows = text.slice(heading.index + heading[0].length)
+    .split(/\n(?=STR Cash\s+Aid\b|SARA Credit\b)/i)
+    .flatMap((section) => {
+      const groups: string[][] = [];
+      for (const line of section.replace(/^STR Cash\s+Aid\s+/i, '').split('\n')) {
+        if (allNames.some((name) => startsCategory(line, name))) groups.push([line]);
+        else groups.at(-1)?.push(line);
+      }
+      return groups;
+    });
+  return rows.filter(([first]) => names.some((name) => startsCategory(first ?? '', name)))
+    .flatMap((row) => row.flatMap((line, index) => {
+      const payout = /\bRM\s*([\d,]+(?:\.\d+)?)\s*(per year)?\s*$/i.exec(line);
+      if (!payout) return [];
+      const preceding = [...row.slice(0, index), line.slice(0, payout.index)].join(' ');
+      const thresholds = [...preceding.matchAll(/\bRM\s*[\d,]+\s+(?:and|or) below\b/gi)].length;
+      const earlierAmounts = [...preceding.matchAll(MONEY)].length;
+      return earlierAmounts === thresholds && (payout[2] || thresholds > 0)
+        ? [Number(payout[1]!.replace(/,/g, ''))] : [];
+    }));
+}
+
+function benefitReader(model: PolicyModel): BenefitReader {
+  const { categories, required } = splitEligibility(model.rules);
+  const candidates = categories.length ? categories : required;
+  const allNames = candidates.flatMap((rule) => categoryNames(rule.category));
+  const awards = new Map(candidates.map((rule) => {
+    const own = model.clauses.find((clause) => clause.id === rule.clauseId)?.text;
+    const names = categoryNames(rule.category);
+    const sameGroup = candidates.filter((candidate) => candidate.clauseId === rule.clauseId)
+      .every((candidate) => candidate.quote === rule.quote);
+    const matching = new Set(model.clauses.flatMap((clause) => annualTableAwards(clause.text, names, allNames)));
+    const normalizedQuote = rule.quote.replace(/\s+/g, ' ').trim();
+    const evidence = own && sameGroup ? own
+      : normalizedQuote && own?.replace(/\s+/g, ' ').includes(normalizedQuote) ? normalizedQuote : '';
+    const explicit = fixedAward(evidence);
+    if (explicit !== null) matching.add(explicit);
+    return [rule.id, matching.size === 1 ? [...matching][0]! : null] as const;
+  }));
+  const hasAward = [...awards.values()].some((award) => award !== null);
+  return (journey) => {
+    if (journey.outcome === 'unknown') return null;
+    if (journey.outcome !== 'route_open') return hasAward ? 0 : null;
+    const applicable = new Set(journey.steps.flatMap((step) => {
+      const award = step.ruleId && step.result === 'pass' ? awards.get(step.ruleId) : null;
+      return award == null ? [] : [award];
+    }));
+    return applicable.size === 1 ? [...applicable][0]! : null;
+  };
+}
+
 /** Walks one citizen through both versions; with no amendment, both sides are the original. */
-function walk(citizen: Citizen, original: SavedVersion, amended: SavedVersion): Walked {
+function walk(citizen: Citizen, original: SavedVersion, amended: SavedVersion, originalBenefit: BenefitReader, amendedBenefit: BenefitReader): Walked {
   const before = runJourney(original.model, original.number, citizen);
   const after = amended === original ? before : runJourney(amended.model, amended.number, citizen);
   const outcome = { original: OUTCOMES[before.outcome], amended: OUTCOMES[after.outcome] };
   const focus = focusClauseOf(before, after);
   const reason = { original: reasonOf(before, focus.before), amended: reasonOf(after, focus.after) };
   const journey = {
-    original: { steps: journeySteps(original.model, before), outcome: outcome.original, benefitRm: benefitOf(original.model, before) },
-    amended: { steps: journeySteps(amended.model, after), outcome: outcome.amended, benefitRm: benefitOf(amended.model, after) },
+    original: { steps: journeySteps(original.model, before), outcome: outcome.original, benefitRm: originalBenefit(before) },
+    amended: { steps: journeySteps(amended.model, after), outcome: outcome.amended, benefitRm: amendedBenefit(after) },
   };
   return { citizen, outcome, reason, change: changeOf(outcome.original, outcome.amended), journey };
 }
@@ -153,13 +249,17 @@ export function buildWorldData(source: WorldSource): WorldData {
   if (!versions) return { ...base, hasAmendment: false, citizens: [], totals: { original: empty, amended: { ...empty } }, districts: [] };
   const original = versions.original;
   const amended = versions.amended ?? original;
-  const walked = source.suite.map((citizen) => walk(citizen, original, amended));
+  const originalBenefit = benefitReader(original.model);
+  const amendedBenefit = amended === original ? originalBenefit : benefitReader(amended.model);
+  const walked = source.suite.map((citizen) => ({
+    ...walk(citizen, original, amended, originalBenefit, amendedBenefit), district: districtOf(citizen),
+  }));
   const shown = capCitizens(walked, CITIZEN_CAP);
   const names = namesForIds(shown.map(({ citizen }) => citizen.id));
-  const citizens = shown.map(({ citizen, outcome, reason, change, journey }): WorldCitizen => {
+  const citizens = shown.map(({ citizen, outcome, reason, change, journey, district }): WorldCitizen => {
     const name = names.get(citizen.id)!;
     return {
-      id: citizen.id, displayName: name.name, age: ageOf(citizen), district: districtOf(citizen),
+      id: citizen.id, displayName: name.name, age: ageOf(citizen), district,
       traits: traitsOf(citizen, amended, name.gender), outcome, reason, change, journey,
     };
   });

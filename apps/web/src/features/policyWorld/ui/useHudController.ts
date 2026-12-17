@@ -71,7 +71,8 @@ export function hudReducer(state: HudState, action: HudAction): HudState {
     case 'arrive': {
       if (state.screen !== 'playing' || state.playerId === null) return state;
       const done = Math.max(0, Math.floor(action.done));
-      if (done <= state.reached) return { ...state, reached: done };
+      if (done === state.reached) return state;
+      if (done < state.reached) return { ...state, reached: done };
       return { ...state, reached: done, openStop: done - 1, talkingTo: null };
     }
     case 'closeStop':
@@ -120,15 +121,19 @@ export interface HudController {
 
 /** Holds the HUD's state for one world and gives the scene its GameEvents. */
 export function useHudController({ world, story = storyModule, initialLang = 'en', initialPlayerId }: HudControllerOptions): HudController {
-  const [state, dispatch] = useReducer(hudReducer, undefined, (): HudState => ({
-    screen: initialPlayerId ? 'playing' : 'select',
-    version: 'original',
-    lang: initialLang,
-    playerId: initialPlayerId ?? null,
-    reached: 0,
-    openStop: null,
-    talkingTo: null,
-  }));
+  const [state, dispatch] = useReducer(hudReducer, undefined, (): HudState => {
+    const validInitialPlayerId =
+      initialPlayerId && world.citizens.some((citizen) => citizen.id === initialPlayerId) ? initialPlayerId : null;
+    return {
+      screen: validInitialPlayerId ? 'playing' : 'select',
+      version: 'original',
+      lang: initialLang,
+      playerId: validInitialPlayerId,
+      reached: 0,
+      openStop: null,
+      talkingTo: null,
+    };
+  });
 
   const t = useMemo(() => makeTranslate(story, state.lang), [story, state.lang]);
   const player = useMemo(() => world.citizens.find((citizen) => citizen.id === state.playerId) ?? null, [world, state.playerId]);

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import skasProject from '../../../../../api/fixtures/skas-2026/project.json';
 import { buildWorldData, type WorldSource } from './buildWorldData';
+import { budiMadaniWorldData } from './budiMadaniWorldFixture';
 import { sideEffectWorldData } from './sideEffectWorldFixture';
 import { skasWorldData } from './skasWorldFixture';
-import { sideEffectProject } from './worldTestProjects';
+import { strSaraWorldData } from './strSaraWorldFixture';
+import { budiMadaniProject, sideEffectProject, strSaraProject } from './worldTestProjects';
 
 // The committed fixtures must stay what the builder makes today; when this fails after a deliberate change, regenerate
 // the fixture file from the builder's output.
@@ -29,9 +31,12 @@ function expectTrueWalks(world: typeof skasWorldData): void {
       if (journey!.outcome === 'eligible') expect(results.every((result) => result === 'pass' || result === 'info'), label).toBe(true);
       if (journey!.outcome === 'blocked' || journey!.outcome === 'not_covered') {
         expect(results.indexOf('blocked'), label).toBe(results.length - 1);
-        expect(journey!.benefitRm, label).toBe(0);
+        expect([0, null], label).toContain(journey!.benefitRm);
       }
-      if (journey!.outcome === 'unclear') expect(results, label).not.toContain('blocked');
+      if (journey!.outcome === 'unclear') {
+        expect(results, label).not.toContain('blocked');
+        expect(journey!.benefitRm, label).toBeNull();
+      }
     }
   }
 }
@@ -59,9 +64,46 @@ describe('skasWorldData', () => {
 
 describe('sideEffectWorldData', () => {
   it('is the side-effect test project as the builder sees it, with one person the amendment hurts', () => {
-    expect(buildWorldData(sideEffectProject())).toEqual(sideEffectWorldData);
+    const world = buildWorldData(sideEffectProject());
+    // The side-effect mock predates unknown benefits. Keep checking its other fields against the replay.
+    const expected = structuredClone(sideEffectWorldData);
+    expected.citizens.find((citizen) => citizen.id === 'H4')!.journey.original.benefitRm = null;
+    expect(world).toEqual(expected);
     expect(sideEffectWorldData.citizens.filter((citizen) => citizen.change === 'newly_blocked').map((citizen) => citizen.id)).toEqual(['H7']);
     expect(sideEffectWorldData.citizens.filter((citizen) => citizen.change === 'newly_helped').map((citizen) => citizen.id)).toEqual(['H2']);
-    expectTrueWalks(sideEffectWorldData);
+    expectTrueWalks(world);
   });
+});
+
+describe.each([
+  ['BUDI MADANI', budiMadaniProject, budiMadaniWorldData],
+  ['STR & SARA', strSaraProject, strSaraWorldData],
+] as const)('%s local sample replay', (_, project, fixture) => {
+  it('matches the source clauses and deterministic local replay', () => {
+    const source = project();
+    expect(buildWorldData(source)).toEqual(fixture);
+    expect(fixture.hasAmendment).toBe(false);
+    expect(fixture.districts).toEqual(['Johor', 'Kuala Lumpur', 'Labuan', 'Sabah', 'Sarawak', 'Selangor']);
+    for (const version of source.versions) {
+      for (const rule of version.model.rules) {
+        expect(version.model.clauses.find((clause) => clause.id === rule.clauseId)?.text).toContain(rule.quote);
+      }
+    }
+    expectTrueWalks(fixture);
+  });
+});
+
+it('distinguishes the BUDI region exclusion from missing verification in Peninsular Malaysia', () => {
+  for (const citizen of budiMadaniWorldData.citizens) {
+    expect(citizen.outcome.original).toBe(['SBH', 'SWK', 'LBN'].includes(String(citizen.traits.state)) ? 'not_covered' : 'unclear');
+    expect(citizen.journey.original.benefitRm).toBeNull();
+  }
+});
+
+it('shows the fixed STR senior amount, preserving both household payout ranges as unknown', () => {
+  const citizens = strSaraWorldData.citizens;
+  expect(citizens.find(({ id }) => id.startsWith('CZ-senior-'))?.journey.original).toMatchObject({ outcome: 'eligible', benefitRm: 600 });
+  for (const id of ['CZ-tier-1-married-0001', 'CZ-tier-2-married-0004']) {
+    expect(citizens.find((citizen) => citizen.id === id)?.journey.original).toMatchObject({ outcome: 'eligible', benefitRm: null });
+  }
 });

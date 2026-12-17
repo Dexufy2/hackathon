@@ -24,7 +24,11 @@ export function useHudKeys(hud: HudController, enabled = true, engineHandlesT = 
       } else if (key === 'n') {
         event.preventDefault();
         worldSound.toggleMuted();
+      } else if (key === 'enter' && state.screen === 'playing' && state.openStop !== null && !isInteractiveControl(event.target)) {
+        event.preventDefault();
+        closeStop();
       } else if (key === 'escape') {
+        if (typeof document !== 'undefined' && document.fullscreenElement) return;
         event.preventDefault();
         if (state.openStop !== null) closeStop();
         else if (state.talkingTo) closeTalk();
@@ -41,4 +45,10 @@ export function useHudKeys(hud: HudController, enabled = true, engineHandlesT = 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+/** Says whether Enter is already aimed at a focused button or link so we don't double-trigger it. */
+function isInteractiveControl(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.closest('button, a, [role="button"]') !== null;
 }

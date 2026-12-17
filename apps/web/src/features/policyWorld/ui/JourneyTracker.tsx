@@ -1,68 +1,121 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
-import { journeyOf, placeOf } from './journey';
+import { journeyDifferences, journeyOf, placeOf } from './journey';
 import { stepLabel } from './stepText';
 import type { HudController } from './useHudController';
 import { ResultSign } from './WorldTags';
 
-// The player's journey as a line of stops, drawn like Civic Zero's step rail: each stop shows its state twice, as a
-// sign and as a word. Results appear only once a stop is reached, so the walk is never spoiled; the next stop is
-// marked "Next" and the rest "Not reached yet".
+// The player's journey as a compact row of numbered stops, drawn like Civic Zero's step rail: each stop shows its
+// state as a sign once reached, and highlights the current stop plus any stop where Original vs Amended differ.
+// When a "Play as" link opened the town as this citizen, one line under the title names their test citizen id.
 
 interface JourneyTrackerProps {
   hud: HudController;
   player: WorldCitizen;
+  /** The citizen a "Play as" link opened the town with, if any. */
+  linkedCitizenId?: string;
   className?: string;
 }
 
-/** The journey line for the citizen being played, under the current version. */
-export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) {
+/** The compact journey line for the citizen being played, under the current version. */
+export function JourneyTracker({ hud, player, linkedCitizenId, className }: JourneyTrackerProps) {
   const { world, t, state } = hud;
   const journey = journeyOf(player, state.version);
   const titleId = 'policy-world-journey-title';
   const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const row = list.current?.querySelector<HTMLElement>('[aria-current="step"]');
-    const panel = list.current?.parentElement;
-    if (panel && row) {
-      const distance = row.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom;
-      if (state.reached === 0) panel.scrollTop = 0;
-      else if (distance > 0) panel.scrollTop += distance + 12;
-    }
-  }, [state.reached]);
+
+  const differences = world.hasAmendment ? journeyDifferences(player) : [];
+  const diffSteps = new Set(
+    differences
+      .map((row) => row[state.version])
+      .filter((step): step is NonNullable<typeof step> => Boolean(step)),
+  );
+  const diffIndex = journey.steps.findIndex((step) => diffSteps.has(step));
+
+  const currentIndex = Math.min(state.reached, Math.max(0, journey.steps.length - 1));
+  const currentStep = journey.steps[state.reached];
+  const currentPlace = currentStep ? placeOf(world, player, state.version, currentIndex) : null;
 
   return (
-    <section aria-labelledby={titleId} className={cn('pointer-events-auto rounded-panel border border-hairline bg-panel px-4 py-3.5 text-ink shadow-overlay', className)}>
-      <h2 id={titleId} className="text-title font-semibold">{t('journey.title', { name: player.displayName })}</h2>
-      <ol ref={list} className="mt-2 flex flex-col">
+    <section
+      aria-labelledby={titleId}
+      className={cn('pointer-events-auto rounded-panel border border-hairline bg-panel px-3.5 py-2.5 text-ink shadow-overlay', className)}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 id={titleId} className="truncate text-table font-semibold">{t('journey.title', { name: player.displayName })}</h2>
+        <span className="shrink-0 text-caption text-ink-muted tabular-nums">
+          {Math.min(state.reached, journey.steps.length)}/{journey.steps.length}
+        </span>
+      </div>
+      {player.id === linkedCitizenId && (
+        <p data-testid="play-as-note" className="mt-0.5 text-meta text-ink-muted [overflow-wrap:anywhere]">
+          {t('journey.linked', { id: player.id, name: player.displayName })}
+        </p>
+      )}
+
+      <ol ref={list} className="mt-2 flex flex-wrap items-center gap-1.5">
         {journey.steps.map((step, index) => {
           const reached = index < state.reached;
           const next = index === state.reached;
+          const differs = diffSteps.has(step);
           const place = placeOf(world, player, state.version, index);
+          const label = stepLabel(step.label, state.lang) || t(place.key, { n: place.n });
           return (
-            <li key={`${index}-${step.label}`} className={cn('relative flex items-start gap-2.5 rounded-control px-2 py-2', next && 'bg-selected text-signboard', !next && 'max-sm:hidden')} aria-current={next ? 'step' : undefined}>
-              {index < journey.steps.length - 1 && (
-                <span aria-hidden="true" className="absolute top-8 -bottom-2 left-[19.5px] w-px bg-hairline max-sm:hidden" />
-              )}
+            <li
+              key={`${index}-${step.label}`}
+              aria-current={next ? 'step' : undefined}
+              title={`${index + 1}. ${t(place.key, { n: place.n })} — ${label}`}
+              className="relative flex items-center"
+            >
               {reached ? (
-                <ResultSign result={step.result} className="relative mt-0.5 bg-panel" />
+                <span
+                  className={cn(
+                    'grid size-6 place-items-center rounded-full bg-panel',
+                    differs && 'ring-2 ring-signboard/50',
+                  )}
+                >
+                  <ResultSign result={step.result} className="size-5" />
+                </span>
               ) : (
-                <span aria-hidden="true" className={cn('relative grid size-6 shrink-0 place-items-center rounded-full text-meta font-semibold', next ? 'bg-signboard text-white' : 'border border-control bg-panel text-ink-muted')}>{index + 1}</span>
+                <span
+                  className={cn(
+                    'grid size-6 place-items-center rounded-full text-caption font-semibold tabular-nums transition-colors',
+                    next
+                      ? 'bg-signboard text-white ring-2 ring-signboard/25'
+                      : differs
+                        ? 'border border-signboard bg-selected-soft text-signboard'
+                        : 'border border-control bg-panel text-ink-muted',
+                  )}
+                >
+                  {index + 1}
+                </span>
               )}
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-1 text-table font-semibold">
-                  {t(place.key, { n: place.n })}
-                  <span className="text-caption">{reached ? t(`result.${step.result}`) : next ? t('journey.next') : ''}</span>
-                </span>
-                <span className="block text-meta text-ink-muted [overflow-wrap:anywhere]">
-                  {reached || next ? stepLabel(step.label, state.lang) : t('journey.notReached')}
-                </span>
+              <span className="sr-only">
+                {`${t(place.key, { n: place.n })}: ${reached ? t(`result.${step.result}`) : next ? t('journey.next') : t('journey.notReached')}`}
               </span>
             </li>
           );
         })}
       </ol>
+
+      {currentStep && currentPlace ? (
+        <p className="mt-2 truncate text-meta text-ink">
+          <span className="font-semibold text-signboard">{t('journey.next')}:</span>{' '}
+          <span>{t(currentPlace.key, { n: currentPlace.n })}</span>
+          {currentStep.label ? <span className="text-ink-muted"> · {stepLabel(currentStep.label, state.lang)}</span> : null}
+        </p>
+      ) : (
+        <p className="mt-2 text-meta text-ink-muted">{t('stop.last')}</p>
+      )}
+
+      {diffIndex >= 0 && (
+        <p className="mt-1 text-caption font-semibold text-signboard">
+          {state.lang === 'ms'
+            ? `Berbeza di Hentian ${diffIndex + 1}`
+            : `Differs at Stop ${diffIndex + 1}`}
+        </p>
+      )}
     </section>
   );
 }

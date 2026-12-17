@@ -13,11 +13,13 @@ interface GameCardProps {
   actions?: ReactNode;
   /** Card width: md for the pause menu, lg for choosing and the ending. */
   size?: 'md' | 'lg';
+  /** Dock position over the town: centered modal or right-docked so the 3D town stays visible. */
+  dock?: 'center' | 'right';
   className?: string;
 }
 
-/** Draws a centred card over the town with a pinned header, a scrolling body and a pinned action bar. */
-export function GameCard({ labelledBy, header, children, actions, size = 'lg', className }: GameCardProps) {
+/** Draws a card over the town with a pinned header, a scrolling body and a pinned action bar. */
+export function GameCard({ labelledBy, header, children, actions, size = 'lg', dock = 'center', className }: GameCardProps) {
   const card = useRef<HTMLDivElement>(null);
   useCardMotion(card);
   useEffect(() => {
@@ -26,7 +28,12 @@ export function GameCard({ labelledBy, header, children, actions, size = 'lg', c
   }, []);
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-30 grid grid-rows-[minmax(0,1fr)] place-items-center bg-ink/45 p-2 sm:p-4">
+    <div
+      className={cn(
+        'pointer-events-auto absolute inset-0 z-30 grid grid-rows-[minmax(0,1fr)] p-2 sm:p-4',
+        dock === 'right' ? 'place-items-center justify-items-end bg-ink/20' : 'place-items-center bg-ink/45',
+      )}
+    >
       <div
         ref={card}
         role="dialog"
@@ -48,7 +55,7 @@ export function GameCard({ labelledBy, header, children, actions, size = 'lg', c
         tabIndex={-1}
         className={cn(
           'flex max-h-full w-full flex-col overflow-hidden rounded-panel border border-hairline bg-panel text-ink shadow-overlay outline-none',
-          size === 'lg' ? 'max-w-[52rem]' : 'max-w-[30rem]',
+          dock === 'right' ? 'max-w-[36rem]' : size === 'lg' ? 'max-w-[52rem]' : 'max-w-[30rem]',
           className,
         )}
       >
