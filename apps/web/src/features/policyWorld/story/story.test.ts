@@ -113,6 +113,25 @@ describe('quests', () => {
 });
 
 describe('districts and HUD strings', () => {
+  it('localizes the Explore step and preserves the back-to-report link', () => {
+    const exploreCopy = (lang: Lang) => {
+      const copy = strings(lang);
+      return [copy['step.label'], copy['step.description'], copy['pause.back']];
+    };
+    expect(exploreCopy('en')).toEqual([
+      'Explore',
+      'Meet residents and see how the policy affects them.',
+      'Back to report',
+    ]);
+    expect(exploreCopy('ms')).toMatchInlineSnapshot(`
+      [
+        "Jelajah",
+        "Temui penduduk dan lihat kesan dasar ini terhadap mereka.",
+        "Kembali ke laporan",
+      ]
+    `);
+  });
+
   it('assigns distinct proper names that stay stable across order, version and language', () => {
     const name = districtName(world, 'Sarawak', 'en');
     expect(name).not.toBe('Sarawak');
