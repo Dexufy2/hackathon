@@ -6,6 +6,7 @@ import { fixtureCitizens, fixtureModel, type Citizen, type Outcome, type Project
 import { colors } from '@constants/theme';
 import { playStateOf, usePlayAsCitizen } from '@hooks/usePlayAsCitizen';
 import { OutcomeFlowChart } from './OutcomeFlowChart';
+import { flowChartWords } from './revisionsCopy';
 import { ResultsScreen } from './ResultsScreen';
 import { TransitionTable } from './TransitionTable';
 
@@ -83,13 +84,10 @@ describe('OutcomeFlowChart', () => {
     expect(blockedToUnclear?.getAttribute('data-band-color')).toBe(colors.unknown);
     expect(blockedToUnclear?.getAttribute('data-band-color')).not.toBe(colors.can);
 
-    // Assumed-coverage note and caption appear under the chart, with "test citizens" and never "households".
-    expect(screen.getByText(/Can claim to Blocked can be higher than the Regressions card/)).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Who qualifies depends on facts the app can't check. Those test citizens are assumed to qualify only to test the later steps, so one who clears every barrier shows as Unclear, not Can claim.",
-      ),
-    ).toBeInTheDocument();
+    // No band leaves Can claim, so no note about the Regressions card; the assumed note speaks of test citizens, never households.
+    expect(screen.queryByText(/Regressions card/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No card above counts/)).not.toBeInTheDocument();
+    expect(screen.getByText(flowChartWords.assumedNote)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/households/i);
 
     // Dots are aria-hidden and not focusable.
@@ -159,6 +157,42 @@ describe('OutcomeFlowChart', () => {
     const drawer = screen.getByRole('region', { name: '2 test citizens: Blocked → Can claim' });
     expect(within(drawer).getByText('Bob')).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: /Play as this citizen/ })).not.toBeInTheDocument();
+  });
+
+  it('explains each move out of Can claim only when the chart has that band (STR & SARA shape)', () => {
+    const transitions = [
+      ...batch('A', 2, 'route_open', 'blocked', 'side_effect'),
+      ...batch('B', 1, 'route_open', 'unknown', 'unchanged_other'),
+      ...batch('C', 3, 'route_open', 'route_open', 'still_works'),
+    ];
+    render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
+    expect(
+      screen.getByText('This chart counts every move, so Can claim to Blocked can be higher than the Regressions card, which leaves out intended changes.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('No card above counts Can claim to Unclear, because only moves to Blocked or Not covered by this policy are regressions.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(flowChartWords.assumedNote)).not.toBeInTheDocument();
+  });
+
+  it('names Not covered in the Regressions note and shows no Unclear note when nobody moved to Unclear', () => {
+    const transitions = [
+      ...batch('A', 1, 'route_open', 'blocked', 'side_effect'),
+      ...batch('B', 2, 'route_open', 'excluded', 'intended_change'),
+    ];
+    render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
+    expect(screen.getByText(/so Can claim to Blocked or Not covered by this policy can be higher than the Regressions card/)).toBeInTheDocument();
+    expect(screen.queryByText(/No card above counts/)).not.toBeInTheDocument();
+  });
+
+  it('shows every band as a list row with both outcome tags and its count, named for screen readers', () => {
+    const transitions = [...batch('A', 3, 'blocked', 'route_open', 'fixed'), ...batch('B', 1, 'route_open', 'unknown', 'unchanged_other')];
+    render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
+    const row = screen.getByRole('button', { name: '3 test citizens: Blocked to Can claim' });
+    expect(within(row).getByText('Blocked')).toBeInTheDocument();
+    expect(within(row).getByText('Can claim')).toBeInTheDocument();
+    expect(within(row).getByText('3')).toBeInTheDocument();
+    expect(row.closest('ul')).toHaveClass('sm:sr-only');
   });
 
   it('notes dot sampling in the caption when more than 300 test citizens are present', () => {
@@ -341,6 +375,10 @@ describe('ResultsScreen flow chart and Explore wiring', () => {
     const impact = screen.getByRole('region', { name: 'Weighted population impact' });
     expect(counts.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(chart.compareDocumentPosition(impact) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // The Can claim now and Still blocked cards say which move they count, so they never read as the chart's box totals.
+    expect(within(counts).getByText('Were Blocked in version 1')).toBeInTheDocument();
+    expect(within(counts).getByText('Blocked in versions 1 and 2')).toBeInTheDocument();
 
     // Selecting a band and pressing "Play as this citizen" navigates to Explore with only citizenId in router state.
     await user.click(screen.getByRole('button', { name: '1 test citizen: Blocked to Can claim' }));

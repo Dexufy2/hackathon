@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { motion } from '@constants/theme';
-import type { FlowDot } from './outcomeFlow';
+import type { FlowDot } from './outcomeFlowDots';
 
 gsap.registerPlugin(useGSAP);
 
@@ -51,7 +51,11 @@ function buildDotTimeline(root: HTMLElement, dots: readonly FlowDot[]): gsap.cor
   return tl;
 }
 
-/** Drives the flow chart's moving dots with one scoped GSAP timeline and returns a Replay callback. */
+/**
+ * Drives the flow chart's moving dots with one scoped GSAP timeline and returns a Replay callback. The timeline is
+ * rebuilt whenever the dots move (a new retest or a wider chart); it plays by itself again only when the signature,
+ * the retest's own identity, changes, so resizing the window never replays it.
+ */
 export function useOutcomeFlowMotion(
   scope: RefObject<HTMLElement | null>,
   dots: readonly FlowDot[],
@@ -60,18 +64,22 @@ export function useOutcomeFlowMotion(
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const replayFnRef = useRef<(() => void) | null>(null);
   const playedRef = useRef(false);
+  const playedSignatureRef = useRef(signature);
 
   useGSAP(
     (_context, contextSafe) => {
       timelineRef.current = null;
       replayFnRef.current = null;
-      playedRef.current = false;
+      if (playedSignatureRef.current !== signature) {
+        playedSignatureRef.current = signature;
+        playedRef.current = false;
+      }
       const root = scope.current;
       if (!root || dots.length === 0) return;
       timelineRef.current = buildDotTimeline(root, dots);
       replayFnRef.current = contextSafe ? contextSafe(() => timelineRef.current?.restart()) : () => timelineRef.current?.restart();
     },
-    { scope, dependencies: [signature], revertOnUpdate: true },
+    { scope, dependencies: [signature, dots], revertOnUpdate: true },
   );
 
   const replay = useCallback(() => {

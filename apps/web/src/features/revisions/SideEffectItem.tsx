@@ -17,6 +17,11 @@ import { useRecordFocus } from './useRecordFocus';
 
 type Choice = ChangeDecision['decision'];
 
+/** The row wraps its buttons under the citizen once both no longer fit beside each other. */
+const ROW_LAYOUT = 'flex-wrap [&>:first-child]:min-w-72';
+/** Lets the button group shrink to the row's width so its two buttons stack on a phone instead of overflowing. */
+const ACTIONS_WRAP = '[&>:last-child]:max-w-full [&>:last-child]:flex-initial';
+
 interface SideEffectItemProps {
   transition: Transition;
   citizen?: Citizen;
@@ -71,7 +76,7 @@ export function SideEffectItem({ transition, citizen, decision, nextVersion, onD
         previous={transition.before}
         outcome={transition.after}
         actions={actions}
-        className="flex-wrap [&>:first-child]:min-w-72"
+        className={actions ? `${ROW_LAYOUT} ${ACTIONS_WRAP}` : ROW_LAYOUT}
       />
       <InlineConfirm
         id={confirmId}

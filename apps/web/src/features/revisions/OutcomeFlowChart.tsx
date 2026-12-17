@@ -1,24 +1,29 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowRight, Play, RotateCcw } from 'lucide-react';
+import { useId, useMemo, useRef } from 'react';
+import { RotateCcw } from 'lucide-react';
 import type { Citizen, Outcome, RetestResult } from '@civic/core';
-import { OutcomeTag } from '@components/OutcomeTag/OutcomeTag';
 import { outcomeIcons } from '@components/OutcomeTag/outcomeIcons';
 import { Button } from '@components/ui/button';
 import { outcomeWords } from '@constants/copy';
 import { colors, outcomeTones, statusClassNames, statusColors } from '@constants/theme';
 import { cn } from '@utils/cn';
-import { buildOutcomeFlow, FLOW_BADGE_HEIGHT, pillWidth, type FlowBand, type FlowBox } from './outcomeFlow';
+import { figureClass } from '@utils/figure';
+import { BandCitizenDrawer } from './BandCitizenDrawer';
+import { FlowBandList } from './FlowBandList';
+import { buildOutcomeFlow, type OutcomeFlowLayout } from './outcomeFlow';
+import { FLOW_BADGE_HEIGHT, pillWidth } from './outcomeFlowBadges';
+import type { FlowBand, FlowBox } from './outcomeFlowGeometry';
 import { assumedIn } from './resultsFacts';
 import { flowChartWords } from './revisionsCopy';
+import { useBandSelection, type BandSelection } from './useBandSelection';
+import { useFlowChartWidth } from './useFlowChartWidth';
 import { useOutcomeFlowMotion } from './useOutcomeFlowMotion';
 
 // The "who moved" chart on Results (step 6): an interactive SVG flow diagram showing how test citizens moved between
 // two policy versions. Every band takes the colour of its destination box so a move into Unclear never reads as Can
 // claim, every box uses OutcomeTag's shapes and words, and selecting a band reveals its test citizens with an optional
-// "Play as this citizen" jump into Explore.
-
-const MAX_VISIBLE_CITIZENS = 12;
-const FIGURE_FONT = 'system-ui, sans-serif';
+// "Play as this citizen" jump into Explore. The chart fills its panel from the sm breakpoint up; on a phone the same
+// bands show as a list of from → to rows (FlowBandList), which on wider screens stays for screen readers and the
+// keyboard only.
 
 interface OutcomeFlowChartProps {
   result: RetestResult;
@@ -98,15 +103,7 @@ function OutcomeBox({ box, highlighted }: { box: FlowBox; highlighted: boolean }
           <tspan x={textLeft + 22} dy="14">{lines[1]}</tspan>
         </text>
       )}
-      <text
-        x={textRight}
-        y={cy + 6}
-        textAnchor="end"
-        fontSize={18}
-        fontWeight={700}
-        fill={palette.ink}
-        style={{ fontFamily: FIGURE_FONT, fontVariantNumeric: 'tabular-nums lining-nums' }}
-      >
+      <text x={textRight} y={cy + 6} textAnchor="end" fontSize={18} fill={palette.ink} className={figureClass}>
         {box.count.toLocaleString('en-GB')}
       </text>
     </g>
@@ -182,9 +179,8 @@ function FlowBandShape({ band, selected, hovered, focused, dimmed, onSelect, onH
         y={band.label.y + 5.5}
         textAnchor="middle"
         fontSize={16}
-        fontWeight={700}
         fill={selected ? colors.panel : palette.ink}
-        style={{ fontFamily: FIGURE_FONT, fontVariantNumeric: 'tabular-nums lining-nums' }}
+        className={figureClass}
       >
         {band.count.toLocaleString('en-GB')}
       </text>
@@ -192,139 +188,106 @@ function FlowBandShape({ band, selected, hovered, focused, dimmed, onSelect, onH
   );
 }
 
-interface BandDrawerProps {
-  band: FlowBand;
-  citizenNames: ReadonlyMap<string, string>;
-  canPlay: boolean;
-  onPlayCitizen?: (citizenId: string) => void;
-  onClear: () => void;
-  drawerRef: React.RefObject<HTMLDivElement | null>;
+
+/** Draws the SVG diagram: the two version headings, the bands, both columns of boxes and the moving dots. */
+function FlowDiagram({ flow, selection }: { flow: OutcomeFlowLayout; selection: BandSelection }) {
+  const { activeBand, hoveredKey, focusedKey, focusKey, toggleBand, setHovered } = selection;
+  return (
+    <svg
+      viewBox={`0 0 ${flow.width} ${flow.height}`}
+      role="img"
+      aria-label={flowChartWords.svgLabel(flow.total, flow.fromVersion, flow.toVersion)}
+      className="block h-auto w-full select-none"
+    >
+      <text x={4} y={17} fontSize={14} fontWeight={600} fill={colors.inkMuted}>
+        {flowChartWords.versionColumn(flow.fromVersion)}
+      </text>
+      <text x={flow.width - 4} y={17} textAnchor="end" fontSize={14} fontWeight={600} fill={colors.inkMuted}>
+        {flowChartWords.versionColumn(flow.toVersion)}
+      </text>
+
+      {/* Bands: coloured by their destination box (band.after), never by the source box. */}
+      <g>
+        {flow.bands.map((band) => (
+          <FlowBandShape
+            key={band.key}
+            band={band}
+            selected={activeBand?.key === band.key}
+            hovered={hoveredKey === band.key}
+            focused={focusedKey === band.key}
+            dimmed={focusKey !== null && focusKey !== band.key}
+            onSelect={() => toggleBand(band.key)}
+            onHoverChange={(on) => setHovered(band.key, on)}
+          />
+        ))}
+      </g>
+
+      {/* Left and right outcome boxes. */}
+      <g>
+        {flow.beforeBoxes.map((box) => (
+          <OutcomeBox
+            key={`before-${box.outcome}`}
+            box={box}
+            highlighted={activeBand?.before === box.outcome || focusKey?.startsWith(`${box.outcome}->`) === true}
+          />
+        ))}
+        {flow.afterBoxes.map((box) => (
+          <OutcomeBox
+            key={`after-${box.outcome}`}
+            box={box}
+            highlighted={activeBand?.after === box.outcome || focusKey?.endsWith(`->${box.outcome}`) === true}
+          />
+        ))}
+      </g>
+
+      {/* Moving citizen dots: static settled position in after box, animated only via transform & opacity. */}
+      <g data-slot="flow-dots" aria-hidden="true" pointerEvents="none" style={{ willChange: 'transform' }}>
+        {flow.dots.map((dot) => (
+          <circle
+            key={dot.id}
+            data-dot-id={dot.id}
+            cx={dot.endX}
+            cy={dot.endY}
+            r={2.2}
+            fill={statusColors[outcomeTones[dot.after]].ink}
+            fillOpacity={focusKey !== null && focusKey !== dot.bandKey ? 0.2 : 0.88}
+          />
+        ))}
+      </g>
+    </svg>
+  );
 }
 
-/** Lists up to 12 test citizens in the selected band with optional "Play as this citizen" buttons. */
-function BandCitizenDrawer({ band, citizenNames, canPlay, onPlayCitizen, onClear, drawerRef }: BandDrawerProps) {
-  const beforeWord = outcomeWords[band.before];
-  const afterWord = outcomeWords[band.after];
-  const heading = flowChartWords.bandHeading(band.count, beforeWord, afterWord);
-  const visible = band.citizenIds.slice(0, MAX_VISIBLE_CITIZENS);
-  const remaining = band.citizenIds.length - visible.length;
-
-  return (
-    <div
-      ref={drawerRef}
-      tabIndex={-1}
-      role="region"
-      aria-label={heading}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClear();
-        }
-      }}
-      className="mt-3 rounded-control border border-hairline bg-panel p-3.5 focus:outline-none focus-visible:outline-2 focus-visible:outline-signboard"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-table font-semibold text-ink">{heading}</p>
-          <span className="inline-flex items-center gap-1.5" aria-hidden="true">
-            <OutcomeTag outcome={band.before} />
-            <ArrowRight className="size-3.5 text-ink-muted" />
-            <OutcomeTag outcome={band.after} />
-          </span>
-        </div>
-        <Button variant="outline" size="xs" onClick={onClear}>
-          {flowChartWords.clear}
-        </Button>
-      </div>
-
-      <ul className="mt-2.5 divide-y divide-hairline">
-        {visible.map((citizenId) => {
-          const name = citizenNames.get(citizenId);
-          const displayName = name ?? citizenId;
-          return (
-            <li key={citizenId} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-1 last:pb-0">
-              <div className="min-w-0 text-table">
-                <span className="font-semibold text-ink">{displayName}</span>
-                {name && <span className="font-num text-meta text-ink-muted tabular-nums">{` · ${citizenId}`}</span>}
-              </div>
-              {canPlay && onPlayCitizen && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  aria-label={flowChartWords.playAsCitizenFor(displayName)}
-                  onClick={() => onPlayCitizen(citizenId)}
-                >
-                  <Play aria-hidden="true" className="size-3" />
-                  <span>{flowChartWords.playAsCitizen}</span>
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-
-      {remaining > 0 && (
-        <p className="mt-2 text-meta text-ink-muted">{flowChartWords.andMore(remaining)}</p>
-      )}
-    </div>
-  );
+/** Picks the notes under the chart: why a move out of Can claim differs from the cards above, shown only when the
+ * chart has that band, then the sampling and assumed-coverage notes when they apply. */
+function flowNotes(flow: OutcomeFlowLayout, assumed: boolean): string[] {
+  const has = (after: FlowBand['after']) => flow.bands.some((band) => band.before === 'route_open' && band.after === after);
+  const lost = (['blocked', 'excluded'] as const).filter(has).map((outcome) => outcomeWords[outcome]);
+  return [
+    lost.length > 0 ? flowChartWords.lostClaimNote(lost) : '',
+    has('unknown') ? flowChartWords.unclearNote : '',
+    flow.sampled ? flowChartWords.sampledNote(flow.dots.length, flow.total) : '',
+    assumed ? flowChartWords.assumedNote : '',
+  ].filter(Boolean);
 }
 
 /** Shows how every test citizen's outcome moved between two versions, with band selection and moving dots. */
 export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayCitizen, className }: OutcomeFlowChartProps) {
   const headingId = useId();
   const rootRef = useRef<HTMLElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const bandButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const restoreBandKey = useRef<string | null>(null);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const [focusedKey, setFocusedKey] = useState<string | null>(null);
-
-  const flow = useMemo(() => buildOutcomeFlow(result), [result]);
+  const chartBoxRef = useRef<HTMLDivElement>(null);
+  const chartWidth = useFlowChartWidth(chartBoxRef);
+  const flow = useMemo(() => buildOutcomeFlow(result, chartWidth), [result, chartWidth]);
   const signature = `${result.fromVersion}-${result.toVersion}-${result.transitions.length}-${flow.bands.map((b) => `${b.key}:${b.count}`).join(',')}`;
   const replay = useOutcomeFlowMotion(rootRef, flow.dots, signature);
+  const selection = useBandSelection(flow.bands);
   const citizenNames = useMemo(() => new Map(citizens.map((citizen) => [citizen.id, citizen.name])), [citizens]);
-
-  const activeBand = selectedKey ? flow.bands.find((band) => band.key === selectedKey) ?? null : null;
-  const focusKey = activeBand?.key ?? focusedKey ?? hoveredKey;
-  const assumed = assumedIn(result);
-  const canPlay = canExplore && typeof onPlayCitizen === 'function';
-
-  // Move focus into the opened citizen list when a band is chosen, and restore focus to its band button when cleared.
-  useEffect(() => {
-    if (activeBand) {
-      drawerRef.current?.focus();
-    } else if (restoreBandKey.current) {
-      bandButtonRefs.current.get(restoreBandKey.current)?.focus();
-      restoreBandKey.current = null;
-    }
-  }, [activeBand]);
-
-  const clearSelection = () => {
-    restoreBandKey.current = activeBand?.key ?? null;
-    setSelectedKey(null);
-  };
-
-  const toggleBand = (key: string) => {
-    if (selectedKey === key) {
-      clearSelection();
-    } else {
-      restoreBandKey.current = null;
-      setSelectedKey(key);
-    }
-  };
-
-  const onBandButtonKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Escape' && selectedKey !== null) {
-      event.preventDefault();
-      clearSelection();
-    }
-  };
+  const notes = flowNotes(flow, assumedIn(result));
+  const panelClass = cn('rounded-panel border border-hairline bg-subtle/40 p-4', className);
 
   if (flow.total === 0) {
     return (
-      <section aria-labelledby={headingId} className={cn('rounded-panel border border-hairline bg-subtle/40 p-4', className)}>
+      <section aria-labelledby={headingId} className={panelClass}>
         <h3 id={headingId} className="text-table font-semibold text-ink">{flowChartWords.title}</h3>
         <p className="mt-2 text-table text-ink-muted">{flowChartWords.empty}</p>
       </section>
@@ -332,134 +295,42 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
   }
 
   return (
-    <section
-      ref={rootRef}
-      aria-labelledby={headingId}
-      className={cn('rounded-panel border border-hairline bg-subtle/40 p-4', className)}
-    >
+    <section ref={rootRef} aria-labelledby={headingId} className={panelClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 id={headingId} className="text-table font-semibold text-ink">{flowChartWords.title}</h3>
           <p className="mt-0.5 text-meta text-ink-muted">{flowChartWords.selectHint}</p>
         </div>
         {flow.dots.length > 0 && (
-          <Button variant="outline" size="xs" onClick={replay} aria-label={flowChartWords.replayLabel}>
+          <Button variant="outline" size="xs" onClick={replay} aria-label={flowChartWords.replayLabel} className="hidden sm:inline-flex">
             <RotateCcw aria-hidden="true" className="size-3.5" />
             {flowChartWords.replay}
           </Button>
         )}
       </div>
 
-      <div className="mt-3 overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${flow.width} ${flow.height}`}
-          role="img"
-          aria-label={flowChartWords.svgLabel(flow.total, flow.fromVersion, flow.toVersion)}
-          className="block h-auto w-full min-w-[640px] max-w-[760px] select-none"
-        >
-          <text x={4} y={17} fontSize={14} fontWeight={600} fill={colors.inkMuted}>
-            {flowChartWords.versionColumn(flow.fromVersion)}
-          </text>
-          <text x={flow.width - 4} y={17} textAnchor="end" fontSize={14} fontWeight={600} fill={colors.inkMuted}>
-            {flowChartWords.versionColumn(flow.toVersion)}
-          </text>
-
-          {/* Bands: coloured by their destination box (band.after), never by the source box. */}
-          <g>
-            {flow.bands.map((band) => (
-              <FlowBandShape
-                key={band.key}
-                band={band}
-                selected={activeBand?.key === band.key}
-                hovered={hoveredKey === band.key}
-                focused={focusedKey === band.key}
-                dimmed={focusKey !== null && focusKey !== band.key}
-                onSelect={() => toggleBand(band.key)}
-                onHoverChange={(on) => setHoveredKey((cur) => (on ? band.key : cur === band.key ? null : cur))}
-              />
-            ))}
-          </g>
-
-          {/* Left and right outcome boxes. */}
-          <g>
-            {flow.beforeBoxes.map((box) => (
-              <OutcomeBox
-                key={`before-${box.outcome}`}
-                box={box}
-                highlighted={activeBand?.before === box.outcome || focusKey?.startsWith(`${box.outcome}->`) === true}
-              />
-            ))}
-            {flow.afterBoxes.map((box) => (
-              <OutcomeBox
-                key={`after-${box.outcome}`}
-                box={box}
-                highlighted={activeBand?.after === box.outcome || focusKey?.endsWith(`->${box.outcome}`) === true}
-              />
-            ))}
-          </g>
-
-          {/* Moving citizen dots: static settled position in after box, animated only via transform & opacity. */}
-          <g data-slot="flow-dots" aria-hidden="true" pointerEvents="none" style={{ willChange: 'transform' }}>
-            {flow.dots.map((dot) => {
-              const palette = statusColors[outcomeTones[dot.after]];
-              const dotOpacity = focusKey !== null && focusKey !== dot.bandKey ? 0.2 : 0.88;
-              return (
-                <circle
-                  key={dot.id}
-                  data-dot-id={dot.id}
-                  cx={dot.endX}
-                  cy={dot.endY}
-                  r={2.2}
-                  fill={palette.ink}
-                  fillOpacity={dotOpacity}
-                />
-              );
-            })}
-          </g>
-        </svg>
+      <div ref={chartBoxRef} className="mt-3 hidden sm:block">
+        <FlowDiagram flow={flow} selection={selection} />
       </div>
 
-      {/* Screen-reader and keyboard-accessible band controls outside the role="img" SVG. */}
-      <ul className="sr-only">
-        {flow.bands.map((band) => {
-          const isSelected = activeBand?.key === band.key;
-          return (
-            <li key={band.key}>
-              <button
-                ref={(el) => {
-                  if (el) bandButtonRefs.current.set(band.key, el);
-                  else bandButtonRefs.current.delete(band.key);
-                }}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => toggleBand(band.key)}
-                onKeyDown={onBandButtonKeyDown}
-                onFocus={() => setFocusedKey(band.key)}
-                onBlur={() => setFocusedKey((cur) => (cur === band.key ? null : cur))}
-              >
-                {flowChartWords.bandLabel(band.count, outcomeWords[band.before], outcomeWords[band.after])}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <FlowBandList bands={flow.bands} selection={selection} />
 
-      {activeBand && (
+      {selection.activeBand && (
         <BandCitizenDrawer
-          band={activeBand}
+          band={selection.activeBand}
           citizenNames={citizenNames}
-          canPlay={canPlay}
+          canPlay={canExplore && typeof onPlayCitizen === 'function'}
           onPlayCitizen={onPlayCitizen}
-          onClear={clearSelection}
-          drawerRef={drawerRef}
+          onClear={selection.clearSelection}
+          drawerRef={selection.drawerRef}
         />
       )}
 
-      <p className="mt-3 text-meta text-ink-muted">
-        {flowChartWords.caption}
-        {flow.sampled ? ` ${flowChartWords.sampledNote(flow.dots.length, flow.total)}` : ''}
-      </p>
-      {assumed && <p className="mt-1.5 text-meta text-ink-muted">{flowChartWords.assumedNote}</p>}
+      {notes.length > 0 && (
+        <div className="mt-3 grid gap-1.5 text-meta text-ink-muted">
+          {notes.map((note) => <p key={note}>{note}</p>)}
+        </div>
+      )}
     </section>
   );
 }

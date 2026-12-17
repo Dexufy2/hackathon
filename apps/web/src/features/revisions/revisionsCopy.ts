@@ -284,7 +284,11 @@ export const diffResultsWords = {
 export const movedWords = {
   label: 'How the test citizens moved',
   canClaimNow: 'Can claim now',
+  /** Under Can claim now, which counts only Blocked → Can claim, so it never reads as the chart's Can claim total. */
+  canClaimNowFrom: (fromVersion: number) => `Were Blocked in version ${fromVersion}`,
   stillBlocked: 'Still blocked',
+  /** Under Still blocked, which counts only Blocked → Blocked, so it never reads as the chart's Blocked total. */
+  stillBlockedFrom: (fromVersion: number, toVersion: number) => `Blocked in versions ${fromVersion} and ${toVersion}`,
   regressions: 'Regressions',
   newIssues: 'New issues',
 } as const;
@@ -329,12 +333,17 @@ export const flowChartWords = {
   bandHeading: (count: number, before: string, after: string) =>
     `${plural(count, 'test citizen', 'test citizens')}: ${before} → ${after}`,
   selectHint: 'Select any band to inspect the test citizens who made that move.',
-  caption:
-    'This chart counts every move, so Can claim to Blocked can be higher than the Regressions card, which leaves out moves marked "This is intended".',
-  sampledNote: (shown: number, total: number) =>
-    `Showing ${shown.toLocaleString('en-GB')} evenly sampled dots for ${total.toLocaleString('en-GB')} test citizens.`,
+  /** Under the chart when a band leaves Can claim for Blocked or Not covered: the moves the Regressions card counts,
+   * less the intended ones. Destinations are outcome words, as in ["Blocked", "Not covered by this policy"]. */
+  lostClaimNote: (destinations: readonly string[]) =>
+    `This chart counts every move, so Can claim to ${destinations.join(' or ')} can be higher than the Regressions card, which leaves out intended changes.`,
+  /** Under the chart when a band leaves Can claim for Unclear, a move no card above counts. */
+  unclearNote: 'No card above counts Can claim to Unclear, because only moves to Blocked or Not covered by this policy are regressions.',
+  /** Under the chart when the reading has facts the app can't check: test citizens, never households. */
   assumedNote:
     "Who qualifies depends on facts the app can't check. Those test citizens are assumed to qualify only to test the later steps, so one who clears every barrier shows as Unclear, not Can claim.",
+  sampledNote: (shown: number, total: number) =>
+    `Showing ${shown.toLocaleString('en-GB')} evenly sampled dots for ${total.toLocaleString('en-GB')} test citizens.`,
   replay: 'Replay',
   replayLabel: 'Replay how test citizens moved',
   clear: 'Clear',
