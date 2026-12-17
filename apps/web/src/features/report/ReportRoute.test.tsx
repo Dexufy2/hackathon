@@ -99,7 +99,7 @@ describe('ReportRoute', () => {
     const context = makeContext();
     renderRoute(context);
     expect(await screen.findByRole('heading', { level: 2, name: 'Impact report for SKAS 2026' })).toBeInTheDocument();
-    expect(getReport).toHaveBeenCalledWith('p1');
+    expect(getReport).toHaveBeenCalledWith('p1', 'en');
     expect(context.setStatusLine).toHaveBeenCalledWith('SKAS 2026, version 2');
     expect(screen.getByText(/Covers policy version 2, the latest confirmed reading · Summary written/)).toBeInTheDocument();
   });
@@ -148,7 +148,7 @@ describe('ReportRoute', () => {
     const user = userEvent.setup();
     renderRoute(context);
     await user.click(await screen.findByRole('button', { name: 'Write the summary' }));
-    expect(startReport).toHaveBeenCalledWith('p1');
+    expect(startReport).toHaveBeenCalledWith('p1', 'en');
     expect(await screen.findByText('Writing the summary from the verified results')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save as PDF' })).toBeDisabled();
     expect(latestStream().url).toContain('/api/jobs/j-1/events');
@@ -227,5 +227,71 @@ describe('ReportRoute', () => {
       if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
       else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     }
+  });
+
+  describe('in Bahasa Malaysia', () => {
+    const WRITTEN_MS: Report = {
+      sections: [{ title: 'Summary', aiWritten: true, body: 'Dua isu menyekat warga emas.' }, SIGN_OFF],
+      writtenAt: '2026-12-06T07:00:00.000Z',
+      stale: false,
+    };
+
+    /** Answers each language with its own report. */
+    function answerByLanguage(malay: Report = WRITTEN_MS): void {
+      vi.mocked(getReport).mockImplementation(async (_id, language) => ok(language === 'ms' ? malay : WRITTEN));
+    }
+
+    it('switches to Bahasa Malaysia, reads its own summary, and keeps the choice in the address', async () => {
+      answerByLanguage();
+      const user = userEvent.setup();
+      const context = makeContext();
+      const router = createMemoryRouter(
+        [{ path: '/', element: <Outlet context={context} />, children: [{ index: true, element: <ReportRoute /> }] }],
+        { initialEntries: ['/?section=summary'] },
+      );
+      render(<RouterProvider router={router} />);
+      expect(await screen.findByText('Two issues block older people.')).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Bahasa Malaysia' }));
+      expect(await screen.findByRole('heading', { level: 2, name: 'Laporan Impak Dasar: SKAS 2026' })).toBeInTheDocument();
+      expect(await screen.findByText('Dua isu menyekat warga emas.')).toBeInTheDocument();
+      expect(screen.queryByText('Two issues block older people.')).not.toBeInTheDocument();
+      expect(getReport).toHaveBeenLastCalledWith('p1', 'ms');
+      expect(router.state.location.search).toBe('?section=summary&lang=ms');
+      expect(screen.getByRole('radio', { name: 'Bahasa Malaysia' })).toBeChecked();
+
+      await user.click(screen.getByRole('radio', { name: 'English' }));
+      expect(await screen.findByText('Two issues block older people.')).toBeInTheDocument();
+      expect(router.state.location.search).toBe('?section=summary');
+    });
+
+    it('never shows the English summary under Bahasa Malaysia headings while the Bahasa Malaysia one is read', async () => {
+      let answerMalay = (_report: Report): void => {};
+      vi.mocked(getReport).mockImplementation((_id, language) => (language === 'ms'
+        ? new Promise((resolve) => { answerMalay = (report) => resolve(ok(report)); })
+        : Promise.resolve(ok(WRITTEN))));
+      const user = userEvent.setup();
+      renderRoute(makeContext());
+      expect(await screen.findByText('Two issues block older people.')).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'Bahasa Malaysia' }));
+      expect(screen.queryByText('Two issues block older people.')).not.toBeInTheDocument();
+      act(() => answerMalay(NOT_WRITTEN));
+      expect(await screen.findByText('Ringkasan belum ditulis. Tekan Tulis ringkasan.')).toBeInTheDocument();
+      expect(screen.queryByText('Two issues block older people.')).not.toBeInTheDocument();
+    });
+
+    it('opens in Bahasa Malaysia from the address and writes the summary in Bahasa Malaysia', async () => {
+      vi.mocked(getReport).mockResolvedValueOnce(ok(NOT_WRITTEN)).mockResolvedValueOnce(ok(WRITTEN_MS));
+      vi.mocked(startReport).mockResolvedValue(ok({ jobId: 'j-ms' }));
+      const context = makeContext();
+      const user = userEvent.setup();
+      renderRoute(context, '/?lang=ms');
+      await user.click(await screen.findByRole('button', { name: 'Tulis ringkasan' }));
+      expect(startReport).toHaveBeenCalledWith('p1', 'ms');
+      latestStream().deliver({ type: 'done', data: { writtenAt: WRITTEN_MS.writtenAt, language: 'ms' } });
+      expect(await screen.findByText('Dua isu menyekat warga emas.')).toBeInTheDocument();
+      expect(getReport).toHaveBeenNthCalledWith(1, 'p1', 'ms');
+      expect(getReport).toHaveBeenNthCalledWith(2, 'p1', 'ms');
+      expect(screen.getByRole('button', { name: 'Simpan sebagai PDF' })).toBeEnabled();
+    });
   });
 });

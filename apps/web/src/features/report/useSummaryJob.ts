@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ProjectResponse as Project } from '@civic/core';
+import type { ProjectResponse as Project, ReportLanguage } from '@civic/core';
 import type { JobEvent, JobStatus } from '@domain/jobs';
 import { useJobEvents } from '@hooks/useJobEvents';
 import { startReport } from '@services/reportApi';
@@ -18,8 +18,9 @@ export interface SummaryJobState {
   write: () => Promise<void>;
 }
 
-/** Runs the summary job for a project and calls onEnd once, when it is done or has failed. */
-export function useSummaryJob(project: Project, onEnd: () => void): SummaryJobState {
+/** Runs the summary job for a project, writing in the report's language, and calls onEnd once, when it is done or has
+ * failed. */
+export function useSummaryJob(project: Project, onEnd: () => void, language: ReportLanguage = 'en'): SummaryJobState {
   const projectId = project.id;
   const [job, setJob] = useState<SummaryJob | null>(() => recallSummaryJob(projectId) ?? null);
   const [starting, setStarting] = useState(false);
@@ -38,7 +39,7 @@ export function useSummaryJob(project: Project, onEnd: () => void): SummaryJobSt
   const write = useCallback(async () => {
     setStarting(true);
     setStartError(null);
-    const started = await startReport(projectId);
+    const started = await startReport(projectId, language);
     setStarting(false);
     if (!started.ok) {
       setStartError(started.error);
@@ -47,7 +48,7 @@ export function useSummaryJob(project: Project, onEnd: () => void): SummaryJobSt
     const next = { jobId: started.data.jobId };
     rememberSummaryJob(projectId, next);
     setJob(next);
-  }, [projectId]);
+  }, [projectId, language]);
 
   return { job: { status, last }, starting, startError, write };
 }

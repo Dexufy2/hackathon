@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Result } from '@civic/core';
+import type { ReportLanguage, Result } from '@civic/core';
 import { apiErrorWords } from '@constants/copy';
 import type { Report } from '@domain/reports';
 import { getReport } from '@services/reportApi';
@@ -7,7 +7,9 @@ import { getReport } from '@services/reportApi';
 // The project's report as the API builds it now. A refresh keeps the report on screen until the new copy arrives, and
 // a failed refresh keeps it too; the error only matters while there is no report to show. Answers older than the
 // latest request are dropped, so a slow read never overwrites a newer one. An answer without a list of sections reads
-// as an error the officer can retry, never as a crash.
+// as an error the officer can retry, never as a crash. Each language keeps its own answer, because the summary differs:
+// switching language never shows the other language's summary, and switching back shows the one already read at once
+// while it is read again.
 
 export interface ReportState {
   report: Report | null;
@@ -19,23 +21,26 @@ interface Answer { report: Report | null; error: string | null }
 
 const NO_ANSWER: Answer = { report: null, error: null };
 
-/** Reads the project's report when enabled (Report is unlocked), and again on refresh. */
-export function useReport(projectId: string, enabled: boolean): ReportState {
-  const [answer, setAnswer] = useState<Answer>(NO_ANSWER);
+/** Reads the project's report in a language when enabled (Report is unlocked), and again on refresh. */
+export function useReport(projectId: string, enabled: boolean, language: ReportLanguage = 'en'): ReportState {
+  const [answers, setAnswers] = useState<Partial<Record<ReportLanguage, Answer>>>({});
   const latestRequest = useRef(0);
 
-  const load = useCallback(async (id: string): Promise<void> => {
+  const load = useCallback(async (id: string, lang: ReportLanguage): Promise<void> => {
     latestRequest.current += 1;
     const request = latestRequest.current;
-    const result = await getReport(id);
-    if (request === latestRequest.current) setAnswer((previous) => nextAnswer(previous, result));
+    const result = await getReport(id, lang);
+    if (request === latestRequest.current) {
+      setAnswers((previous) => ({ ...previous, [lang]: nextAnswer(previous[lang] ?? NO_ANSWER, result) }));
+    }
   }, []);
 
   useEffect(() => {
-    if (enabled) void load(projectId);
-  }, [enabled, projectId, load]);
+    if (enabled) void load(projectId, language);
+  }, [enabled, projectId, language, load]);
 
-  const refresh = useCallback(() => load(projectId), [load, projectId]);
+  const refresh = useCallback(() => load(projectId, language), [load, projectId, language]);
+  const answer = answers[language] ?? NO_ANSWER;
   return { report: answer.report, error: answer.error, refresh };
 }
 

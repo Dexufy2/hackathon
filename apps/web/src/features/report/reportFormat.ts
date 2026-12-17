@@ -76,22 +76,26 @@ function dosmName(table: string, year: string | undefined): string {
 }
 
 /** Writes a section's list lines in the app's words, with every "Data source: DOSM table …" line folded into one line
- * of plain names, where the first of them stood. */
-export function readableListLines(list: readonly string[]): string[] {
+ * of plain names, where the first of them stood. The Bahasa Malaysia report passes its own line reader and DOSM line. */
+export function readableListLines(
+  list: readonly string[],
+  read: (line: string) => string = readableReportText,
+  dosmSources: (names: string[]) => string = reportUiWords.dosmSources,
+): string[] {
   const lines: string[] = [];
   const sources: string[] = [];
   let sourcesAt = -1;
   for (const line of list) {
     const source = DOSM_SOURCE.exec(line.trim());
     if (!source?.[1]) {
-      lines.push(readableReportText(line));
+      lines.push(read(line));
       continue;
     }
     if (sourcesAt < 0) sourcesAt = lines.length;
     const name = dosmName(source[1], source[2]);
     if (!sources.includes(name)) sources.push(name);
   }
-  if (sources.length > 0) lines.splice(sourcesAt, 0, reportUiWords.dosmSources(sources));
+  if (sources.length > 0) lines.splice(sourcesAt, 0, dosmSources(sources));
   return lines;
 }
 

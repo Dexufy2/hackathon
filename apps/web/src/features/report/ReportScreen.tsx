@@ -1,21 +1,23 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { ImpactDelta, PopulationImpact } from '@civic/core';
+import type { ImpactDelta, PopulationImpact, ReportLanguage } from '@civic/core';
 import { EmptyState } from '@components/EmptyState/EmptyState';
 import { LoadingRows } from '@components/LoadingRows/LoadingRows';
 import { Pane } from '@components/Pane/Pane';
 import { Button } from '@components/ui/button';
-import { reportWords, shellWords, stepNames } from '@constants/copy';
+import { shellWords, stepNames } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
 import { ReportActions, type ReportBack } from './ReportActions';
 import { ReportContents } from './ReportContents';
 import { jumpToSection, numberSections } from './reportFormat';
 import { ReportPaper, type SummaryJobView } from './ReportPaper';
+import { ReportLanguageContext, reportLanguagePack, useReportLanguage } from './reportLanguage';
 import './print.css';
 
 // The Report step: a readable A4 report with a sticky contents rail, an AI-written summary, and Write the summary and
 // Save as PDF in the bar pinned to the foot of the window, where every step keeps its next step. Presentational: the
 // report, summary job state and callbacks arrive as props from ReportRoute. On wide screens Contents sits sticky beside
-// the naturally scrolling A4 sheet; on narrower screens it stacks cleanly above.
+// the naturally scrolling A4 sheet; on narrower screens it stacks cleanly above. The report shows in the language it is
+// given (English unless told otherwise); the switch above the sheet asks the route for the other one.
 
 /** The report as the screen needs it; the API's Report also carries stale, which a test may leave out. */
 export interface ReportView {
@@ -50,6 +52,10 @@ export interface ReportScreenProps {
   onWrite?: () => void;
   /** Heading id of a section to scroll into view and focus once the report is shown. */
   sectionId?: string;
+  /** The language the report is shown in; English when left out. */
+  language?: ReportLanguage;
+  /** Called with the language the officer picks; without it the report shows no language switch. */
+  onLanguageChange?: (language: ReportLanguage) => void;
 }
 
 const IDLE: SummaryJobView = { status: 'idle' };
@@ -57,9 +63,19 @@ const GRID = 'grid grid-cols-1 items-start gap-6 split:grid-cols-[minmax(0,1fr)_
 
 /** Shows the report screen in its state: locked, loading, failed to load, or the contents beside the A4 sheet. */
 export function ReportScreen(props: ReportScreenProps) {
+  return (
+    <ReportLanguageContext.Provider value={reportLanguagePack(props.language ?? 'en')}>
+      <ReportState {...props} />
+    </ReportLanguageContext.Provider>
+  );
+}
+
+/** Picks the screen's state: locked, failed to load, loading, or the report. */
+function ReportState(props: ReportScreenProps) {
   const { report, locked = false, unlockAction, loadError, onRetryLoad } = props;
-  if (locked) return <MessagePane title={reportWords.locked} action={unlockAction} />;
-  if (!report && loadError) return <MessagePane title={reportWords.loadFailed} body={loadError} onRetry={onRetryLoad} />;
+  const { words } = useReportLanguage();
+  if (locked) return <MessagePane title={words.locked} action={unlockAction} />;
+  if (!report && loadError) return <MessagePane title={words.loadFailed} body={loadError} onRetry={onRetryLoad} />;
   if (!report) return <LoadingReport />;
   return <LoadedReport {...props} report={report} />;
 }
@@ -75,6 +91,7 @@ function LoadedReport({
   startError,
   onWrite,
   sectionId,
+  onLanguageChange,
 }: ReportScreenProps & { report: ReportView }) {
   const sections = numberSections(report.sections);
   const jumpedTo = useRef<string | undefined>(undefined);
@@ -103,7 +120,7 @@ function LoadedReport({
     <div className="flex flex-col gap-5">
       <div className={GRID}>
         <ReportContents sections={sections} />
-        <ReportPaper sheet={sheet} job={job} startError={startError} />
+        <ReportPaper sheet={sheet} job={job} startError={startError} onLanguageChange={onLanguageChange} />
       </div>
       <ReportActions back={back} writtenAt={report.writtenAt} stale={stale} writing={writing} onWrite={() => onWrite?.()} />
     </div>
@@ -112,12 +129,13 @@ function LoadedReport({
 
 /** Holds the two columns with still rows while the report loads. */
 function LoadingReport() {
+  const { words } = useReportLanguage();
   return (
     <div className={GRID}>
-      <Pane header={<p className="text-meta text-ink-muted">{reportWords.preview}</p>}>
+      <Pane header={<p className="text-meta text-ink-muted">{words.preview}</p>}>
         <LoadingRows />
       </Pane>
-      <Pane header={<h2 className="text-title text-ink">{reportWords.contents}</h2>}>
+      <Pane header={<h2 className="text-title text-ink">{words.contents}</h2>}>
         <LoadingRows rows={5} />
       </Pane>
     </div>

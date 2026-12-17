@@ -25,4 +25,15 @@ describe('reportApi', () => {
     expect(init?.method).toBe(method);
     expect(init?.body).toBeUndefined();
   });
+
+  it('asks for the Bahasa Malaysia report by its language, and sends the language when writing it', async () => {
+    await getReport('p1', 'ms');
+    await startReport('p1', 'ms');
+    const [readUrl] = fetchMock.mock.calls[0] ?? [];
+    const [writeUrl, writeInit] = fetchMock.mock.calls[1] ?? [];
+    expect(readUrl).toBe(`${apiUrl}/api/projects/p1/report?language=ms`);
+    expect(writeUrl).toBe(`${apiUrl}/api/projects/p1/report`);
+    expect(writeInit?.method).toBe('POST');
+    expect(JSON.parse(String(writeInit?.body))).toEqual({ language: 'ms' });
+  });
 });

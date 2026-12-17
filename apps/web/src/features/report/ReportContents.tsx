@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import { Pencil } from 'lucide-react';
-import { reportWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { figureTextClass } from '@utils/figure';
 import { jumpToSection, type NumberedSection } from './reportFormat';
+import { useReportLanguage } from './reportLanguage';
 import { useActiveSection } from './useActiveSection';
 
 // Frameless editorial Contents outline: on wide viewports it sits quietly sticky beside the A4 sheet with a left rule
@@ -16,6 +16,7 @@ interface ReportContentsProps {
 
 /** Lists the report sections as quiet jump links with live active-section tracking. */
 export function ReportContents({ sections }: ReportContentsProps) {
+  const { words, title } = useReportLanguage();
   const headingId = useId();
   const activeId = useActiveSection(sections.map((item) => item.headingId));
 
@@ -26,10 +27,10 @@ export function ReportContents({ sections }: ReportContentsProps) {
     >
       <div className="flex items-baseline justify-between gap-2 pb-2.5">
         <h2 id={headingId} className="text-table font-semibold text-ink">
-          {reportWords.contents}
+          {words.contents}
         </h2>
       </div>
-      <nav aria-label={reportWords.contentsLabel}>
+      <nav aria-label={words.contentsLabel}>
         <ol className="grid grid-cols-1 gap-x-3 gap-y-0.5 sm:grid-cols-2 md:grid-cols-3 split:grid-cols-1">
           {sections.map(({ section, number, headingId: id }) => {
             const isActive = id === activeId;
@@ -50,12 +51,12 @@ export function ReportContents({ sections }: ReportContentsProps) {
                   <span className={cn('w-4 flex-none text-caption', figureTextClass, isActive ? 'text-signboard' : 'text-ink-muted')}>
                     {number}
                   </span>{' '}
-                  <span className="min-w-0 flex-1 truncate split:whitespace-normal">{section.title}</span>
+                  <span className="min-w-0 flex-1 truncate split:whitespace-normal">{title(section.title)}</span>
                   {section.aiWritten && (
                     <>
                       {' '}
                       <Pencil aria-hidden="true" className="mt-0.5 size-3.5 flex-none text-draft-violet" />
-                      <span className="sr-only">{reportWords.writtenByAi}</span>
+                      <span className="sr-only">{words.writtenByAi}</span>
                     </>
                   )}
                 </button>

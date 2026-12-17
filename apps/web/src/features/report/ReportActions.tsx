@@ -4,9 +4,7 @@ import { ActionBar, ActionBarActions, ActionBarLead } from '@components/ActionBa
 import { ActionWithReason } from '@components/ActionWithReason/ActionWithReason';
 import { InlineConfirm } from '@components/InlineConfirm/InlineConfirm';
 import { Button } from '@components/ui/button';
-import { reportWords } from '@constants/copy';
-import { reportUiWords } from './reportCopy';
-import { formatWhen } from './reportFormat';
+import { useReportLanguage, type ReportLanguagePack } from './reportLanguage';
 
 // The report's two actions, in the bar pinned to the foot of the window where every step keeps its next step: the way
 // back and how the summary stands on the left, then Write the summary and Save as PDF on the right, the primary one last. Writing again
@@ -33,6 +31,8 @@ interface ReportActionsProps {
 
 /** Shows the way back and the summary's state beside Write the summary (asking first when it would replace one) and Save as PDF. */
 export function ReportActions({ back, writtenAt, stale, writing, onWrite }: ReportActionsProps) {
+  const pack = useReportLanguage();
+  const { words, ui } = pack;
   const [asking, setAsking] = useState(false);
   const confirmId = useId();
   const writeButton = useRef<HTMLButtonElement>(null);
@@ -49,7 +49,7 @@ export function ReportActions({ back, writtenAt, stale, writing, onWrite }: Repo
     <ActionWithReason
       key="write"
       ref={writeButton}
-      label={reportWords.writeSummary}
+      label={words.writeSummary}
       variant={writeFirst ? 'primary' : 'secondary'}
       busy={writing}
       onClick={pressWrite}
@@ -60,31 +60,31 @@ export function ReportActions({ back, writtenAt, stale, writing, onWrite }: Repo
   const save = (
     <ActionWithReason
       key="save"
-      label={reportWords.savePdf}
+      label={words.savePdf}
       variant={writeFirst ? 'secondary' : 'primary'}
-      disabledReason={writing ? reportWords.waitForSummary : undefined}
+      disabledReason={writing ? words.waitForSummary : undefined}
       onClick={() => window.print()}
     />
   );
 
   return (
-    <ActionBar aria-label={reportUiWords.barLabel} data-slot="pane-actions">
+    <ActionBar aria-label={ui.barLabel} data-slot="pane-actions">
       <ActionBarLead>
         {back && (
           <Button type="button" variant="outline" onClick={back.onBack}>
             <ArrowLeft aria-hidden="true" data-icon="inline-start" />
-            {reportUiWords.backTo(back.stepName)}
+            {ui.backTo(back.stepName)}
           </Button>
         )}
-        <p>{summaryLine(writtenAt, stale, writing)}</p>
+        <p>{summaryLine(pack, writtenAt, stale, writing)}</p>
       </ActionBarLead>
       <ActionBarActions>{writeFirst ? [save, write] : [write, save]}</ActionBarActions>
       <InlineConfirm
         id={confirmId}
         open={asking}
-        title={reportWords.writeAgainTitle}
-        body={reportWords.writeAgainBody}
-        confirmLabel={reportWords.writeAgain}
+        title={words.writeAgainTitle}
+        body={words.writeAgainBody}
+        confirmLabel={words.writeAgain}
         tone="destructive"
         returnFocusRef={writeButton}
         onCancel={() => setAsking(false)}
@@ -99,10 +99,12 @@ export function ReportActions({ back, writtenAt, stale, writing, onWrite }: Repo
 }
 
 /** The bar's one line on the summary: being written, out of date, written when, or not written yet. */
-function summaryLine(writtenAt: string | undefined, stale: boolean, writing: boolean): string {
-  if (writing) return reportUiWords.summaryWriting;
-  if (writtenAt === undefined) return reportWords.notWrittenOnPaper;
-  if (stale) return reportUiWords.summaryOutOfDate;
+function summaryLine(
+  { words, ui, when: formatWhen }: ReportLanguagePack, writtenAt: string | undefined, stale: boolean, writing: boolean,
+): string {
+  if (writing) return ui.summaryWriting;
+  if (writtenAt === undefined) return words.notWrittenOnPaper;
+  if (stale) return ui.summaryOutOfDate;
   const when = formatWhen(writtenAt);
-  return when ? `${reportWords.summaryWritten} ${when}` : reportWords.written;
+  return when ? `${words.summaryWritten} ${when}` : words.written;
 }
