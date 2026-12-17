@@ -1,7 +1,7 @@
 import {
   MICROSIM_CAVEAT, describeCitizen, runJourney,
   type Citizen, type FactorKey, type ImpactDelta, type Issue, type Journey, type PolicyVersion, type PopulationImpact,
-  type Project, type RetestResult, type Run, type Severity, type Situation,
+  type Project, type RetestResult, type Run, type SavedReport, type Severity, type Situation,
 } from '@civic/core';
 import {
   INTENT_WORDS, MOVE_WORDS, MOVES, OUTCOME_WORDS, OUTCOMES, SEVERITY_WORDS, statusFact,
@@ -58,9 +58,9 @@ function listOf(lines: string[]): { list?: string[] } {
 
 /** Summary: the saved AI summary and recommendations, marked AI-written; the body is empty until it is written. Long
  * numbers read with thousands commas, also in summaries saved before the writer added them. */
-function summarySection(project: Project): ReportSection {
-  const section = { title: 'Summary', aiWritten: true, body: withThousandsCommas(project.report?.summary ?? '') };
-  return { ...section, ...listOf((project.report?.recommendations ?? []).map(withThousandsCommas)) };
+function summarySection(saved: SavedReport | undefined): ReportSection {
+  const section = { title: 'Summary', aiWritten: true, body: withThousandsCommas(saved?.summary ?? '') };
+  return { ...section, ...listOf((saved?.recommendations ?? []).map(withThousandsCommas)) };
 }
 
 /** Says whose wording a version uses: the PDF's, the AI's word for word, or the officer's. */
@@ -308,10 +308,11 @@ function signOffSection(project: Project): ReportSection {
   return { title, aiWritten: false, body: 'Every confirmation and decision you made, oldest first.', table: { columns: ['When', 'What'], rows } };
 }
 
-/** Builds the report's 9 sections, in order, from the project as it is now. */
-export function buildSections(project: Project, context: ReportContext): ReportSection[] {
+/** Builds the report's 9 sections, in order, from the project as it is now. The Summary shows the saved summary it is
+ * given: the English one unless the caller picks the Bahasa Malaysia one (project.reportMs). */
+export function buildSections(project: Project, context: ReportContext, saved: SavedReport | undefined = project.report): ReportSection[] {
   return [
-    summarySection(project), versionsSection(project), testedSection(project, context), issuesSection(project),
+    summarySection(saved), versionsSection(project), testedSection(project, context), issuesSection(project),
     examplesSection(project), retestsSection(project, context), untestedSection(project, context),
     { title: 'Limits of the evidence', aiWritten: false, body: 'Read the results with these limits in mind.', list: buildLimits(project, context) },
     signOffSection(project),

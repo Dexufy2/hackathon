@@ -169,9 +169,12 @@ function sectionOf(report: ReportBody, title: string): Section {
   return section;
 }
 
-/** Asks for the summary from the web app. */
-async function postReport(projectId: string): Promise<Response> {
-  return app.request(`/api/projects/${projectId}/report`, { method: 'POST', headers: { origin: WEB_ORIGIN } });
+/** Asks for the summary from the web app; with a language, sends it as the JSON body the Report step sends. */
+async function postReport(projectId: string, language?: string): Promise<Response> {
+  if (language === undefined) return app.request(`/api/projects/${projectId}/report`, { method: 'POST', headers: { origin: WEB_ORIGIN } });
+  return app.request(`/api/projects/${projectId}/report`, {
+    method: 'POST', headers: { origin: WEB_ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ language }),
+  });
 }
 
 /** Collects a job's events until it is done or failed. */
@@ -182,8 +185,8 @@ async function eventsOf(jobId: string): Promise<JobEvent[]> {
 }
 
 /** Starts the report job through the API and waits for its last event. */
-async function runReport(projectId: string): Promise<JobEvent | undefined> {
-  const res = await postReport(projectId);
+async function runReport(projectId: string, language?: string): Promise<JobEvent | undefined> {
+  const res = await postReport(projectId, language);
   expect(res.status).toBe(200);
   const { jobId } = (await res.json()) as { jobId: string };
   return (await eventsOf(jobId)).at(-1);
@@ -481,6 +484,98 @@ describe('POST /api/projects/:id/report', () => {
   it('says when the project does not exist', async () => {
     const res = await postReport('p-missing');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('the report in Bahasa Malaysia', () => {
+  const MS_TEXT = { summary: 'Dua isu masih terbuka. Fasal 10 masih menyekat seorang rakyat.', recommendations: ['Tambah laluan kaunter pada Fasal 10.'] };
+
+  /** Reads a project's report in one language through the API. */
+  async function getReportIn(projectId: string, language: string): Promise<ReportBody> {
+    const res = await app.request(`/api/projects/${projectId}/report?language=${language}`);
+    expect(res.status).toBe(200);
+    return (await res.json()) as ReportBody;
+  }
+
+  it('asks for formal Malaysian Bahasa Malaysia, with the same facts the English summary gets', async () => {
+    const sent: ConverseCommandInput[] = [];
+    bedrock.setSendForTests(async (input) => { sent.push(input); return reply(sent.length === 1 ? AI_TEXT : MS_TEXT); });
+    const project = await makeTestedProject();
+    expect(await runReport(project.id)).toMatchObject({ type: 'done', data: { language: 'en' } });
+    expect(await runReport(project.id, 'ms')).toMatchObject({ type: 'done', data: { writtenAt: expect.any(String), language: 'ms' } });
+    const [english, malay] = sent;
+    expect(malay?.system?.[0]?.text).toContain('formal Malaysian government Bahasa Malaysia');
+    expect(malay?.system?.[0]?.text).toContain('never Indonesian');
+    const prompt = malay?.messages?.[0]?.content?.[0]?.text ?? '';
+    expect(prompt.endsWith('Write the summary and recommendations in formal Malaysian government Bahasa Malaysia, using only numbers present in the facts.')).toBe(true);
+    expect(factsSent(malay)).toEqual(factsSent(english));
+    expect(english?.system?.[0]?.text).not.toContain('Bahasa Malaysia');
+  });
+
+  it('keeps each language\'s summary apart: neither is shown for the other, and both are saved and logged', async () => {
+    bedrock.setSendForTests(vi.fn().mockResolvedValue(reply(MS_TEXT)));
+    const project = await makeTestedProject();
+    await runReport(project.id, 'ms');
+    const saved = await reload(project.id);
+    expect(saved).not.toHaveProperty('report');
+    expect(saved.reportMs).toMatchObject({ summary: MS_TEXT.summary, recommendations: MS_TEXT.recommendations, factsHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(saved.aiLog).toHaveLength(1);
+
+    const english = await getReport(project.id);
+    expect(english.sections[0]).toEqual({ title: 'Summary', aiWritten: true, body: '' });
+    expect(english).not.toHaveProperty('writtenAt');
+    const malay = await getReportIn(project.id, 'ms');
+    expect(malay.sections[0]).toEqual({ title: 'Summary', aiWritten: true, body: MS_TEXT.summary, list: MS_TEXT.recommendations });
+    expect(malay).toMatchObject({ writtenAt: saved.reportMs?.at, stale: false });
+
+    bedrock.setSendForTests(vi.fn().mockResolvedValue(reply(AI_TEXT)));
+    await runReport(project.id, 'en');
+    const both = await reload(project.id);
+    expect(both.reportMs).toEqual(saved.reportMs);
+    expect((await getReportIn(project.id, 'ms')).sections[0]?.body).toBe(MS_TEXT.summary);
+    expect((await getReportIn(project.id, 'en')).sections[0]?.body).toBe('Two issues are still open. Clause 10 still blocks one person.');
+  });
+
+  it('reuses a Bahasa Malaysia summary already written: switching language reads it without calling the AI', async () => {
+    const send = vi.fn().mockResolvedValue(reply(MS_TEXT));
+    bedrock.setSendForTests(send);
+    const project = await makeTestedProject();
+    await runReport(project.id, 'ms');
+    expect(send).toHaveBeenCalledTimes(1);
+    await getReportIn(project.id, 'en');
+    const again = await getReportIn(project.id, 'ms');
+    expect(again.sections[0]?.body).toBe(MS_TEXT.summary);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await reload(project.id)).aiLog).toHaveLength(1);
+  });
+
+  it('gives the code-built sections, and every number in them, the same in both languages', async () => {
+    const project = await makeTestedProject();
+    const english = await getReportIn(project.id, 'en');
+    const malay = await getReportIn(project.id, 'ms');
+    expect(malay.sections.slice(1)).toEqual(english.sections.slice(1));
+    expect(malay.stale).toBe(english.stale);
+  });
+
+  it('marks a Bahasa Malaysia summary stale once the results change, like the English one', async () => {
+    bedrock.setSendForTests(vi.fn().mockResolvedValue(reply(MS_TEXT)));
+    const project = await makeTestedProject();
+    await runReport(project.id, 'ms');
+    expect((await getReportIn(project.id, 'ms')).stale).toBe(false);
+    await store.updateProject(project.id, (current) => ok({ ...current, approvals: [...current.approvals, { at: T3, what: 'Marked CZ-001 as fixed' }] }));
+    expect((await getReportIn(project.id, 'ms')).stale).toBe(true);
+  });
+
+  it('refuses a language it does not know, on GET and POST, without calling the AI', async () => {
+    const send = vi.fn();
+    bedrock.setSendForTests(send);
+    const project = await makeTestedProject();
+    const read = await app.request(`/api/projects/${project.id}/report?language=id`);
+    expect(read.status).toBe(400);
+    expect(await read.json()).toEqual({ error: 'Choose English (en) or Bahasa Malaysia (ms) for the report.' });
+    const write = await postReport(project.id, 'id');
+    expect(write.status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
   });
 });
 

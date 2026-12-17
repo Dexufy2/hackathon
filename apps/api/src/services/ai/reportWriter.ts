@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type Result } from '@civic/core';
+import { fail, ok, type AiCall, type ImpactDelta, type PopulationImpact, type ReportLanguage, type Result } from '@civic/core';
 import { withThousandsCommas } from '../../utils/numberText.js';
 import { callForJson } from '../bedrockService.js';
 import { screenWithGuardrail } from '../guardrailService.js';
-import { REPORT_WRITER_SYSTEM } from './prompts.js';
+import { REPORT_WRITER_MALAY_RULE, REPORT_WRITER_SYSTEM } from './prompts.js';
 
 // The AI Report Writer: writes the impact report's summary and recommendations from facts code has already built from
 // the project. It sees counts, issue titles, clause ids, version numbers and intents, data source names, sign-off lines
@@ -50,13 +50,21 @@ const ISSUE_ID = /CZ-\d+/g;
 const CRITICAL_WORD = /\b(?:critical|kritikal)\b/gi;
 const SENTENCE_END = /(?<=[.!?;])\s+/;
 
-// The closing request. The report is always written in English, whatever the policy's language: Malay output is not
-// supported yet, though the reader still accepts a Malay policy.
-const ASK = 'Write the summary and recommendations in formal English, using only numbers present in the facts.';
+// The closing request, in the language the officer picked on the Report step. The facts stay in English either way: they
+// are code-built, and every number in them is the number the report shows.
+const ASK: Record<ReportLanguage, string> = {
+  en: 'Write the summary and recommendations in formal English, using only numbers present in the facts.',
+  ms: 'Write the summary and recommendations in formal Malaysian government Bahasa Malaysia, using only numbers present in the facts.',
+};
+// The system prompt for each language: Bahasa Malaysia adds its own rule after the English one, which it overrides.
+const SYSTEM: Record<ReportLanguage, string> = {
+  en: REPORT_WRITER_SYSTEM,
+  ms: `${REPORT_WRITER_SYSTEM}\n\n${REPORT_WRITER_MALAY_RULE}`,
+};
 
-/** Builds the prompt: the facts as JSON, then the request in English. */
-function buildPrompt(facts: ReportFacts): string {
-  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\n${ASK}`;
+/** Builds the prompt: the facts as JSON, then the request in the report's language. */
+function buildPrompt(facts: ReportFacts, language: ReportLanguage): string {
+  return `Facts built by code from the project, as JSON:\n${JSON.stringify(facts, null, 2)}\n\n${ASK[language]}`;
 }
 
 /** Finds the issue id nearest a character position, or undefined when the sentence names none. */
@@ -100,11 +108,14 @@ function cleanText(text: ReportText): Result<ReportText> {
   return summary ? ok({ summary, recommendations }) : fail(NO_SUMMARY, 'invalid_output');
 }
 
-/** Asks the reasoning model for the report's summary and recommendations, then has the guardrail screen them, since the
- * request's guardrail never checks a tool call; a refused or blocked answer is still reported through onSpend. */
-export async function writeReport(facts: ReportFacts, onSpend?: SpendLog): Promise<Result<{ data: ReportText; call: AiCall }>> {
+/** Asks the reasoning model for the report's summary and recommendations in the given language (English unless told
+ * otherwise), then has the guardrail screen them, since the request's guardrail never checks a tool call; a refused or
+ * blocked answer is still reported through onSpend. */
+export async function writeReport(
+  facts: ReportFacts, onSpend?: SpendLog, language: ReportLanguage = 'en',
+): Promise<Result<{ data: ReportText; call: AiCall }>> {
   const asked = await callForJson({
-    purpose: 'impact report', tier: 'reasoning', system: REPORT_WRITER_SYSTEM, prompt: buildPrompt(facts),
+    purpose: 'impact report', tier: 'reasoning', system: SYSTEM[language], prompt: buildPrompt(facts, language),
     schema: reportSchema(facts), toolName: 'write_report', maxTokens: 2000, onSpend,
   });
   if (!asked.ok) return asked;

@@ -1,7 +1,9 @@
+import { z } from 'zod';
 import { queueWork, runningJob } from '../../services/workQueue.js';
 import {
-  computeImpactDelta, computePopulationImpact, confirmedModel, extractStateIndicators, fail, ok, selectRelevantDomains,
-  type AiCall, type ImpactDelta, type Population, type PopulationImpact, type Project, type Result, type StateData,
+  REPORT_LANGUAGES, computeImpactDelta, computePopulationImpact, confirmedModel, extractStateIndicators, fail, ok, selectRelevantDomains,
+  type AiCall, type ImpactDelta, type Population, type PopulationImpact, type Project, type ReportLanguage, type Result,
+  type SavedReport, type StateData,
 } from '@civic/core';
 import { writeReport, type ReportFacts, type ReportStateIndicator, type ReportText } from '../../services/ai/reportWriter.js';
 import { loadDataPack } from '../../services/dataPackService.js';
@@ -14,6 +16,9 @@ import { buildSections, type ReportSection } from './reportSections.js';
 // only facts code built from the project: counts, issue titles, clause ids, versions, data source names, sign-off lines
 // and the limits, never a citizen or the officer's notes. Every write goes through updateProject or appendAiCalls, so
 // every billed AI call reaches the AI log. The saved summary keeps a hash of its facts, so a later change shows it is stale.
+// The summary can be written in English or Bahasa Malaysia; each language keeps its own saved summary (report and
+// reportMs), so switching language reuses one already written and never shows the other language's text. Every other
+// section is built by code from the same facts in both languages, so their numbers never differ.
 
 export interface Report {
   sections: ReportSection[];
@@ -31,6 +36,28 @@ const TEST_JOBS = ['run', 'discover'];
 const NO_RUN = 'Run the tests first.';
 const WAIT_FOR_RUN = 'Wait for the test run to finish.';
 const STILL_WRITING = 'The summary is already being written. Wait for it to finish.';
+const BAD_LANGUAGE = 'Choose English (en) or Bahasa Malaysia (ms) for the report.';
+
+// The report's language, from the GET query or the POST body; left out, it is English, as before languages existed.
+const LanguageSchema = z.enum(REPORT_LANGUAGES).default('en');
+const WriteBodySchema = z.object({ language: LanguageSchema }).nullish();
+
+/** Reads the report's language from a query value: "en", "ms" or nothing (English); anything else is refused. */
+export function readLanguage(value: unknown): Result<ReportLanguage> {
+  const parsed = LanguageSchema.safeParse(value);
+  return parsed.success ? ok(parsed.data) : fail(BAD_LANGUAGE, 'invalid_input');
+}
+
+/** Reads the language from POST /report's JSON body, which may be empty (English); anything else is refused. */
+export function readWriteBody(body: unknown): Result<ReportLanguage> {
+  const parsed = WriteBodySchema.safeParse(body);
+  return parsed.success ? ok(parsed.data?.language ?? 'en') : fail(BAD_LANGUAGE, 'invalid_input');
+}
+
+/** The summary saved in one language; the other language's summary is never given in its place. */
+export function savedReport(project: Project, language: ReportLanguage): SavedReport | undefined {
+  return language === 'ms' ? project.reportMs : project.report;
+}
 
 /** Names a DOSM source by its table, as in "DOSM table hies_state_percentile (2024)". */
 function tableName(source: string): string {
@@ -127,15 +154,16 @@ async function loadContext(project: Project): Promise<ReportContext> {
   };
 }
 
-/** Builds a project's report as it is now. Once the summary is written it carries writtenAt, and stale says whether the
- * facts it was written from have changed since; a summary saved without a hash can't be checked, so it reads as stale. */
-export async function loadReport(projectId: string): Promise<Result<Report>> {
+/** Builds a project's report as it is now, with the summary saved in the given language. Once that summary is written it
+ * carries writtenAt, and stale says whether the facts it was written from have changed since; a summary saved without a
+ * hash can't be checked, so it reads as stale. */
+export async function loadReport(projectId: string, language: ReportLanguage = 'en'): Promise<Result<Report>> {
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
   const project = loaded.data;
   const context = await loadContext(project);
-  const sections = buildSections(project, context);
-  const report = project.report;
+  const report = savedReport(project, language);
+  const sections = buildSections(project, context, report);
   const impactFields = {
     ...(context.populationImpact ? { populationImpact: context.populationImpact } : {}),
     ...(context.impactDelta ? { impactDelta: context.impactDelta } : {}),
@@ -149,29 +177,34 @@ export async function loadReport(projectId: string): Promise<Result<Report>> {
   });
 }
 
-/** Keeps the AI summary and recommendations as the project's report, with a plain markdown copy and the hash of the
- * facts they were written from, and adds the AI calls. */
-function storeReport(project: Project, { text, calls, factsHash }: Written): Project {
+/** Keeps the AI summary and recommendations as the project's report in their language, with a plain markdown copy and
+ * the hash of the facts they were written from, and adds the AI calls. The other language's summary is left alone. */
+function storeReport(project: Project, { text, calls, factsHash }: Written, language: ReportLanguage): Project {
   const bullets = text.recommendations.map((line) => `- ${line}`).join('\n');
   const markdown = bullets ? `${text.summary}\n\n${bullets}` : text.summary;
-  const report = { markdown, at: new Date().toISOString(), summary: text.summary, recommendations: text.recommendations, factsHash };
-  return { ...project, report, aiLog: [...project.aiLog, ...calls] };
+  const report: SavedReport = { markdown, at: new Date().toISOString(), summary: text.summary, recommendations: text.recommendations, factsHash };
+  const field = language === 'ms' ? { reportMs: report } : { report };
+  return { ...project, ...field, aiLog: [...project.aiLog, ...calls] };
 }
 
-/** The report job: asks the AI for the summary and saves it, or ends with the plain reason it couldn't. */
-export async function reportJob({ projectId, facts }: { projectId: string; facts: ReportFacts }, emit: JobListener): Promise<void> {
+/** The report job's input; a job queued before languages existed has none and is English. */
+export interface ReportJobInput { projectId: string; facts: ReportFacts; language?: ReportLanguage }
+
+/** The report job: asks the AI for the summary in the job's language and saves it, or ends with the plain reason it
+ * couldn't. */
+export async function reportJob({ projectId, facts, language = 'en' }: ReportJobInput, emit: JobListener): Promise<void> {
   emit({ type: 'progress', message: 'Writing the summary.' });
   const calls: AiCall[] = [];
-  const written = await writeReport(facts, (call) => { calls.push(call); });
+  const written = await writeReport(facts, (call) => { calls.push(call); }, language);
   if (!written.ok) {
     await appendAiCalls(projectId, calls); // spend is saved even when the summary fails
     return emit({ type: 'failed', message: written.error, kind: written.kind ?? 'unknown' });
   }
   const { data, call } = written.data;
   const done: Written = { text: data, calls: [...calls, call], factsHash: hashFacts(facts) };
-  const saved = await updateProject(projectId, (project) => ok(storeReport(project, done)));
+  const saved = await updateProject(projectId, (project) => ok(storeReport(project, done, language)));
   if (!saved.ok) return emit({ type: 'failed', message: saved.error, kind: saved.kind ?? 'unknown' });
-  emit({ type: 'done', data: { writtenAt: saved.data.report?.at } });
+  emit({ type: 'done', data: { writtenAt: savedReport(saved.data, language)?.at, language } });
 }
 
 /** Says why no summary may be written now: a test run still going, nobody tested yet, or a summary already being
@@ -182,13 +215,15 @@ async function whyNotWrite(project: Project): Promise<Result<never> | undefined>
   return await runningJob(project.id, REPORT_JOB) ? fail(STILL_WRITING, 'conflict') : undefined;
 }
 
-/** Checks the project's tests are finished, then starts the job that writes the summary; gives its job id. */
-export async function startReport(projectId: string): Promise<Result<string>> {
+/** Checks the project's tests are finished, then starts the job that writes the summary in the given language; gives its
+ * job id. */
+export async function startReport(projectId: string, language: ReportLanguage = 'en'): Promise<Result<string>> {
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
   const facts = buildFacts(loaded.data, await loadContext(loaded.data));
   // Checked after the last await, so neither a test run nor a second press can start in between.
   const refused = await whyNotWrite(loaded.data);
   if (refused) return refused;
-  return queueWork(REPORT_JOB, projectId, { projectId, facts }, reportJob);
+  const input: ReportJobInput = { projectId, facts, language };
+  return queueWork(REPORT_JOB, projectId, input, reportJob);
 }

@@ -312,6 +312,21 @@ describe('officer words in the AI steps, with the guardrail on', () => {
     expect(onSpend.mock.calls[0]?.[0].output).toEqual({ failed: 'blocked', raw: null });
   });
 
+  it('the Bahasa Malaysia impact report is screened as output the same way, and a blocked one is refused', async () => {
+    const send = vi.fn().mockResolvedValue(reply({ summary: 'Dasar ini meliputi kebanyakan rakyat.', recommendations: ['Buka kaunter.'] }));
+    setSendForTests(send);
+    screen.mockResolvedValueOnce(blockedScreen());
+    const onSpend = vi.fn<(call: AiCall) => void>();
+    const facts: ReportFacts = {
+      versions: [], evidence: null, coverage: null, clausesNotTested: [], issues: [], retests: [], dataSources: [], approvals: [], limits: [],
+    };
+    const r = await writeReport(facts, onSpend, 'ms');
+    expect(r).toMatchObject({ ok: false, kind: 'blocked' });
+    expect(screen.mock.calls[0]?.[0]).toMatchObject({ source: 'OUTPUT', content: [{ text: { text: 'Dasar ini meliputi kebanyakan rakyat.\n\nBuka kaunter.' } }] });
+    expect(onSpend.mock.calls[0]?.[0].output).toEqual({ failed: 'blocked', raw: null });
+    expect(sent(send).guardrailConfig).toEqual(GUARDRAIL_CONFIG);
+  });
+
   it('reading the policy guards no policy text', async () => {
     const send = vi.fn().mockResolvedValue(reply({ readings: [], rules: [], questions: [] }));
     setSendForTests(send);

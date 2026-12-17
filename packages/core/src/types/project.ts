@@ -37,15 +37,24 @@ export interface FixSuggestion {
   suggestedIntents: ChangeIntent[]; at: string;
 }
 
+/** The languages the impact report can be written in: English, or Bahasa Malaysia (ISO 639-1 "ms"). */
+export const REPORT_LANGUAGES = ['en', 'ms'] as const;
+export type ReportLanguage = (typeof REPORT_LANGUAGES)[number];
+
+/** An AI-written report summary as saved: markdown is the same text as a plain copy. factsHash fingerprints the facts the
+ * AI was given, so a later change to the results shows the summary is out of date. */
+export interface SavedReport { markdown: string; at: string; summary?: string; recommendations?: string[]; factsHash?: string }
+
 export interface Project {
   id: string; name: string; createdAt: string; isExample: boolean;
   deletedAt?: string;
   pdfName?: string; versions: PolicyVersion[]; population?: Population;
   suite: Citizen[]; runs: Run[]; issues: Issue[]; retests: RetestResult[];
   aiLog: AiCall[]; approvals: { at: string; what: string }[];
-  // The AI-written summary and recommendations; markdown is the same text as a plain copy. factsHash fingerprints the
-  // facts the AI was given, so a later change to the results shows the summary is out of date.
-  report?: { markdown: string; at: string; summary?: string; recommendations?: string[]; factsHash?: string };
+  // The AI-written summary and recommendations in English (SavedReport). reportMs is the Bahasa Malaysia summary, kept
+  // apart so neither language's saved text is ever shown for the other.
+  report?: SavedReport;
+  reportMs?: SavedReport;
   fixSuggestions?: FixSuggestion[];                  // the latest one per issue
   amendmentDraft?: AmendmentDraft;                   // the latest coordinated amendments, until a version is made from them
 }
