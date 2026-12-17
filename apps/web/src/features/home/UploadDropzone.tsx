@@ -4,15 +4,16 @@ import { BrandMark } from '@components/BrandMark/BrandMark';
 import { isAccepted } from '@components/FileDropzone/fileAccept';
 import { Button } from '@components/ui/button';
 import { homeWords, POLICY_ACCEPT } from '@constants/copy';
-import { hostedWorkspace } from '@services/auth';
 import { cn } from '@utils/cn';
 
 const MiB = 1024 * 1024;
-const formats: Record<string, { label: string; mime: string; limit: number }> = {
-  pdf: { label: 'PDF document', mime: 'application/pdf', limit: 10 },
-  docx: { label: 'DOCX document', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', limit: 10 },
-  txt: { label: 'Text document', mime: 'text/plain', limit: 5 },
-  md: { label: 'Markdown document', mime: 'text/plain', limit: 5 },
+// The API takes at most 4 MB for every upload, locally and on AWS, so the dropzone stops there too.
+const LIMIT_MIB = 4;
+const formats: Record<string, { label: string; mime: string }> = {
+  pdf: { label: 'PDF document', mime: 'application/pdf' },
+  docx: { label: 'DOCX document', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  txt: { label: 'Text document', mime: 'text/plain' },
+  md: { label: 'Markdown document', mime: 'text/plain' },
 };
 
 interface UploadDropzoneProps {
@@ -36,9 +37,8 @@ export function UploadDropzone({ onFile, uploading, disabled = false, error }: U
     if (!file || busy) return;
     const format = formats[file.name.split('.').at(-1)?.toLowerCase() ?? ''];
     if (!format || !isAccepted(file, POLICY_ACCEPT)) return setValidation(homeWords.wrongType);
-    const limit = hostedWorkspace() ? 4 : format.limit;
     if (!file.size) return setValidation('Choose a document that contains data.');
-    if (file.size > limit * MiB) return setValidation(`Choose a document of ${limit} MiB or less.`);
+    if (file.size > LIMIT_MIB * MiB) return setValidation(`Choose a document of ${LIMIT_MIB} MiB or less.`);
     setValidation(undefined);
     setChanged(true);
     setSelection({
