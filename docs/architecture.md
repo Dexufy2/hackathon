@@ -38,7 +38,7 @@ flowchart LR
 
 ## Prompt organisation
 
-All 11 AI system prompts and 4 shared rule constants live in `apps/api/src/services/ai/prompts.ts`. Each per-service user-prompt formatter sits beside its Zod output schema in `apps/api/src/services/ai/*.ts` (and `apps/api/src/services/pdfService.ts` for PDF vision).
+All 11 AI system prompts, 4 shared rule constants and the report writer's Bahasa Malaysia rule (`REPORT_WRITER_MALAY_RULE`, added when the officer asks for the impact report in Bahasa Malaysia) live in `apps/api/src/services/ai/prompts.ts`. Each per-service user-prompt formatter sits beside its Zod output schema in `apps/api/src/services/ai/*.ts` (and `apps/api/src/services/pdfService.ts` for PDF vision).
 
 ## How one request flows
 

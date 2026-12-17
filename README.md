@@ -112,9 +112,9 @@ A test run on the local Node server follows these steps.
 
 - **A rule or calculation that decides an outcome:** `packages/core/src/utils`, exported by name from `packages/core/src/index.ts`, with a `.test.ts` file beside it.
 - **A Bedrock, file, PDF, or HTTP call:** a service in `apps/api/src/services` returning `Result` (never throwing to callers), with timeouts and input validation.
-- **AI prompts:** `apps/api/src/services/ai/prompts.ts` centralises all 11 system prompts and 4 shared rule constants; per-service user-prompt formatters live beside their Zod schemas in `apps/api/src/services/ai/*.ts`.
+- **AI prompts:** `apps/api/src/services/ai/prompts.ts` centralises all 11 system prompts, 4 shared rule constants and the report writer's Bahasa Malaysia rule (`REPORT_WRITER_MALAY_RULE`); per-service user-prompt formatters live beside their Zod schemas in `apps/api/src/services/ai/*.ts`.
 - **A new API endpoint:** the feature folder it belongs to under `apps/api/src/features/<name>`, exported only through that feature's `index.ts`.
 - **A new screen or step:** `apps/web/src/features/<name>`, exported through its `index.ts` and wired in `apps/web/src/navigation`.
-- **UI copy:** `apps/web/src/constants/copy.ts` holds all screen words in plain English, except words shared by both API and web (such as `EVIDENCE_UNKNOWNS`), which live in `@civic/core`.
+- **UI copy:** `apps/web/src/constants/copy.ts` holds all screen words in plain English, except words shared by both API and web (such as `EVIDENCE_UNKNOWNS`), which live in `@civic/core`. The impact report is the one screen with a second language: its Bahasa Malaysia words sit beside the English ones (`reportWordsMs` and friends), and `apps/web/src/constants/reportTextMs.ts` puts the report text the API writes in English into Bahasa Malaysia.
 
 A feature never imports a sibling feature, and only services read `config`; `npm run lint` enforces every boundary rule.

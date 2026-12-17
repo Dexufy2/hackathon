@@ -12,6 +12,7 @@ Every file in this folder, and what it proves. AWS evidence comes from account `
 | [c5-sample-log.txt](c5-sample-log.txt) | C5 | All 11 log groups keep logs for 7 days, and the production API logs hold no personal data. | Done |
 | [o1-alarm-email.png](o1-alarm-email.png) | O1 | A CloudWatch alarm reaches the team by email: the test alert of 17 December 2026, 00:46 MYT, arrived naming the alarm and the test reason. Test alarm details are under [O1](#o1-alarm-email). | Done |
 | [t3-rollback-drill.md](t3-rollback-drill.md) | T3 | Timed re-deploy of the last known-good commit on the dev stack: healthy again 220 s after the start, data unchanged. | Done |
+| [bm-report/](bm-report/) | Day 2 | The Report step in English before and after, in Bahasa Malaysia, on a phone, and its Bahasa Malaysia A4 print preview. Local run with the e2e mocks; the summaries in these shots are mock text, not AI output. Spec: [bm-impact-report](../../.kiro/specs/bm-impact-report/requirements.md). | Done |
 | `t4-prod-uses/` | T4 | Three signed-in uses of the live site after the production release. | Waiting for the owner's prod recordings |
 
 ## T1: what officers see when the AI fails
