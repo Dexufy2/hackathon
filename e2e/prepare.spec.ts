@@ -60,7 +60,7 @@ test('Dashboard links to New Policy Check where upload refuses an unsupported fi
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
 
-  await page.getByRole('link', { name: 'New policy', exact: true }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'New policy', exact: true }).click();
   await expect(page).toHaveURL(/\/new$/);
   await expect(page.getByRole('heading', { level: 1, name: 'New policy' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose document' })).toBeVisible();
@@ -340,7 +340,7 @@ test('a scanned PDF is refused with the reason, and the drop zone starts a fresh
 test('Policy Selection starts a ready-to-use Malaysian policy and Back to Workspace returns to searchable Dashboard', async ({ page }) => {
   const server = await mockApi(page);
   await page.goto('/');
-  await page.getByRole('link', { name: 'New policy', exact: true }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'New policy', exact: true }).click();
   await expect(page).toHaveURL(/\/new$/);
 
   await page.getByRole('button', { name: /Sarawak Basic Necessities Contribution Policy \(SKAS\)/ }).click();
