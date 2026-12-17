@@ -175,11 +175,14 @@ function checkChanged(base: PolicyVersion, edits: ClauseEdit[]): Result<ClauseEd
   return same ? fail(UNCHANGED(same.clauseId), 'invalid_input') : ok(edits);
 }
 
-/** Records each officer edit, carrying what the base version's amendment to that clause addresses and why. */
-function officerAmendments(base: PolicyVersion, edits: ClauseEdit[]): VersionAmendment[] {
+/** Records each officer edit as the officer's own, still aimed at the open issues the base version's change to that
+ * clause addressed. The AI's reason for that earlier change is not carried: it explains words the officer has replaced. */
+function officerAmendments(project: Project, base: PolicyVersion, edits: ClauseEdit[]): VersionAmendment[] {
+  const open = new Set(project.issues.filter((issue) => issue.status !== 'fixed').map((issue) => issue.id));
   return edits.map((edit) => {
     const carried = base.amendments?.find((amendment) => amendment.clauseId === edit.clauseId);
-    return { clauseId: edit.clauseId, addressesIssueIds: carried?.addressesIssueIds ?? [], rationale: carried?.rationale ?? OFFICER_RATIONALE, edited: true };
+    const addressesIssueIds = (carried?.addressesIssueIds ?? []).filter((id) => open.has(id));
+    return { clauseId: edit.clauseId, addressesIssueIds, rationale: OFFICER_RATIONALE, edited: true };
   });
 }
 
@@ -197,7 +200,7 @@ function readOfficerApproval(project: Project, body: unknown): Result<ApproveJob
   if (!editable.ok) return editable;
   const changed = checkChanged(base.data, input.data.edits);
   if (!changed.ok) return changed;
-  return ok({ projectId: project.id, input: input.data, amendments: officerAmendments(base.data, input.data.edits), aiSuggested: false });
+  return ok({ projectId: project.id, input: input.data, amendments: officerAmendments(project, base.data, input.data.edits), aiSuggested: false });
 }
 
 /** Reads an approval of the officer's own wording when the body says so, otherwise of the stored draft. */

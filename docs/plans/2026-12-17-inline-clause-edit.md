@@ -39,9 +39,9 @@ safe); all code follows `coding-structure` (Changing Existing Code mode, Law 0).
 - Intents: carried from the version being edited (`cleanIntents(base.intent ?? [])`). The officer is refining that
   version's change, so its purpose still holds; this is data, not a guess. Intents decide whether a newly excluded
   citizen is an intended change or a side effect, and appear in the report.
-- Amendments: for each edited clause, the base version's amendment for the same clause is carried
-  (`addressesIssueIds`, `rationale`) with `edited: true`; a clause without one gets no issue ids and a plain
-  "Edited by the officer." rationale. `aiSuggested: false`.
+- Amendments: each edited clause keeps the issue ids the base version's amendment to that clause addressed, but only
+  those still open, with `edited: true`. The rationale is always "Edited by the officer.": the AI's reason for the
+  earlier change described words the officer has replaced, and Results shows it as "Why". `aiSuggested: false`.
 - Queues the existing `approveJob` (one AI reread of the edited clauses, confirm as read, retest). Same running-job
   conflict check.
 

@@ -242,9 +242,11 @@ describe('POST /api/projects/:id/amendments/approve', () => {
 });
 
 describe('POST /api/projects/:id/amendments/approve with the officer’s own wording', () => {
-  it('makes the next version without a draft, carrying the base version’s intents and amendments', async () => {
+  it('makes the next version without a draft, with the base version’s intents, its open targeted issues, and the officer’s own reason', async () => {
     const project = await makeProject();
-    const base = { ...project.versions[0]!, intent: ['change_eligibility' as const], amendments: [{ clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'Adds a counter route.', edited: false }] };
+    // CZ-404 is no open issue of the project, so the officer's version no longer claims it; the AI's reason stays behind.
+    const amendments = [{ clauseId: '10', addressesIssueIds: ['CZ-001', 'CZ-404'], rationale: 'Adds a counter route.', edited: false }];
+    const base = { ...project.versions[0]!, intent: ['change_eligibility' as const], amendments };
     await store.saveProject({ ...project, versions: [base] });
     const events = await runJob(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }], officer: true });
     expect(events.at(-1)).toEqual({ type: 'done', data: { version: 2, needsAnswers: false } });
@@ -253,7 +255,7 @@ describe('POST /api/projects/:id/amendments/approve with the officer’s own wor
     expect(saved.versions[1]?.model.clauses.find((clause) => clause.id === '10')?.text).toBe(APP_OR_COUNTER);
     expect(saved.versions[1]).toMatchObject({
       number: 2, intent: ['change_eligibility'],
-      amendments: [{ clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'Adds a counter route.', edited: true }],
+      amendments: [{ clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'Edited by the officer.', edited: true }],
     });
     expect(saved.versions[1]?.aiSuggested).toBeFalsy();
     expect(saved.retests.at(-1)).toMatchObject({ fromVersion: 1, toVersion: 2 });
