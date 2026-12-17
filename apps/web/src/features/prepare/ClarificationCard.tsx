@@ -51,6 +51,9 @@ export function ClarificationCard({ ref, ...props }: ClarificationCardProps) {
   const reason = (() => {
     if (!kind) return prepareWords.chooseFirst;
     if (!answer) return prepareWords.writeFirst;
+    // Long words are kept and refused with a reason, never cut.
+    const length = text.trim().length;
+    if (kind === 'clarify' && length > MAX_CLARIFY) return prepareWords.ownReadingTooLong(length, MAX_CLARIFY);
     return undefined;
   })();
 
@@ -111,7 +114,7 @@ export function ClarificationCard({ ref, ...props }: ClarificationCardProps) {
             <textarea
               id={fieldId}
               rows={3}
-              maxLength={MAX_CLARIFY}
+              aria-invalid={text.trim().length > MAX_CLARIFY || undefined}
               value={text}
               onChange={(event) => onPending({ kind: 'clarify', text: event.target.value })}
               className="w-full max-w-[64ch] resize-y rounded-control border border-control bg-panel px-3.5 py-2.5 text-body text-ink"
