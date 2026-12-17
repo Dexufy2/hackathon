@@ -6,6 +6,8 @@
 // gesture, so the AudioContext is created on the first key or click after attach(). Where AudioContext is missing
 // (tests, old browsers) or throws, every call quietly does nothing.
 
+import type { PolicyVersion } from '../types';
+
 const MASTER_GAIN = 0.25;
 const STORAGE_KEY = 'civic-zero.policy-world.muted';
 
@@ -210,10 +212,19 @@ export class WorldSound {
     });
   }
 
-  /** A whoosh for switching the policy version. */
-  whoosh(): void {
+  /** A distinct cue for switching the policy version: bright upward triad on amended, soft neutral tone on original. */
+  whoosh(version?: PolicyVersion): void {
     this.play((ctx, master, now) => {
-      this.burst(ctx, master, now, { dur: 0.5, freq: 350, filter: 'bandpass', peak: 0.45, sweepTo: 2600 });
+      if (version === 'amended') {
+        const triad = [523.25, 659.25, 783.99];
+        triad.forEach((freq, index) => {
+          this.tone(ctx, master, now + index * 0.06, { freq, dur: 0.28, type: 'triangle', peak: 0.22 });
+        });
+      } else if (version === 'original') {
+        this.tone(ctx, master, now, { freq: 440, to: 392, dur: 0.24, type: 'sine', peak: 0.18 });
+      } else {
+        this.burst(ctx, master, now, { dur: 0.5, freq: 350, filter: 'bandpass', peak: 0.45, sweepTo: 2600 });
+      }
     });
   }
 

@@ -83,20 +83,22 @@ export function ExploreScreen({ world, onBack, initialPlayerId }: ExploreScreenP
     if (!container) return;
     let live: WorldEngine | null = null;
     let cancelled = false;
-    mount(container, world, events).then(
-      (started) => {
-        if (cancelled) {
-          started.destroy();
-          return;
-        }
-        started.setPaused(true);
-        live = started;
-        setMounted({ world, engine: started });
-      },
-      (error: unknown) => {
-        if (!cancelled) setFailure(error instanceof Error ? error : new Error(String(error)));
-      },
-    );
+    Promise.resolve()
+      .then(() => mount(container, world, events))
+      .then(
+        (started) => {
+          if (cancelled) {
+            started.destroy();
+            return;
+          }
+          started.setPaused(true);
+          live = started;
+          setMounted({ world, engine: started });
+        },
+        (error: unknown) => {
+          if (!cancelled) setFailure(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
     return () => {
       cancelled = true;
       live?.setPaused(true);
@@ -125,10 +127,10 @@ export function ExploreScreen({ world, onBack, initialPlayerId }: ExploreScreenP
       ref={stageRef}
       data-testid="policy-world-stage"
       className={cn(
-        'relative min-h-[560px]',
-        isFullscreen && 'fixed inset-0 z-50 h-screen w-screen bg-slate-950',
+        isFullscreen
+          ? 'fixed inset-0 z-50 h-screen w-screen rounded-none bg-slate-950 overflow-hidden'
+          : 'relative flex-1 h-[calc(100dvh-5.5rem)] min-h-[calc(100vh-5.5rem)] w-full overflow-hidden rounded-xl',
       )}
-      style={isFullscreen ? undefined : { height: 'calc(100dvh - 11rem)' }}
     >
       <PolicyWorldHud
         hud={hud}
