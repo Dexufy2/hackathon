@@ -2,18 +2,14 @@ export type PolicyVersion = 'original' | 'amended';
 export type Outcome = 'eligible' | 'blocked' | 'unclear' | 'not_covered';
 export type Change = 'newly_helped' | 'newly_blocked' | 'same_helped' | 'same_blocked' | 'changed_other';
 
-export type JourneyResult = 'pass' | 'blocked' | 'unclear' | 'skipped';
+export type JourneyStepResult = 'pass' | 'blocked' | 'unclear' | 'info';
 
-/** One stop on a citizen's journey through the policy, from the rules engine (e.g. check eligibility, show documents,
- * receive payment, spend it at the market). Steps after a blocked one are 'skipped'. */
-export interface JourneyStep {
-  stepId: string;
-  label: string;
-  result: JourneyResult;
-  clauseRef: string | null;
-  reason: string | null;
-  amountRm?: number | null;
-}
+/** One stop on a citizen's journey through the policy, straight from the rules engine's run (no AI call). */
+export interface JourneyStep { label: string; clauseRef: string | null; result: JourneyStepResult; text: string }
+
+/** A citizen's whole journey under one version. benefitRm is the stated amount for their category: 0 when not paid,
+ * null when the policy states none. */
+export interface CitizenJourney { steps: JourneyStep[]; outcome: Outcome; benefitRm: number | null }
 
 export interface WorldCitizen {
   id: string;
@@ -24,9 +20,9 @@ export interface WorldCitizen {
   outcome: Record<PolicyVersion, Outcome>;
   reason: Record<PolicyVersion, { clauseRef: string | null; text: string } | null>;
   change: Change;
-  /** The citizen's journey under each version, played as missions in the town. Optional while the data lane fills it;
-   * the engine falls back to one stop built from outcome and reason when it is missing. */
-  journey?: Record<PolicyVersion, JourneyStep[]>;
+  /** The citizen's journey under each version, played as missions in the town. Optional until the data lane fills it;
+   * the game falls back to one stop built from outcome and reason when it is missing. */
+  journey?: Record<PolicyVersion, CitizenJourney>;
 }
 
 export interface WorldData {
