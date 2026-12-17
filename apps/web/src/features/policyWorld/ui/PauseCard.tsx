@@ -3,6 +3,7 @@ import type { HudKey } from './hudText';
 import { GameCard } from './GameCard';
 import type { HudController } from './useHudController';
 import { KeyCap } from './WorldTags';
+import { SoundToggle } from './SoundToggle';
 
 // The pause menu: resume, pick another citizen, or go back to the report, with the controls listed as key caps.
 
@@ -13,6 +14,7 @@ const CONTROLS: { keys: string[]; word: HudKey }[] = [
   { keys: ['F'], word: 'controls.car' },
   { keys: ['V'], word: 'controls.camera' },
   { keys: ['T'], word: 'controls.toggle' },
+  { keys: ['N'], word: 'controls.sound' },
   { keys: ['Esc'], word: 'controls.pause' },
 ];
 
@@ -32,6 +34,7 @@ export function PauseCard({ hud, onBackToReport }: PauseCardProps) {
       header={<h2 id={titleId} className="text-section font-semibold">{t('pause.title')}</h2>}
       actions={(
         <>
+          <SoundToggle hud={hud} showLabel />
           <Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>
           <Button variant="outline" onClick={chooseAnother}>{t('ending.chooseAnother')}</Button>
           <Button data-autofocus onClick={resume}>{t('pause.resume')}</Button>

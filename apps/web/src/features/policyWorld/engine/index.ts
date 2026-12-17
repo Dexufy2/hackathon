@@ -20,6 +20,7 @@ import { buildLayout, type Rect } from './layout';
 //   T              switch policy version (only when world.hasAmendment)
 // M (map) and Esc (pause) belong to the UI lane; the engine ignores them.
 
+export { worldSound } from './audio';
 export { JOURNEY_QUEST_ID } from './constants';
 export { journeyOf, walkLength } from './journey';
 export { npcVisual, type NpcVisual } from './npcVisual';

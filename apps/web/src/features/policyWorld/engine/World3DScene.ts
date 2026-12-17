@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameEvents, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import { worldSound } from './audio';
 import { JOURNEY_QUEST_ID as JOURNEY_QUEST } from './constants';
 import { journeyOf, walkLength } from './journey';
 import { stationPoints, type Point, type Rect, type WorldLayout } from './layout';
@@ -9,6 +10,7 @@ import {
   CAM_DEFAULT_PITCH,
   CAM_MAX_PITCH,
   CAM_MIN_PITCH,
+  CAR_MAX_SPEED,
   CAR_STATION_RADIUS,
   clamp,
   computeChaseCamera,
@@ -330,6 +332,7 @@ export class World3DScene {
     if (this.destroyed) return;
     this.destroyed = true;
     cancelAnimationFrame(this.rafId);
+    worldSound.engine(null);
     this.resizeObserver.disconnect();
     this.unbindEvents();
     this.reg.dispose();
@@ -531,6 +534,8 @@ export class World3DScene {
       }
     }
 
+    // The engine hums only while the officer drives and no card or menu is open; it follows the car's speed.
+    worldSound.engine(this.citizenId && this.driving && !this.paused ? Math.abs(this.car.speed) / CAR_MAX_SPEED : null);
     this.updateCamera(steps * dt);
     this.updateStationsAnimation();
     this.updateOverlay();
@@ -567,6 +572,7 @@ export class World3DScene {
       return;
     }
 
+    const strideBefore = Math.floor(this.player.walkCycle / Math.PI);
     this.player = stepFootMovement(
       this.player,
       { forward, right },
@@ -578,6 +584,8 @@ export class World3DScene {
     this.playerRig.root.position.set(this.player.x, 0, this.player.z);
     this.playerRig.root.rotation.y = this.player.heading;
     animateCharacterRig(this.playerRig, this.player.walkCycle, this.player.speed);
+    // A soft step each time a foot lands (every half walk cycle).
+    if (this.player.speed > 0.3 && Math.floor(this.player.walkCycle / Math.PI) > strideBefore) worldSound.footstep();
 
     // Subtle camera steering assist only in third-person when walking diagonally (never fights first-person strafing)
     if (this.cameraMode === 'third' && !this.dragging && forward > 0 && right !== 0) {
@@ -819,6 +827,7 @@ export class World3DScene {
       const exitPos = findCarExitPosition(this.car, this.colliders, this.bounds);
       this.driving = false;
       this.car.speed = 0;
+      worldSound.door();
       this.player.x = exitPos.x;
       this.player.z = exitPos.z;
       this.player.heading = this.car.heading;
@@ -835,6 +844,7 @@ export class World3DScene {
     if (!isNearCar(this.player, this.car)) return;
     this.driving = true;
     this.player.speed = 0;
+    worldSound.door();
     this.syncPlayerVisibility();
     this.camYaw = this.car.heading;
     this.syncCameraFov();

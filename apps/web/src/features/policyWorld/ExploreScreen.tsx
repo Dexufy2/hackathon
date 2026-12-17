@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@utils/cn';
-import { mount, type WorldEngine } from './engine';
+import { mount, worldSound, type WorldEngine } from './engine';
 import { strings } from './story';
 import { PolicyWorldHud, useHudController } from './ui';
 import { worldPalette } from './ui/palette';
@@ -28,6 +28,9 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
   const applied = useRef<AppliedJourney | null>(null);
   const engine = mounted?.world === world ? mounted.engine : null;
   const isFullscreen = nativeFullscreen || theaterFallback;
+
+  // Sound plays only while this screen is up; the first key or click starts it (browser autoplay rules).
+  useEffect(() => worldSound.attach(), []);
 
   useEffect(() => {
     const onFullscreenChange = () => {

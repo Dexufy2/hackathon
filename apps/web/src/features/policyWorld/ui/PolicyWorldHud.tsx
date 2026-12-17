@@ -12,6 +12,8 @@ import { StopCard } from './StopCard';
 import { TownsfolkPanel } from './TownsfolkPanel';
 import type { HudController } from './useHudController';
 import { useHudKeys } from './useHudKeys';
+import { useSoundCues } from './useWorldSound';
+import { SoundToggle } from './SoundToggle';
 import { KeyCap } from './WorldTags';
 
 // Keep persistent controls beside the town in normal mode, or pinned to the edges in fullscreen so the centre stays clear.
@@ -40,6 +42,7 @@ export function PolicyWorldHud({
   className,
 }: PolicyWorldHudProps) {
   useHudKeys(hud, handleKeys, engineHandlesT);
+  useSoundCues(hud);
   const { world, state, t, player, setVersion, pause } = hud;
   const talkingTo = state.talkingTo ? world.citizens.find((citizen) => citizen.id === state.talkingTo) ?? null : null;
   const inTown = state.screen !== 'select';
@@ -47,6 +50,7 @@ export function PolicyWorldHud({
   const topActions = state.screen === 'playing' && (
     <div className={cn('flex flex-wrap items-center gap-2', isFullscreen && 'pointer-events-auto justify-end')}>
       <LanguageSwitch hud={hud} />
+      <SoundToggle hud={hud} className={cn(isFullscreen && 'bg-panel/92 backdrop-blur-md')} />
       {onToggleFullscreen && (
         <Button
           type="button"
