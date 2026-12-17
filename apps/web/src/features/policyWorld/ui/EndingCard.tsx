@@ -61,16 +61,16 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
             <p className="mt-1.5 text-body text-ink-muted">{t('ending.same', { name: player.displayName })}</p>
           ) : (
             <ul className="mt-2.5 flex flex-col divide-y divide-hairline rounded-panel border border-hairline">
-              {differences.map((row, index) => (
-                <li key={`${row.label}-${index}`} className="grid grid-cols-2 gap-4 px-4 py-3" data-testid="ending-difference">
+              {differences.map((row) => (
+                <li key={row.index} className="grid grid-cols-2 gap-4 px-4 py-3" data-testid="ending-difference">
                   {(['original', 'amended'] as const).map((version) => {
                     const step = row[version];
                     return (
                       <div key={version} className="min-w-0">
-                        <p className="text-caption text-ink-muted">{t(version === 'original' ? 'toggle.original' : 'toggle.amended')}</p>
+                        <p className="text-caption text-ink-muted">{`${stopName(row.index, t)} · ${t(version === 'original' ? 'toggle.original' : 'toggle.amended')}`}</p>
                         {step ? (
                           <>
-                            <p className="mt-0.5 text-table font-semibold [overflow-wrap:anywhere]">{step.label || t('place.aidOffice')}</p>
+                            <p className="mt-0.5 text-table font-semibold [overflow-wrap:anywhere]">{step.label || stopName(row.index, t)}</p>
                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
                               <ResultBadge result={step.result} t={t} />
                               {step.clauseRef && <ClauseTab clauseRef={step.clauseRef} t={t} />}
@@ -91,6 +91,12 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
       )}
     </GameCard>
   );
+}
+
+/** The town stop of a step, such as "Aid office" or "Stop 5". */
+function stopName(index: number, t: HudTranslate): string {
+  const place = placeOf(index);
+  return t(place.key, { n: place.n });
 }
 
 interface VersionResultProps {

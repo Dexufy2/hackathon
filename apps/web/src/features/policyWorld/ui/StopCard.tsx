@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import type { PolicyVersion, WorldCitizen } from '../types';
-import { endsJourney, journeyOf, lastReachedIndex, placeOf } from './journey';
+import { endsJourney, journeyOf, placeOf, reachedSteps } from './journey';
 import type { HudController } from './useHudController';
 import { ClauseTab, ResultBadge } from './WorldTags';
 
@@ -65,7 +65,7 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
         </div>
         {step.text && <p className="mt-2.5 max-w-[68ch] text-body [overflow-wrap:anywhere]">{step.text}</p>}
 
-        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} label={step.label} index={index} version={other} />}
+        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} index={index} version={other} />}
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle px-5 py-3">
@@ -79,17 +79,14 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
 interface OtherVersionStopProps {
   hud: HudController;
   player: WorldCitizen;
-  label: string;
   index: number;
   version: PolicyVersion;
 }
 
-/** How the same stop goes under the other version: its result, and its reason when that differs. */
-function OtherVersionStop({ hud, player, label, index, version }: OtherVersionStopProps) {
+/** How the same town stop goes under the other version: its result, and its reason when that differs. */
+function OtherVersionStop({ hud, player, index, version }: OtherVersionStopProps) {
   const { t, state } = hud;
-  const journey = journeyOf(player, version);
-  const reached = journey.steps.slice(0, lastReachedIndex(journey) + 1);
-  const match = label ? reached.find((s) => s.label === label) : reached[index];
+  const match = reachedSteps(player, version)[index];
   const here = journeyOf(player, state.version).steps[index];
   const sameText = match && here && match.text === here.text && match.result === here.result;
 
@@ -102,6 +99,7 @@ function OtherVersionStop({ hud, player, label, index, version }: OtherVersionSt
             <ResultBadge result={match.result} t={t} />
             {match.clauseRef && !sameText && <ClauseTab clauseRef={match.clauseRef} t={t} />}
           </div>
+          {!sameText && match.label && match.label !== here?.label && <p className="mt-2 text-table font-semibold">{match.label}</p>}
           {!sameText && match.text && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{match.text}</p>}
         </>
       ) : (

@@ -24,29 +24,35 @@ export function lastReachedIndex(journey: CitizenJourney): number {
   return walkLength(journey) - 1;
 }
 
-/** One row of the ending's comparison: a step whose result differs between the versions, or that only one reaches. */
+/** One row of the ending's comparison: a stop whose result differs between the versions, or that only one reaches. */
 export interface StepDifference {
-  label: string;
+  /** The stop's position in the walk (0-based), which is also its town stop. */
+  index: number;
   original: JourneyStep | null;
   amended: JourneyStep | null;
 }
 
-/** The steps where the two versions part ways, matched by label, in the order the citizen meets them. */
+/** The steps a version's walk reaches: up to and including the first blocked step. */
+export function reachedSteps(citizen: WorldCitizen, version: PolicyVersion): JourneyStep[] {
+  const journey = journeyOf(citizen, version);
+  return journey.steps.slice(0, lastReachedIndex(journey) + 1);
+}
+
+/**
+ * The stops where the two versions part ways. Stops are matched by position, as the engine places one marker per step
+ * in order; labels can be reworded by an amendment ("How to activate S Pay Global account" became "How to activate")
+ * or repeat ("Recipient list" twice), so they cannot be the key.
+ */
 export function journeyDifferences(citizen: WorldCitizen): StepDifference[] {
-  const reached = (version: PolicyVersion) => {
-    const journey = journeyOf(citizen, version);
-    return journey.steps.slice(0, lastReachedIndex(journey) + 1);
-  };
-  const original = reached('original');
-  const amended = reached('amended');
-  const labels = [...new Set([...original, ...amended].map((step) => step.label))];
-  return labels
-    .map((label) => ({
-      label,
-      original: original.find((step) => step.label === label) ?? null,
-      amended: amended.find((step) => step.label === label) ?? null,
-    }))
-    .filter((row) => row.original?.result !== row.amended?.result || row.original?.text !== row.amended?.text);
+  const original = reachedSteps(citizen, 'original');
+  const amended = reachedSteps(citizen, 'amended');
+  const rows: StepDifference[] = [];
+  for (let index = 0; index < Math.max(original.length, amended.length); index += 1) {
+    const a = original[index] ?? null;
+    const b = amended[index] ?? null;
+    if (a?.result !== b?.result || a?.text !== b?.text) rows.push({ index, original: a, amended: b });
+  }
+  return rows;
 }
 
 const changeOrder: Record<WorldCitizen['change'], number> = {
