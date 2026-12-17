@@ -1,10 +1,11 @@
 import { fixRetested, type IssueStatus, type ProjectResponse as Project } from '@civic/core';
-import { stepOrder, type StepKey, type StepState } from '@constants/copy';
+import { railStepOrder, stepOrder, type RailStepKey, type StepKey, type StepState } from '@constants/copy';
 import type { ShellStepKey, ShellStepState } from '@domain/steps';
 
 // The rail's step states, worked out from the saved project alone. A step is locked until the work before it exists,
 // done once its own work exists, and otherwise ready; the step on screen shows as current unless it is locked. Issues
-// is done when none is left open, or once the one fix round is retested, since fixing ends there.
+// is done when none is left open, or once the one fix round is retested, since fixing ends there. Explore (step 8, the
+// Policy World town) opens with Report and is never done: it is a place to visit, not work to finish.
 
 interface StepRule { locked: boolean; done: boolean }
 
@@ -16,8 +17,9 @@ type Assert<T extends true> = T;
 export type StepTypesAgree = Assert<Same<StepKey, ShellStepKey> extends true ? Same<StepState, ShellStepState> : false>;
 
 const OPEN_ISSUE_STATUSES: readonly IssueStatus[] = ['new', 'open', 'reopened'];
-const NO_PROJECT_STATES: Record<StepKey, StepState> = {
+const NO_PROJECT_STATES: Record<RailStepKey, StepState> = {
   prepare: 'ready', population: 'locked', test: 'locked', issues: 'locked', refine: 'locked', retest: 'locked', report: 'locked',
+  explore: 'locked',
 };
 
 /** Says whether a project has a run that has stopped running with at least one journey in it. */
@@ -30,8 +32,8 @@ function highestConfirmedVersion(project: Project): number {
   return project.versions.reduce((highest, version) => (version.confirmedAt ? Math.max(highest, version.number) : highest), 0);
 }
 
-/** Applies the unlock and done rules to every step of a project. */
-function stepRules(project: Project): Record<StepKey, StepRule> {
+/** Applies the unlock and done rules to every rail stop of a project. */
+function stepRules(project: Project): Record<RailStepKey, StepRule> {
   const highest = highestConfirmedVersion(project);
   const ran = hasCompletedRun(project);
   const hasPopulation = project.population !== undefined;
@@ -44,6 +46,7 @@ function stepRules(project: Project): Record<StepKey, StepRule> {
     refine: { locked: project.issues.length === 0, done: highest > 1 },
     retest: { locked: highest <= 1, done: project.retests.at(-1)?.toVersion === highest },
     report: { locked: !ran, done: Boolean(project.report?.summary) },
+    explore: { locked: !ran, done: false },
   };
 }
 
@@ -54,15 +57,16 @@ function stateOf(rule: StepRule, isCurrent: boolean): StepState {
   return rule.done ? 'done' : 'ready';
 }
 
-/** Works out every step's state for the rail; with no project open only Prepare is ready and the rest are locked. */
-export function deriveStepStates(project: Project | null, current: StepKey): Record<StepKey, StepState> {
+/** Works out every rail stop's state; with no project open only Prepare is ready and the rest are locked. */
+export function deriveStepStates(project: Project | null, current: RailStepKey): Record<RailStepKey, StepState> {
   if (!project) return { ...NO_PROJECT_STATES };
   const rules = stepRules(project);
-  const entries = stepOrder.map((step) => [step, stateOf(rules[step], step === current)]);
-  return Object.fromEntries(entries) as Record<StepKey, StepState>;
+  const entries = railStepOrder.map((step) => [step, stateOf(rules[step], step === current)]);
+  return Object.fromEntries(entries) as Record<RailStepKey, StepState>;
 }
 
-/** Picks where an opened project starts: the first step neither done nor locked, else the furthest step it can open. */
+/** Picks where an opened project starts: the first step neither done nor locked, else the furthest step it can open.
+ * Only the seven steps count, so an opened project never starts in Explore. */
 export function firstOpenStep(project: Project): StepKey {
   const rules = stepRules(project);
   const open = stepOrder.find((step) => !rules[step].locked && !rules[step].done);

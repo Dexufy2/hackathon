@@ -29,3 +29,4 @@ export const IssueDetailRoute = lazy(() =>
 export const RefineRoute = lazy(() => import('@features/revisions').then((door) => ({ default: door.RefineRoute })));
 export const RetestRoute = lazy(() => import('@features/revisions').then((door) => ({ default: door.RetestRoute })));
 export const ReportRoute = lazy(() => import('@features/report').then((door) => ({ default: door.ReportRoute })));
+export const ExploreRoute = lazy(() => import('@features/policyWorld').then((door) => ({ default: door.ExploreRoute })));

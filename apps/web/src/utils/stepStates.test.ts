@@ -50,7 +50,17 @@ describe('deriveStepStates', () => {
   it('opens only Prepare when no project is open, whatever the current step', () => {
     expect(deriveStepStates(null, 'issues')).toEqual({
       prepare: 'ready', population: 'locked', test: 'locked', issues: 'locked', refine: 'locked', retest: 'locked', report: 'locked',
+      explore: 'locked',
     });
+  });
+
+  it('opens Explore (step 8) with Report, never marks it done, and never starts an opened project there', () => {
+    expect(deriveStepStates(makeProject({ versions: [version(1)], population: POPULATION }), 'prepare').explore).toBe('locked');
+    expect(deriveStepStates(makeProject(TESTED), 'prepare').explore).toBe('ready');
+    expect(deriveStepStates(makeProject(TESTED), 'explore').explore).toBe('current');
+    const reported = makeProject({ ...TESTED, report: { markdown: '# Report', at: AT, summary: 'It works.' } });
+    expect(deriveStepStates(reported, 'prepare').explore).toBe('ready');
+    expect(firstOpenStep(reported)).toBe('report');
   });
 
   it('never locks Prepare, and marks it done once a version is confirmed', () => {

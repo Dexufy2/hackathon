@@ -1,16 +1,20 @@
 import { useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
 import { ArrowRight, Check, Lock } from 'lucide-react';
 import { Link } from 'react-router';
-import { shellWords, stepLockedHint, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type StepKey, type StepState } from '@constants/copy';
+import {
+  railStepOrder, shellWords, stepLockedHint, stepNames, stepOrder, stepPreviewWords, stepStateWords, stepUnlockLines, type RailStepKey,
+  type StepKey, type StepState,
+} from '@constants/copy';
 import { cn } from '@utils/cn';
 import { useStepUnlockMotion } from './useStepUnlockMotion';
 
-// The step rail: the seven steps as stops on a vertical line on desktop, and a clean wrapping horizontal strip on
+// The step rail: the seven steps, then Explore (step 8) once a project is open, as stops on a vertical line on desktop, and a clean wrapping horizontal strip on
 // narrower viewports. Each stop shows its state twice, as a marker shape and as a word, so it never rests on colour.
 // Done, current and ready steps link to their screens. A locked step is plain text with one compact word, "Locked";
 // what unlocks it is a tooltip on hover and keyboard focus (and its description for screen readers), so the rail
 // carries no stacked explanatory lines. On Home, where no policy check is open, the rail is a quiet preview of the
-// journey: numbered names, no state words, no links and no step marked "Active". Keyboard focus draws the rail's
+// journey: numbered names, no state words, no links and no step marked "Active", seven steps only.
+// Explore draws exactly as steps 1 to 7 do; a states table that leaves it out (as tests do) leaves it off the rail. Keyboard focus draws the rail's
 // yellow ring at once (RAIL_FOCUS): the links fade their colours on hover but never their outline, so the ring is never
 // caught as the page's dark blue on the dark-blue rail. On a short window (under 54rem tall) the stops close up to their
 // own height, so with the signed-in card the whole rail, Sign out included, fits a 1366x768 window without scrolling;
@@ -18,34 +22,40 @@ import { useStepUnlockMotion } from './useStepUnlockMotion';
 
 export interface StepNavProps {
   projectId: string | null;
-  current: StepKey;
-  states: Record<StepKey, StepState>;
+  current: RailStepKey;
+  /** Each stop's state; Explore shows only when the table names it. */
+  states: RailStepStates;
   /** True while the project loads: names only, no state words, no links. */
   loading?: boolean;
   /** True on Home: every step shows as a numbered preview, none current and none linked. */
   preview?: boolean;
 }
 
-interface StepItemProps { step: StepKey; state: StepState; href: string | null; isOnScreen: boolean; isLast: boolean }
+/** The seven steps' states, and Explore's when the rail shows it. */
+export type RailStepStates = Record<StepKey, StepState> & Partial<Record<RailStepKey, StepState>>;
 
-/** Shows the seven steps in order, each with its state; with no project open nothing links. */
+interface StepItemProps { step: RailStepKey; state: StepState; href: string | null; isOnScreen: boolean; isLast: boolean }
+
+/** Shows the steps in order, each with its state; with no project open nothing links. */
 export function StepNav({ projectId, current, states, loading = false, preview = false }: StepNavProps) {
   const scope = useRef<HTMLElement>(null);
   useStepUnlockMotion(scope, states);
+  const stops: readonly RailStepKey[] = preview ? stepOrder : railStepOrder.filter((step) => states[step] !== undefined);
   return (
     <nav ref={scope} aria-label={shellWords.steps} aria-busy={loading || undefined} data-surface="rail" data-step-rail="">
       {preview && <p className="mb-3 text-meta text-rail-soft rail:mb-4">{stepPreviewWords.lead}</p>}
       <ol className="flex flex-wrap gap-x-4 gap-y-2.5 rail:block rail:space-y-1 rail:[@media(max-height:54rem)]:space-y-0">
-        {stepOrder.map((step, index) => {
-          const isLast = index === stepOrder.length - 1;
+        {stops.map((step, index) => {
+          const isLast = index === stops.length - 1;
+          const state = states[step] ?? 'locked';
           if (preview) return <PreviewItem key={step} step={step} number={index + 1} isLast={isLast} />;
           if (loading) return <PendingItem key={step} step={step} isLast={isLast} />;
           return (
             <StepItem
               key={step}
               step={step}
-              state={states[step]}
-              href={projectId !== null && states[step] !== 'locked' ? stepPath(projectId, step) : null}
+              state={state}
+              href={projectId !== null && state !== 'locked' ? stepPath(projectId, step) : null}
               isOnScreen={step === current}
               isLast={isLast}
             />
@@ -60,7 +70,7 @@ export function StepNav({ projectId, current, states, loading = false, preview =
 const RAIL_FOCUS = 'transition-[color,background-color,text-decoration-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rail-focus';
 
 /** Builds a step's screen path with the project id encoded, as the API paths are. */
-function stepPath(projectId: string, step: StepKey): string {
+function stepPath(projectId: string, step: RailStepKey): string {
   return `/projects/${encodeURIComponent(projectId)}/${step}`;
 }
 
@@ -73,7 +83,7 @@ function stopClasses(isLast: boolean): string {
 }
 
 /** Shows one stop while the project loads: a quiet dot and the step's name, with no state yet. */
-function PendingItem({ step, isLast }: { step: StepKey; isLast: boolean }) {
+function PendingItem({ step, isLast }: { step: RailStepKey; isLast: boolean }) {
   return (
     <li className={stopClasses(isLast)}>
       <span aria-hidden="true" className="absolute top-1.5 left-0 grid size-6 place-items-center">
@@ -85,7 +95,7 @@ function PendingItem({ step, isLast }: { step: StepKey; isLast: boolean }) {
 }
 
 /** Shows one stop of the Home preview: an open ring, the step's name and its number, with nowhere to go yet. */
-function PreviewItem({ step, number, isLast }: { step: StepKey; number: number; isLast: boolean }) {
+function PreviewItem({ step, number, isLast }: { step: RailStepKey; number: number; isLast: boolean }) {
   return (
     <li className={stopClasses(isLast)}>
       <span aria-hidden="true" className="absolute top-1.5 left-0 grid size-6 place-items-center">
@@ -145,7 +155,7 @@ function StepItem({ step, state, href, isOnScreen, isLast }: StepItemProps) {
  * rail's right edge, level with the step, so it never covers the step below; it is fixed to the window because the
  * rail scrolls, and a scrolling box would clip anything that reaches past its edge.
  */
-function LockedLabel({ step, hint, children }: { step: StepKey; hint: string; children: ReactNode }) {
+function LockedLabel({ step, hint, children }: { step: RailStepKey; hint: string; children: ReactNode }) {
   const tipId = `step-lock-hint-${step}`;
   const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
   const show = (event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
@@ -180,7 +190,7 @@ function LockedLabel({ step, hint, children }: { step: StepKey; hint: string; ch
 }
 
 /** Draws a stop's marker: a tick when done, an arrow when current, an open circle when ready, a padlock when locked. */
-function StepMarker({ step, state }: { step: StepKey; state: StepState }) {
+function StepMarker({ step, state }: { step: RailStepKey; state: StepState }) {
   return (
     <span aria-hidden="true" className="absolute top-1.5 left-0 size-6">
       {/* The padlock is always drawn and hidden once unlocked, so an unlock can cross-fade from it. */}
@@ -206,7 +216,7 @@ function StepMarker({ step, state }: { step: StepKey; state: StepState }) {
 }
 
 /** What unlocks a locked step, as in "Locked. Run a test to unlock"; nothing for any other step. */
-function lockHint(step: StepKey, state: StepState): string | undefined {
+function lockHint(step: RailStepKey, state: StepState): string | undefined {
   if (state !== 'locked' || step === 'prepare') return undefined;
   return stepLockedHint(stepUnlockLines[step]);
 }
