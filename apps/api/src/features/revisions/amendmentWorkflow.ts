@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import {
   fail, ok,
-  type AiCall, type AmendmentDraft, type Issue, type IssueStatus, type PolicyVersion, type Project, type Question, type Result,
+  type AiCall, type AmendmentDraft, type Issue, type IssueStatus, type PolicyVersion, type Project, type Question, type Result, type Run,
   type VersionAmendment,
 } from '@civic/core';
 import { proposeAmendments } from '../../services/ai/amendmentProposer.js';
+import { buildIssueEvidence } from '../../services/ai/issueEvidence.js';
 import { type JobEvent, type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
 import { queueWork, runningJob } from '../../services/workQueue.js';
@@ -64,6 +65,11 @@ function readIssues(project: Project, body: unknown): Result<Issue[]> {
   return ok(issues);
 }
 
+/** The test runs with journeys, newest first, whose evidence the AI is given; empty before any run. */
+function runsWithJourneys(project: Project): Run[] {
+  return [...project.runs].reverse().filter((run) => run.journeys.length > 0);
+}
+
 /** Stores the draft when the version it was drafted against is still the base; other projects' changes are kept. */
 function storeDraft(project: Project, draft: AmendmentDraft, calls: AiCall[]): Result<Project> {
   const base = draftBase(project);
@@ -82,7 +88,11 @@ export async function draftAmendments(projectId: string, issueIds: string[], emi
   const clauses = new Set(issues.data.map((issue) => issue.clauseId)).size;
   emit({ type: 'progress', message: `Drafting amendments for ${issues.data.length} ${issues.data.length === 1 ? 'issue' : 'issues'} across ${clauses} ${clauses === 1 ? 'clause' : 'clauses'}.` });
   const calls: AiCall[] = [];
-  const proposed = await proposeAmendments({ issues: issues.data, model: base.data.model }, (call) => { calls.push(call); });
+  const evidence = buildIssueEvidence({
+    issues: issues.data, model: base.data.model, baseVersion: base.data.number, runs: runsWithJourneys(loaded.data), suite: loaded.data.suite,
+  });
+  const input = { issues: issues.data, model: base.data.model, ...(evidence.size > 0 ? { evidence } : {}) };
+  const proposed = await proposeAmendments(input, (call) => { calls.push(call); });
   if (!proposed.ok) {
     await appendAiCalls(projectId, calls); // spend is saved even when the proposal fails
     return proposed;

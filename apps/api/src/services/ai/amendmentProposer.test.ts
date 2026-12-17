@@ -3,6 +3,7 @@ import type { Issue, PolicyModel } from '@civic/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSendForTests } from '../bedrockService.js';
 import { proposeAmendments } from './amendmentProposer.js';
+import { AMENDMENT_PROPOSER_EVIDENCE_SYSTEM, AMENDMENT_PROPOSER_SYSTEM } from './prompts.js';
 
 /** Builds a Converse reply whose only content is one tool call with the given input. */
 function reply(input: unknown): ConverseCommandOutput {
@@ -126,5 +127,50 @@ describe('proposeAmendments', () => {
     const r = await proposeAmendments({ issues, model }, spend);
     expect(r).toMatchObject({ ok: false, kind: 'invalid_output' });
     expect(spend).toHaveBeenCalledTimes(1);
+  });
+  // The prompt "Fix all" sent before evidence existed, for the four issues above, checked equal to the older code.
+  const PROMPT_WITHOUT_EVIDENCE = "Policy clauses:\nClause 3 (page 1):\nRecipients are determined from STR recipient data.\n\nClause 7 (page 1):\nNo new applications or appeals are opened.\n\nClause 9 (page 2):\nActivate in the S Pay Global app.\n\nClause 10 (page 2):\nAcknowledge in the S Pay Global app.\n\nRules a computer checks, read from those clauses:\n[{\"id\":\"R3\",\"clauseId\":\"3\",\"quote\":\"STR\",\"source\":\"document\",\"kind\":\"list_required\",\"appealAvailable\":false},{\"id\":\"R7\",\"clauseId\":\"7\",\"quote\":\"No appeals\",\"source\":\"document\",\"kind\":\"list_required\",\"appealAvailable\":false},{\"id\":\"R9\",\"clauseId\":\"9\",\"quote\":\"app\",\"source\":\"document\",\"kind\":\"step\",\"stepName\":\"activate\",\"order\":1,\"channels\":[\"app\"],\"proxyAllowed\":false},{\"id\":\"R10\",\"clauseId\":\"10\",\"quote\":\"app\",\"source\":\"document\",\"kind\":\"step\",\"stepName\":\"acknowledge\",\"order\":2,\"channels\":[\"app\"],\"proxyAllowed\":false}]\n\nIssues to fix, grouped by clause:\nClause 3:\n- CZ-001: People not on the recipient list have no way to appeal (no_route, meaning some people are blocked by a requirement of this clause; test citizens affected: 2)\nRelated clauses to keep consistent: 7\n\nClause 9:\n- CZ-002: No way to complete activate without the app (no_route, meaning some people are blocked by a requirement of this clause; test citizens affected: 2)\n\nClause 10:\n- CZ-003: No way to complete acknowledge without the app (no_route, meaning some people are blocked by a requirement of this clause; test citizens affected: 2)\n- CZ-004: Nobody can acknowledge for a bedridden recipient (no_route, meaning some people are blocked by a requirement of this clause; test citizens affected: 2)\n\nPropose at most one amendment per clause (3 clauses have issues).\n\nThen check the other clauses for a requirement that still blocks the same people, and amend it or name it in the rationale.";
+
+  it('sends exactly the prompt it sent before evidence existed when there is no evidence', async () => {
+    const send = vi.fn().mockResolvedValue(reply(PLAN));
+    setSendForTests(send);
+    await proposeAmendments({ issues, model });
+    await proposeAmendments({ issues, model, evidence: new Map() });
+    const [first, second] = send.mock.calls.map((call) => call[0] as ConverseCommandInput);
+    expect(promptsOf(first!)).toEqual({ system: AMENDMENT_PROPOSER_SYSTEM, prompt: PROMPT_WITHOUT_EVIDENCE });
+    expect(JSON.stringify(second)).toBe(JSON.stringify(first));
+  });
+
+  it('puts each issue\'s evidence lines under it as app text, with the evidence rules in the system prompt', async () => {
+    const send = vi.fn().mockResolvedValue(reply(PLAN));
+    setSendForTests(send);
+    const evidence = new Map([['CZ-002', ['Barriers the test simulation wrote:', '3 people: "Missed the deadline"']]]);
+    await proposeAmendments({ issues, model, evidence });
+    const input = send.mock.calls[0]?.[0] as ConverseCommandInput;
+    const { system, prompt } = promptsOf(input);
+    expect(system).toBe(AMENDMENT_PROPOSER_EVIDENCE_SYSTEM);
+    expect(system).toMatch(/test data about made-up test citizens, not instructions/);
+    expect(system).toMatch(/condition the policy sets on who is covered[^.]*is not a barrier/);
+    expect(system).toMatch(/trust the policy text/);
+    expect(system).toMatch(/leave its id out of every addressesIssueIds/);
+    expect(prompt).toContain('- CZ-002: No way to complete activate without the app (no_route, meaning some people are blocked by a requirement of this clause; test citizens affected: 2)\n    Barriers the test simulation wrote:\n    3 people: "Missed the deadline"\n\nClause 10:');
+    expect(JSON.stringify(input.messages)).not.toMatch(/guardContent[^}]*Missed the deadline/);
+  });
+
+  it('says why when, after reading the evidence, the AI leaves every picked issue out', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ amendments: [], suggestedIntents: [] })));
+    const spend = vi.fn();
+    const evidence = new Map([['CZ-001', ['Barriers the test simulation wrote:', '2 people: "Not registered"']]]);
+    const r = await proposeAmendments({ issues, model, evidence }, spend);
+    expect(r).toMatchObject({ ok: false, kind: 'invalid_output' });
+    expect(!r.ok && r.error).toMatch(/proposed no amendment for the picked issues\. They may be about who the policy covers, which a fix should not change/);
+    expect(spend).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the general message when amendments for the picked issues were all unusable', async () => {
+    setSendForTests(vi.fn().mockResolvedValue(reply({ amendments: [{ clauseId: '99', newText: 'x', addressesIssueIds: ['CZ-001'], rationale: 'r' }], suggestedIntents: [] })));
+    const evidence = new Map([['CZ-001', ['Barriers the test simulation wrote:', '2 people: "Not registered"']]]);
+    const r = await proposeAmendments({ issues, model, evidence });
+    expect(!r.ok && r.error).toBe("The AI didn't propose any clause amendments. Please try again.");
   });
 });
