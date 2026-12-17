@@ -11,6 +11,7 @@ import { cn } from '@utils/cn';
 import { SAMPLE_POLICIES, samplePolicyThumbnailUrl } from './samplePolicies';
 import { policiesByModified } from './policyCheckSearch';
 import type { TestListStatus, TestRow } from './useTestList';
+import { readableName } from '@utils/readableName';
 
 export interface HomeScreenProps {
   tests: TestRow[];
@@ -92,7 +93,7 @@ function FeaturedPolicy({ row }: { row: TestRow }) {
         </div>
         <div className="min-w-0">
           {row.lastOpened && <p className="mb-1 text-meta text-ink-muted">Last opened <time dateTime={row.lastOpened}>{readableDay(row.lastOpened).toLowerCase()}</time></p>}
-          <h3 className="text-[27px] leading-tight font-semibold text-ink">{row.name}</h3>
+          <h3 className="text-[27px] leading-tight font-semibold text-ink">{readableName(row.name)}</h3>
           {metadata(row) && <p className="mt-1 truncate text-sm text-ink-muted" title={metadata(row)}>{metadata(row)}</p>}
           <p className="mt-2 text-sm text-ink">
             {facts?.tested
@@ -135,7 +136,7 @@ function RecentRow({ row, onDeleted }: { row: TestRow; onDeleted?: () => void })
         <div className="flex items-center gap-3">
           <FileText aria-hidden="true" className="size-[18px] shrink-0 text-signboard" />
           <div className="min-w-0">
-            <Link className="font-semibold text-ink hover:underline" to={href}>{row.name}</Link>
+            <Link className="font-semibold text-ink hover:underline" to={href}>{readableName(row.name)}</Link>
             {metadata(row) && <p className="mt-0.5 line-clamp-2 text-meta text-ink-muted">{metadata(row)}</p>}
           </div>
         </div>
@@ -153,7 +154,7 @@ function RecentRow({ row, onDeleted }: { row: TestRow; onDeleted?: () => void })
       <td className="px-5 py-3 text-right" onClick={(event) => event.stopPropagation()}>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.name}`}><Ellipsis aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${readableName(row.name)}`}><Ellipsis aria-hidden="true" /></Button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content align="end" sideOffset={5} className="z-30 min-w-36 rounded-lg border border-hairline bg-panel p-1 text-sm shadow-sm">
@@ -167,7 +168,7 @@ function RecentRow({ row, onDeleted }: { row: TestRow; onDeleted?: () => void })
             <AlertDialog.Content className="fixed top-1/2 left-1/2 z-40 w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-panel border border-hairline bg-panel p-6 text-left shadow-lg">
               <AlertDialog.Title className={heading}>Delete policy?</AlertDialog.Title>
               <AlertDialog.Description className="mt-2 text-sm text-ink-muted">
-                {row.name} and its assessment will be removed from your workspace.
+                {readableName(row.name)} and its assessment will be removed from your workspace.
               </AlertDialog.Description>
               {error && <p role="alert" className="mt-3 text-sm text-[#B42318]">{error}</p>}
               <div className="mt-5 flex justify-end gap-2">

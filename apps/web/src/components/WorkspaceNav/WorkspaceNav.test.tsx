@@ -12,23 +12,23 @@ describe('WorkspaceNav', () => {
     );
     const nav = screen.getByRole('navigation', { name: 'Workspace' });
     const dashboard = screen.getByRole('link', { name: 'Dashboard' });
-    const newCheck = screen.getByRole('link', { name: 'New Policy' });
+    const newCheck = screen.getByRole('link', { name: 'New policy' });
     expect(nav).toHaveAttribute('data-surface', 'rail');
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Dashboard', 'New Policy', 'All Policy', 'How it works']);
-    expect(screen.getByRole('link', { name: 'All Policy' })).toHaveAttribute('href', '/policies');
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Dashboard', 'New policy', 'All policies', 'How it works']);
+    expect(screen.getByRole('link', { name: 'All policies' })).toHaveAttribute('href', '/policies');
     expect(dashboard).toHaveAttribute('href', '/');
     expect(dashboard).toHaveAttribute('aria-current', 'page');
     expect(newCheck).toHaveAttribute('href', '/new');
     expect(newCheck).not.toHaveAttribute('aria-current');
   });
 
-  it('marks New Policy as current on /new', () => {
+  it('marks New policy as current on /new', () => {
     render(
       <MemoryRouter>
         <WorkspaceNav current="new" />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('link', { name: 'New Policy' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'New policy' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });
 });

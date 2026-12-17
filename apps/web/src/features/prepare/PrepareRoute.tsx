@@ -8,6 +8,7 @@ import { confirmUsesAi, openQuestions, readingVersion } from './readingFacts';
 import { useAnswers } from './useAnswers';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useReadingJob } from './useReadingJob';
+import { readableName } from '@utils/readableName';
 
 // The Prepare step's route element: reads the open project from the shell, follows the reading job, saves answers,
 // confirms the reading and guards unsaved words, then draws PrepareScreen with all of it. After Confirm it opens
@@ -31,7 +32,7 @@ export function PrepareRoute() {
   const versionNumber = busy ? undefined : version?.number;
   useEffect(() => {
     const extra = busy ? prepareWords.reading : open > 0 ? prepareWords.questionsToAnswer(open) : null;
-    setStatusLine(prepareLocalWords.statusLine(project.name, versionNumber, extra));
+    setStatusLine(prepareLocalWords.statusLine(readableName(project.name), versionNumber, extra));
   }, [busy, open, versionNumber, project.name, setStatusLine]);
 
   return (
