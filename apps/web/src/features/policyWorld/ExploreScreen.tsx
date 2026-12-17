@@ -67,18 +67,17 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
   if (failure) throw failure;
 
   return (
-    <div
-      className="relative flex min-h-[560px] flex-1 overflow-hidden rounded-panel border border-hairline"
-      style={{ height: 'calc(100dvh - 11rem)', backgroundColor: worldPalette.road.css }}
-    >
-      <div
-        ref={containerRef}
-        tabIndex={-1}
-        aria-label={strings(hud.state.lang)['step.description']}
-        className="absolute inset-0 outline-none"
-        data-testid="policy-world-canvas"
-      />
-      <PolicyWorldHud hud={hud} onBackToReport={onBack} />
+    <div className="relative min-h-[560px]" style={{ height: 'calc(100dvh - 11rem)' }}>
+      <PolicyWorldHud hud={hud} onBackToReport={onBack}>
+        <div
+          ref={containerRef}
+          tabIndex={-1}
+          aria-label={strings(hud.state.lang)['step.description']}
+          className="absolute inset-0 outline-none"
+          style={{ backgroundColor: worldPalette.road.css }}
+          data-testid="policy-world-canvas"
+        />
+      </PolicyWorldHud>
     </div>
   );
 }

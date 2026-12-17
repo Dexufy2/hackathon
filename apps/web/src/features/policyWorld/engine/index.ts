@@ -53,6 +53,11 @@ export async function mount(container: HTMLElement, world: WorldData, events: Ga
     let game: InstanceType<typeof Phaser.Game> | null = null;
     const onReady = (scene: InstanceType<typeof WorldScene>) => {
       const owned = game;
+      // The HUD can resize the canvas parent without a window resize.
+      const resize = new ResizeObserver(() => {
+        if (scene.scale.getParentBounds()) scene.scale.refresh();
+      });
+      resize.observe(container);
       resolve({
         startJourney: (citizenId, version) => scene.startJourney(citizenId, version),
         setVersion: (version) => scene.setVersion(version),
@@ -65,7 +70,10 @@ export async function mount(container: HTMLElement, world: WorldData, events: Ga
           aidOffice: layout.aidOffice.rect,
           ...scene.minimap(),
         }),
-        destroy: () => owned?.destroy(true),
+        destroy: () => {
+          resize.disconnect();
+          owned?.destroy(true);
+        },
       });
     };
     try {

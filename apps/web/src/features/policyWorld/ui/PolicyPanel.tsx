@@ -84,7 +84,7 @@ export function PolicyPanel({ world, version, lang, t, onVersionChange, classNam
               tabIndex={checked ? 0 : -1}
               onClick={() => { if (!disabled) onVersionChange(v); }}
               className={cn(
-                'relative z-10 flex items-center justify-center gap-2 rounded-[4px] px-3 text-body font-semibold transition-colors duration-200',
+                'relative z-10 flex items-center justify-center gap-1.5 rounded-[4px] px-2 text-body font-semibold transition-colors duration-200',
                 checked ? 'text-white' : 'text-ink hover:bg-panel-hover',
                 disabled && 'cursor-not-allowed text-disabled-ink hover:bg-transparent',
               )}

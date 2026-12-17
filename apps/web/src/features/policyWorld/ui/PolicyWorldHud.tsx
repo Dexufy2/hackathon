@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pause } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
@@ -13,13 +14,10 @@ import type { HudController } from './useHudController';
 import { useHudKeys } from './useHudKeys';
 import { KeyCap } from './WorldTags';
 
-// The HUD laid over the Phaser canvas. Place it inside the canvas's positioned container: it fills it, lets clicks
-// through to the town except on its own panels, and lays out for a play area 1,000 to 1,200 px wide (the workspace
-// beside the step rail at 1280 and 1440). Top left: the policy switch and the journey line. Top right: language and
-// pause. Right: the stop card or a neighbour's conversation. Centre: the select, pause and ending cards.
-
+// Keep persistent controls beside the town so they cannot cover a player, marker or prompt.
 interface PolicyWorldHudProps {
   hud: HudController;
+  children?: ReactNode;
   onBackToReport(): void;
   /** Listen for Esc (and T on the ending card) on the window. Turn off only when the screen handles them itself. */
   handleKeys?: boolean;
@@ -29,38 +27,47 @@ interface PolicyWorldHudProps {
 }
 
 /** Draws every HUD piece for the current state. */
-export function PolicyWorldHud({ hud, onBackToReport, handleKeys = true, engineHandlesT = true, className }: PolicyWorldHudProps) {
+export function PolicyWorldHud({ hud, children, onBackToReport, handleKeys = true, engineHandlesT = true, className }: PolicyWorldHudProps) {
   useHudKeys(hud, handleKeys, engineHandlesT);
   const { world, state, t, player, setVersion, pause } = hud;
   const talkingTo = state.talkingTo ? world.citizens.find((citizen) => citizen.id === state.talkingTo) ?? null : null;
   const inTown = state.screen !== 'select';
 
   return (
-    <div className={cn('pointer-events-none absolute inset-0 overflow-hidden font-ui text-ink', className)} data-testid="policy-world-hud">
+    <div
+      className={cn(
+        'relative grid size-full min-h-0 font-ui text-ink',
+        inTown && 'grid-rows-[auto_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(20rem,31%)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]',
+        className,
+      )}
+      data-testid="policy-world-hud"
+    >
       {inTown && (
-        <div className="absolute top-4 left-4 flex max-h-[calc(100%-2rem)] w-[24.5rem] flex-col gap-3">
-          <PolicyPanel world={world} version={state.version} lang={state.lang} t={t} onVersionChange={setVersion} />
-          {player && <JourneyTracker hud={hud} player={player} className="min-h-0 overflow-y-auto" />}
+        <div className="flex min-h-0 flex-col gap-3">
+          {state.screen === 'playing' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <LanguageSwitch hud={hud} />
+              <Button variant="outline" className="gap-1.5 px-2" onClick={pause}>
+                <Pause aria-hidden="true" />
+                {t('controls.pause')}
+                <KeyCap className="ml-0.5">Esc</KeyCap>
+              </Button>
+            </div>
+          )}
+          <PolicyPanel world={world} version={state.version} lang={state.lang} t={t} onVersionChange={setVersion} className="shadow-none" />
+          {player && <JourneyTracker hud={hud} player={player} className="min-h-0 overflow-y-auto shadow-none max-sm:max-h-32" />}
         </div>
       )}
 
-      {state.screen === 'playing' && (
-        <div className="absolute top-4 right-4 flex items-center gap-2">
-          <LanguageSwitch hud={hud} />
-          <Button variant="outline" className="pointer-events-auto gap-2 shadow-overlay" onClick={pause}>
-            <Pause aria-hidden="true" />
-            {t('controls.pause')}
-            <KeyCap className="ml-0.5">Esc</KeyCap>
-          </Button>
-        </div>
-      )}
-
-      {player && state.screen === 'playing' && state.openStop !== null && (
-        <StopCard hud={hud} player={player} index={state.openStop} className="absolute top-[4.5rem] right-4 max-h-[calc(100%-5.5rem)]" />
-      )}
-      {talkingTo && state.screen === 'playing' && state.openStop === null && (
-        <TownsfolkPanel hud={hud} citizen={talkingTo} className="absolute top-[4.5rem] right-4 max-h-[calc(100%-5.5rem)]" />
-      )}
+      <div key="town" className="relative min-h-0 min-w-0 overflow-hidden rounded-panel border border-hairline">
+        {children}
+        {player && state.screen === 'playing' && state.openStop !== null && (
+          <StopCard hud={hud} player={player} index={state.openStop} className="absolute top-4 right-4 max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)]" />
+        )}
+        {talkingTo && state.screen === 'playing' && state.openStop === null && (
+          <TownsfolkPanel hud={hud} citizen={talkingTo} className="absolute top-4 right-4 max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)]" />
+        )}
+      </div>
 
       {state.screen === 'select' && <CitizenSelect hud={hud} onBackToReport={onBackToReport} languageSwitch={<LanguageSwitch hud={hud} />} />}
       {state.screen === 'paused' && <PauseCard hud={hud} onBackToReport={onBackToReport} />}
@@ -85,7 +92,7 @@ function LanguageSwitch({ hud }: { hud: HudController }) {
           lang={lang}
           onClick={() => setLang(lang)}
           className={cn(
-            'rounded-[4px] px-3 text-table font-semibold transition-colors',
+            'rounded-[4px] px-2 text-table font-semibold transition-colors',
             state.lang === lang ? 'bg-signboard text-white' : 'text-ink hover:bg-panel-hover',
           )}
         >

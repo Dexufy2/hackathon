@@ -1,0 +1,6 @@
+/* An eight-step rail needs less spacing between sections on short desktop windows. */
+@media (width >= 56.3125rem) and (height <= 48rem) {
+  aside[data-surface='rail']:has([data-step-rail] > ol > li:nth-child(8)) {
+    gap: 0.5rem;
+  }
+}
