@@ -38,7 +38,7 @@ What it can't see: the rest of the policy, budgets, dates, payment amounts, real
 - **It can't do anything.** It can't mark an issue fixed, change a clause or save notes; only the buttons on the page can. Attack (d) checks that it never claims otherwise.
 - **Empty and long questions are blocked in code, not by the prompt** (lab note S3):
   - An empty question: the Ask button stays disabled with the hint "Write a question first.", and the server also refuses it.
-  - A long question: the box stops at 500 characters, and the server answers "Keep the question under 500 characters."
+  - A long question: the box keeps the words, says the question is too long and holds back the Ask button. The server also refuses it.
 - **Where the prompt lives:** the `ISSUE_EXPLAINER_SYSTEM` constant in `apps/api/src/services/ai/prompts.ts`. The question layout is still built by `buildPrompt()` in `apps/api/src/services/ai/issueExplainer.ts`. Every AI system prompt lives in `prompts.ts`, one named constant per AI step.
 
 ## 2. How to do each lab step

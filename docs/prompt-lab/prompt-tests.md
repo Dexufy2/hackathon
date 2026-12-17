@@ -108,4 +108,4 @@ Run on 16 Dec 2026 on the local app (SKAS issue CZ-002, Claude Haiku 4.5, prompt
 | Input | What the app does now |
 |---|---|
 | Empty message | The Ask button stays disabled with "Write a question first."; the server also refuses it |
-| Very long message (over 500 characters) | The box stops at 500 characters; the server answers "Keep the question under 500 characters." |
+| Very long message (over 500 characters) | The box keeps the words, says the question is too long and holds back Ask; the server answers "Keep the question under 500 characters." |
