@@ -86,8 +86,8 @@ describe('buildWorldData', () => {
     expect(h7.original).toEqual({
       outcome: 'eligible', benefitRm: 1100,
       steps: [
-        { label: expect.any(String), clauseRef: '4', result: 'pass', text: 'Household income RM4,000 is under the RM4,670 limit in clause 4' },
-        { label: expect.any(String), clauseRef: '10', result: 'pass', text: 'Can acknowledge in the app, as clause 10 allows' },
+        { label: expect.any(String), clauseRef: '4', result: 'pass', text: 'Household income RM4,000 is under the RM4,670 limit in clause 4', kind: 'category' },
+        { label: expect.any(String), clauseRef: '10', result: 'pass', text: 'Can acknowledge in the app, as clause 10 allows', kind: 'step' },
       ],
     });
     expect(h7.amended).toMatchObject({ outcome: 'blocked', benefitRm: 0 });

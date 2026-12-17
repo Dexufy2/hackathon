@@ -4,6 +4,7 @@ import type { Lang, PolicyVersion, WorldCitizen } from '../types';
 import { citizenFacts, formatRinggit } from './citizenFacts';
 import { GameCard } from './GameCard';
 import { journeyDifferences, journeyOf, lastReachedIndex, placeOf } from './journey';
+import { localStep, stepLabel } from './stepText';
 import type { HudTranslate } from './storyAdapter';
 import type { HudController } from './useHudController';
 import { ClauseTab, OutcomeBadge, ResultBadge } from './WorldTags';
@@ -64,7 +65,8 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
               {differences.map((row, index) => (
                 <li key={`${row.label}-${index}`} className="grid gap-4 px-4 py-3 sm:grid-cols-2" data-testid="ending-difference">
                   {(['original', 'amended'] as const).map((version) => {
-                    const step = row[version];
+                    const paired = row[version];
+                    const step = paired && localStep(paired, state.lang);
                     return (
                       <div key={version} className="min-w-0">
                         <p className="text-caption text-ink-muted">{t(version === 'original' ? 'toggle.original' : 'toggle.amended')}</p>
@@ -125,18 +127,18 @@ function VersionResult({ player, version, played, t, lang }: VersionResultProps)
         {played && <p className="text-caption font-semibold text-signboard">{t('ending.played')}</p>}
       </div>
       <OutcomeBadge outcome={journey.outcome} t={t} className="mt-2 self-start" />
-      {!uncertain && (
+      {!uncertain && journey.benefitRm !== null && (
         <>
           <p className="mt-4 text-caption text-ink-muted">{t('ending.received')}</p>
           <p className="font-num text-count font-semibold tabular-nums" data-testid={`received-${version}`}>
-            {journey.benefitRm === null ? <span className="font-ui text-title">{t('ending.noAmount')}</span> : formatRinggit(journey.benefitRm, lang)}
+            {formatRinggit(journey.benefitRm, lang)}
           </p>
         </>
       )}
       <p className="mt-3 text-meta text-ink">
         {gotThrough
           ? t('ending.reachedAll', { total: journey.steps.length })
-          : t('ending.stoppedAt', { n: last + 1, label: lastStep?.label || t(place.key, { n: place.n }) })}
+          : t('ending.stoppedAt', { n: last + 1, label: (lastStep && stepLabel(lastStep.label, lang)) || t(place.key, { n: place.n }) })}
       </p>
       <p className="mt-1 text-body">{life}</p>
     </section>

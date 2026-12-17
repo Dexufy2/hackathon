@@ -70,6 +70,8 @@ export interface MinimapSnapshot {
   player: Point | null;
   citizens: { id: string; x: number; y: number; change: WorldCitizen['change'] }[];
   stations: { x: number; y: number; state: 'done' | 'next' | 'later' }[];
+  /** Read-only camera facing for the HUD's next-stop cue: yaw in radians (forward is -sin, -cos) and vertical fov. */
+  view: { yaw: number; fov: number };
 }
 
 interface NpcEntity {
@@ -387,6 +389,7 @@ export class World3DScene {
         y: station.pointPx.y,
         state: index < this.nextStation ? 'done' : index === this.nextStation && index < this.walkEnd ? 'next' : 'later',
       })),
+      view: { yaw: this.camYaw, fov: this.camera.fov },
     };
   }
 

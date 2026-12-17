@@ -3,6 +3,7 @@ import { Button } from '@components/ui/button';
 import { useCardMotion } from './useCardMotion';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
+import { stepReason } from './stepText';
 import type { HudController } from './useHudController';
 import { ChangeBadge, ClauseTab, OutcomeBadge } from './WorldTags';
 
@@ -20,6 +21,7 @@ export function TownsfolkPanel({ hud, citizen, className }: TownsfolkPanelProps)
   const { world, story, t, state, closeTalk } = hud;
   const dialogue = story.getCitizenDialogue(citizen, state.version, state.lang);
   const reason = citizen.reason[state.version];
+  const why = dialogue.reason ?? reason?.text;
   const titleId = 'policy-world-talk-title';
   const card = useRef<HTMLElement>(null);
   useCardMotion(card);
@@ -51,7 +53,7 @@ export function TownsfolkPanel({ hud, citizen, className }: TownsfolkPanelProps)
           {world.hasAmendment && (citizen.change === 'newly_helped' || citizen.change === 'newly_blocked') && <ChangeBadge change={citizen.change} t={t} />}
           {reason?.clauseRef && <ClauseTab clauseRef={reason.clauseRef} t={t} />}
         </div>
-        {(dialogue.reason ?? reason?.text) && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{dialogue.reason ?? reason?.text}</p>}
+        {why && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{stepReason(why, state.lang)}</p>}
         {world.hasAmendment && <p className="mt-4 border-t border-hairline pt-3 text-body">{dialogue.otherVersion}</p>}
       </div>
       <footer className="flex shrink-0 justify-end border-t border-hairline bg-subtle px-5 py-3">

@@ -14,6 +14,8 @@ vi.mock('../engine', async (importOriginal) => {
       startJourney: vi.fn(),
       setVersion: vi.fn(),
       setPaused: vi.fn(),
+      focusCitizen: vi.fn(),
+      getMinimap: vi.fn(() => ({ width: 100, height: 100, blocks: [], aidOffice: { x: 0, y: 0, w: 1, h: 1 }, player: null, citizens: [], stations: [], view: { yaw: 0, fov: 52 } })),
       destroy: vi.fn(),
     })),
   };
@@ -207,6 +209,75 @@ describe('PolicyWorldHud', () => {
     expect(screen.getByTestId('ending-difference')).toHaveTextContent('Second check now passes');
   });
 
+  it('pairs a reworded first check across versions, so stop 1 and the ending never say "Not reached yet" for it', () => {
+    const covered = (label: string) => ({ ...step(label, 'pass', '2', 'Citizenship "Malaysian citizen" is one of those listed in clause 2'), kind: 'required' as const });
+    const citizen: WorldCitizen = {
+      ...aisyah,
+      journey: {
+        original: { ...aisyah.journey.original, steps: [covered('Who is covered: All recipients — citizen resident in Sarawak'), ...aisyah.journey.original.steps.slice(1)] },
+        amended: { ...aisyah.journey.amended, steps: [covered('Who is covered: Everyone: citizen residing in Sarawak'), ...aisyah.journey.amended.steps.slice(1)] },
+      },
+    };
+    const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] } });
+    act(() => hud().events.onQuestProgress('journey', 1, 3));
+    const other = screen.getByTestId('stop-other-version');
+    expect(other).toHaveTextContent('Passed');
+    expect(other).toHaveTextContent('Clause 2');
+    expect(other).toHaveTextContent('Citizenship "Malaysian citizen" is one of those listed in clause 2');
+    expect(other).not.toHaveTextContent('Not reached yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    const rows = screen.getAllByTestId('ending-difference');
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).not.toHaveTextContent('Who is covered');
+  });
+
+  it('always shows the other version\'s result, clause and reason, even when they match', () => {
+    const { hud } = renderHud({ initialPlayerId: aisyah.id });
+    act(() => hud().events.onQuestProgress('journey', 1, 3));
+    const other = screen.getByTestId('stop-other-version');
+    expect(other).toHaveTextContent('Passed');
+    expect(other).toHaveTextContent('Clause 4');
+    expect(other).toHaveTextContent('Income RM1,500 is within the RM5,000 limit in clause 4');
+  });
+
+  it('hides the aid row when the policy states no amount', () => {
+    const silent: WorldCitizen = { ...aisyah, journey: {
+      original: { ...aisyah.journey.original, benefitRm: null }, amended: { ...aisyah.journey.amended, benefitRm: null },
+    } };
+    const { hud } = renderHud({ initialPlayerId: silent.id, world: { ...world, citizens: [silent] } });
+    act(() => hud().events.onQuestProgress('journey', 1, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
+    expect(within(ending).queryByText('Aid under this policy')).not.toBeInTheDocument();
+    expect(within(ending).queryByText('No amount stated')).not.toBeInTheDocument();
+  });
+
+  it('starts the next citizen under the original policy after an amended replay', () => {
+    const { hud } = renderHud({ initialPlayerId: aisyah.id });
+    act(() => hud().setVersion('amended'));
+    act(() => hud().events.onQuestProgress('journey', 3, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose someone else' }));
+    expect(hud().state).toMatchObject({ screen: 'select', version: 'original', playerId: null });
+  });
+
+  it('shows the stop\'s check and reason in Bahasa Malaysia', () => {
+    const citizen: WorldCitizen = { ...aisyah, journey: { ...aisyah.journey, original: { ...aisyah.journey.original, steps: [
+      { ...step('Who is covered: Household', 'pass', '3', 'Household type "married" is one of those listed and household income RM3,200 is within the RM5,000 limit in clause 3'), kind: 'category' },
+      { ...step('Recipient list', 'blocked', '2', 'Not on the recipient list, and clause 2 allows no appeal'), kind: 'list' },
+    ] } } };
+    const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] }, initialLang: 'ms' });
+    act(() => hud().events.onQuestProgress('journey', 1, 2));
+    const card = screen.getByTestId('stop-card');
+    expect(card).toHaveTextContent('Siapa yang diliputi: Household');
+    expect(card).toHaveTextContent('Jenis isi rumah "berkahwin" ada dalam senarai yang dinyatakan dan pendapatan isi rumah RM3,200 dalam had RM5,000 dalam fasal 3');
+    expect(card).not.toHaveTextContent('Who is covered');
+  });
+
   it('replays the same citizen under the other version from the ending', () => {
     const { hud } = renderHud({ initialPlayerId: aisyah.id });
     act(() => hud().events.onQuestProgress('journey', 1, 3));
@@ -320,6 +391,10 @@ describe('hudReducer', () => {
     const twice = hudReducer({ ...once, openStop: null }, { type: 'arrive', done: 1 });
     expect(once.openStop).toBe(0);
     expect(twice.openStop).toBeNull();
+  });
+
+  it('goes back to the original policy when the officer chooses someone else', () => {
+    expect(hudReducer({ ...base, screen: 'ending', version: 'amended' }, { type: 'chooseAnother' })).toMatchObject({ screen: 'select', version: 'original', playerId: null });
   });
 
   it('resets the walk when the version changes', () => {

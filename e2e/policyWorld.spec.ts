@@ -225,14 +225,15 @@ async function interactPromptText(page: Page): Promise<string> {
   return ((await pill.textContent().catch(() => '')) ?? '').trim();
 }
 
-/** How long the "[E] Stop 1" prompt must stay up while driving before the car counts as parked at Stop 1. */
+/** How long the "[E] 1 · Aid office" prompt must stay up while driving before the car counts as parked at Stop 1. */
 const STOP_PROMPT_SETTLE_MS = 800;
-const STOP_1_PROMPT = /Stop 1 · Aid office/i;
+/** The interact pill reads "E" then "1 · Aid office": the stop number and its place. */
+const STOP_1_PROMPT = /(?:^|\D)1 · Aid office/i;
 
 /**
  * Boards the civic car with F, holds W to drive straight north up the avenue to Stop 1 (Aid office), steps out with F
  * and presses E to open StopCard. The car stops against the Aid office, where it still reaches Stop 1, so the poll
- * waits until the "[E] Stop 1" prompt has stayed up for STOP_PROMPT_SETTLE_MS: the car has arrived, not just passed
+ * waits until the "[E] 1 · Aid office" prompt has stayed up for STOP_PROMPT_SETTLE_MS: the car has arrived, not just passed
  * through. Polling instead of timing key holds keeps this steady on slow software-WebGL frames.
  */
 async function driveCarToStop1AndOpen(page: Page, captureDrivingShot: boolean): Promise<Locator> {

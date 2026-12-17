@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { cn } from '@utils/cn';
 import { mount, worldSound, type WorldEngine } from './engine';
 import { strings } from './story';
-import { PolicyWorldHud, useHudController } from './ui';
+import { NextStopCue, PolicyWorldHud, useHudController } from './ui';
 import { worldPalette } from './ui/palette';
 import type { PolicyVersion, WorldData } from './types';
 
@@ -138,6 +138,11 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
           className="absolute inset-0 outline-none"
           style={{ backgroundColor: worldPalette.road.css }}
           data-testid="policy-world-canvas"
+        />
+        <NextStopCue
+          engine={engine}
+          active={screen === 'playing' && !inputLocked && playerId !== null}
+          leftInset={isFullscreen ? 368 : undefined}
         />
       </PolicyWorldHud>
     </div>

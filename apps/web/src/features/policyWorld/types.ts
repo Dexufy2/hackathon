@@ -4,8 +4,18 @@ export type Change = 'newly_helped' | 'newly_blocked' | 'same_helped' | 'same_bl
 
 export type JourneyStepResult = 'pass' | 'blocked' | 'unclear' | 'info';
 
+/**
+ * What kind of check a step is, from the rule the engine checked: a coverage rule everyone must meet, a coverage
+ * category, the assumption made when coverage could not be checked, the recipient list, a step to take, or a deadline.
+ * The two versions' steps are paired by kind and order, since an amendment can reword a check's label.
+ */
+export type StepKind = 'required' | 'category' | 'assumed' | 'list' | 'step' | 'deadline';
+
 /** One stop on a citizen's journey through the policy, straight from the rules engine's run (no AI call). */
-export interface JourneyStep { label: string; clauseRef: string | null; result: JourneyStepResult; text: string; check?: 'assumed' | 'not_checkable' }
+export interface JourneyStep {
+  label: string; clauseRef: string | null; result: JourneyStepResult; text: string; check?: 'assumed' | 'not_checkable';
+  kind?: StepKind;
+}
 
 /** A citizen's whole journey under one version. benefitRm is the stated amount for their category: 0 when not paid,
  * null when the policy states none. */

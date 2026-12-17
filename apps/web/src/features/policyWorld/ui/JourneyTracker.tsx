@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
 import { journeyOf, placeOf } from './journey';
+import { stepLabel } from './stepText';
 import type { HudController } from './useHudController';
 import { ResultSign } from './WorldTags';
 
@@ -55,7 +56,7 @@ export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) 
                   <span className="text-caption">{reached ? t(`result.${step.result}`) : next ? t('journey.next') : ''}</span>
                 </span>
                 <span className="block text-meta text-ink-muted [overflow-wrap:anywhere]">
-                  {reached || next ? step.label : t('journey.notReached')}
+                  {reached || next ? stepLabel(step.label, state.lang) : t('journey.notReached')}
                 </span>
               </span>
             </li>

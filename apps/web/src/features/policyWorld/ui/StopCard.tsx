@@ -3,7 +3,8 @@ import { useCardMotion } from './useCardMotion';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import type { PolicyVersion, WorldCitizen } from '../types';
-import { endsJourney, journeyOf, pairedSteps, placeOf } from './journey';
+import { endsJourney, journeyOf, otherVersionStep, placeOf } from './journey';
+import { localStep } from './stepText';
 import type { HudController } from './useHudController';
 import { ClauseTab, ResultBadge } from './WorldTags';
 
@@ -23,7 +24,8 @@ interface StopCardProps {
 export function StopCard({ hud, player, index, className }: StopCardProps) {
   const { world, t, state, closeStop } = hud;
   const journey = journeyOf(player, state.version);
-  const step = journey.steps[index];
+  const raw = journey.steps[index];
+  const step = raw && localStep(raw, state.lang);
   const action = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLElement>(null);
   useCardMotion(card);
@@ -70,7 +72,7 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
         {step.text && <p className="mt-2.5 max-w-[68ch] text-body [overflow-wrap:anywhere]">{step.text}</p>}
         {step.check && <p className="mt-2 rounded-control bg-unknown-tint p-2 text-meta text-unknown">{t(`stop.${step.check}`)}</p>}
 
-        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} label={step.label} index={index} version={other} />}
+        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} index={index} version={other} />}
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle px-5 py-3">
@@ -84,18 +86,15 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
 interface OtherVersionStopProps {
   hud: HudController;
   player: WorldCitizen;
-  label: string;
   index: number;
   version: PolicyVersion;
 }
 
-/** How the same stop goes under the other version: its result, and its reason when that differs. */
-function OtherVersionStop({ hud, player, label, index, version }: OtherVersionStopProps) {
+/** How the same check goes under the other version: always its result, clause and reason, or that it is not reached. */
+function OtherVersionStop({ hud, player, index, version }: OtherVersionStopProps) {
   const { t, state } = hud;
-  const here = journeyOf(player, state.version).steps[index];
-  const row = pairedSteps(player).find((pair) => pair[state.version] === here);
-  const match = label ? row?.[version] : journeyOf(player, version).steps[index];
-  const sameText = match && here && match.text === here.text && match.result === here.result && match.clauseRef === here.clauseRef;
+  const paired = otherVersionStep(player, state.version, index);
+  const match = paired && localStep(paired, state.lang);
 
   return (
     <div className="mt-4 border-t border-hairline pt-3.5" data-testid="stop-other-version">
@@ -104,9 +103,9 @@ function OtherVersionStop({ hud, player, label, index, version }: OtherVersionSt
         <>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <ResultBadge result={match.result} t={t} />
-            {match.clauseRef && !sameText && <ClauseTab clauseRef={match.clauseRef} t={t} />}
+            {match.clauseRef && <ClauseTab clauseRef={match.clauseRef} t={t} />}
           </div>
-          {!sameText && match.text && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{match.text}</p>}
+          {match.text && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{match.text}</p>}
           {match.check && <p className="mt-2 text-meta text-unknown">{t(`stop.${match.check}`)}</p>}
         </>
       ) : (

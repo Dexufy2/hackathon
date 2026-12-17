@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureCitizens, fixtureModel, runJourney, type PolicyModel } from '@civic/core';
+import { fixtureCitizens, fixtureModel, runJourney, skasRun, type Citizen, type PolicyModel, type PolicyRule } from '@civic/core';
 import skasProject from '../../../../../api/fixtures/skas-2026/project.json';
-import { amountInClause, benefitOf, journeySteps } from './journeySteps';
+import { amountInClause, amountInTable, benefitOf, categoryNames, journeySteps } from './journeySteps';
 
 const skas = skasProject as unknown as { versions: { model: PolicyModel }[]; suite: Parameters<typeof runJourney>[2][] };
 const skasV3 = skas.versions[2]!.model;
@@ -21,6 +21,14 @@ describe('amountInClause', () => {
     ['A grant of RM 2,500.50 is given.', 2500.5],
     ['Households earning RM5,000 and below are covered.', null],
     ['No money is named here.', null],
+    ['Each household receives a contribution of RM600 a year.', 600],
+    ['Aid is RM300 per household, for households with an income of RM4,000 or below.', 300],
+    ['Annual entitlement: RM375.', 375],
+    ['Vouchers worth RM100 are given to each recipient.', 100],
+    ['Bantuan sebanyak RM500 diberikan.', 500],
+    ['The state set aside RM640 million for the programme.', null],
+    ['Households with an income below RM4,670 receive aid.', null],
+    ['Income of up to RM2,500 per household qualifies.', null],
   ])('reads %j as %s', (text, amount) => {
     expect(amountInClause(text)).toBe(amount);
   });
@@ -31,8 +39,8 @@ describe('journeySteps', () => {
     const [, bob] = fixtureCitizens();
     const steps = journeySteps(fixtureModel(['app']), runJourney(fixtureModel(['app']), 1, bob!));
     expect(steps).toEqual([
-      { label: expect.any(String), clauseRef: '4', result: 'pass', text: 'Household income RM3,900 is under the RM4,670 limit in clause 4' },
-      { label: expect.any(String), clauseRef: '10', result: 'blocked', text: "Can't use the app and clause 10 allows no other way to acknowledge" },
+      { label: expect.any(String), clauseRef: '4', result: 'pass', text: 'Household income RM3,900 is under the RM4,670 limit in clause 4', kind: 'category' },
+      { label: expect.any(String), clauseRef: '10', result: 'blocked', text: "Can't use the app and clause 10 allows no other way to acknowledge", kind: 'step' },
     ]);
   });
 
@@ -85,7 +93,7 @@ describe('journeySteps with more than one coverage category', () => {
     const journey = runJourney(model, 1, richFaridah(40));
     expect(journey.outcome).toBe('excluded');
     expect(journeySteps(model, journey)).toEqual([
-      { label: expect.any(String), clauseRef: '4', result: 'blocked', text: 'Household income RM9,000 is not under the RM4,670 limit in clause 4' },
+      { label: expect.any(String), clauseRef: '4', result: 'blocked', text: 'Household income RM9,000 is not under the RM4,670 limit in clause 4', kind: 'category' },
     ]);
     expect(benefitOf(model, journey)).toBe(0);
   });
@@ -114,5 +122,63 @@ describe('benefitOf', () => {
     const [faridah, bob] = fixtureCitizens();
     expect(benefitOf(silent, runJourney(silent, 1, faridah!))).toBeNull();
     expect(benefitOf(silent, runJourney(silent, 1, bob!))).toBeNull();
+  });
+});
+
+/**
+ * The in-app SKAS sample as the playtest account read it: the rates sit in a table in clause 3 ("Total Annual
+ * Entitlement"), not in words, and a rule everyone must meet (citizen, living in Sarawak) comes before the categories.
+ */
+function skasSampleModel(): PolicyModel {
+  const everyone: PolicyRule = {
+    id: 'R2a', clauseId: '2', quote: 'The recipient must be a Malaysian citizen ... residing at an address within the State of Sarawak.',
+    source: 'document', kind: 'eligibility', category: 'All recipients — citizen resident in Sarawak', requiredForAll: true,
+    conditions: [{ field: 'citizenship', op: 'in', values: ['citizen'] }, { field: 'state', op: 'in', values: ['SWK'] }],
+  };
+  // R5a is the run's misread agent-only step that blocks everyone; version 2 dropped it.
+  return { clauses: skasRun.clausesV1, rules: [everyone, ...skasRun.rulesV1.filter((rule) => rule.id !== 'R5a')] } as PolicyModel;
+}
+
+/** A Sarawak citizen with the given household facts, on the recipient list, who can use the app and acts in time. */
+function sarawakian(householdType: string, income: number, age: number, eligibleChildren = 0): Citizen {
+  const facts = Object.entries({
+    citizenship: 'citizen', state: 'SWK', householdType, householdIncome: income, age, eligibleChildren,
+    onRecipientList: true, appAccess: 'usable', counterReachable: true, hasHelper: false, actsOnDay: 'in_window',
+  }).map(([key, value]) => ({ key, value, source: 'assumed' }));
+  return { id: `SWK-${householdType}-${age}`, label: 'test', facts } as unknown as Citizen;
+}
+
+describe('amounts in a rates table (the SKAS sample)', () => {
+  const clause3 = skasRun.clausesV1.find((clause) => clause.text.includes('Entitlement'))!.text;
+  const names = ['Household', 'Senior Citizen', 'Single Individual'];
+
+  it('reads each category row past its income cap', () => {
+    expect(amountInClause(clause3)).toBeNull();
+    expect(amountInTable(clause3, ['Household'], names)).toBe(1100);
+    expect(amountInTable(clause3, ['Senior Citizen'], names)).toBe(600);
+    expect(amountInTable(clause3, ['Single Individual'], names)).toBe(375);
+    expect(amountInTable('Household Category: income of RM5,000 and below.', ['Household'], names)).toBeNull();
+  });
+
+  it('knows a category by its short name', () => {
+    expect(categoryNames('Household - Married')).toEqual(['Household - Married', 'Household']);
+    expect(categoryNames('Category 1 Household – married')).toEqual(['Category 1 Household – married', 'Category 1 Household', 'Household']);
+    expect(categoryNames('Senior Citizen (Without Spouse)')).toEqual(['Senior Citizen (Without Spouse)', 'Senior Citizen']);
+  });
+
+  it('pays each citizen the amount of the category they qualify under, never the income cap', () => {
+    const model = skasSampleModel();
+    const pay = (citizen: Citizen) => benefitOf(model, runJourney(model, 1, citizen));
+    expect(pay(sarawakian('married', 3200, 40))).toBe(1100);
+    expect(pay(sarawakian('single', 1800, 30))).toBe(375);
+    expect(pay(sarawakian('widowed', 2000, 70))).toBe(600);
+    expect(pay(sarawakian('single', 4000, 30))).toBe(0);
+  });
+
+  it('tells the rule everyone must meet apart from the categories', () => {
+    const model = skasSampleModel();
+    const steps = journeySteps(model, runJourney(model, 1, sarawakian('married', 3200, 40)));
+    expect(steps.slice(0, 2).map((step) => step.kind)).toEqual(['required', 'category']);
+    expect(steps.map((step) => step.kind)).toContain('list');
   });
 });

@@ -33,6 +33,8 @@ export interface MinimapData {
   player: { x: number; y: number } | null;
   citizens: { id: string; x: number; y: number; change: WorldCitizen['change'] }[];
   stations: { x: number; y: number; state: 'done' | 'next' | 'later' }[];
+  /** The camera's facing: yaw in radians (forward is -sin, -cos in map x, y) and vertical field of view in degrees. */
+  view: { yaw: number; fov: number };
 }
 
 export interface WorldEngine {

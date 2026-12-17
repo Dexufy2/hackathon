@@ -1,5 +1,5 @@
 import { journeyOf, walkLength } from '../engine';
-import type { CitizenJourney, JourneyStep, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import type { CitizenJourney, JourneyStep, PolicyVersion, StepKind, WorldCitizen, WorldData } from '../types';
 import type { HudKey } from './hudText';
 
 export { journeyOf, walkLength };
@@ -31,32 +31,84 @@ export interface StepDifference {
   amended: JourneyStep | null;
 }
 
-/** The steps where the two versions part ways, matched by label, in the order the citizen meets them. */
+/**
+ * The kind of check a step is. Worlds built before steps kept their kind fall back to the engine's fixed labels:
+ * "Who is covered: …", "Assumed to qualify", "Recipient list", "Deadline to/for …", and any other label is a step.
+ */
+export function stepKind(step: JourneyStep): StepKind {
+  if (step.kind) return step.kind;
+  if (step.result === 'info') return 'assumed';
+  if (step.label.startsWith('Who is covered:')) return 'category';
+  if (step.label === 'Recipient list') return 'list';
+  if (/^Deadline (?:to|for) /.test(step.label)) return 'deadline';
+  return 'step';
+}
+
+/** Coverage rules and categories answer the same question, "who is covered", so they pair with each other. */
+function kindGroup(step: JourneyStep): string {
+  const kind = stepKind(step);
+  return kind === 'required' || kind === 'category' ? 'coverage' : kind;
+}
+
+/** The steps a citizen reaches under one version: up to and including the first blocked step. */
+function reachedSteps(citizen: WorldCitizen, version: PolicyVersion): JourneyStep[] {
+  const journey = journeyOf(citizen, version);
+  return journey.steps.slice(0, lastReachedIndex(journey) + 1);
+}
+
+/**
+ * Pairs each step the citizen reaches under the original with the same check under the amended version. An amendment
+ * can reword a check ("All recipients — citizen resident in Sarawak" becomes "Everyone: citizen residing in
+ * Sarawak"), so labels are not enough. Steps are paired within the same kind of check, most certain first: the same
+ * label and clause, then the same label, then the same clause when only one check of that kind uses it, then the
+ * remaining checks of that kind in the order the citizen meets them. A step only one version reaches gets a row of its
+ * own, placed where the citizen meets it.
+ */
 export function pairedSteps(citizen: WorldCitizen): StepDifference[] {
-  const reached = (version: PolicyVersion) => {
-    const journey = journeyOf(citizen, version);
-    return journey.steps.slice(0, lastReachedIndex(journey) + 1);
+  const original = reachedSteps(citizen, 'original');
+  const amended = reachedSteps(citizen, 'amended');
+  const partner = new Map<JourneyStep, JourneyStep>();
+  const taken = new Set<JourneyStep>();
+  const pass = (fits: (before: JourneyStep, after: JourneyStep) => boolean) => {
+    for (const after of amended) {
+      if (partner.has(after)) continue;
+      const before = original.find((step) => !taken.has(step) && kindGroup(step) === kindGroup(after) && fits(step, after));
+      if (!before) continue;
+      partner.set(after, before);
+      taken.add(before);
+    }
   };
-  const original = reached('original');
-  const amended = reached('amended');
+  const sameClauseCount = (steps: JourneyStep[], step: JourneyStep) =>
+    steps.filter((other) => kindGroup(other) === kindGroup(step) && other.clauseRef === step.clauseRef).length;
+  pass((before, after) => before.label === after.label && before.clauseRef === after.clauseRef);
+  pass((before, after) => before.label === after.label);
+  pass((before, after) => Boolean(after.clauseRef) && before.clauseRef === after.clauseRef
+    && sameClauseCount(original, before) === 1 && sameClauseCount(amended, after) === 1);
+  pass((before, after) => stepKind(before) === stepKind(after));
+  pass(() => true);
+
   const rows: StepDifference[] = original.map((step) => ({ label: step.label, original: step, amended: null }));
-  // More than one clause can have the same label. Match like clauses first, then pair renamed clauses in order.
-  const unmatched: JourneyStep[] = [];
-  for (const step of amended) {
-    const row = rows.find((item) => !item.amended && item.label === step.label && item.original?.clauseRef === step.clauseRef);
-    if (row) row.amended = step;
-    else unmatched.push(step);
-  }
-  for (const step of unmatched) {
-    // A rewritten check can change its name. Only use its clause when both sides have one such check.
-    const sameClause = (candidate: JourneyStep) => candidate.clauseRef === step.clauseRef;
-    const uniqueClause = step.clauseRef && original.filter(sameClause).length === 1 && amended.filter(sameClause).length === 1;
-    const row = (uniqueClause && rows.find((item) => !item.amended && item.original && sameClause(item.original)))
-      || rows.find((item) => !item.amended && item.label === step.label);
-    if (row) row.amended = step;
-    else rows.push({ label: step.label, original: null, amended: step });
+  let at = 0;
+  for (const after of amended) {
+    const before = partner.get(after);
+    const index = before ? rows.findIndex((row) => row.original === before) : -1;
+    if (index >= 0) {
+      rows[index]!.amended = after;
+      at = index + 1;
+    } else {
+      rows.splice(at, 0, { label: after.label, original: null, amended: after });
+      at += 1;
+    }
   }
   return rows;
+}
+
+/** The same check under the other version, for the stop card: null when the citizen does not get that far there. */
+export function otherVersionStep(citizen: WorldCitizen, version: PolicyVersion, index: number): JourneyStep | null {
+  const here = journeyOf(citizen, version).steps[index];
+  if (!here) return null;
+  const other: PolicyVersion = version === 'original' ? 'amended' : 'original';
+  return pairedSteps(citizen).find((row) => row[version] === here)?.[other] ?? null;
 }
 
 /** Use the same pairs in the stop dialog and the final comparison. */

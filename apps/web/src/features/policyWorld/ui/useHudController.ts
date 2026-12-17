@@ -50,7 +50,8 @@ export function hudReducer(state: HudState, action: HudAction): HudState {
     case 'choose':
       return { ...state, screen: 'playing', playerId: action.citizenId, reached: 0, openStop: null, talkingTo: null };
     case 'chooseAnother':
-      return { ...state, screen: 'select', playerId: null, reached: 0, openStop: null, talkingTo: null };
+      // Every new citizen starts from the original policy, as the picker says, even after an amended replay.
+      return { ...state, screen: 'select', version: 'original', playerId: null, reached: 0, openStop: null, talkingTo: null };
     case 'pause':
       return state.screen === 'playing' ? { ...state, screen: 'paused' } : state;
     case 'resume':

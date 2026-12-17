@@ -48,13 +48,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM4,669 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,669 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge in the app, as clause 10 allows"
+              "text": "Can acknowledge in the app, as clause 10 allows",
+              "kind": "step"
             }
           ],
           "outcome": "eligible",
@@ -66,13 +68,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM4,669 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,669 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge at a counter, as clause 10 allows"
+              "text": "Can acknowledge at a counter, as clause 10 allows",
+              "kind": "step"
             }
           ],
           "outcome": "eligible",
@@ -119,13 +123,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM3,900 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "blocked",
-              "text": "Can't use the app and clause 10 allows no other way to acknowledge"
+              "text": "Can't use the app and clause 10 allows no other way to acknowledge",
+              "kind": "step"
             }
           ],
           "outcome": "blocked",
@@ -137,13 +143,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM3,900 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM3,900 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge at a counter, as clause 10 allows"
+              "text": "Can acknowledge at a counter, as clause 10 allows",
+              "kind": "step"
             }
           ],
           "outcome": "eligible",
@@ -190,13 +198,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM3,100 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM3,100 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "blocked",
-              "text": "Can't use the app and clause 10 allows no other way to acknowledge"
+              "text": "Can't use the app and clause 10 allows no other way to acknowledge",
+              "kind": "step"
             }
           ],
           "outcome": "blocked",
@@ -208,13 +218,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM3,100 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM3,100 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "blocked",
-              "text": "Can't reach a counter and clause 10 allows no other way to acknowledge"
+              "text": "Can't reach a counter and clause 10 allows no other way to acknowledge",
+              "kind": "step"
             }
           ],
           "outcome": "blocked",
@@ -261,13 +273,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM4,200 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,200 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "unclear",
-              "text": "Whether they can use the app is not known, so clause 10 can't be checked"
+              "text": "Whether they can use the app is not known, so clause 10 can't be checked",
+              "kind": "step"
             }
           ],
           "outcome": "unclear",
@@ -279,13 +293,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM4,200 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,200 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "blocked",
-              "text": "Can't reach a counter and clause 10 allows no other way to acknowledge"
+              "text": "Can't reach a counter and clause 10 allows no other way to acknowledge",
+              "kind": "step"
             }
           ],
           "outcome": "blocked",
@@ -332,7 +348,8 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "blocked",
-              "text": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,670 is not under the RM4,670 limit in clause 4",
+              "kind": "category"
             }
           ],
           "outcome": "not_covered",
@@ -344,7 +361,8 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "blocked",
-              "text": "Household income RM4,670 is not under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,670 is not under the RM4,670 limit in clause 4",
+              "kind": "category"
             }
           ],
           "outcome": "not_covered",
@@ -391,7 +409,8 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "blocked",
-              "text": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,671 is not under the RM4,670 limit in clause 4",
+              "kind": "category"
             }
           ],
           "outcome": "not_covered",
@@ -403,7 +422,8 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "blocked",
-              "text": "Household income RM4,671 is not under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,671 is not under the RM4,670 limit in clause 4",
+              "kind": "category"
             }
           ],
           "outcome": "not_covered",
@@ -450,13 +470,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM4,000 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,000 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge in the app, as clause 10 allows"
+              "text": "Can acknowledge in the app, as clause 10 allows",
+              "kind": "step"
             }
           ],
           "outcome": "eligible",
@@ -468,13 +490,15 @@ export const sideEffectWorldData: WorldData = {
               "label": "Who is covered: Household",
               "clauseRef": "4",
               "result": "pass",
-              "text": "Household income RM4,000 is under the RM4,670 limit in clause 4"
+              "text": "Household income RM4,000 is under the RM4,670 limit in clause 4",
+              "kind": "category"
             },
             {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "blocked",
-              "text": "Can't reach a counter and clause 10 allows no other way to acknowledge"
+              "text": "Can't reach a counter and clause 10 allows no other way to acknowledge",
+              "kind": "step"
             }
           ],
           "outcome": "blocked",
