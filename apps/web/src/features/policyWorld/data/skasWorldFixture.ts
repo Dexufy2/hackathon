@@ -1,9 +1,7 @@
 import type { WorldData } from '../types';
 
-// The SKAS 2026 example's world, built by buildWorldData from apps/api/fixtures/skas-2026/project.json (original =
-// version 1, amended = version 3). For other lanes' tests, dev previews and e2e mocks. skasWorldFixture.test.ts fails
-// when it drifts from the builder; regenerate it from that test's expected value.
-
+// Local rules-engine replay of apps/api/fixtures/skas-2026/project.json.
+// Checked against buildWorldData in worldFixtures.test.ts.
 export const skasWorldData: WorldData = {
   "projectId": "p-db4d239b",
   "policyTitle": "SKAS 2026",
@@ -905,7 +903,7 @@ export const skasWorldData: WorldData = {
             }
           ],
           "outcome": "unclear",
-          "benefitRm": 0
+          "benefitRm": null
         },
         "amended": {
           "steps": [
@@ -1103,7 +1101,7 @@ export const skasWorldData: WorldData = {
             }
           ],
           "outcome": "unclear",
-          "benefitRm": 0
+          "benefitRm": null
         },
         "amended": {
           "steps": [
@@ -1137,7 +1135,7 @@ export const skasWorldData: WorldData = {
             }
           ],
           "outcome": "unclear",
-          "benefitRm": 0
+          "benefitRm": null
         }
       }
     },
@@ -1796,7 +1794,7 @@ export const skasWorldData: WorldData = {
             }
           ],
           "outcome": "unclear",
-          "benefitRm": 0
+          "benefitRm": null
         },
         "amended": {
           "steps": [
@@ -1830,7 +1828,7 @@ export const skasWorldData: WorldData = {
             }
           ],
           "outcome": "unclear",
-          "benefitRm": 0
+          "benefitRm": null
         }
       }
     },

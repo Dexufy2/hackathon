@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectResponse } from '@civic/core';
 import { getProject } from '@services/projectApi';
-import { sideEffectWorldData } from './sideEffectWorldFixture';
+import { buildWorldData } from './buildWorldData';
 import { useWorldData } from './useWorldData';
 import { sideEffectProject } from './worldTestProjects';
 
@@ -32,7 +32,7 @@ describe('useWorldData', () => {
     expect(result.current).toEqual({ world: null, loading: true, error: null });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(getProjectMock).toHaveBeenCalledWith('p-side-effect');
-    expect(result.current.world).toEqual(sideEffectWorldData);
+    expect(result.current.world).toEqual(buildWorldData(answer()));
   });
 
   it('gives the error and no world when the project cannot be opened', async () => {
