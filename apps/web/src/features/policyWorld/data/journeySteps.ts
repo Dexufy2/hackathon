@@ -192,3 +192,12 @@ export function benefitOf(model: PolicyModel, journey: Journey): number | null {
   const chosen = passed.find((step) => categories.has(step.ruleId!)) ?? passed[0];
   return (chosen ? byRule.get(chosen.ruleId!) : undefined) ?? only;
 }
+
+/** Whether a passed list check used the appeal provision, including older stored steps. */
+export function appealRoute(step: Pick<JourneyStep, 'label' | 'kind' | 'result' | 'clauseRef' | 'text'>): 'off_list' | 'list_unknown' | null {
+  if (step.result !== 'pass' || !step.clauseRef || (step.kind ?? (step.label === 'Recipient list' ? 'list' : null)) !== 'list') return null;
+  const clause = step.clauseRef;
+  if (step.text === `Not on the recipient list, but clause ${clause} allows an appeal`) return 'off_list';
+  if (step.text === `Clause ${clause} allows an appeal, so it doesn't matter whether they are on the recipient list`) return 'list_unknown';
+  return null;
+}

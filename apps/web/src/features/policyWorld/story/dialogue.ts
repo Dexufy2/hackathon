@@ -1,4 +1,5 @@
-import type { Change, Lang, Outcome, PolicyVersion, StoryLine, WorldCitizen } from '../types';
+import type { Lang, Outcome, PolicyVersion, StoryLine, WorldCitizen } from '../types';
+import { firstName, youngMarriedHousehold } from '../ui/citizenFacts';
 import { strings } from './strings';
 
 export interface CitizenDialogue {
@@ -8,36 +9,6 @@ export interface CitizenDialogue {
   otherVersion: string;
 }
 
-const outcomeLines = {
-  en: {
-    eligible: 'Under this policy, I can claim aid.',
-    blocked: 'Under this policy, I am blocked from receiving aid.',
-    unclear: 'I still do not know if I can claim aid under this policy.',
-    not_covered: 'This policy does not cover people in my situation.',
-  },
-  ms: {
-    eligible: 'Di bawah dasar ini, saya layak menerima bantuan.',
-    blocked: 'Di bawah dasar ini, saya terhalang daripada menerima bantuan.',
-    unclear: 'Saya masih belum tahu sama ada saya layak menerima bantuan di bawah dasar ini.',
-    not_covered: 'Dasar ini tidak meliputi orang dalam keadaan seperti saya.',
-  },
-} satisfies Record<Lang, Record<Outcome, string>>;
-
-const comparisonLines = {
-  en: {
-    newly_helped: 'The amendment lets me claim aid.',
-    newly_blocked: 'The amendment leaves me blocked from receiving aid.',
-    same_helped: 'I can claim aid under both versions.',
-    same_blocked: 'I face a barrier to receiving aid under both versions.',
-  },
-  ms: {
-    newly_helped: 'Selepas dasar ini dipinda, saya layak menerima bantuan.',
-    newly_blocked: 'Selepas dasar ini dipinda, saya terhalang daripada menerima bantuan.',
-    same_helped: 'Saya layak menerima bantuan di bawah kedua-dua versi dasar.',
-    same_blocked: 'Saya menghadapi halangan untuk menerima bantuan di bawah kedua-dua versi dasar.',
-  },
-} satisfies Record<Lang, Record<Exclude<Change, 'changed_other'>, string>>;
-
 const otherOutcomes = {
   en: {
     eligible: 'I can claim aid under {policy}.',
@@ -46,7 +17,7 @@ const otherOutcomes = {
     not_covered: '{policy} does not cover people in my situation.',
   },
   ms: {
-    eligible: 'Saya layak menerima bantuan di bawah {policy}.',
+    eligible: 'Saya boleh menuntut bantuan di bawah {policy}.',
     blocked: 'Saya terhalang daripada menerima bantuan di bawah {policy}.',
     unclear: 'Saya belum tahu sama ada saya layak menerima bantuan di bawah {policy}.',
     not_covered: '{policy} tidak meliputi orang dalam keadaan seperti saya.',
@@ -79,24 +50,8 @@ function situation(citizen: WorldCitizen, lang: Lang): string {
 }
 
 function otherVersionLine(citizen: WorldCitizen, version: PolicyVersion, lang: Lang): string {
-  const { original, amended } = citizen.outcome;
-  switch (citizen.change) {
-    case 'newly_helped':
-      if (original !== 'eligible' && amended === 'eligible') return comparisonLines[lang].newly_helped;
-      break;
-    case 'newly_blocked':
-      if (original !== 'blocked' && amended === 'blocked') return comparisonLines[lang].newly_blocked;
-      break;
-    case 'same_helped':
-      if (original === 'eligible' && amended === 'eligible') return comparisonLines[lang].same_helped;
-      break;
-    case 'same_blocked':
-      if (original === 'blocked' && amended === 'blocked') return comparisonLines[lang].same_blocked;
-      break;
-    case 'changed_other':
-      break;
-  }
   const other = version === 'original' ? 'amended' : 'original';
+  if (citizen.outcome[version] === citizen.outcome[other]) return '';
   const policy = lang === 'ms'
     ? (other === 'amended' ? 'dasar yang dipinda' : 'dasar asal')
     : (other === 'amended' ? 'the amended policy' : 'the original policy');
@@ -105,13 +60,11 @@ function otherVersionLine(citizen: WorldCitizen, version: PolicyVersion, lang: L
 }
 
 export function getCitizenDialogue(citizen: WorldCitizen, version: PolicyVersion, lang: Lang): CitizenDialogue {
-  const speaker = citizen.displayName;
   const reason = citizen.reason[version]?.text;
+  const note = youngMarriedHousehold(citizen, lang);
   return {
     situation: situation(citizen, lang),
-    lines: [
-      { speaker, text: outcomeLines[lang][citizen.outcome[version]] },
-    ],
+    lines: note ? [{ speaker: firstName(citizen.displayName), text: note }] : [],
     ...(reason?.trim() ? { reason } : {}),
     otherVersion: otherVersionLine(citizen, version, lang),
   };
@@ -123,7 +76,7 @@ export function getDialogue(citizen: WorldCitizen, version: PolicyVersion, lang:
   const result = [
     { speaker, text: introduction },
     ...lines,
-    { speaker, text: otherVersion },
+    ...(otherVersion ? [{ speaker: firstName(speaker), text: otherVersion }] : []),
   ];
   const clauseRef = citizen.reason[version]?.clauseRef?.trim();
   // Keep source content as text data. Render both fields through a plain text sink.

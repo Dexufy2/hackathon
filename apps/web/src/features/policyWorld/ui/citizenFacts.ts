@@ -1,5 +1,7 @@
 import type { Lang, WorldCitizen } from '../types';
-import { HUD_KEYS, formatCount, type HudKey } from './hudText';
+import { journeyDifferences } from './journey';
+import { plainStepReason, presentStep } from './stepText';
+import { HUD_KEYS, formatCount, placeholderStrings, type HudKey } from './hudText';
 import type { HudTranslate } from './storyAdapter';
 
 // The short facts that tell one citizen from another on the select card and the ending: age, monthly household
@@ -22,6 +24,8 @@ export function citizenFacts(citizen: WorldCitizen, t: HudTranslate, lang: Lang)
   if (typeof children === 'number' && children > 0) {
     facts.push(children === 1 ? t('household.oneChild') : t('household.children', { count: children }));
   }
+  const note = youngMarriedHousehold(citizen, lang);
+  if (note) facts.push(note);
   return facts;
 }
 
@@ -36,4 +40,42 @@ function householdWord(type: string, t: HudTranslate): string {
 /** Formats a ringgit amount the way the HUD shows it, such as "RM300". */
 export function formatRinggit(amount: number, lang: Lang): string {
   return `RM${formatCount(amount, lang)}`;
+}
+
+/** First given name for follow-up copy after the full display name has already been shown. */
+export function firstName(displayName: string): string {
+  return displayName.trim().split(/\s+/)[0] || displayName;
+}
+
+/** Explains an unusual trait combination as a simulation case without guessing its origin. */
+export function youngMarriedHousehold(citizen: WorldCitizen, lang: Lang): string | null {
+  if (citizen.age === null || !Number.isFinite(citizen.age) || citizen.age < 0 || citizen.age >= 18 || citizen.traits.householdType !== 'married') return null;
+  return placeholderStrings[lang]['dialogue.youngMarried'];
+}
+
+/** Short outcome arc, showing a stated amount only where the model opens a claim route. */
+export function pickerComparison(citizen: WorldCitizen, t: HudTranslate, lang: Lang): string {
+  const outcome = (version: 'original' | 'amended') => {
+    const status = citizen.outcome[version];
+    const label = t(`outcome.${status}`);
+    const amount = citizen.journey[version].benefitRm;
+    return status === 'eligible' && amount !== null && Number.isFinite(amount) && amount > 0
+      ? t('select.outcomeAmount', { outcome: label, amount: formatRinggit(amount, lang) })
+      : label;
+  };
+  const original = outcome('original');
+  const amended = outcome('amended');
+  return original === amended ? original : `${original} → ${amended}`;
+}
+
+/** The check that changes the route, or the current barrier if the person still cannot claim. */
+export function pickerStake(citizen: WorldCitizen, _t: HudTranslate, lang: Lang): string {
+  const rows = journeyDifferences(citizen);
+  const decisive = rows.find(({ original, amended }) => original && amended && original.result !== amended.result)
+    ?? rows.find(({ original, amended }) => original && amended);
+  const selected = decisive?.[citizen.change === 'newly_blocked' ? 'amended' : 'original']
+    ?? citizen.journey.amended.steps.find((step) => step.result === 'blocked' || step.result === 'unclear');
+  if (selected) return presentStep(selected, lang).text;
+  const reason = citizen.reason[citizen.change === 'newly_helped' ? 'original' : 'amended'];
+  return reason ? plainStepReason(reason.text, lang) : '';
 }

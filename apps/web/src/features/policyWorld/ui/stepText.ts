@@ -1,10 +1,8 @@
+import { appealRoute } from '../data/journeySteps';
 import type { JourneyStep, Lang } from '../types';
 
-// The rules engine writes every step's label and reason from a small set of English templates (@civic/core's
-// journeyDetails.ts and readableWording.ts). In Bahasa Malaysia mode the HUD rewrites those templates word for word,
-// with no AI call. What fills a template from the policy itself, such as a category name ("Household - Married") or a
-// step the policy names ("activate S Pay Global account"), is quoted from the policy and stays as the policy wrote it.
-// A sentence that matches no template is shown in English, as written.
+// Keep the source step intact and localise the rules engine's known templates at the display boundary.
+// Source wording outside those templates is shown as written.
 
 type Rewrite = [RegExp, (...parts: string[]) => string];
 
@@ -79,6 +77,18 @@ function lookup(table: Record<string, string>, phrase: string): string | null {
 }
 
 /** "complete verification" → "melengkapkan verification"; a verb the policy names stays as written. */
+const ACTIONS: Record<string, string> = {
+  activate: 'mengaktifkan akaun',
+  'activate s pay global account': 'mengaktifkan akaun S Pay Global',
+  acknowledge: 'mengesahkan kelayakan',
+  'acknowledge eligibility': 'mengesahkan kelayakan',
+  'complete verification': 'melengkapkan pengesahan',
+};
+
+export function actionInLanguage(action: string, lang: Lang): string {
+  return lang === 'ms' ? lookup(ACTIONS, action) ?? doing(action) : action;
+}
+
 function doing(doIt: string): string {
   const complete = /^complete (.+)$/.exec(doIt);
   return complete ? `melengkapkan ${complete[1]}` : doIt;
@@ -170,17 +180,85 @@ function rewrite(text: string, rules: Rewrite[]): string {
   return text;
 }
 
+
+const CONDITION_SENTENCE = /^(.+) in clause (\S+)$/;
+const CHOICE = /^(.*?) "(.*)" is (not )?one of those listed$/;
+const PLAIN_EN: Rewrite[] = [
+  [/^On the recipient list that clause (\S+) relies on$/, (clause) => `The citizen is on the recipient list used by clause ${clause}.`],
+  [/^Whether they can use the app is not known, so clause (\S+) can't be checked$/, (clause) => `The test could not confirm app access for clause ${clause}.`],
+  [CONDITION_SENTENCE, (joined, clause) => {
+    const parts = joined.split(NEXT_FACT);
+    if (!parts.every((part) => condition(part) !== null)) return `${joined} in clause ${clause}`;
+    return parts.map((part) => {
+      const match = CHOICE.exec(part);
+      if (match) {
+        const [, fact, value, excluded] = match;
+        const coverage = excluded ? 'outside the listed categories' : 'covered by the rule';
+        if (fact?.toLowerCase() === 'citizenship') return excluded ? `Citizenship does not meet the rule (${value}).` : `Citizenship meets the rule (${value}).`;
+        if (fact?.toLowerCase() === 'their state') return excluded ? `${value} is outside the listed states.` : `${value} is a covered state.`;
+        return `${capital(fact ?? '')} is ${value}, which is ${coverage}.`;
+      }
+      const atLimit = /^(household income) (RM\S+) is within the (RM\S+) limit$/i.exec(part);
+      if (atLimit && atLimit[2] === atLimit[3]) return `Monthly household income is ${atLimit[2]}, exactly at the limit.`;
+      return `${capital(part.replace(/^household income (RM\S+)/i, 'monthly household income of $1'))}.`;
+    }).join(' ');
+  }],
+];
+
+const PLAIN_MS: Rewrite[] = [
+  [/^Whether they can use the app is not known, so clause (\S+) can't be checked$/, (clause) => `Ujian tidak dapat mengesahkan akses kepada aplikasi bagi fasal ${clause}.`],
+];
+
+const APPEAL_COPY = {
+  en: {
+    off_list: (clause: string) => `The citizen is outside the recipient list. Clause ${clause} lets them appeal and the simulation continues on that basis. Eligibility and payment are still to be confirmed.`,
+    list_unknown: (clause: string) => `The test could not confirm list membership. Clause ${clause} allows an appeal if needed, so the simulation continues. Eligibility and payment are still to be confirmed.`,
+  },
+  ms: {
+    off_list: (clause: string) => `Warga ini tiada dalam senarai penerima. Fasal ${clause} membenarkan rayuan, maka simulasi diteruskan atas dasar itu. Kelayakan dan bayaran masih perlu disahkan.`,
+    list_unknown: (clause: string) => `Ujian tidak dapat mengesahkan status dalam senarai penerima. Fasal ${clause} membenarkan rayuan jika perlu, maka simulasi diteruskan. Kelayakan dan bayaran masih perlu disahkan.`,
+  },
+};
+
+export function isAppealStep(step: JourneyStep): boolean {
+  return appealRoute(step) !== null;
+}
+
 /** A step's label in the officer's language. */
 export function stepLabel(label: string, lang: Lang): string {
   return lang === 'ms' ? rewrite(label, LABELS) : label;
 }
 
-/** A step's reason, or a citizen's reason, in the officer's language. */
+/** A source reason, using the original translation contract for existing consumers. */
 export function stepReason(text: string, lang: Lang): string {
   return lang === 'ms' ? rewrite(text, DETAILS) : text;
 }
 
-/** A step with its label and reason in the officer's language. */
+/** The existing source translation, with the source label and reason preserved for older consumers. */
 export function localStep(step: JourneyStep, lang: Lang): JourneyStep {
   return lang === 'ms' ? { ...step, label: stepLabel(step.label, lang), text: stepReason(step.text, lang) } : step;
+}
+
+/** Plain display wording for known rules-engine templates, while preserving arbitrary source text. */
+export function plainStepReason(text: string, lang: Lang): string {
+  if (lang === 'en') return rewrite(text, PLAIN_EN);
+  const translated = rewrite(text, [...PLAIN_MS, ...DETAILS]);
+  if (translated === text) return text;
+  let plain = translated;
+  const coverage = CONDITION_SENTENCE.exec(text);
+  if (coverage?.[1] && coverage[1].split(NEXT_FACT).every((part) => condition(part) !== null)) {
+    plain = plain.replace(/"([^"]+)"/g, '$1');
+  }
+  return plain
+    .replace(/\bactivate S Pay Global account\b/gi, ACTIONS['activate s pay global account']!)
+    .replace(/\bactivate\b/gi, ACTIONS.activate!)
+    .replace(/\backnowledge(?: eligibility)?\b/gi, ACTIONS.acknowledge!)
+    .replace(/\bmelengkapkan verification\b/gi, ACTIONS['complete verification']!);
+}
+
+/** The player-facing answer. Keep the verdict intact so appeal copy never changes the rules engine. */
+export function presentStep(step: JourneyStep, lang: Lang): JourneyStep {
+  const appeal = appealRoute(step);
+  const text = appeal && step.clauseRef ? APPEAL_COPY[lang][appeal](step.clauseRef) : plainStepReason(step.text, lang);
+  return { ...localStep(step, lang), text };
 }
