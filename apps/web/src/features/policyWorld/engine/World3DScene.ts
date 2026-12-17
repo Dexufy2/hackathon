@@ -1,3 +1,4 @@
+import { motionQueries } from '@constants/theme';
 import * as THREE from 'three';
 import { placeholderStrings, fillText } from '../ui/hudText';
 import { worldPalette } from '../ui/palette';
@@ -127,7 +128,7 @@ export class World3DScene {
   private readonly arrows: THREE.Mesh;
   private cardView = false;
   private guideState = -1;
-  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly reducedMotion = window.matchMedia(motionQueries.reduced);
   private readonly nearby: NpcEntity[] = [];
   private width = 0;
   private height = 0;

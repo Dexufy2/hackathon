@@ -127,7 +127,11 @@ describe('TestRunScreen while a simulation runs', () => {
     expect(within(stats).getByText('10,000')).toBeInTheDocument();
     expect(within(stats).getByText('Pending')).toBeInTheDocument();
     const stages = screen.getByRole('heading', { name: 'Simulation stages' }).parentElement!;
-    expect(within(stages).getByText('Initial citizen testing').closest('li')).toHaveAttribute('aria-current', 'step');
+    const activeStage = within(stages).getByText('Initial citizen testing').closest('li')!;
+    expect(activeStage).toHaveAttribute('aria-current', 'step');
+    // Full motion is the rule: the spinner turns whatever the device's reduced-motion setting says.
+    expect(activeStage.querySelector('svg')).toHaveClass('animate-spin');
+    expect(activeStage.querySelector('svg')?.getAttribute('class')).not.toMatch(/motion-reduce|motion-safe/);
     expect(screen.getAllByText('Round 1 of up to 3')[0]).toBeInTheDocument();
   });
 

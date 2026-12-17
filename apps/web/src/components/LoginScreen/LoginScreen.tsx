@@ -69,7 +69,7 @@ function Status({ state, onSignIn, onRetry }: LoginScreenProps) {
   return (
     <div className="mt-10 flex flex-col items-center gap-4">
       <p role="status" className="flex items-center gap-2 text-body text-white">
-        <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden />
+        <LoaderCircle className="size-4 animate-spin" aria-hidden />
         {state === 'loading' ? loginWords.loading : loginWords.redirecting}
       </p>
       {state === 'signed-out' && (

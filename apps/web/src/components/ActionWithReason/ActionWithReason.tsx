@@ -50,7 +50,7 @@ export function ActionWithReason(props: ActionWithReasonProps) {
           if (!busy) onClick();
         }}
       >
-        {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+        {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
         {label}
         {!busy && trailingIcon}
       </Button>

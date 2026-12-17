@@ -101,7 +101,7 @@ export function AmendmentReview(props: AmendmentReviewProps) {
               onApprove(approval);
             }}
           >
-            {starting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+            {starting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
             {reviewWords.approve(next)}
             {!starting && <ArrowRight aria-hidden="true" className="size-4" />}
           </Button>

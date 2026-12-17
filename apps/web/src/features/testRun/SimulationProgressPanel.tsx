@@ -32,7 +32,7 @@ export interface SimulationProgressPanelProps {
 
 const STAGE_ICONS: Record<StageStatus, { Icon: LucideIcon; className: string }> = {
   done: { Icon: CircleCheck, className: 'text-can' },
-  active: { Icon: LoaderCircle, className: 'animate-spin text-signboard motion-reduce:animate-none' },
+  active: { Icon: LoaderCircle, className: 'animate-spin text-signboard' },
   pending: { Icon: Circle, className: 'text-control' },
   not_required: { Icon: CircleMinus, className: 'text-not-covered' },
   not_run: { Icon: CircleMinus, className: 'text-not-covered' },
@@ -114,7 +114,7 @@ function ProgressBar({ progress, stageText, elapsed }: { progress: SimulationPro
       </div>
       {pct === undefined ? (
         <div role="progressbar" aria-label={w.progressLabel} aria-valuetext={stageText} className="civic-progress-track h-1.5">
-          <div className="civic-progress-bar motion-reduce:animate-none" />
+          <div className="civic-progress-bar" />
         </div>
       ) : (
         <div
@@ -266,7 +266,7 @@ export function RoundStepper({ rounds }: { rounds: RoundStatus[] }) {
                 <span aria-hidden="true" className={cn('absolute top-4 left-8 hidden h-px w-[calc(100%-2rem)] sm:block', status === 'done' ? 'bg-can' : 'bg-hairline')} />
               )}
               <span className={cn('relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border', ROUND_MARK[status])}>
-                <Mark aria-hidden="true" className={cn('size-4', status === 'active' && 'animate-spin motion-reduce:animate-none')} />
+                <Mark aria-hidden="true" className={cn('size-4', status === 'active' && 'animate-spin')} />
               </span>
               <div className="min-w-0 sm:mt-2.5">
                 <p className="text-table font-semibold text-ink">{round.label}</p>
