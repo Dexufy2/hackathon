@@ -23,6 +23,11 @@ function conditionText(condition: Condition): string {
   return `${ruleWords.fields[condition.field]} ${ruleWords.limits[condition.op](value)}`;
 }
 
+/** Lowers a fact's first letter for use mid-sentence, such as "Vehicle ownership" to "vehicle ownership". */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 /** Picks the words for a yes, no or unknown answer. */
 function yesNo<T extends { yes: string; no: string; unknown: string }>(value: boolean | 'unknown', words: T): string {
   if (value === 'unknown') return words.unknown;
@@ -33,7 +38,9 @@ function yesNo<T extends { yes: string; no: string; unknown: string }>(value: bo
 export function ruleLine(rule: PolicyRule): string {
   switch (rule.kind) {
     case 'eligibility': {
-      const conditions = rule.conditions.map(conditionText).join(', ');
+      const conditions = rule.conditions.length > 0
+        ? rule.conditions.map(conditionText).join(', ')
+        : ruleWords.onlyUnchecked((rule.unchecked ?? []).map(lowerFirst).join(', '));
       return rule.requiredForAll ? ruleWords.requiredOfAll(rule.category, conditions) : ruleWords.whoQualifies(rule.category, conditions);
     }
     case 'list_required':

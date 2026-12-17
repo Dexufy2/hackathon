@@ -878,6 +878,8 @@ export const ruleWords = {
   livesIn: (states: string) => `lives in ${states}`,
   or: 'or',
   whoQualifies: (category: string, conditions: string) => `Who qualifies (${category}): ${conditions}.`,
+  // A category whose every condition rests on facts the app can't check, so it has no condition to list.
+  onlyUnchecked: (facts: string) => (facts ? `only facts the app can't check (${facts})` : `no condition the app can check`),
   requiredOfAll: (category: string, conditions: string) => `Everyone covered must meet (${category}): ${conditions}.`,
   onList: 'Only people on the recipient list can claim.',
   appeal: { yes: 'An appeal is allowed.', no: 'No appeal.', unknown: 'Whether an appeal is allowed is unknown.' },
