@@ -11,6 +11,7 @@ import {
   CAR_INTERACT_RADIUS,
   CAR_MAX_REVERSE,
   CAR_MAX_SPEED,
+  CAR_STATION_RADIUS,
   computeChaseCamera,
   computeFirstPersonCamera,
   findCarExitPosition,
@@ -19,11 +20,15 @@ import {
   FP_EYE_HEIGHT,
   FP_MAX_PITCH,
   FP_MIN_PITCH,
+  frameSubsteps,
   isNearCar,
   PLAYER_RADIUS,
   pxToWorld,
   resolveCircleCollisions,
   selectInteractTarget,
+  SIM_MAX_FRAME,
+  SIM_MAX_STEP,
+  STATION_RADIUS,
   stepCarMovement,
   stepFootMovement,
   TALK_RADIUS,
@@ -247,5 +252,76 @@ describe('policyWorld 3D engine — physics, car kinematics & chase camera', () 
       [{ id: 'CZ-0001', x: 11.5, z: 10 }],
     );
     expect(hitCitizen).toEqual({ kind: 'citizen', citizenId: 'CZ-0001' });
+  });
+});
+
+describe('policyWorld 3D engine — real-time pacing & driving to a stop', () => {
+  it('splits slow frames into short substeps so the town keeps real-time pace', () => {
+    // A 60 fps frame is one step of its own length
+    expect(frameSubsteps(1 / 60)).toEqual({ steps: 1, dt: 1 / 60 });
+    // A 15 fps software-rendered frame (66 ms) is two steps that add up to the whole frame, not one clamped 50 ms step
+    const slow = frameSubsteps(0.066);
+    expect(slow.steps).toBe(2);
+    expect(slow.steps * slow.dt).toBeCloseTo(0.066, 6);
+    expect(slow.dt).toBeLessThanOrEqual(SIM_MAX_STEP);
+    // Exactly one max step stays a single step
+    expect(frameSubsteps(SIM_MAX_STEP).steps).toBe(1);
+    // A long stall (tab in the background) advances at most SIM_MAX_FRAME
+    const stall = frameSubsteps(3);
+    expect(stall.steps * stall.dt).toBeCloseTo(SIM_MAX_FRAME, 6);
+    expect(stall.dt).toBeLessThanOrEqual(SIM_MAX_STEP);
+    // Zero, negative and broken clocks advance nothing
+    expect(frameSubsteps(0)).toEqual({ steps: 0, dt: 0 });
+    expect(frameSubsteps(-0.2)).toEqual({ steps: 0, dt: 0 });
+    expect(frameSubsteps(Number.NaN)).toEqual({ steps: 0, dt: 0 });
+  });
+
+  it('drives the same distance whatever the frame rate', () => {
+    const layout = buildLayout(skasWorldData);
+    const colliders = buildColliders(layout);
+    const bounds = worldBounds(layout);
+    const start = pxToWorld(layout.carSpawn);
+    const drive = (frameSec: number, seconds: number) => {
+      let car: CarState = { x: start.x, z: start.z, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
+      const frames = Math.round(seconds / frameSec);
+      for (let frame = 0; frame < frames; frame += 1) {
+        const { steps, dt } = frameSubsteps(frameSec);
+        for (let step = 0; step < steps; step += 1) {
+          car = stepCarMovement(car, { throttle: 1, steer: 0 }, dt, colliders, bounds);
+        }
+      }
+      return start.z - car.z;
+    };
+    // 0.6 s of throttle: 60 fps, 15 fps and 5 fps all cover about the same ground (within 10 %)
+    const fast = drive(1 / 60, 0.6);
+    expect(drive(1 / 15, 0.6)).toBeGreaterThan(fast * 0.9);
+    expect(drive(1 / 5, 0.6)).toBeGreaterThan(fast * 0.9);
+  });
+
+  it('reaches Stop 1 from a car parked against the Aid Office, and again on foot after stepping out', () => {
+    const layout = buildLayout(skasWorldData);
+    const colliders = buildColliders(layout);
+    const bounds = worldBounds(layout);
+    const start = pxToWorld(layout.carSpawn);
+    const stop1 = pxToWorld(layout.landmarks[0]!.station);
+    expect(CAR_STATION_RADIUS).toBeGreaterThan(STATION_RADIUS);
+
+    // Hold W from the car's parking spot until it rests against the Aid Office
+    let car: CarState = { x: start.x, z: start.z, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
+    let seenInCar = false;
+    for (let i = 0; i < 120; i += 1) {
+      car = stepCarMovement(car, { throttle: 1, steer: 0 }, 0.05, colliders, bounds);
+      const target = selectInteractTarget(car, stop1, 0, [], CAR_STATION_RADIUS);
+      if (target?.kind === 'station') seenInCar = true;
+    }
+    expect(seenInCar).toBe(true);
+    // Parked against the building (north of the stop), the car still reaches Stop 1, though its centre is past STATION_RADIUS
+    expect(car.z).toBeLessThan(stop1.z);
+    expect(Math.hypot(car.x - stop1.x, car.z - stop1.z)).toBeGreaterThan(STATION_RADIUS);
+    expect(selectInteractTarget(car, stop1, 0, [], CAR_STATION_RADIUS)).toEqual({ kind: 'station', index: 0 });
+
+    // Stepping out beside the driver's door lands within on-foot reach of Stop 1
+    const exit = findCarExitPosition({ ...car, speed: 0 }, colliders, bounds);
+    expect(selectInteractTarget(exit, stop1, 0, [])).toEqual({ kind: 'station', index: 0 });
   });
 });

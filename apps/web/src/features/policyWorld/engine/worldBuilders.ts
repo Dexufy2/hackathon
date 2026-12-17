@@ -467,10 +467,11 @@ function buildAidOffice(scene: THREE.Scene, landmark: LandmarkLayout, reg: Resou
   cornice.position.set(0, 8.6, -0.1);
   group.add(cornice);
 
-  const upperRoof = new THREE.Mesh(reg.geo(new THREE.ConeGeometry(Math.min(w, d) * 0.72, 3.4, 4)), blueMat);
-  upperRoof.rotation.y = Math.PI / 4;
-  upperRoof.scale.set(w / Math.min(w, d) * 0.92, 1, 0.82);
-  upperRoof.position.set(0, 10.9, -0.2);
+  const upperRoofGeo = reg.geo(new THREE.ConeGeometry(Math.min(w, d) * 0.72, 3.4, 4));
+  upperRoofGeo.rotateY(Math.PI / 4);
+  const upperRoof = new THREE.Mesh(upperRoofGeo, blueMat);
+  upperRoof.scale.set((w / Math.min(w, d)) * 0.94, 1, 0.86);
+  upperRoof.position.set(0, 10.9, -0.1);
   group.add(upperRoof);
 
   // Prominent front signboard with red/white heart emblem
@@ -543,9 +544,10 @@ function buildDocumentsPavilion(scene: THREE.Scene, landmark: LandmarkLayout, re
   group.add(body);
 
   // Terracotta pitched roof overhanging the west counter veranda
-  const roof = new THREE.Mesh(reg.geo(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.6, 4)), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(0.95, 1, d / Math.max(w, d) * 1.05);
+  const roofGeo = reg.geo(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.6, 4));
+  roofGeo.rotateY(Math.PI / 4);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.scale.set(0.95, 1, (d / Math.max(w, d)) * 1.05);
   roof.position.set(0, 6.2, 0);
   group.add(roof);
 
@@ -1101,6 +1103,8 @@ export interface StationMarkerRig {
   beamMat: THREE.MeshBasicMaterial;
   ringMat: THREE.MeshBasicMaterial;
   badgeMat: THREE.SpriteMaterial;
+  /** The badge's full opacity for the stop's current state; the scene fades it from this near the camera. */
+  badgeOpacity: number;
   stepNumber: number;
 }
 
@@ -1180,7 +1184,7 @@ export function createStationMarker(stepNumber: number, reg: ResourceRegistry): 
   badge.position.y = 3.2;
   root.add(badge);
 
-  return { root, beam, groundRing, floatingRing, badge, beamMat, ringMat, badgeMat, stepNumber };
+  return { root, beam, groundRing, floatingRing, badge, beamMat, ringMat, badgeMat, badgeOpacity: 1, stepNumber };
 }
 
 /** Updates a station marker's appearance based on whether it is done, active next, later, or unreachable. */
@@ -1198,7 +1202,7 @@ export function styleStationMarker(
     marker.ringMat.color.setHex(talkRing.inner.hex);
     marker.ringMat.opacity = 0.95;
     marker.badgeMat.map = makeNumberBadgeTexture(reg, marker.stepNumber, talkRing.inner.css, worldPalette.ink.css);
-    marker.badgeMat.opacity = 1;
+    marker.badgeOpacity = 1;
     marker.badge.scale.set(1.65, 1.65, 1);
   } else if (state === 'done') {
     const color = result === 'blocked'
@@ -1212,7 +1216,7 @@ export function styleStationMarker(
     marker.ringMat.color.setHex(color.hex);
     marker.ringMat.opacity = 0.78;
     marker.badgeMat.map = makeNumberBadgeTexture(reg, marker.stepNumber, color.css, textCss);
-    marker.badgeMat.opacity = 0.9;
+    marker.badgeOpacity = 0.9;
     marker.badge.scale.set(1.2, 1.2, 1);
   } else {
     const alpha = state === 'unreachable' ? 0.32 : 0.65;
@@ -1221,8 +1225,9 @@ export function styleStationMarker(
     marker.ringMat.color.setHex(worldPalette.kerb.hex);
     marker.ringMat.opacity = alpha;
     marker.badgeMat.map = makeNumberBadgeTexture(reg, marker.stepNumber, '#FFFFFF', worldPalette.ink.css);
-    marker.badgeMat.opacity = alpha;
+    marker.badgeOpacity = alpha;
     marker.badge.scale.set(1.15, 1.15, 1);
   }
+  marker.badgeMat.opacity = marker.badgeOpacity;
   marker.badgeMat.needsUpdate = true;
 }

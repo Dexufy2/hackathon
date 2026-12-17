@@ -9,6 +9,7 @@ import {
   CAM_DEFAULT_PITCH,
   CAM_MAX_PITCH,
   CAM_MIN_PITCH,
+  CAR_STATION_RADIUS,
   clamp,
   computeChaseCamera,
   computeFirstPersonCamera,
@@ -16,10 +17,12 @@ import {
   FP_DEFAULT_PITCH,
   FP_MAX_PITCH,
   FP_MIN_PITCH,
+  frameSubsteps,
   isNearCar,
   lerpAngle,
   pxToWorld,
   selectInteractTarget,
+  STATION_RADIUS,
   stepCarMovement,
   stepFootMovement,
   worldBounds,
@@ -515,19 +518,21 @@ export class World3DScene {
 
   private readonly tick = (nowMs: number): void => {
     if (this.destroyed) return;
-    const dt = Math.min((nowMs - this.lastFrameMs) / 1000, 0.05);
+    // Slow frames run several short substeps, so the town keeps real-time pace on slower machines.
+    const { steps, dt } = frameSubsteps((nowMs - this.lastFrameMs) / 1000);
     this.lastFrameMs = nowMs;
-    this.elapsedSec += dt;
 
-    this.updateNpcs(dt);
-    this.updateStationsAnimation();
-
-    if (this.citizenId && !this.paused) {
-      this.updateCameraKeyboardOrbit(dt);
-      this.updateActorMovement(dt);
+    for (let step = 0; step < steps; step += 1) {
+      this.elapsedSec += dt;
+      this.updateNpcs(dt);
+      if (this.citizenId && !this.paused) {
+        this.updateCameraKeyboardOrbit(dt);
+        this.updateActorMovement(dt);
+      }
     }
 
-    this.updateCamera(dt);
+    this.updateCamera(steps * dt);
+    this.updateStationsAnimation();
     this.updateOverlay();
     this.renderer.render(this.scene, this.camera);
     this.rafId = requestAnimationFrame(this.tick);
@@ -666,17 +671,29 @@ export class World3DScene {
     const t = this.elapsedSec;
     this.stations.forEach((station, index) => {
       const isNext = index === this.nextStation && index < this.walkEnd;
+      const camDist = Math.hypot(this.camera.position.x - station.pos.x, this.camera.position.z - station.pos.z);
+      // Fade the overhead badge, ring and beam as the camera reaches the stop, so they never fill the view up close.
+      const farFade = clamp((camDist - 4.2) / 3.8, 0, 1);
+      const shown = farFade > 0.05;
+
       if (isNext) {
         station.rig.floatingRing.rotation.y = t * 1.6;
         station.rig.floatingRing.rotation.x = Math.sin(t * 1.2) * 0.35;
-        const bob = 3.25 + Math.sin(t * 3.0) * 0.3;
+        const bob = 3.5 + Math.sin(t * 3.0) * 0.28;
         station.rig.floatingRing.position.y = bob;
         station.rig.badge.position.y = bob;
-        station.rig.beamMat.opacity = 0.24 + 0.10 * Math.sin(t * 3.2);
+        station.rig.beam.visible = shown;
+        station.rig.floatingRing.visible = shown;
+        station.rig.badge.visible = shown;
+        station.rig.beamMat.opacity = (0.24 + 0.10 * Math.sin(t * 3.2)) * farFade;
+        station.rig.badgeMat.opacity = station.rig.badgeOpacity * farFade;
         const ringPulse = 1.0 + 0.08 * Math.sin(t * 3.6);
         station.rig.groundRing.scale.setScalar(ringPulse);
       } else {
-        station.rig.badge.position.y = 2.6;
+        station.rig.badge.position.y = 2.8;
+        station.rig.badge.visible = shown;
+        // Keep each state's own strength (done, later, unreachable) and only fade it near the camera.
+        station.rig.badgeMat.opacity = station.rig.badgeOpacity * farFade;
         station.rig.groundRing.scale.setScalar(1);
       }
     });
@@ -770,6 +787,7 @@ export class World3DScene {
       nextStation ? nextStation.pos : null,
       this.nextStation,
       visibleNpcs,
+      this.driving ? CAR_STATION_RADIUS : STATION_RADIUS,
     );
   }
 
@@ -885,7 +903,7 @@ export class World3DScene {
 
     const controlsHint = document.createElement('div');
     controlsHint.dataset.testid = 'world-controls-hint';
-    controlsHint.textContent = 'WASD Move · Drag / Q Look · E Interact · F Car · V View · T Policy';
+    controlsHint.textContent = 'WASD Move · Drag / Q / C Look · E Interact · F Car · V View · T Policy';
     controlsHint.style.cssText =
       'position:absolute;left:12px;bottom:12px;display:none;' +
       'padding:5px 12px;border-radius:999px;background:rgba(21,32,46,0.82);color:#F4F6F9;' +

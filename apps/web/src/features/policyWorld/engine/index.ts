@@ -13,7 +13,7 @@ import { buildLayout, type Rect } from './layout';
 //
 // Keys the engine handles itself:
 //   WASD / Arrows  walk (on foot) or drive/steer (in car)
-//   Mouse drag / Q look around / orbit camera
+//   Mouse drag / Q / C  look around (orbit the camera left / right)
 //   E              interact with the next journey stop or talk to the nearest townsperson
 //   F              enter / exit the drivable Malaysian civic car
 //   V              toggle Third-Person (default) <-> First-Person view

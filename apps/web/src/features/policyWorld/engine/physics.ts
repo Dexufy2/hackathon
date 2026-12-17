@@ -27,8 +27,16 @@ export const CAR_TURN_RATE = 2.25;
 export const CAR_WHEEL_RADIUS = 0.38;
 
 export const TALK_RADIUS = 4.2;
-export const STATION_RADIUS = 3.6;
+/** On foot: how close the player's centre must be to a journey stop to open it (reaches a car parked at the stop). */
+export const STATION_RADIUS = 4.6;
+/** In the car: the same reach measured from the car's wider body, so a car parked against a stop's building still opens it. */
+export const CAR_STATION_RADIUS = STATION_RADIUS + (CAR_RADIUS - PLAYER_RADIUS);
 export const CAR_INTERACT_RADIUS = 6.2;
+
+/** Longest single simulation step (s). Longer frames are split into substeps no longer than this. */
+export const SIM_MAX_STEP = 0.05;
+/** Most real time one frame may advance the town (s), so a tab that was in the background does not jump ahead. */
+export const SIM_MAX_FRAME = 0.25;
 
 export const CAM_MIN_PITCH = (15 * Math.PI) / 180;
 export const CAM_MAX_PITCH = (55 * Math.PI) / 180;
@@ -140,6 +148,18 @@ export function worldBounds(layout: WorldLayout): WorldBounds {
 /** Clamps a number to [min, max]. */
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Splits one frame's elapsed time into equal simulation substeps of at most SIM_MAX_STEP. Slow frames (an older
+ * laptop, or software WebGL in a headless browser) then keep real-time pace instead of the town moving in slow motion,
+ * while each step stays short enough for collisions to hold.
+ */
+export function frameSubsteps(frameSec: number): { steps: number; dt: number } {
+  const total = Number.isFinite(frameSec) ? clamp(frameSec, 0, SIM_MAX_FRAME) : 0;
+  if (total <= 0) return { steps: 0, dt: 0 };
+  const steps = Math.max(1, Math.ceil(total / SIM_MAX_STEP - 1e-9));
+  return { steps, dt: total / steps };
 }
 
 /** Shortest signed angular difference from `a` to `b` in [-PI, PI]. */
@@ -405,14 +425,18 @@ export type InteractTarget =
   | { kind: 'station'; index: number }
   | { kind: 'citizen'; citizenId: string };
 
-/** Selects what pressing E interacts with: the active journey stop if in range, else the nearest townsperson. */
+/**
+ * Selects what pressing E interacts with: the active journey stop if in range, else the nearest townsperson.
+ * stationRadius is STATION_RADIUS on foot and CAR_STATION_RADIUS while driving.
+ */
 export function selectInteractTarget(
   actorPos: Vec2,
   nextStationPos: Vec2 | null,
   nextStationIndex: number,
   citizens: readonly { id: string; x: number; z: number }[],
+  stationRadius = STATION_RADIUS,
 ): InteractTarget | null {
-  if (nextStationPos && Math.hypot(actorPos.x - nextStationPos.x, actorPos.z - nextStationPos.z) <= STATION_RADIUS) {
+  if (nextStationPos && Math.hypot(actorPos.x - nextStationPos.x, actorPos.z - nextStationPos.z) <= stationRadius) {
     return { kind: 'station', index: nextStationIndex };
   }
   let bestId: string | null = null;
