@@ -95,7 +95,6 @@ Do not open the pull request from the tag itself: `main` already contains it, so
 | `infra` | AWS SAM app template (`template.yaml`), manual operational readiness stack (`readiness.yaml`), and least-privilege deployer IAM policies. |
 | `scripts` | One-off tooling such as `buildDataPack.ts` for building the DOSM public data pack and Lambda packaging/smoke scripts. |
 | `e2e` | Playwright end-to-end flows and mocked API helpers (`mockApi.ts`, `exampleApi.ts`, `prepare.spec.ts`, `fullFlow.spec.ts`). |
-| `docs/plans` | The architecture and build plans. |
 
 ## One request traced
 

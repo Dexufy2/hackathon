@@ -32,3 +32,11 @@ infra/runtime/
 
 # Vercel CLI project link (never commit)
 .vercel
+
+# Internal working notes and copied agent skills: kept locally, not in the repository
+.kiro/skills/
+docs/wa-tasks/
+docs/plans/
+docs/reviews/
+docs/design/direction-preview.html
+docs/design/screen-layouts.md
