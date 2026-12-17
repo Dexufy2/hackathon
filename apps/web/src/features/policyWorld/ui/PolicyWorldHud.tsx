@@ -37,7 +37,7 @@ export function PolicyWorldHud({ hud, children, onBackToReport, handleKeys = tru
     <div
       className={cn(
         'relative grid size-full min-h-0 font-ui text-ink',
-        inTown && 'grid-rows-[auto_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(20rem,31%)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]',
+        inTown && 'grid-rows-[auto_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(21rem,31%)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]',
         className,
       )}
       data-testid="policy-world-hud"

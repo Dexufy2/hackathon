@@ -1,3 +1,4 @@
+import '../../shell/compactStepRail.css';
 import { useEffect, useMemo } from 'react';
 import { Outlet, useParams } from 'react-router';
 import { AppShell } from '@components/AppShell/AppShell';

@@ -60,7 +60,7 @@ export function PolicyPanel({ world, version, lang, t, onVersionChange, classNam
         role="radiogroup"
         aria-labelledby={labelId}
         onKeyDown={onKeyDown}
-        className="relative grid h-11 grid-cols-2 rounded-control border border-control bg-panel p-0.5"
+        className="relative grid min-h-11 grid-cols-2 rounded-control border border-control bg-panel p-0.5"
       >
         <span
           aria-hidden="true"
@@ -84,7 +84,7 @@ export function PolicyPanel({ world, version, lang, t, onVersionChange, classNam
               tabIndex={checked ? 0 : -1}
               onClick={() => { if (!disabled) onVersionChange(v); }}
               className={cn(
-                'relative z-10 flex items-center justify-center gap-1.5 rounded-[4px] px-2 text-body font-semibold transition-colors duration-200',
+                'relative z-10 flex items-center justify-center gap-1.5 rounded-[4px] px-1.5 py-1.5 text-table font-semibold transition-colors duration-200',
                 checked ? 'text-white' : 'text-ink hover:bg-panel-hover',
                 disabled && 'cursor-not-allowed text-disabled-ink hover:bg-transparent',
               )}

@@ -53,8 +53,13 @@ export async function mount(container: HTMLElement, world: WorldData, events: Ga
     let game: InstanceType<typeof Phaser.Game> | null = null;
     const onReady = (scene: InstanceType<typeof WorldScene>) => {
       const owned = game;
-      // The HUD can resize the canvas parent without a window resize.
+      let destroyed = false;
+      // The HUD can resize the canvas parent without a window resize; skip zero-size or detached frames so WebGL
+      // never tries to resize a framebuffer to 0×0 during mount/unmount transitions.
       const resize = new ResizeObserver(() => {
+        if (destroyed || !container.isConnected) return;
+        const rect = container.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return;
         if (scene.scale.getParentBounds()) scene.scale.refresh();
       });
       resize.observe(container);
@@ -71,6 +76,7 @@ export async function mount(container: HTMLElement, world: WorldData, events: Ga
           ...scene.minimap(),
         }),
         destroy: () => {
+          destroyed = true;
           resize.disconnect();
           owned?.destroy(true);
         },

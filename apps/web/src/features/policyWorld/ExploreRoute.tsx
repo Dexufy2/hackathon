@@ -1,4 +1,3 @@
-import '../../shell/compactStepRail.css';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { stepLockedHint, stepNames, stepUnlockLines } from '@constants/copy';
