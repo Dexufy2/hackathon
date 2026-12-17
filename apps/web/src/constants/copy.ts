@@ -1,4 +1,6 @@
-import type { ChangeIntent, Citizenship, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, Severity, StateCode, TransitionKind } from '@civic/core';
+import type {
+  ChangeIntent, Citizenship, Fact, HouseholdType, IssueStatus, Outcome, PolicyDomain, ReportLanguage, Severity, StateCode, TransitionKind,
+} from '@civic/core';
 
 // The UI word table: the only names the screens use for core's keys (build plan, Section 1).
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
@@ -238,7 +240,15 @@ export const routeErrorWords = {
 export const aiNoticeWords = {
   notice: 'Answers are written by AI and may be wrong. Check the clause in the original policy.',
   simulation: 'This story and its barriers are written by AI and may be wrong. The rules engine decides who is covered.',
+  /** The notice above the impact report when it is in Bahasa Malaysia: the same words as notice. */
+  noticeMs: 'Jawapan ditulis oleh AI dan mungkin salah. Semak fasal dalam dasar asal.',
 } as const;
+
+/** One set of words in another language: the same keys, each a string or a function giving one. */
+export type WordsLike<T> = { readonly [K in keyof T]: T[K] extends (...args: infer A) => string ? (...args: A) => string : string };
+
+/** The impact report's languages by name, each written in its own language, for the Report step's language switch. */
+export const reportLanguageNames: Record<ReportLanguage, string> = { en: 'English', ms: 'Bahasa Malaysia' };
 
 // The Report step (Task 22): the A4 impact report, its AI-written summary, and saving it as a PDF.
 export const reportWords = {
@@ -252,6 +262,8 @@ export const reportWords = {
   /** Printed under an AI-written section whose results changed after it was written. */
   staleOnPaper: 'Out of date: the results changed after this summary was written.',
   sheetTitle: (projectName: string) => `Impact report for ${projectName}`,
+  /** The sheet's title before the project's name is known. */
+  untitledSheet: stepNames.report,
   sheetLabel: 'Report sheet',
   preview: 'A4 preview',
   summaryWritten: 'Summary written',
@@ -270,7 +282,60 @@ export const reportWords = {
   writeAgain: 'Write it again',
   savePdf: 'Save as PDF',
   loadFailed: "We couldn't load the report.",
+  /** The name of the language switch above the sheet. */
+  languageLabel: 'Report language',
+  /** The live loader while the AI writes the summary: its title, badge and three steps. */
+  writingTitle: 'Writing executive summary',
+  writingBadge: 'AI reasoning',
+  stepAnalyse: 'Analysing verified test results & microsimulation',
+  stepDraft: 'Drafting plain-English executive summary',
+  stepUpdate: 'Updating report',
+  /** The label on the frame around AI-written text. */
+  aiLabel: words.suggestedByAi,
 } as const;
+export type ReportWords = WordsLike<typeof reportWords>;
+
+// The Report step in Bahasa Malaysia: the same keys as reportWords, in formal Malaysian government Bahasa Malaysia.
+// The report's sections come from the API in English; constants/reportTextMs.ts puts their fixed words in Bahasa Malaysia.
+export const reportWordsMs: ReportWords = {
+  contents: 'Kandungan',
+  sectionCount: (count: number) => `${count} bahagian`,
+  contentsLabel: 'Kandungan laporan',
+  writtenByAi: 'Ditulis oleh AI',
+  aiPrintLine: 'Ditulis oleh AI berdasarkan keputusan yang disahkan dalam laporan ini. Kata-kata AI mungkin salah — semak dengan dasar asal.',
+  staleOnPaper: 'Tidak terkini: keputusan telah berubah selepas ringkasan ini ditulis.',
+  sheetTitle: (projectName: string) => `Laporan Impak Dasar: ${projectName}`,
+  untitledSheet: 'Laporan Impak Dasar',
+  sheetLabel: 'Helaian laporan',
+  preview: 'Pratonton A4',
+  summaryWritten: 'Ringkasan ditulis',
+  locked: 'Jalankan ujian untuk membuka laporan.',
+  notWritten: 'Ringkasan belum ditulis. Tekan Tulis ringkasan.',
+  notWrittenOnPaper: 'Ringkasan belum ditulis.',
+  writeSummary: 'Tulis ringkasan',
+  writing: 'Ringkasan sedang ditulis berdasarkan keputusan yang disahkan',
+  written: 'Ringkasan telah ditulis.',
+  waitForSummary: 'Tunggu sehingga ringkasan siap.',
+  writeFailed: (message: string) => `Ringkasan tidak dapat ditulis: ${message}. Bahagian lain laporan sedia untuk disimpan.`,
+  stale: 'Ringkasan tidak terkini: keputusan telah berubah selepas ia ditulis. Tekan Tulis ringkasan untuk menulisnya semula.',
+  writeAgainTitle: 'Tulis semula ringkasan?',
+  writeAgainBody: 'Ringkasan dan cadangan semasa akan digantikan.',
+  writeAgain: 'Tulis semula',
+  savePdf: 'Simpan sebagai PDF',
+  loadFailed: 'Laporan tidak dapat dimuatkan.',
+  languageLabel: 'Bahasa laporan',
+  writingTitle: 'Menulis ringkasan eksekutif',
+  writingBadge: 'Penaakulan AI',
+  stepAnalyse: 'Menganalisis keputusan ujian yang disahkan dan mikrosimulasi',
+  stepDraft: 'Merangka ringkasan eksekutif dalam Bahasa Malaysia',
+  stepUpdate: 'Mengemas kini laporan',
+  aiLabel: 'Dicadangkan oleh AI',
+};
+
+/** The outcome words on the Bahasa Malaysia report, in place of outcomeWords. */
+export const outcomeWordsMs: Record<Outcome, string> = {
+  route_open: 'Boleh menuntut', blocked: 'Disekat', excluded: 'Tidak diliputi oleh dasar ini', unknown: 'Tidak pasti',
+};
 
 /** Writes "1 test citizen" or "12 test citizens". */
 function issueTestCitizens(count: number): string {
@@ -1286,7 +1351,61 @@ export const populationImpactWords = {
   groupColumn: 'Group',
   stateColumn: 'State',
   projectedHouseholds: 'Projected households',
+  /** The tag saying the figures come from data. */
+  fromData: factSourceWords.data,
 } as const;
+
+export type PopulationImpactWords = WordsLike<typeof populationImpactWords> & {
+  /** A vulnerable group's name: the English label, or its Bahasa Malaysia one on a Bahasa Malaysia report. */
+  groupLabel: (group: { label: string; labelBm: string }) => string;
+};
+
+/** Signs a percentage-point change for the Bahasa Malaysia report, as in "+4.2 mata peratusan". */
+function signedPpMs(delta: number): string {
+  return signedPp(delta).replace(/ pp$/, ' mata peratusan');
+}
+
+/** Names the households an estimate covers in Bahasa Malaysia: "isi rumah Malaysia", else "isi rumah di Sabah dan Sarawak". */
+function householdsInMs(states: readonly StateCode[]): string {
+  const names = states.map((code) => stateNames[code]);
+  if (names.length === 0 || names.length >= Object.keys(stateNames).length) return 'isi rumah Malaysia';
+  const list = names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} dan ${names.at(-1)}`;
+  return `isi rumah di ${list}`;
+}
+
+/** The population impact card's words in English, with each group named by its English label. */
+export const populationImpactCardWords: PopulationImpactWords = { ...populationImpactWords, groupLabel: (group) => group.label };
+
+/** The population impact card on the Bahasa Malaysia report: the same figures, formatted the same way. */
+export const populationImpactWordsMs: PopulationImpactWords = {
+  heading: 'Impak populasi berpemberat',
+  microsimHeading: (sampleSize: number) => `${sampleSize.toLocaleString('en-GB')} isi rumah (anggaran statistik)`,
+  subtitle: (states: readonly StateCode[]) => `Anggaran ${householdsInMs(states)}, berpemberat OpenDOSM`,
+  microsimSubtitle: (states: readonly StateCode[]) => `Bilangan ${householdsInMs(states)} yang akan terjejas, dianggarkan daripada data DOSM`,
+  sampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number, states: readonly StateCode[]) =>
+    `${sampleSize.toLocaleString('en-GB')} rakyat · berpemberat kepada ${totalHouseholds.toLocaleString('en-GB')} ${householdsInMs(states)} · DOSM ${dataYear}`,
+  microsimSampleBadge: (sampleSize: number, totalHouseholds: number, dataYear: number, states: readonly StateCode[]) =>
+    `${sampleSize.toLocaleString('en-GB')} isi rumah berasaskan DOSM · berpemberat kepada ${totalHouseholds.toLocaleString('en-GB')} ${householdsInMs(states)} · DOSM ${dataYear}`,
+  microsimCaveat: (sampleSize: number) =>
+    `Anggaran populasi dimodelkan daripada ${sampleSize.toLocaleString('en-GB')} profil sintetik OpenDOSM dan bergantung pada model populasi sintetik.`,
+  eligible: 'Layak (Boleh menuntut)',
+  blocked: 'Disekat',
+  notCovered: 'Tidak diliputi',
+  unclear: 'Tidak pasti',
+  households: (count: number) => `${Math.round(count).toLocaleString('en-GB')} isi rumah`,
+  vulnerableGroups: 'Kumpulan rentan',
+  byState: 'Mengikut negeri',
+  beforeAfterTitle: (fromVersion: number, toVersion: number) => `Perubahan daripada versi ${fromVersion} kepada versi ${toVersion}`,
+  eligibleDelta: (householdsDelta: number, pctDelta: number) =>
+    `${signedHouseholds(householdsDelta)} isi rumah layak (${signedPpMs(pctDelta)})`,
+  blockedDelta: (householdsDelta: number, pctDelta: number) =>
+    `${signedHouseholds(householdsDelta)} isi rumah disekat (${signedPpMs(pctDelta)})`,
+  groupColumn: 'Kumpulan',
+  stateColumn: 'Negeri',
+  projectedHouseholds: 'Unjuran isi rumah',
+  fromData: 'Daripada data',
+  groupLabel: (group) => group.labelBm || group.label,
+};
 
 /** Writes a household count the British way, as in 1,489,300. */
 function householdCount(count: number): string {
@@ -1326,7 +1445,33 @@ export const assumedCoverageWords = {
   upperBoundOf: (change: string) => `Upper bound: ${change}`,
   changeCanClaim: "Can't be compared, because who qualifies can't be checked",
   changeNote: "Blocked figures include households assumed to qualify, because who qualifies depends on facts the app can't check. They are upper bounds: the true numbers can only be lower.",
+  /** The end of a fact list cut after three, as in "vehicle ownership, occupation, age and 2 more". */
+  andMore: (named: string, more: number) => `${named} and ${Math.round(more).toLocaleString('en-GB')} more`,
 } as const;
+export type AssumedCoverageWords = WordsLike<typeof assumedCoverageWords>;
+
+/** The same estimate words on the Bahasa Malaysia report, with the same figures. */
+export const assumedCoverageWordsMs: AssumedCoverageWords = {
+  barriersAll: (households: number, pct: number) =>
+    `Sehingga ${householdCount(households)} isi rumah (${pct.toFixed(1)}%) mungkin menghadapi halangan jika mereka layak.`,
+  barriersSome: (households: number, pct: number, assumed: number) =>
+    `Dianggarkan ${householdCount(households)} isi rumah (${pct.toFixed(1)}%) mungkin menghadapi halangan, termasuk sehingga ${householdCount(assumed)} hanya jika mereka layak.`,
+  reason: (facts: string) =>
+    `Kelayakan bergantung pada fakta yang tidak dapat disemak oleh aplikasi${facts ? `: ${facts}` : ''}. Isi rumah itu diandaikan layak hanya untuk menguji langkah seterusnya, maka tiada satu pun dikira sebagai Boleh menuntut.`,
+  canClaim: 'Tidak dapat dianggarkan: kelayakan tidak dapat disemak',
+  canClaimShort: 'tidak dapat dianggarkan',
+  canClaimCell: '—',
+  canClaimCellLabel: 'Tidak dapat dianggarkan',
+  upTo: 'Sehingga',
+  shareUpTo: (pct: number) => `sehingga ${pct.toFixed(1)}%`,
+  ifQualify: 'mungkin menghadapi halangan jika mereka layak',
+  tableCanClaim: 'Boleh menuntut tidak dapat dianggarkan kerana kelayakan tidak dapat disemak.',
+  tableBlocked: 'Bahagian Disekat termasuk isi rumah yang diandaikan layak, maka setiap satu ialah nilai maksimum.',
+  upperBoundOf: (change: string) => `Had atas: ${change}`,
+  changeCanClaim: 'Tidak dapat dibandingkan kerana kelayakan tidak dapat disemak',
+  changeNote: 'Angka Disekat termasuk isi rumah yang diandaikan layak, kerana kelayakan bergantung pada fakta yang tidak dapat disemak oleh aplikasi. Angka itu ialah had atas: angka sebenar hanya boleh lebih rendah.',
+  andMore: (named: string, more: number) => `${named} dan ${Math.round(more).toLocaleString('en-GB')} lagi`,
+};
 
 /** The sign-in page: what Civic Zero does, what signing in does, and the AWS services and data it is built on. */
 export const loginWords = {

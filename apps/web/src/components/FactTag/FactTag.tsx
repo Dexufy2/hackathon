@@ -12,16 +12,18 @@ const DOTS: Record<FactSource, { Icon: LucideIcon; className: string }> = {
 
 interface FactTagProps {
   source: FactSource;
+  /** The words beside the dot; the source's own words (factSourceWords) when left out. */
+  label?: string;
   className?: string;
 }
 
 /** Shows a fact's source as its dot plus its words, such as a half-filled dot and "Assumed for this test". */
-export function FactTag({ source, className }: FactTagProps) {
+export function FactTag({ source, label = factSourceWords[source], className }: FactTagProps) {
   const { Icon, className: dotClass } = DOTS[source];
   return (
     <span className={['inline-flex items-center gap-1 text-caption font-normal whitespace-nowrap text-ink-muted', className].filter(Boolean).join(' ')}>
       <Icon aria-hidden="true" className={['size-3 shrink-0', dotClass].filter(Boolean).join(' ')} />
-      {factSourceWords[source]}
+      {label}
     </span>
   );
 }

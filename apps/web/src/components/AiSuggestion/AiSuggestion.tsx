@@ -9,11 +9,13 @@ interface AiSuggestionProps {
   children: ReactNode;
   /** Adds "Not approved yet" beside the label, for a suggestion waiting on the officer. */
   notApprovedYet?: boolean;
+  /** The frame's label; "Suggested by AI" when left out (the Bahasa Malaysia report passes its own). */
+  label?: string;
   className?: string;
 }
 
 /** Frames AI-proposed content with the "Suggested by AI" label, and "Not approved yet" when asked. */
-export function AiSuggestion({ children, notApprovedYet = false, className }: AiSuggestionProps) {
+export function AiSuggestion({ children, notApprovedYet = false, label = words.suggestedByAi, className }: AiSuggestionProps) {
   const labelId = useId();
   const noteId = useId();
   return (
@@ -28,7 +30,7 @@ export function AiSuggestion({ children, notApprovedYet = false, className }: Ai
           className="inline-flex h-6 items-center gap-1.5 rounded-tag border border-violet-frame bg-panel px-2 text-meta font-semibold whitespace-nowrap text-draft-violet"
         >
           <Pencil aria-hidden="true" className="size-4 shrink-0" />
-          {words.suggestedByAi}
+          {label}
         </span>
         {notApprovedYet && (
           <span id={noteId} className="text-meta text-ink-muted">

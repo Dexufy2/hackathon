@@ -10,18 +10,20 @@ const TAG_CLASS =
 
 interface OutcomeTagProps {
   outcome: Outcome;
+  /** The outcome's word; the app's own word (outcomeWords) when left out. */
+  label?: string;
   className?: string;
 }
 
 /** Shows an outcome as its icon plus its word, such as a stop octagon and "Blocked"; Unknown also gets a dashed edge. */
-export function OutcomeTag({ outcome, className }: OutcomeTagProps) {
+export function OutcomeTag({ outcome, label = outcomeWords[outcome], className }: OutcomeTagProps) {
   const tone = statusClassNames[outcomeTones[outcome]];
   const Icon = outcomeIcons[outcome];
   const edge = outcome === 'unknown' ? 'border-dashed' : 'border-solid';
   return (
     <span className={[TAG_CLASS, tone.ink, tone.tint, edge, className].filter(Boolean).join(' ')}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {outcomeWords[outcome]}
+      {label}
     </span>
   );
 }
