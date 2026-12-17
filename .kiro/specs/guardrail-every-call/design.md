@@ -108,7 +108,7 @@ export type Prompt = string | readonly (string | OfficerText)[];
 
 - `infra/template.yaml`: `AiGuardrailId` defaults to `dyrceqp95huc` with pattern `^[a-z0-9]{12}$` (fail-closed, non-empty); `AiGuardrailVersion` defaults to `'2'`.
 - `Globals.Function.Environment.Variables` sets `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION` on both functions.
-- `ApiFunctionRole` and `WorkerRole` allow `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the 10 APAC destination Region ARNs for `guardrail-profile/apac.guardrail.v1:0`.
+- `WorkerRole` allows `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the 10 APAC destination Region ARNs for `guardrail-profile/apac.guardrail.v1:0`.
 - `.github/workflows/deploy.yml` and `deploy-dev.yml` pass `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2`.
 
 ## Data models

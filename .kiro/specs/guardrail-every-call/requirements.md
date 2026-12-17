@@ -91,7 +91,7 @@ Three facts from the AWS documentation ([Include a guardrail with the Converse A
 
 1. `infra/template.yaml` SHALL define `AiGuardrailId` and `AiGuardrailVersion` parameters (v1 `fc341c3` allowed empty ID via `WithGuardrail`; WA-10 `828828d` requires a 12-character `AiGuardrailId` defaulting to `dyrceqp95huc` and `AiGuardrailVersion` defaulting to `'2'`, failing closed).
 2. `infra/template.yaml` SHALL set `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION` on both `ApiFunction` and `Worker`.
-3. `infra/template.yaml` SHALL allow `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the `apac.guardrail.v1:0` cross-Region profile ARNs for `ApiFunctionRole` and `WorkerRole`.
+3. `infra/template.yaml` SHALL allow `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the `apac.guardrail.v1:0` cross-Region profile ARNs for `WorkerRole`, the only role that calls Bedrock.
 4. `.github/workflows/deploy-dev.yml` and `.github/workflows/deploy.yml` SHALL pass `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2` (upgraded from `1` in `8f0f9c2`) in `--parameter-overrides`.
 
 ### Requirement 6: tested without AWS cost, then checked live
