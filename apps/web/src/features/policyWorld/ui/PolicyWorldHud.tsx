@@ -21,14 +21,16 @@ import { KeyCap } from './WorldTags';
 interface PolicyWorldHudProps {
   hud: HudController;
   onBackToReport(): void;
-  /** Listen for T and Esc on the window. Turn off only when the screen handles them itself. */
+  /** Listen for Esc (and T on the ending card) on the window. Turn off only when the screen handles them itself. */
   handleKeys?: boolean;
+  /** The engine listens for T in the town. Pass false when there is no engine, as in tests and previews. */
+  engineHandlesT?: boolean;
   className?: string;
 }
 
 /** Draws every HUD piece for the current state. */
-export function PolicyWorldHud({ hud, onBackToReport, handleKeys = true, className }: PolicyWorldHudProps) {
-  useHudKeys(hud, handleKeys);
+export function PolicyWorldHud({ hud, onBackToReport, handleKeys = true, engineHandlesT = true, className }: PolicyWorldHudProps) {
+  useHudKeys(hud, handleKeys, engineHandlesT);
   const { world, state, t, player, setVersion, pause } = hud;
   const talkingTo = state.talkingTo ? world.citizens.find((citizen) => citizen.id === state.talkingTo) ?? null : null;
   const inTown = state.screen !== 'select';

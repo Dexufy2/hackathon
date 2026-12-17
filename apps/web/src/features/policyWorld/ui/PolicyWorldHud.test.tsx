@@ -52,6 +52,10 @@ const ben: WorldCitizen = {
   outcome: { original: 'eligible', amended: 'eligible' },
   reason: { original: { clauseRef: '4', text: 'Within the limit' }, amended: { clauseRef: '4', text: 'Within the limit' } },
   change: 'same_helped',
+  journey: {
+    original: { outcome: 'eligible', benefitRm: 300, steps: [step('Covered by this policy', 'pass', '4', 'Within the limit')] },
+    amended: { outcome: 'eligible', benefitRm: 300, steps: [step('Covered by this policy', 'pass', '4', 'Within the limit')] },
+  },
 };
 
 const world: WorldData = {
@@ -72,7 +76,7 @@ function renderHud(options: Partial<HudControllerOptions> = {}, onBack = vi.fn()
   function Harness() {
     const hud = useHudController({ world, ...options });
     useEffect(() => { ref.current = hud; });
-    return <div style={{ position: 'relative', width: 1100, height: 720 }}><PolicyWorldHud hud={hud} onBackToReport={onBack} /></div>;
+    return <div style={{ position: 'relative', width: 1100, height: 720 }}><PolicyWorldHud hud={hud} onBackToReport={onBack} engineHandlesT={false} /></div>;
   }
   render(<Harness />);
   return { hud: () => ref.current as HudController, onBack };
@@ -82,10 +86,10 @@ describe('PolicyWorldHud', () => {
   it('lists the people the amendment changes first, with their facts', () => {
     renderHud();
     const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
-    const groups = within(dialog).getAllByRole('list');
-    expect(within(groups[0]).getByRole('button', { name: 'Play as Aisyah binti Rahman' })).toBeInTheDocument();
-    expect(within(groups[0]).getByText(/Age 34 · RM1,500 a month · Married couple · 2 children/)).toBeInTheDocument();
-    expect(within(groups[1]).getByRole('button', { name: 'Play as Ben anak Jugah' })).toBeInTheDocument();
+    const [changed, others] = within(dialog).getAllByRole('list') as [HTMLElement, HTMLElement];
+    expect(within(changed).getByRole('button', { name: 'Play as Aisyah binti Rahman' })).toBeInTheDocument();
+    expect(within(changed).getByText(/Age 34 · RM1,500 a month · Married couple · 2 children/)).toBeInTheDocument();
+    expect(within(others).getByRole('button', { name: 'Play as Ben anak Jugah' })).toBeInTheDocument();
   });
 
   it('shows the live counter and switches the policy with T', () => {

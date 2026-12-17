@@ -106,7 +106,7 @@ function VersionResult({ player, version, played, t, lang }: VersionResultProps)
   const journey = journeyOf(player, version);
   const last = lastReachedIndex(journey);
   const lastStep = journey.steps[last];
-  const gotThrough = last === journey.steps.length - 1 && lastStep && lastStep.result !== 'blocked' && lastStep.result !== 'unclear';
+  const gotThrough = last === journey.steps.length - 1 && lastStep?.result !== 'blocked';
   const place = placeOf(last);
   const life = journey.outcome === 'eligible' && (journey.benefitRm ?? 1) > 0
     ? t('ending.couldDo')

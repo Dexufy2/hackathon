@@ -9,7 +9,7 @@ import { ClauseTab, ResultBadge } from './WorldTags';
 // What happens at one stop of the citizen's journey, under the version the town is living: the result (passed,
 // blocked or unclear), the rules engine's reason in plain words with the clause it rests on, and how the same stop
 // goes under the other version. Its one action moves on to the next stop, or to the ending when this stop ends the
-// walk. It floats beside the player, so the town stays in view; Esc or the button closes it.
+// walk: a blocked stop, or the last one. An unclear stop says so and the walk goes on, as it does in the engine. It floats beside the player, so the town stays in view; Esc or the button closes it.
 
 interface StopCardProps {
   hud: HudController;
@@ -35,11 +35,12 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
   const titleId = 'policy-world-stop-title';
   const other: PolicyVersion = state.version === 'original' ? 'amended' : 'original';
 
+  const goesOn = isLast ? t('stop.last') : t('stop.next', { place: t(nextPlace.key, { n: nextPlace.n }) });
   const outcomeLine = step.result === 'blocked'
     ? t('stop.endsBlocked', { name: player.displayName })
     : step.result === 'unclear'
-      ? t('stop.endsUnclear', { name: player.displayName })
-      : isLast ? t('stop.last') : t('stop.next', { place: t(nextPlace.key, { n: nextPlace.n }) });
+      ? `${t('stop.unclear', { name: player.displayName })} ${goesOn}`
+      : goesOn;
 
   return (
     <section

@@ -1,9 +1,11 @@
-import type { CitizenJourney, JourneyStep, Outcome, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import { journeyOf, walkLength } from '../engine';
+import type { CitizenJourney, JourneyStep, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import type { HudKey } from './hudText';
 
-// The citizen's journey as the HUD plays it. Steps come from the rules engine's run (WorldCitizen.journey); when the
-// data lane has not filled it, one stop is built from the citizen's outcome and reason, as types.ts says.
-// Steps map to town stops by order: aid office, documents counter, payment counter, market, then numbered stops.
+export { journeyOf, walkLength };
+
+// The citizen's journey as the HUD plays it. journeyOf and walkLength are the engine's own, so the HUD and the town
+// always agree on how many markers there are and where the walk ends. Steps map to town stops by order: aid office, documents counter, payment counter, market, then numbered stops.
 
 const PLACES: HudKey[] = ['place.aidOffice', 'place.documents', 'place.payment', 'place.market'];
 
@@ -12,35 +14,14 @@ export function placeOf(index: number): { key: HudKey; n: number } {
   return { key: PLACES[index] ?? 'place.other', n: index + 1 };
 }
 
-const fallbackResult: Record<Outcome, JourneyStep['result']> = {
-  eligible: 'pass',
-  blocked: 'blocked',
-  unclear: 'unclear',
-  not_covered: 'blocked',
-};
-
-/** The citizen's journey under one version, or one stop built from their outcome and reason when it is missing. */
-export function journeyOf(citizen: WorldCitizen, version: PolicyVersion): CitizenJourney {
-  const given = citizen.journey?.[version];
-  if (given && given.steps.length > 0) return given;
-  const reason = citizen.reason[version];
-  const outcome = citizen.outcome[version];
-  return {
-    steps: [{ label: '', clauseRef: reason?.clauseRef ?? null, result: fallbackResult[outcome], text: reason?.text ?? '' }],
-    outcome,
-    benefitRm: given?.benefitRm ?? null,
-  };
-}
-
-/** Says whether the walk ends at this step: a blocked or unclear step stops it. */
+/** Says whether the walk ends at this step. As in the engine, only a blocked step stops it; unclear leads on. */
 export function endsJourney(step: JourneyStep): boolean {
-  return step.result === 'blocked' || step.result === 'unclear';
+  return step.result === 'blocked';
 }
 
-/** The index of the last step the citizen reaches: the first that stops them, or the final step. */
+/** The index of the last step the citizen reaches: the first blocked step, or the final step. */
 export function lastReachedIndex(journey: CitizenJourney): number {
-  const stop = journey.steps.findIndex(endsJourney);
-  return stop >= 0 ? stop : journey.steps.length - 1;
+  return walkLength(journey) - 1;
 }
 
 /** One row of the ending's comparison: a step whose result differs between the versions, or that only one reaches. */
