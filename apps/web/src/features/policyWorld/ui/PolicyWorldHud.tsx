@@ -44,16 +44,16 @@ export function PolicyWorldHud({ hud, onBackToReport, handleKeys = true, engineH
         </div>
       )}
 
-      <div className="absolute top-4 right-4 flex items-center gap-2">
-        <LanguageSwitch hud={hud} />
-        {inTown && (
-          <Button variant="outline" className="pointer-events-auto gap-2 shadow-overlay" onClick={pause} disabled={state.screen !== 'playing'}>
+      {state.screen === 'playing' && (
+        <div className="absolute top-4 right-4 flex items-center gap-2">
+          <LanguageSwitch hud={hud} />
+          <Button variant="outline" className="pointer-events-auto gap-2 shadow-overlay" onClick={pause}>
             <Pause aria-hidden="true" />
             {t('controls.pause')}
             <KeyCap className="ml-0.5">Esc</KeyCap>
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {player && state.screen === 'playing' && state.openStop !== null && (
         <StopCard hud={hud} player={player} index={state.openStop} className="absolute top-[4.5rem] right-4 max-h-[calc(100%-5.5rem)]" />
@@ -62,7 +62,7 @@ export function PolicyWorldHud({ hud, onBackToReport, handleKeys = true, engineH
         <TownsfolkPanel hud={hud} citizen={talkingTo} className="absolute top-[4.5rem] right-4 max-h-[calc(100%-5.5rem)]" />
       )}
 
-      {state.screen === 'select' && <CitizenSelect hud={hud} onBackToReport={onBackToReport} />}
+      {state.screen === 'select' && <CitizenSelect hud={hud} onBackToReport={onBackToReport} languageSwitch={<LanguageSwitch hud={hud} />} />}
       {state.screen === 'paused' && <PauseCard hud={hud} onBackToReport={onBackToReport} />}
       {state.screen === 'ending' && player && <EndingCard hud={hud} player={player} onBackToReport={onBackToReport} />}
     </div>

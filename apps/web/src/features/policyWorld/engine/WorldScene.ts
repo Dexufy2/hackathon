@@ -5,6 +5,7 @@ import { journeyOf, walkLength } from './journey';
 import { stationPoints, TILE, type Point, type Rect, type WorldLayout } from './layout';
 import { npcVisual, type NpcVisual } from './npcVisual';
 import { hashString, seededRandom } from './rng';
+import { statusPalette, talkRing, worldPalette } from '../ui/palette';
 import { makeTextures, NPC_STYLES } from './textures';
 
 // The town scene: tiles, houses, the aid office and trees as solid obstacles, the other citizens wandering their front
@@ -79,7 +80,7 @@ export class WorldScene extends Phaser.Scene {
   create(): void {
     const { layout } = this.setup;
     makeTextures(this);
-    this.cameras.main.setBackgroundColor('#555b63');
+    this.cameras.main.setBackgroundColor(worldPalette.road.css);
     this.physics.world.setBounds(0, 0, layout.width, layout.height);
 
     const map = this.make.tilemap({ data: layout.tiles, tileWidth: TILE, tileHeight: TILE });
@@ -121,6 +122,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Switches the policy version: townsfolk change look, and an active walk restarts under the new version. */
   setVersion(version: PolicyVersion): void {
+    if (version === this.version) return;
     if (this.citizenId) this.startJourney(this.citizenId, version);
     else {
       this.version = version;
@@ -141,7 +143,7 @@ export class WorldScene extends Phaser.Scene {
     camera.stopFollow();
     camera.pan(npc.x, npc.y, 600, 'Sine.easeInOut');
     this.focusRing?.destroy();
-    this.focusRing = this.add.image(npc.x, npc.y, 'ring').setDepth(45).setTint(0xffd166);
+    this.focusRing = this.add.image(npc.x, npc.y, 'ring').setDepth(45).setTint(talkRing.inner.hex);
     this.tweens.add({ targets: this.focusRing, scale: { from: 1.6, to: 1 }, alpha: { from: 1, to: 0.2 }, duration: 700, yoyo: true, repeat: 1 });
     this.refollowTimer?.remove();
     this.refollowTimer = this.time.delayedCall(2200, () => {
@@ -231,7 +233,7 @@ export class WorldScene extends Phaser.Scene {
     const key = this.add.image(0, 0, 'keycap');
     const letter = this.add.text(0, 0, 'E', { fontFamily: 'system-ui, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
     this.promptText = this.add
-      .text(18, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '14px', color: '#ffffff', backgroundColor: '#0b2545', padding: { x: 6, y: 3 } })
+      .text(18, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '14px', color: '#ffffff', backgroundColor: worldPalette.ink.css, padding: { x: 6, y: 3 } })
       .setOrigin(0, 0.5);
     this.prompt = this.add.container(0, 0, [key, letter, this.promptText]).setDepth(50).setVisible(false);
   }
@@ -251,7 +253,7 @@ export class WorldScene extends Phaser.Scene {
     points.forEach((point, index) => {
       const ring = this.add.image(point.x, point.y, 'ring').setDepth(15);
       const label = this.add
-        .text(point.x, point.y, String(index + 1), { fontFamily: 'system-ui, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#0b2545' })
+        .text(point.x, point.y, String(index + 1), { fontFamily: 'system-ui, sans-serif', fontSize: '16px', fontStyle: 'bold', color: worldPalette.ink.css })
         .setOrigin(0.5)
         .setDepth(16);
       this.stations.push({ point, ring, label });
@@ -268,9 +270,9 @@ export class WorldScene extends Phaser.Scene {
       const next = index === this.nextStation && index < this.walkEnd;
       const unreachable = index >= this.walkEnd;
       const result = steps[index]?.result;
-      const tint = done ? (result === 'blocked' ? 0xd32f2f : result === 'unclear' ? 0xf9a825 : 0x43a047) : next ? 0xffd166 : 0xb0bec5;
+      const tint = done ? (result === 'blocked' ? statusPalette.blocked.hex : result === 'unclear' ? statusPalette.unclear.hex : statusPalette.helped.hex) : next ? talkRing.inner.hex : worldPalette.kerb.hex;
       station.ring.setTint(tint).setAlpha(unreachable ? 0.35 : 1).setScale(next ? 1.15 : 1);
-      station.label.setAlpha(unreachable ? 0.4 : 1).setColor(done ? '#ffffff' : '#0b2545');
+      station.label.setAlpha(unreachable ? 0.4 : 1).setColor(done && result !== 'unclear' ? worldPalette.white.css : worldPalette.ink.css);
       station.label.setBackgroundColor(done ? '#00000000' : '#ffffffcc');
     });
   }
@@ -283,7 +285,7 @@ export class WorldScene extends Phaser.Scene {
     const codes = Phaser.Input.Keyboard.KeyCodes;
     for (const name of ['W', 'A', 'S', 'D', 'UP', 'DOWN', 'LEFT', 'RIGHT'] as const) this.keys[name] = keyboard.addKey(codes[name], false);
     keyboard.addCapture([codes.UP, codes.DOWN, codes.LEFT, codes.RIGHT]);
-    const ignore = (event: KeyboardEvent) => this.paused || isTyping(event.target);
+    const ignore = (event: KeyboardEvent) => this.paused || event.repeat || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target);
     keyboard.on('keydown-E', (event: KeyboardEvent) => { if (!ignore(event)) this.interact(); });
     keyboard.on('keydown-F', (event: KeyboardEvent) => { if (!ignore(event)) this.interact(); });
     keyboard.on('keydown-T', (event: KeyboardEvent) => {
@@ -343,11 +345,13 @@ export class WorldScene extends Phaser.Scene {
     if (target.kind === 'citizen') {
       const { npc } = target;
       npc.wait = 4;
+      this.setPaused(true);
       if (this.player) npc.sprite.setRotation(Math.atan2(this.player.y - npc.y, this.player.x - npc.x));
       this.setup.events.onTalk(npc.citizen.id);
       return;
     }
     this.nextStation = target.index + 1;
+    this.setPaused(true);
     this.paintStations();
     this.setup.events.onQuestProgress(JOURNEY_QUEST, this.nextStation, this.walkEnd);
   }

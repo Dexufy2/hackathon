@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button } from '@components/ui/button';
 import type { WorldCitizen } from '../types';
 import { citizenFacts } from './citizenFacts';
@@ -13,10 +14,11 @@ import { ChangeBadge } from './WorldTags';
 interface CitizenSelectProps {
   hud: HudController;
   onBackToReport(): void;
+  languageSwitch: ReactNode;
 }
 
 /** The citizen picker card. */
-export function CitizenSelect({ hud, onBackToReport }: CitizenSelectProps) {
+export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSelectProps) {
   const { world, t, choose } = hud;
   const { changed, others } = choosableCitizens(world);
   const titleId = 'policy-world-select-title';
@@ -25,10 +27,13 @@ export function CitizenSelect({ hud, onBackToReport }: CitizenSelectProps) {
     <GameCard
       labelledBy={titleId}
       header={(
-        <>
-          <h2 id={titleId} className="text-section font-semibold">{t('select.title')}</h2>
-          <p className="mt-1 max-w-[68ch] text-body text-ink-muted">{t('select.body')}</p>
-        </>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-[1_1_25rem]">
+            <h2 id={titleId} className="text-section font-semibold">{t('select.title')}</h2>
+            <p className="mt-1 max-w-[68ch] text-body text-ink-muted">{t('select.body')}</p>
+          </div>
+          {languageSwitch}
+        </div>
       )}
       actions={<Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>}
     >

@@ -1,4 +1,5 @@
 import type * as PhaserType from 'phaser';
+import { statusPalette, worldPalette as palette } from '../ui/palette';
 import { HOUSE_STYLES, TILE, TILE_COUNT, TILES } from './layout';
 
 // Every picture in the town, drawn in code once per game: tiles, houses, the aid office, trees, people and markers.
@@ -40,15 +41,15 @@ export function makeTextures(scene: PhaserType.Scene): void {
     g.generateTexture(`npc-${style}`, 28, 28);
   }
   g.clear();
-  drawPerson(g, 0xffb703, 0xc68642, 0x1b1b1b, true);
+  drawPerson(g, palette.officerShirt.hex, 0xc68642, 0x1b1b1b, true);
   g.generateTexture('player', 28, 28);
 
   g.clear();
-  for (let ring = 0; ring < 6; ring += 1) g.fillStyle(0x4caf50, 0.12).fillCircle(24, 24, 24 - ring * 3);
+  for (let ring = 0; ring < 6; ring += 1) g.fillStyle(statusPalette.helped.hex, 0.12).fillCircle(24, 24, 24 - ring * 3);
   g.generateTexture('glow', 48, 48);
 
   g.clear();
-  g.fillStyle(0xd32f2f, 1).fillTriangle(10, 22, 1, 6, 19, 6).fillCircle(10, 7, 9);
+  g.fillStyle(statusPalette.blocked.hex, 1).fillTriangle(10, 22, 1, 6, 19, 6).fillCircle(10, 7, 9);
   g.fillStyle(0xffffff, 1).fillRect(9, 2, 3, 7).fillRect(9, 11, 3, 2);
   g.generateTexture('alert', 20, 24);
 
@@ -76,26 +77,26 @@ function drawTiles(scene: PhaserType.Scene) {
     ctx.fillStyle = colour;
     for (const [x, y] of [[5, 7], [20, 4], [12, 18], [26, 22], [7, 27], [17, 11]] as const) ctx.fillRect(index * TILE + x, y, 2, 2);
   };
-  square(TILES.grass, '#7cb66a');
-  specks(TILES.grass, '#6aa35a');
-  square(TILES.road, '#555b63');
-  square(TILES.roadLineH, '#555b63');
-  ctx.fillStyle = '#f2d16b';
+  square(TILES.grass, palette.grass.css);
+  specks(TILES.grass, palette.grassShade.css);
+  square(TILES.road, palette.road.css);
+  square(TILES.roadLineH, palette.road.css);
+  ctx.fillStyle = palette.roadLine.css;
   ctx.fillRect(TILES.roadLineH * TILE + 4, 15, 14, 3);
-  square(TILES.roadLineV, '#555b63');
+  square(TILES.roadLineV, palette.road.css);
   ctx.fillRect(TILES.roadLineV * TILE + 15, 4, 3, 14);
-  square(TILES.pavement, '#c9c4b8');
-  ctx.strokeStyle = '#b5afa2';
+  square(TILES.pavement, palette.pavement.css);
+  ctx.strokeStyle = palette.kerb.css;
   ctx.strokeRect(TILES.pavement * TILE + 0.5, 0.5, TILE - 1, TILE - 1);
-  square(TILES.parkGrass, '#8fcf6f');
-  specks(TILES.parkGrass, '#7fbe60');
-  square(TILES.path, '#e3cf9f');
-  square(TILES.water, '#4f9fd8');
-  ctx.fillStyle = '#7bbbe6';
+  square(TILES.parkGrass, palette.grass.css);
+  specks(TILES.parkGrass, palette.grassShade.css);
+  square(TILES.path, palette.laterite.css);
+  square(TILES.water, palette.water.css);
+  ctx.fillStyle = palette.waterDeep.css;
   ctx.fillRect(TILES.water * TILE + 6, 10, 10, 2);
   ctx.fillRect(TILES.water * TILE + 16, 22, 8, 2);
-  square(TILES.plaza, '#e8e1d0');
-  ctx.strokeStyle = '#d6cdb6';
+  square(TILES.plaza, palette.plaza.css);
+  ctx.strokeStyle = palette.kerb.css;
   ctx.strokeRect(TILES.plaza * TILE + 0.5, 0.5, TILE / 2, TILE / 2);
   ctx.strokeRect(TILES.plaza * TILE + TILE / 2 + 0.5, TILE / 2 + 0.5, TILE / 2 - 1, TILE / 2 - 1);
   canvas.refresh();
@@ -117,13 +118,13 @@ function drawAidOffice(g: PhaserType.GameObjects.Graphics) {
   const w = 8 * TILE;
   const h = 5 * TILE;
   g.fillStyle(0x000000, 0.2).fillRect(6, 8, w - 6, h - 8);
-  g.fillStyle(0x1f4e79, 1).fillRect(2, 2, w - 8, h - 14);
+  g.fillStyle(palette.civicRoof.hex, 1).fillRect(2, 2, w - 8, h - 14);
   g.lineStyle(3, 0xffffff, 0.5).strokeRect(8, 8, w - 20, h - 26);
   g.fillStyle(0x90a4ae, 1).fillRect(20, 18, 22, 16).fillRect(w - 50, 18, 22, 16);
   g.fillStyle(0xffffff, 1).fillCircle(w / 2 - 3, h / 2 - 6, 26);
   g.fillStyle(0xe53935, 1).fillCircle(w / 2 - 11, h / 2 - 12, 9).fillCircle(w / 2 + 5, h / 2 - 12, 9);
   g.fillTriangle(w / 2 - 20, h / 2 - 9, w / 2 + 14, h / 2 - 9, w / 2 - 3, h / 2 + 10);
-  g.fillStyle(0xf2d16b, 1).fillRect(w / 2 - 30, h - 14, 54, 12);
+  g.fillStyle(palette.officerLanyard.hex, 1).fillRect(w / 2 - 30, h - 14, 54, 12);
 }
 
 /** A person from above, facing right: shadow, shoulders in their shirt colour, arms, head and hair. */

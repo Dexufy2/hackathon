@@ -60,6 +60,7 @@ export function hudReducer(state: HudState, action: HudAction): HudState {
       return {
         ...state,
         version: action.version,
+        talkingTo: null,
         reached: 0,
         openStop: null,
         screen: state.screen === 'ending' ? 'playing' : state.screen,

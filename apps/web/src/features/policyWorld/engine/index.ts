@@ -1,4 +1,5 @@
 import type { GameEvents, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import { worldPalette } from '../ui/palette';
 import { buildLayout, type Rect } from './layout';
 
 // The engine's door for the route and the UI lane. Importing this file is cheap: Phaser and the scene load only when
@@ -71,7 +72,7 @@ export async function mount(container: HTMLElement, world: WorldData, events: Ga
       game = new Phaser.Game({
         type: Phaser.AUTO,
         parent: container,
-        backgroundColor: '#555b63',
+        backgroundColor: worldPalette.road.css,
         banner: false,
         audio: { noAudio: true },
         physics: { default: 'arcade', arcade: { debug: false } },
