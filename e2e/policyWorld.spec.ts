@@ -22,9 +22,9 @@ const STEP_8_LABEL = /^Explore\b/;
 const PROHIBITED_AI_COST_COPY = /\b(tokens?|ai\s+credits?|credits?\s+(?:left|used|remaining)|bedrock|usd\s*\d|\$\d+\.\d+)/i;
 const PROHIBITED_VIOLENCE_COPY = /\b(gta|grand\s+theft\s+auto|shoot|shooting|gun|weapon|kill|murder|violence|violent|assault|gang|wanted\s+level|wasted)\b/i;
 
-const CIVIC_OUTCOME_COPY = /\b(can claim|eligible|blocked|unclear|not covered|clause|helped|barrier|policy|aid|skas|sarawak)\b/i;
+const CIVIC_OUTCOME_COPY = /\b(can claim|eligible|blocked|unclear|not covered|outside this policy|clause|helped|barrier|policy|aid|skas|sarawak)\b/i;
 const VERSION_COPY = /\b(original|amended)\b/i;
-const NO_AMENDMENT_HINT_COPY = /(no amendment|without an amendment|refine|only one version|original only|add an amendment|amend the policy|no revised|nothing to compare)/i;
+const NO_AMENDMENT_HINT_COPY = /(no amended|no amendment|without an amendment|refine|only one version|original only|add an amendment|amend the policy|no revised|nothing to compare)/i;
 
 interface RuntimeErrorTrap {
   consoleErrors: string[];
@@ -339,16 +339,20 @@ test('MVP smoke via Step 8 Explore: canvas renders, WASD walk, E citizen dialogu
     .poll(async () => (await counters.innerText()).trim(), { timeout: 5_000 })
     .toBe(initialCounters);
 
-  // If a visible "Back to report" action is mounted in the HUD, verify it returns cleanly to Report.
-  const directBack = page
+  // Return to Report via "Back to report": check HUD directly first, else open the Esc pause overlay and check there.
+  const backToReport = page
     .getByRole('button', { name: /back to report/i })
     .or(page.getByRole('link', { name: /back to report/i }))
     .first();
-  if (await directBack.isVisible().catch(() => false)) {
-    await directBack.click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
-    await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
+  if (!(await backToReport.isVisible().catch(() => false))) {
+    await blurActiveControl(page);
+    await page.keyboard.press('Escape');
   }
+  await expect(backToReport, '"Back to report" should be accessible in the HUD or via Esc').toBeVisible({ timeout: 5_000 });
+  await backToReport.click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
+  await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
   errors.expectNone();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
