@@ -130,6 +130,7 @@ function EditableClause(props: EditableClauseProps) {
         toVersion={edited ? change.toVersion + 1 : change.toVersion}
         caption={edited ? words.editedTab(clause.clauseId, change.toVersion) : undefined}
         fill
+        actionRow={edited}
         action={<ClauseActions clauseId={clause.clauseId} edited={edited} open={draft !== undefined} editorId={editorId} editRef={editRef} editor={editor} />}
       />
       <InlineConfirm
@@ -205,12 +206,12 @@ function ClauseActions({ clauseId, edited, open, editorId, editRef, editor }: Cl
   return (
     <>
       {edited && (
-        <span className="inline-flex h-6 items-center gap-1.5 rounded-tag border border-signboard/30 bg-selected-soft px-2 text-meta font-semibold text-signboard">
+        <span className="mr-auto inline-flex h-6 items-center gap-1.5 rounded-tag border border-signboard/30 bg-selected-soft px-2 text-meta font-semibold text-signboard">
           <PenLine aria-hidden="true" className="size-3.5" />
           {words.editedTag}
         </span>
       )}
-      <Button ref={editRef}variant="outline" size="sm" aria-label={words.editLabel(clauseId)} aria-expanded={open} aria-controls={open ? editorId : undefined} onClick={editor.open}>
+      <Button ref={editRef} variant="outline" size="sm" aria-label={words.editLabel(clauseId)} aria-expanded={open} aria-controls={open ? editorId : undefined} onClick={editor.open}>
         <PenLine aria-hidden="true" />
         {words.edit}
       </Button>

@@ -31,11 +31,14 @@ interface ClauseDiffProps {
   /** Buttons for the clause, such as Edit, in the frame's top-right corner: floated with the wording flowing round them,
    * or on a phone a row of their own above it, so the wording never squeezes into a sliver. */
   action?: ReactNode;
+  /** Puts the action on a full-width row above the wording at every size, for a status shown beside the buttons. */
+  actionRow?: boolean;
   className?: string;
 }
 
 /** Shows a clause's new wording with the removed words struck through and the added words underlined. */
-export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, page, caption, compact = false, fill = false, action, className }: ClauseDiffProps) {
+export function ClauseDiff(props: ClauseDiffProps) {
+  const { clauseId, before, after, fromVersion, toVersion, page, caption, compact = false, fill = false, action, actionRow = false, className } = props;
   const tab = caption === undefined ? diffResultsWords.tab(clauseId, page, fromVersion, toVersion) : caption;
   const captionId = useId();
   return (
@@ -49,7 +52,9 @@ export function ClauseDiff({ clauseId, before, after, fromVersion, toVersion, pa
           action !== undefined && 'flow-root',
         )}
       >
-        {action !== undefined && <div className="-mt-2 -mr-2 mb-2 flex flex-wrap items-center justify-end gap-2 sm:float-right sm:ml-4">{action}</div>}
+        {action !== undefined && (
+          <div className={cn('-mt-2 -mr-2 mb-2 flex flex-wrap items-center justify-end gap-2', !actionRow && 'sm:float-right sm:ml-4')}>{action}</div>
+        )}
         {tab && (
           <figcaption id={captionId} className="absolute -top-3 left-3 inline-flex h-5.5 items-center rounded-tag border border-quote-frame bg-clause-tab px-2 text-caption font-semibold whitespace-nowrap text-ink">
             {tab}
