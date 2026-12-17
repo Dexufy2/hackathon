@@ -142,7 +142,11 @@ export function PolicyWorldHud({
         <>
           <div
             inert={state.screen !== 'playing'}
-            className="pointer-events-none max-sm:hidden absolute top-3 left-3 z-20 flex w-[min(20rem,calc(100%-2rem))] max-h-[calc(100%-1.5rem)] flex-col gap-2"
+            className={cn(
+              'pointer-events-none max-sm:hidden absolute top-3 left-3 z-20 flex max-h-[calc(100%-1.5rem)] flex-col gap-2',
+              // Bahasa Malaysia labels run longer ("Dasar yang dipinda"), so the panel widens instead of wrapping them.
+              state.lang === 'ms' ? 'w-[min(23rem,calc(100%-2rem))]' : 'w-[min(20rem,calc(100%-2rem))]',
+            )}
           >
             <PolicyPanel
               world={world}

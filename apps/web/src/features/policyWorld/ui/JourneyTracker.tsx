@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
 import { journeyDifferences, journeyOf, placeOf } from './journey';
-import { stepLabel } from './stepText';
+import { isAppealStep, stepLabel } from './stepText';
 import type { HudController } from './useHudController';
 import { ResultSign } from './WorldTags';
 
@@ -44,8 +44,9 @@ export function JourneyTracker({ hud, player, linkedCitizenId, className }: Jour
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2 id={titleId} className="truncate text-table font-semibold">{t('journey.title', { name: player.displayName })}</h2>
-        <span className="shrink-0 text-caption text-ink-muted tabular-nums">
-          {Math.min(state.reached, journey.steps.length)}/{journey.steps.length}
+        {/* "Stop 1 of 6", as on the stop card: a bare "0/6" in the slashed-zero face was misread as "6/6". */}
+        <span className="shrink-0 text-caption text-ink-muted tabular-nums" data-testid="journey-count">
+          {t('stop.counter', { n: Math.min(state.reached + 1, journey.steps.length), total: journey.steps.length })}
         </span>
       </div>
       {player.id === linkedCitizenId && (
@@ -75,7 +76,7 @@ export function JourneyTracker({ hud, player, linkedCitizenId, className }: Jour
                     differs && 'ring-2 ring-signboard/50',
                   )}
                 >
-                  <ResultSign result={step.result} className="size-5" />
+                  <ResultSign result={step.result} appeal={isAppealStep(step)} className="size-5" />
                 </span>
               ) : (
                 <span

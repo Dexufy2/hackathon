@@ -8,7 +8,8 @@ import { GameCard } from './GameCard';
 import { impactCounts } from './impact';
 import { helpedCitizens } from './journey';
 import type { HudController } from './useHudController';
-import { ChangeBadge, CitizenAvatar } from './WorldTags';
+import { isAppealStep } from './stepText';
+import { ChangeBadge, CitizenAvatar, OutcomeBadge } from './WorldTags';
 
 // The first card in Explore: docked over the live 3D town so the town is visible on Frame 1.
 // With an amendment, three tabs sort the town by what the change did to each person: Gains aid, Loses aid and No
@@ -48,6 +49,12 @@ const SAME_ORDER: Record<WorldCitizen['change'], number> = {
   newly_helped: 3,
   newly_blocked: 3,
 };
+
+/** True when the claim this citizen reaches (amended first) rests on an appeal, so the card never sells it as sure. */
+function claimsOnAppeal(citizen: WorldCitizen): boolean {
+  const version = citizen.outcome.amended === 'eligible' ? 'amended' : citizen.outcome.original === 'eligible' ? 'original' : null;
+  return version !== null && citizen.journey[version].steps.some(isAppealStep);
+}
 
 /** Splits the town into who the amendment helps, who it newly blocks, and everyone else, by its change tag. */
 function pickerGroups(world: WorldData): Record<PickerTab, WorldCitizen[]> {
@@ -228,7 +235,10 @@ function CitizenList({ citizens, hud, showChange, autofocusFirst, testId }: Citi
                   <span className="flex items-center gap-1.5 text-title font-semibold text-signboard">
                     {citizen.displayName}<ArrowRight className="size-4" aria-hidden="true" />
                   </span>
-                  {showChange && <ChangeBadge change={citizen.change} t={t} />}
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {showChange && <ChangeBadge change={citizen.change} t={t} />}
+                    {claimsOnAppeal(citizen) && <OutcomeBadge outcome="eligible" appeal t={t} />}
+                  </span>
                 </span>
                 <span className="text-meta font-semibold text-ink">
                   {pickerComparison(citizen, t, state.lang)}

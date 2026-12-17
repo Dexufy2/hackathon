@@ -135,7 +135,7 @@ export function ImpactCounter({ world, version, lang, t }: ImpactCounterProps) {
       data-live={live || undefined}
       aria-label={label}
       className={cn(
-        'inline-flex items-center gap-1 rounded-tag px-1.5 py-0.5 tabular-nums transition-colors duration-200',
+        'inline-flex items-center gap-1 rounded-tag px-1.5 py-0.5 whitespace-nowrap tabular-nums transition-colors duration-200',
         live ? 'bg-[#0B4F9C] text-white' : 'text-ink',
       )}
     >
@@ -143,16 +143,23 @@ export function ImpactCounter({ world, version, lang, t }: ImpactCounterProps) {
     </span>
   );
 
-  const helped = fillNodes(t('counter.claims'), {
+  // The arrow travels with the number after it, so a wrapped line never ends on a dangling "→".
+  const template = t('counter.claims');
+  const arrowed = /\s*→\s*\{to\}/.test(template);
+  const toNumber = number(counts.helpedAmended, totalAmended, version === 'amended', `${t('toggle.amended')}: ${formatCount(counts.helpedAmended, lang)}`);
+  const helped = fillNodes(arrowed ? template.replace(/\s*→\s*\{to\}/, ' {to}') : template, {
     from: number(counts.helpedOriginal, totalOriginal, version === 'original', `${t('toggle.original')}: ${formatCount(counts.helpedOriginal, lang)}`),
-    to: number(counts.helpedAmended, totalAmended, version === 'amended', `${t('toggle.amended')}: ${formatCount(counts.helpedAmended, lang)}`),
+    to: arrowed
+      ? <span className="inline-block whitespace-nowrap"><span aria-hidden="true">→</span> {toNumber}</span>
+      : toNumber,
   });
 
   return (
     <div data-testid="impact-counter" className="mt-3 flex flex-col gap-1.5 text-body font-semibold">
-      <p className="flex flex-wrap items-center gap-1.5 text-ink">
-        <CanClaimSign aria-hidden="true" className="size-4 shrink-0 text-can" />
-        <span>{helped}</span>
+      {/* The sign stays beside the first line; the sentence wraps as one unit, never leaving the sign alone. */}
+      <p className="flex items-start gap-1.5 text-ink">
+        <CanClaimSign aria-hidden="true" className="mt-1 size-4 shrink-0 text-can" />
+        <span className="min-w-0 leading-7">{helped}</span>
       </p>
       {counts.newlyHelpedAidRm !== null && counts.newlyHelpedAidRm > 0 && (
         <p className="pl-5.5 text-meta font-semibold text-can tabular-nums">

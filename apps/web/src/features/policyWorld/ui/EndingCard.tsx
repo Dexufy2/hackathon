@@ -1,7 +1,7 @@
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import { figureClass } from '@utils/figure';
-import type { Lang, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import type { CitizenJourney, Lang, PolicyVersion, WorldCitizen, WorldData } from '../types';
 import { citizenFacts, firstName, formatRinggit } from './citizenFacts';
 import { GameCard } from './GameCard';
 import { journeyDifferences, journeyOf, lastReachedIndex, placeOf, stopPlaceName } from './journey';
@@ -19,6 +19,11 @@ interface EndingCardProps {
   onBackToReport(): void;
 }
 
+/** True when this version's claim rests on an appeal at some stop it reaches, so it is not a sure claim. */
+function reachesClaimOnAppeal(journey: CitizenJourney): boolean {
+  return journey.outcome === 'eligible' && journey.steps.slice(0, lastReachedIndex(journey) + 1).some(isAppealStep);
+}
+
 /** Builds the honest, plain-language headline payoff for the ending card. */
 function endingHeadline(world: WorldData, player: WorldCitizen, t: HudTranslate, lang: Lang): string {
   const name = firstName(player.displayName);
@@ -28,7 +33,13 @@ function endingHeadline(world: WorldData, player: WorldCitizen, t: HudTranslate,
   if (world.hasAmendment) {
     if (player.change === 'newly_helped') {
       if (amended.benefitRm !== null && amended.benefitRm > 0) {
-        return t('ending.opensRoute', { name, amount: formatRinggit(amended.benefitRm, lang) });
+        const amount = formatRinggit(amended.benefitRm, lang);
+        if (reachesClaimOnAppeal(amended)) {
+          return lang === 'ms'
+            ? `Pindaan ini membuka laluan untuk ${name} menuntut ${amount}, jika rayuan berjaya.`
+            : `The amendment opens a way for ${name} to claim ${amount}, if an appeal succeeds.`;
+        }
+        return t('ending.opensRoute', { name, amount });
       }
       return t('ending.opensRouteNoAmount', { name });
     }
@@ -175,6 +186,7 @@ function VersionResult({ world, player, version, played, t, lang }: VersionResul
     ? null
     : journey.steps.slice(0, last + 1).find((step) => step.result === 'blocked' || step.result === 'unclear') ?? null;
   const deciding = decidingRaw && presentStep(decidingRaw, lang);
+  const onAppeal = reachesClaimOnAppeal(journey);
 
   return (
     <section
@@ -187,7 +199,7 @@ function VersionResult({ world, player, version, played, t, lang }: VersionResul
         <h3 className="text-table font-semibold">{t(version === 'original' ? 'toggle.original' : 'toggle.amended')}</h3>
         {played && <p className="text-caption font-semibold text-signboard">{t('ending.played')}</p>}
       </div>
-      <OutcomeBadge outcome={journey.outcome} t={t} className="mt-2 self-start" />
+      <OutcomeBadge outcome={journey.outcome} t={t} appeal={onAppeal} className="mt-2 self-start" />
       {!uncertain && journey.benefitRm !== null && (
         <div className="mt-3">
           <p className={cn(figureClass, 'text-count')} data-testid={`received-${version}`}>

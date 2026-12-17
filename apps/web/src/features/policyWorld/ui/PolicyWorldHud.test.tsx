@@ -496,3 +496,50 @@ describe('CitizenSelect tabs (Valkra)', () => {
     expect(within(dialog).getByText('Nobody gains aid from the amendment.')).toBeInTheDocument();
   });
 });
+
+describe('appeals and the journey count (Valkra)', () => {
+  // Agnes reaches a claim only because clause 3 lets her appeal being off the recipient list.
+  const agnes: WorldCitizen = {
+    ...aisyah,
+    id: 'CZ-0006',
+    displayName: 'Agnes anak Ladi',
+    journey: {
+      original: aisyah.journey.original,
+      amended: {
+        outcome: 'eligible',
+        benefitRm: 1100,
+        steps: [
+          step('Covered by this policy', 'pass', '4', 'Income RM1,500 is within the RM5,000 limit in clause 4'),
+          { ...step('Recipient list', 'pass', '3', 'Not on the recipient list, but clause 3 allows an appeal'), kind: 'list' as const },
+        ],
+      },
+    },
+  };
+
+  it('marks a claim that rests on an appeal as "Allowed via appeal" in the picker, never as a sure claim', () => {
+    renderHud({ world: { ...world, citizens: [ben, agnes] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    const card = within(dialog).getByRole('button', { name: 'Play as Agnes anak Ladi' });
+    expect(card.querySelector('[data-appeal]')).toHaveTextContent('Allowed via appeal');
+  });
+
+  it('heads the ending with the appeal and shows the amended outcome as not yet settled', () => {
+    const { hud } = renderHud({ world: { ...world, citizens: [ben, agnes] }, initialPlayerId: agnes.id });
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    fireEvent.click(within(screen.getByTestId('stop-card')).getByRole('button', { name: 'See how it ends' }));
+    const ending = screen.getByRole('dialog', { name: 'How it ends for Agnes anak Ladi' });
+    expect(ending).toHaveTextContent('The amendment opens a way for Agnes to claim RM1,100, if an appeal succeeds.');
+    const amended = within(ending).getByRole('region', { name: 'Amended policy' });
+    expect(amended.querySelector('[data-outcome="eligible"]')).toHaveAttribute('data-appeal', 'true');
+    expect(amended.querySelector('[data-outcome="eligible"]')).toHaveTextContent('Allowed via appeal');
+    expect(within(ending).getByTestId('ending-reason-original')).toHaveTextContent('Not on the recipient list in clause 9');
+  });
+
+  it('counts the journey as "Stop n of total", never as a bare 0', () => {
+    const { hud } = renderHud({ initialPlayerId: aisyah.id });
+    expect(screen.getByTestId('journey-count')).toHaveTextContent('Stop 1 of 3');
+    act(() => hud().events.onQuestProgress('journey', 1, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByTestId('journey-count')).toHaveTextContent('Stop 2 of 3');
+  });
+});

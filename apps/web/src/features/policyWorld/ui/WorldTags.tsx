@@ -29,17 +29,22 @@ const changeLook: Record<Change, { tone: StatusTone; Icon: Sign }> = {
 interface OutcomeBadgeProps {
   outcome: Outcome;
   t: HudTranslate;
+  /** The claim rests on an appeal: drawn as not yet settled, never as a sure claim. */
+  appeal?: boolean;
   className?: string;
 }
 
-/** Shows a citizen's outcome under one version as its sign and its word. */
-export function OutcomeBadge({ outcome, t, className }: OutcomeBadgeProps) {
-  const { tone, Icon, dashed } = outcomeLook[outcome];
+/** An appeal is a route, not a result: amber and dashed, like any check the test could not settle. */
+const APPEAL_LOOK = { tone: 'unknown', Icon: UnknownSign, dashed: true } as const satisfies { tone: StatusTone; Icon: Sign; dashed: boolean };
+
+/** Shows a citizen's outcome under one version as its sign and its word, or "Allowed via appeal". */
+export function OutcomeBadge({ outcome, t, appeal = false, className }: OutcomeBadgeProps) {
+  const { tone, Icon, dashed } = appeal && outcome === 'eligible' ? APPEAL_LOOK : outcomeLook[outcome];
   const look = statusClassNames[tone];
   return (
-    <span data-outcome={outcome} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
+    <span data-outcome={outcome} data-appeal={appeal || undefined} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {t(`outcome.${outcome}`)}
+      {t(appeal && outcome === 'eligible' ? 'result.appeal' : `outcome.${outcome}`)}
     </span>
   );
 }
@@ -78,7 +83,7 @@ interface ResultBadgeProps {
 
 /** Shows how one stop went, such as the stop octagon and "Blocked", or "Allowed on appeal". */
 export function ResultBadge({ result, t, appeal = false, className }: ResultBadgeProps) {
-  const { tone, Icon, dashed } = resultLook[result];
+  const { tone, Icon, dashed } = appeal ? APPEAL_LOOK : resultLook[result];
   const look = statusClassNames[tone];
   return (
     <span data-result={result} data-appeal={appeal || undefined} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
@@ -89,8 +94,8 @@ export function ResultBadge({ result, t, appeal = false, className }: ResultBadg
 }
 
 /** The sign alone for a stop's result, for the journey line; the word sits beside it. */
-export function ResultSign({ result, className }: { result: JourneyStepResult; className?: string }) {
-  const { tone, Icon } = resultLook[result];
+export function ResultSign({ result, appeal = false, className }: { result: JourneyStepResult; appeal?: boolean; className?: string }) {
+  const { tone, Icon } = appeal ? APPEAL_LOOK : resultLook[result];
   return <Icon aria-hidden="true" className={cn('size-5 shrink-0', statusClassNames[tone].ink, className)} />;
 }
 
