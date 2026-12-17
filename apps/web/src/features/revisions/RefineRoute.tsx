@@ -18,10 +18,10 @@ import { MessagePane } from './MessagePane';
 import { ProblemLine } from './ProblemLine';
 import { clauseLookup, issueToRefine, versionAwaitingRetest } from './refineFacts';
 import { RefineScreen } from './RefineScreen';
-import { RetestedRefine } from './RetestedRefine';
+import { RetestedRefine, type KeptEdits } from './RetestedRefine';
 import { freshRetestState, latestConfirmed, retestChangeOf } from './retestFacts';
 import { draftWords, reviewWords } from './revisionsCopy';
-import { useBatchFlow } from './useBatchFlow';
+import { useBatchFlow, type ApproveState } from './useBatchFlow';
 import { useFixJob } from './useFixJob';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useRevealMotion } from './useRefineMotion';
@@ -65,6 +65,42 @@ function openIssueIds(project: Project): string[] {
   return project.issues.filter((issue) => issue.status !== 'fixed').map((issue) => issue.id);
 }
 
+/** Kept clause edits and the confirmed version they were made against. */
+interface KeptEditsFor { version: number; edits: KeptEdits }
+
+const NO_EDITS: KeptEditsFor = { version: 0, edits: {} };
+
+interface RetestedBranchProps {
+  project: Project;
+  edits: KeptEdits;
+  onEditsChange: (edits: KeptEdits) => void;
+  approve: ApproveState;
+}
+
+/** The retested screen with its inline editor, saving the officer's own wording, and asking before a leave would lose
+ * it. The leave guard lives here, mounted only with this screen, because a router holds one blocker at a time (the
+ * per-issue editor has its own) and so it is gone once Save & retest swaps to the verification screen. */
+function RetestedBranch({ project, edits, onEditsChange, approve }: RetestedBranchProps) {
+  const [typing, setTyping] = useState(false);
+  const leave = useLeaveGuard(Object.keys(edits).length > 0 || typing);
+  const projectPath = `/projects/${encodeURIComponent(project.id)}`;
+  const version = latestConfirmed(project)?.number ?? 0;
+  return (
+    <RetestedRefine
+      version={version}
+      change={retestChangeOf(project, version - 1, version)}
+      issuesHref={`${projectPath}/issues`}
+      resultsHref={`${projectPath}/retest`}
+      reportHref={`${projectPath}/report`}
+      edits={edits}
+      onEditsChange={onEditsChange}
+      onSave={(clauseEdits) => approve.start({ edits: clauseEdits, officer: true })}
+      saveError={approve.error}
+      onTypingChange={setTyping}
+      leave={leave}
+    />
+  );
+}
 
 /** Chooses what Refine shows and runs the batch loop's two jobs. */
 function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
@@ -73,7 +109,14 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
   const location = useLocation();
   const [params] = useSearchParams();
   const projectPath = `/projects/${encodeURIComponent(project.id)}`;
-  const openResults = useCallback(() => void navigate(`${projectPath}/retest`, { state: freshRetestState }), [navigate, projectPath]);
+  const latestNumber = latestConfirmed(project)?.number ?? 0;
+  // The officer's kept clause edits on the retested screen, tied to the version they were made against. They live here,
+  // not in RetestedRefine, so a Save & retest that fails to start (the screen swaps away and back) keeps them.
+  const [kept, setKept] = useState<KeptEditsFor>(NO_EDITS);
+  const openResults = useCallback(() => {
+    setKept(NO_EDITS);
+    void navigate(`${projectPath}/retest`, { state: freshRetestState });
+  }, [navigate, projectPath]);
   const batch = useBatchFlow({ project, reload, onVerified: openResults });
   const draft = usableDraft(project);
   const awaiting = versionAwaitingRetest(project);
@@ -129,15 +172,12 @@ function BatchRefine({ outlet }: { outlet: ProjectOutletContext }) {
   }
   const fixIds = openIssueIds(project);
   if (fixRetested(project)) {
-    const version = latestConfirmed(project)?.number ?? 0;
     return (
-      <RetestedRefine
-        version={version}
-        change={retestChangeOf(project, version - 1, version)}
-        issuesHref={`${projectPath}/issues`}
-        resultsHref={`${projectPath}/retest`}
-        reportHref={`${projectPath}/report`}
-        editHref={fixIds[0] ? `${projectPath}/refine?issue=${encodeURIComponent(fixIds[0])}` : undefined}
+      <RetestedBranch
+        project={project}
+        edits={kept.version === latestNumber ? kept.edits : NO_EDITS.edits}
+        onEditsChange={(edits) => setKept({ version: latestNumber, edits })}
+        approve={batch.approve}
       />
     );
   }

@@ -53,6 +53,15 @@ function projectWith(change: Partial<Project> = {}): Project {
   };
 }
 
+const NO_COUNTS = { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 };
+
+/** The project once version 2 (clause 10 changed) is retested, plus any later versions, each retested in turn. */
+function retestedProject(...later: PolicyVersion[]): Project {
+  const versions = [V1, { number: 2, model: MODEL, editedClauseIds: ['10'], confirmedAt: '2026-12-06T03:00:00.000Z' }, ...later];
+  const retests = versions.slice(1).map((version) => ({ fromVersion: version.number - 1, toVersion: version.number, transitions: [], newIssueKeys: [], counts: NO_COUNTS }));
+  return projectWith({ versions, retests });
+}
+
 configure({ asyncUtilTimeout: 4000 });
 
 beforeEach(() => {
@@ -174,11 +183,8 @@ describe('batch Refine', { timeout: 20000 }, () => {
     expect(await screen.findByText("We couldn't draft the amendments: The AI took too long.")).toBeInTheDocument();
   });
 
-  it('says the version is retested, shows what it changed, and offers Results, the editor and Report, with no fix button', () => {
-    shell.saved = projectWith({
-      versions: [V1, { number: 2, model: MODEL, editedClauseIds: ['10'], confirmedAt: '2026-12-06T03:00:00.000Z' }],
-      retests: [{ fromVersion: 1, toVersion: 2, transitions: [], newIssueKeys: [], counts: { fixed: 0, still_broken: 0, side_effect: 0, intended_change: 0, still_works: 0, unchanged_other: 0 } }],
-    });
+  it('says the version is retested, shows what it changed, and offers Results and Report, with no fix button', () => {
+    shell.saved = retestedProject();
     openStep('refine', <RefineRoute />);
     expect(screen.getByRole('heading', { level: 2, name: 'Version 2 is retested' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No amendments proposed yet' })).not.toBeInTheDocument();
@@ -187,9 +193,115 @@ describe('batch Refine', { timeout: 20000 }, () => {
     const bar = screen.getByRole('region', { name: 'Next step' });
     expect(within(bar).getByRole('link', { name: 'Back to Issues' })).toHaveAttribute('href', '/projects/p1/issues');
     expect(within(bar).getByRole('link', { name: 'See results' })).toHaveAttribute('href', '/projects/p1/retest');
-    expect(within(bar).getByRole('link', { name: 'Change a clause yourself' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
+    expect(within(bar).queryByRole('link', { name: 'Change a clause yourself' })).not.toBeInTheDocument();
     expect(within(bar).getByRole('link', { name: 'Go to Report' })).toHaveAttribute('href', '/projects/p1/report');
+    expect(within(bar).queryByRole('button', { name: 'Save & retest' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit clause 10' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: /^Fix all/ })).not.toBeInTheDocument();
+  });
+
+  it('edits a clause in place, keeps it with Done, then saves it as version 3 and retests it', async () => {
+    shell.saved = retestedProject();
+    vi.mocked(approveAmendments).mockResolvedValue(ok({ jobId: 'approve-officer' }));
+    const router = openStep('refine', <RefineRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    const box = screen.getByRole('textbox', { name: 'New wording for clause 10' });
+    expect(box).toHaveValue(CLAUSE_10.text);
+    expect(box).toHaveFocus();
+    await userEvent.type(box, ' Help is free.');
+    const bar = screen.getByRole('region', { name: 'Next step' });
+    expect(within(bar).queryByRole('button', { name: 'Save & retest' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('textbox', { name: 'New wording for clause 10' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit clause 10' })).toHaveFocus();
+    expect(screen.getByText('Edited, not saved')).toBeInTheDocument();
+    expect(screen.getByRole('figure', { name: 'Clause 10 · version 2, your edit marked' }).querySelector('ins')).toHaveTextContent('Added: Help is free.');
+    expect(within(bar).getByText('1 clause edited. Saving makes version 3 and retests it.')).toBeInTheDocument();
+
+    // A box left open holds Save & retest back until Done.
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    expect(within(bar).getByRole('button', { name: 'Save & retest' })).toBeDisabled();
+    expect(within(bar).getByText('Press Done on each open clause before you save.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await userEvent.click(within(bar).getByRole('button', { name: 'Save & retest' }));
+    expect(approveAmendments).toHaveBeenCalledWith('p1', { edits: [{ clauseId: '10', newText: `${CLAUSE_10.text} Help is free.` }], officer: true });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Verifying Version 3' })).toBeInTheDocument();
+    shell.saved = retestedProject({ number: 3, model: MODEL, editedClauseIds: ['10'], confirmedAt: '2026-12-06T04:00:00.000Z' });
+    openStream().send({ type: 'done', data: { version: 3, needsAnswers: false } });
+    // The leave guard never holds the move to Results once Save & retest started.
+    expect(await screen.findByText('The retest screen')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/projects/p1/retest');
+  });
+
+  it('asks before Cancel throws typed words away, and shows a problem line for empty wording', async () => {
+    shell.saved = retestedProject();
+    openStep('refine', <RefineRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    const box = screen.getByRole('textbox', { name: 'New wording for clause 10' });
+    await userEvent.clear(box);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('Write the new wording, or press Cancel to keep it as it is.')).toBeInTheDocument();
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('Discard your changes?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(box).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('textbox', { name: 'New wording for clause 10' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Edited, not saved')).not.toBeInTheDocument();
+
+    // Untouched wording closes with no question and keeps no edit.
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Discard your changes?')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'New wording for clause 10' })).not.toBeInTheDocument();
+  });
+
+  it('undoes a kept edit after asking, which takes Save & retest away', async () => {
+    shell.saved = retestedProject();
+    openStep('refine', <RefineRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'New wording for clause 10' }), ' Help is free.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    const bar = screen.getByRole('region', { name: 'Next step' });
+    expect(within(bar).getByRole('button', { name: 'Save & retest' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo your edit to clause 10' }));
+    expect(screen.getByText('Undo your edit?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo edit' }));
+    expect(screen.queryByText('Edited, not saved')).not.toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: 'Save & retest' })).not.toBeInTheDocument();
+    expect(within(bar).getByRole('link', { name: 'Go to Report' })).toHaveAttribute('data-variant', 'default');
+  });
+
+  it('asks before leaving with a kept edit not saved', async () => {
+    shell.saved = retestedProject();
+    const router = openStep('refine', <RefineRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'New wording for clause 10' }), ' Help is free.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await userEvent.click(screen.getByRole('link', { name: 'See results' }));
+    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/projects/p1/refine');
+    await userEvent.click(screen.getByRole('button', { name: 'Leave without saving' }));
+    expect(await screen.findByText('The retest screen')).toBeInTheDocument();
+  });
+
+  it('keeps the edit and says why when Save & retest can not start', async () => {
+    shell.saved = retestedProject();
+    vi.mocked(approveAmendments).mockResolvedValue(fail('Another job is running.'));
+    openStep('refine', <RefineRoute />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit clause 10' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'New wording for clause 10' }), ' Help is free.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save & retest' }));
+    expect(await screen.findByText('Verification stopped: Another job is running.')).toBeInTheDocument();
+    expect(screen.getByText('Edited, not saved')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save & retest' })).toBeEnabled();
   });
 
   it('ignores a draft made against an older version', () => {

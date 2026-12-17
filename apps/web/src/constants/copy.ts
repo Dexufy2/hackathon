@@ -4,24 +4,31 @@ import type { ChangeIntent, Citizenship, Fact, HouseholdType, IssueStatus, Outco
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
 // writing its own, so one idea has one word everywhere.
 
-/** The seven steps, always shown in this order. */
+/** The seven steps of the policy check, always shown in this order. Home, the Dashboard and where an opened project
+ * starts count these seven. */
 export const stepOrder = ['prepare', 'population', 'test', 'issues', 'refine', 'retest', 'report'] as const;
 export type StepKey = (typeof stepOrder)[number];
 export type StepState = 'done' | 'current' | 'ready' | 'locked';
 
-export const stepNames: Record<StepKey, string> = {
+/** The stops on an open project's rail: the seven steps, then Explore (step 8), the Policy World town to walk around. */
+export const railStepOrder = [...stepOrder, 'explore'] as const;
+export type RailStepKey = (typeof railStepOrder)[number];
+
+export const stepNames: Record<RailStepKey, string> = {
   prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Results', report: 'Report',
+  explore: 'Explore',
 };
 
 // What unlocks a locked step, shown as the step's tooltip (and read to screen readers) beside its compact "Locked"
 // status. Prepare comes first, so nothing ever locks it.
-export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
+export const stepUnlockLines: Record<Exclude<RailStepKey, 'prepare'>, string> = {
   population: 'Confirm the reading to unlock',
   test: 'Choose who to test to unlock',
   issues: 'Run a test to unlock',
   refine: 'Find an issue to unlock',
   retest: 'Change a clause to unlock',
   report: 'Run a test to unlock',
+  explore: 'Run a test to unlock',
 };
 
 export const stepStateWords: Record<StepState, string> = {
@@ -70,6 +77,10 @@ export const shellWords = {
   goToStep: (step: string) => `Go to ${step}`,
   /** The browser tab inside a policy check, as in "Issues · SKAS 2026 · Civic Zero". */
   tabTitle: (step: string, check: string | null) => [step, check, 'Civic Zero'].filter(Boolean).join(' · '),
+  /** The notice every screen carries, at the foot of the desktop rail or under the screen on narrow windows. Kept
+   * to two short lines so the rail still fits a 1366 x 768 window with Sign out in view. */
+  reviewLead: 'AI-assisted.',
+  reviewNote: 'Estimates for an officer to check before use.',
 } as const;
 
 // What a screen shows when the live link to a running job breaks, for example because the server stopped.
@@ -251,6 +262,10 @@ export const reportWords = {
   aiPrintLine: 'Written by AI from the verified results in this report. AI wording may be wrong — check against the original policy.',
   /** Printed under an AI-written section whose results changed after it was written. */
   staleOnPaper: 'Out of date: the results changed after this summary was written.',
+  /** Printed under the title and again at the end of the sheet: the whole report needs a person's sign-off. */
+  reviewLead: 'AI-assisted draft.',
+  reviewNote:
+    'These results are estimates for review, not decisions. An authorised officer must check them against the original policy and sign off before this report is used.',
   sheetTitle: (projectName: string) => `Impact report for ${projectName}`,
   sheetLabel: 'Report sheet',
   preview: 'A4 preview',
@@ -344,7 +359,7 @@ export const issuesWords = {
   ask: 'Ask about this issue',
   question: 'Your question',
   askButton: 'Ask',
-  askHint: 'The AI answers from this clause and these test citizens.',
+  askHint: "The AI answers from this clause and these test citizens. Don't type names, IC numbers or other personal details.",
   writeQuestion: 'Write a question first.',
   questionTooLong: (length: number, max: number) =>
     `This question is too long: ${length.toLocaleString('en-GB')} characters. Shorten it to ${max.toLocaleString('en-GB')} or fewer.`,
@@ -744,7 +759,7 @@ export const prepareWords = {
   decision: 'Your decision',
   acceptProposed: 'Accept the proposed reading',
   writeOwn: 'Write my own reading',
-  writeOwnHint: 'When you confirm, Civic Zero rewrites this clause from your words.',
+  writeOwnHint: "When you confirm, Civic Zero rewrites this clause from your words. Don't include personal details.",
   notSure: 'Not sure',
   notSureHint:
     "Civic Zero won't guess. The clause stays marked as uncertain, so the test run and the report show it as unclear instead of as a firm rule.",
@@ -1325,6 +1340,21 @@ export const assumedCoverageWords = {
   /** A Before/After comparison where either side assumed who qualifies. */
   upperBoundOf: (change: string) => `Upper bound: ${change}`,
   changeCanClaim: "Can't be compared, because who qualifies can't be checked",
+  /** Both sides of a Before/After comparison have households that surely can claim; a side that assumed who qualifies
+   * is a minimum. Two plain values, never a computed change, since a minimum's drop is mostly the method. */
+  changeCanClaimSides: (
+    before: { version: number; households: number; pct: number; minimum: boolean },
+    after: { version: number; households: number; pct: number; minimum: boolean },
+  ) => {
+    const side = (count: typeof before) =>
+      `${count.minimum ? 'at least ' : ''}${householdCount(count.households)} households (${count.pct.toFixed(1)}%) in version ${count.version}`;
+    return `${side(before)}, ${side(after)}`;
+  },
+  /** Under a comparison with a minimum: which versions' Can claim figures are minimums. */
+  changeMinimumNote: (versions: number[]) =>
+    versions.length > 1
+      ? 'Both Can claim figures are minimums: they count only households that surely qualify. More may qualify.'
+      : `The version ${versions[0]} Can claim figure is a minimum: it counts only households that surely qualify. More may qualify.`,
   changeNote: "Blocked figures include households assumed to qualify, because who qualifies depends on facts the app can't check. They are upper bounds: the true numbers can only be lower.",
 } as const;
 

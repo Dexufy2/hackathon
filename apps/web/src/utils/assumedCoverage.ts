@@ -1,4 +1,4 @@
-import type { PopulationImpact } from '@civic/core';
+import type { ImpactDelta, PopulationImpact } from '@civic/core';
 import { assumedCoverageWords as w } from '@constants/copy';
 
 // The one place that words a household estimate whose coverage rests on facts the app can't check. Such households
@@ -42,6 +42,56 @@ export function assumedBarriersSentence(impact: PopulationImpact): string | unde
 export function assumedReason(impact: PopulationImpact): string | undefined {
   if (!impact.assumedCoverage) return undefined;
   return w.reason(factList(impact.assumedCoverage.unchecked));
+}
+
+/** One version's Can claim count in a Before/After comparison; a minimum when that version assumed who qualifies. */
+export interface VersionCanClaim {
+  version: number;
+  households: number;
+  pct: number;
+  minimum: boolean;
+}
+
+/** One version's Can claim from its own estimate: a minimum when that estimate assumed who qualifies. */
+export function canClaimOf(impact: PopulationImpact, version: number): VersionCanClaim {
+  const { households, pct } = impact.overall.eligible;
+  return { version, households, pct, minimum: impact.assumedCoverage !== undefined };
+}
+
+/**
+ * Works out Can claim on both sides of a change when only the after-side estimate is at hand (before = after − change).
+ * The delta says only that some side assumed who qualifies, not which, so the before side is marked "at least" whenever
+ * it might be a minimum. A caller holding both estimates uses canClaimOf on each instead, for exact labels.
+ */
+export function canClaimSides(after: PopulationImpact, delta: ImpactDelta): { before: VersionCanClaim; after: VersionCanClaim } {
+  const afterSide = canClaimOf(after, delta.toVersion);
+  return {
+    before: {
+      version: delta.fromVersion,
+      households: afterSide.households - delta.eligibleHouseholdsDelta,
+      pct: Math.max(0, afterSide.pct - delta.eligiblePctDelta),
+      minimum: delta.assumedCoverage === true,
+    },
+    after: afterSide,
+  };
+}
+
+/** Says whether both sides have households that surely can claim, so both can be shown. With none on either side, a
+ * comparison means nothing: Can claim can't be compared. */
+export function hasCanClaimSides(before: VersionCanClaim, after: VersionCanClaim): boolean {
+  return Math.round(before.households) > 0 && Math.round(after.households) > 0;
+}
+
+/** The Can claim value of a change where some side assumed who qualifies: the two counts as they are, each minimum
+ * marked "at least" and no computed change (a minimum's drop is mostly the method), or "can't be compared". */
+export function assumedCanClaimChange(before: VersionCanClaim, after: VersionCanClaim): string {
+  return hasCanClaimSides(before, after) ? w.changeCanClaimSides(before, after) : w.changeCanClaim;
+}
+
+/** The note on which versions' Can claim figures are minimums; undefined when the two can't be compared or neither is. */
+export function canClaimMinimumNote(before: VersionCanClaim, after: VersionCanClaim): string | undefined {
+  const versions = [before, after].filter((side) => side.minimum).map((side) => side.version);
+  return hasCanClaimSides(before, after) && versions.length > 0 ? w.changeMinimumNote(versions) : undefined;
 }
 
 /** The note under a table of group or state figures, for whichever of its columns rest on the assumption. */

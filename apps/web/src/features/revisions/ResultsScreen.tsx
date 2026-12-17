@@ -40,7 +40,7 @@ interface ResultsScreenProps {
   /** Issues, to review what is still open. */
   issuesHref: string;
   /** Refine's own editor for one issue, to try another wording; Refine with no issue for a draft waiting there. */
-  refineHref: (issueId?: string) => string;
+  refineHref: string;
 }
 
 /** Shows the scorecard for a retest. */
@@ -64,7 +64,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
           title={retestWords.newerVersionNote(result.toVersion, newer)}
           actions={
             <Button asChild variant="outline" size="sm">
-              <Link to={refineHref()} className="no-underline">{resultsWords.openLaterDraft(newer)}</Link>
+              <Link to={refineHref} className="no-underline">{resultsWords.openLaterDraft(newer)}</Link>
             </Button>
           }
         />
@@ -116,7 +116,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
             body: (
               <>
                 <RetestCounts result={result} regressions={card.summary.regressions} newIssues={card.summary.newIssues} />
-                {result.impactDelta && <RetestImpactDeltaCard delta={result.impactDelta} className="mt-4" />}
+                {result.impactDelta && <RetestImpactDeltaCard delta={result.impactDelta} impacts={result.impacts} className="mt-4" />}
                 <TransitionTable result={result} citizens={project.suite} earlier={project.retests.filter((r) => r !== result)} fresh={fresh} className="mt-5" />
               </>
             ),
@@ -148,14 +148,14 @@ interface NextStepBarProps {
   newer?: number;
   onOpenReport: () => void;
   issuesHref: string;
-  refineHref: (issueId?: string) => string;
+  refineHref: string;
 }
 
 /**
  * The pinned action bar. On the left, how many issues are still open. On the right, Go to Report last; before it,
  * Back to Issues while any are open, and, when the version left a targeted issue unfixed or more now face a barrier,
- * the way to the next version: Start version N+1 in Refine's editor on the first targeted issue still open, or Open
- * version N+1 when it is already in Refine.
+ * the way to the next version: Start version N+1 opens Refine, where the officer edits this version's clauses in place,
+ * or Open version N+1 when it is already in Refine.
  */
 function NextStepBar({ card, open, version, newer, onOpenReport, issuesHref, refineHref }: NextStepBarProps) {
   const unfixed = card.targeted.find((id) => card.remaining.includes(id));
@@ -176,12 +176,12 @@ function NextStepBar({ card, open, version, newer, onOpenReport, issuesHref, ref
         )}
         {newer !== undefined ? (
           <Button asChild variant="outline">
-            <Link to={refineHref()} className="no-underline">{resultsWords.openLaterDraft(newer)}</Link>
+            <Link to={refineHref} className="no-underline">{resultsWords.openLaterDraft(newer)}</Link>
           </Button>
         ) : (
           retry !== undefined && (
             <Button asChild variant="outline">
-              <Link to={refineHref(retry)} className="no-underline">{retestWords.startNext(version + 1)}</Link>
+              <Link to={refineHref} className="no-underline">{retestWords.startNext(version + 1)}</Link>
             </Button>
           )
         )}

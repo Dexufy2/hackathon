@@ -5,7 +5,7 @@ import { cn } from '@utils/cn';
 import { readableName } from '@utils/readableName';
 
 // The rail's two modes. In the global workspace (the Dashboard and Policy Selection) the rail holds the workspace's own
-// navigation, never the seven steps: Dashboard, New Policy and All Policy, with the page on screen marked. Inside an open
+// navigation, never the seven steps: Dashboard, New policy and All policies, with the page on screen marked. Inside an open
 // policy check the rail holds the seven steps, and BackToWorkspaceLink sits above them as the one way back out.
 // Both run down the blue rail on desktop and as a wrapping row on the compact top band.
 
@@ -15,8 +15,8 @@ interface NavItem { page: WorkspacePage; to: string; label: string; icon: Lucide
 
 const ITEMS: readonly NavItem[] = [
   { page: 'dashboard', to: '/', label: shellWords.dashboard, icon: LayoutDashboard },
-  { page: 'new', to: '/new', label: 'New Policy', icon: FilePlus2 },
-  { page: 'policies', to: '/policies', label: 'All Policy', icon: Files },
+  { page: 'new', to: '/new', label: 'New policy', icon: FilePlus2 },
+  { page: 'policies', to: '/policies', label: 'All policies', icon: Files },
   { page: 'showcase', to: '/how-it-works', label: 'How it works', icon: Network },
 ];
 

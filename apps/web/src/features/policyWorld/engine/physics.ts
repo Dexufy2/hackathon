@@ -1,0 +1,457 @@
+import type { Point, Rect, WorldLayout } from './layout';
+
+// Pure 3D spatial, collision, movement, car kinematics, and third-person chase camera math.
+// Zero Three.js or DOM dependencies so every formula is fast and deterministic in Vitest.
+//
+// Coordinate convention (Three.js right-handed Y-up):
+//   +X = East (right when facing North)
+//   -Z = North (straight ahead at heading = 0)
+//   +Z = South (behind at heading = 0)
+//   heading = 0 faces -Z; positive heading turns counter-clockwise (left / West).
+//   Forward unit vector for heading h: (-sin(h), -cos(h))
+//   Right   unit vector for heading h: ( cos(h), -sin(h))
+
+/** 1 tile = 32 layout px = 4.0 meters in 3D world space. */
+export const WORLD_SCALE = 1 / 8;
+
+export const PLAYER_RADIUS = 0.48;
+export const PLAYER_WALK_SPEED = 8.4;
+
+export const CAR_RADIUS = 1.45;
+export const CAR_MAX_SPEED = 18.5;
+export const CAR_MAX_REVERSE = -7.5;
+export const CAR_ACCEL = 16.0;
+export const CAR_BRAKE = 26.0;
+export const CAR_DRAG = 5.5;
+export const CAR_TURN_RATE = 2.25;
+export const CAR_WHEEL_RADIUS = 0.38;
+
+export const TALK_RADIUS = 4.2;
+/** On foot: how close the player's centre must be to a journey stop to open it (reaches a car parked at the stop). */
+export const STATION_RADIUS = 4.6;
+/** In the car: the same reach measured from the car's wider body, so a car parked against a stop's building still opens it. */
+export const CAR_STATION_RADIUS = STATION_RADIUS + (CAR_RADIUS - PLAYER_RADIUS);
+export const CAR_INTERACT_RADIUS = 6.2;
+
+/** Longest single simulation step (s). Longer frames are split into substeps no longer than this. */
+export const SIM_MAX_STEP = 0.05;
+/** Most real time one frame may advance the town (s), so a tab that was in the background does not jump ahead. */
+export const SIM_MAX_FRAME = 0.25;
+
+export const CAM_MIN_PITCH = (15 * Math.PI) / 180;
+export const CAM_MAX_PITCH = (55 * Math.PI) / 180;
+export const CAM_DEFAULT_PITCH = (21 * Math.PI) / 180;
+
+export const FP_MIN_PITCH = (-22 * Math.PI) / 180;
+export const FP_MAX_PITCH = (32 * Math.PI) / 180;
+export const FP_DEFAULT_PITCH = (2 * Math.PI) / 180;
+export const FP_EYE_HEIGHT = 1.65;
+export const FP_CAR_EYE_HEIGHT = 1.52;
+export const FP_CAR_HOOD_FORWARD = 1.08;
+
+export type CameraMode = 'first' | 'third';
+
+export interface Vec2 { x: number; z: number }
+
+export interface ColliderBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface WorldBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface FootInput {
+  forward: number; // +1 forward (W/Up), -1 backward (S/Down)
+  right: number;   // +1 right (D/Right), -1 left (A/Left)
+}
+
+export interface FootState {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  walkCycle: number;
+}
+
+export interface CarInput {
+  throttle: number; // +1 accelerate (W/Up), -1 brake/reverse (S/Down)
+  steer: number;    // +1 steer left (A/Left), -1 steer right (D/Right)
+}
+
+export interface CarState {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  steerAngle: number;
+  wheelSpin: number;
+}
+
+/** Converts a 2D layout pixel point into a 3D (x, z) meter point. */
+export function pxToWorld(point: Point): Vec2 {
+  return { x: point.x * WORLD_SCALE, z: point.y * WORLD_SCALE };
+}
+
+/** Converts a 3D (x, z) meter point back into 2D layout pixel coordinates (for minimap). */
+export function worldToPx(point: Vec2): Point {
+  return { x: point.x / WORLD_SCALE, y: point.z / WORLD_SCALE };
+}
+
+/** Converts a 2D layout rect into a 3D AABB collider with optional inset in meters. */
+export function rectToCollider(rect: Rect, inset = 0): ColliderBox {
+  return {
+    minX: rect.x * WORLD_SCALE + inset,
+    maxX: (rect.x + rect.w) * WORLD_SCALE - inset,
+    minZ: rect.y * WORLD_SCALE + inset,
+    maxZ: (rect.y + rect.h) * WORLD_SCALE - inset,
+  };
+}
+
+/** Builds all solid static AABB colliders for the town (civic landmarks, houses, trees, ponds). */
+export function buildColliders(layout: WorldLayout): ColliderBox[] {
+  const boxes: ColliderBox[] = [];
+  for (const landmark of layout.landmarks) {
+    boxes.push(rectToCollider(landmark.rect, 0.25));
+  }
+  for (const house of layout.houses) {
+    boxes.push(rectToCollider(house.rect, 0.25));
+  }
+  for (const pond of layout.ponds) {
+    boxes.push(rectToCollider(pond, 0.1));
+  }
+  for (const tree of layout.trees) {
+    const pos = pxToWorld(tree);
+    const trunk = 0.65;
+    boxes.push({ minX: pos.x - trunk, maxX: pos.x + trunk, minZ: pos.z - trunk, maxZ: pos.z + trunk });
+  }
+  return boxes;
+}
+
+/** Playable world bounds with a small margin inside the map edges. */
+export function worldBounds(layout: WorldLayout): WorldBounds {
+  const margin = 1.5;
+  return {
+    minX: margin,
+    maxX: layout.width * WORLD_SCALE - margin,
+    minZ: margin,
+    maxZ: layout.height * WORLD_SCALE - margin,
+  };
+}
+
+/** Clamps a number to [min, max]. */
+export function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Splits one frame's elapsed time into equal simulation substeps of at most SIM_MAX_STEP. Slow frames (an older
+ * laptop, or software WebGL in a headless browser) then keep real-time pace instead of the town moving in slow motion,
+ * while each step stays short enough for collisions to hold.
+ */
+export function frameSubsteps(frameSec: number): { steps: number; dt: number } {
+  const total = Number.isFinite(frameSec) ? clamp(frameSec, 0, SIM_MAX_FRAME) : 0;
+  if (total <= 0) return { steps: 0, dt: 0 };
+  const steps = Math.max(1, Math.ceil(total / SIM_MAX_STEP - 1e-9));
+  return { steps, dt: total / steps };
+}
+
+/** Shortest signed angular difference from `a` to `b` in [-PI, PI]. */
+export function angleDiff(a: number, b: number): number {
+  let diff = (b - a) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+/** Smoothly interpolates angle `current` toward `target` by factor `t` in [0, 1]. */
+export function lerpAngle(current: number, target: number, t: number): number {
+  return current + angleDiff(current, target) * clamp(t, 0, 1);
+}
+
+/** Resolves a moving circle against all static AABB colliders and clamps inside world bounds. */
+export function resolveCircleCollisions(
+  x: number,
+  z: number,
+  radius: number,
+  colliders: readonly ColliderBox[],
+  bounds: WorldBounds,
+): { x: number; z: number; collided: boolean } {
+  let cx = clamp(x, bounds.minX + radius, bounds.maxX - radius);
+  let cz = clamp(z, bounds.minZ + radius, bounds.maxZ - radius);
+  let collided = cx !== x || cz !== z;
+
+  // Two relaxation passes prevent corner tunnelling when two boxes meet.
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const box of colliders) {
+      const closestX = clamp(cx, box.minX, box.maxX);
+      const closestZ = clamp(cz, box.minZ, box.maxZ);
+      const dx = cx - closestX;
+      const dz = cz - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= radius * radius) continue;
+
+      collided = true;
+      if (distSq > 1e-8) {
+        const dist = Math.sqrt(distSq);
+        const push = radius - dist;
+        cx += (dx / dist) * push;
+        cz += (dz / dist) * push;
+      } else {
+        // Circle centre is inside the box; push out along the shallowest axis.
+        const toLeft = cx - box.minX;
+        const toRight = box.maxX - cx;
+        const toTop = cz - box.minZ;
+        const toBottom = box.maxZ - cz;
+        const minPen = Math.min(toLeft, toRight, toTop, toBottom);
+        if (minPen === toLeft) cx = box.minX - radius;
+        else if (minPen === toRight) cx = box.maxX + radius;
+        else if (minPen === toTop) cz = box.minZ - radius;
+        else cz = box.maxZ + radius;
+      }
+    }
+    cx = clamp(cx, bounds.minX + radius, bounds.maxX - radius);
+    cz = clamp(cz, bounds.minZ + radius, bounds.maxZ - radius);
+  }
+
+  return { x: cx, z: cz, collided };
+}
+
+/** Advances on-foot third-person movement relative to the camera's yaw. */
+export function stepFootMovement(
+  state: FootState,
+  input: FootInput,
+  camYaw: number,
+  dt: number,
+  colliders: readonly ColliderBox[],
+  bounds: WorldBounds,
+): FootState {
+  const forwardX = -Math.sin(camYaw);
+  const forwardZ = -Math.cos(camYaw);
+  const rightX = Math.cos(camYaw);
+  const rightZ = -Math.sin(camYaw);
+
+  let mx = forwardX * input.forward + rightX * input.right;
+  let mz = forwardZ * input.forward + rightZ * input.right;
+  const len = Math.hypot(mx, mz);
+
+  if (len < 1e-4) {
+    return { ...state, speed: 0 };
+  }
+
+  mx /= len;
+  mz /= len;
+  const nextX = state.x + mx * PLAYER_WALK_SPEED * dt;
+  const nextZ = state.z + mz * PLAYER_WALK_SPEED * dt;
+  const resolved = resolveCircleCollisions(nextX, nextZ, PLAYER_RADIUS, colliders, bounds);
+
+  const targetHeading = Math.atan2(-mx, -mz);
+  const heading = lerpAngle(state.heading, targetHeading, 1 - Math.exp(-14 * dt));
+  const moved = Math.hypot(resolved.x - state.x, resolved.z - state.z);
+  const actualSpeed = dt > 0 ? moved / dt : 0;
+
+  return {
+    x: resolved.x,
+    z: resolved.z,
+    heading,
+    speed: actualSpeed,
+    walkCycle: state.walkCycle + actualSpeed * dt * 1.45,
+  };
+}
+
+/** Advances arcade third-person civic car physics with smooth steering, turning radius, drag, and collision damping. */
+export function stepCarMovement(
+  state: CarState,
+  input: CarInput,
+  dt: number,
+  colliders: readonly ColliderBox[],
+  bounds: WorldBounds,
+): CarState {
+  let speed = state.speed;
+
+  if (input.throttle > 0) {
+    const accel = speed < 0 ? CAR_BRAKE : CAR_ACCEL;
+    speed = Math.min(CAR_MAX_SPEED, speed + accel * input.throttle * dt);
+  } else if (input.throttle < 0) {
+    const decel = speed > 0 ? CAR_BRAKE : CAR_ACCEL * 0.75;
+    speed = Math.max(CAR_MAX_REVERSE, speed + decel * input.throttle * dt);
+  } else {
+    // Natural rolling drag toward zero
+    if (Math.abs(speed) <= CAR_DRAG * dt) speed = 0;
+    else speed -= Math.sign(speed) * CAR_DRAG * dt;
+  }
+
+  // Smooth visual wheel steering angle
+  const targetSteer = input.steer * 0.45;
+  const steerAngle = state.steerAngle + (targetSteer - state.steerAngle) * (1 - Math.exp(-12 * dt));
+
+  // Steering rotates the car only while moving (smooth turning radius, reversed when backing up)
+  let heading = state.heading;
+  if (Math.abs(speed) > 0.15 && Math.abs(input.steer) > 1e-3) {
+    const speedFactor = clamp(Math.abs(speed) / 5.5, 0.25, 1.0);
+    const reverseSign = speed >= 0 ? 1 : -1;
+    heading += input.steer * CAR_TURN_RATE * speedFactor * reverseSign * dt;
+  }
+
+  const vx = -Math.sin(heading) * speed;
+  const vz = -Math.cos(heading) * speed;
+  const resolved = resolveCircleCollisions(state.x + vx * dt, state.z + vz * dt, CAR_RADIUS, colliders, bounds);
+
+  if (resolved.collided) {
+    speed *= 0.35;
+    if (Math.abs(speed) < 0.4) speed = 0;
+  }
+
+  const wheelSpin = state.wheelSpin + (speed * dt) / CAR_WHEEL_RADIUS;
+  return {
+    x: resolved.x,
+    z: resolved.z,
+    heading,
+    speed,
+    steerAngle,
+    wheelSpin,
+  };
+}
+
+/** Finds a collision-free exit spot beside the car's driver door (left side first, then right, rear, front). */
+export function findCarExitPosition(
+  car: CarState,
+  colliders: readonly ColliderBox[],
+  bounds: WorldBounds,
+): Vec2 {
+  // Left of car (driver door), right, rear, front
+  const rightX = Math.cos(car.heading);
+  const rightZ = -Math.sin(car.heading);
+  const fwdX = -Math.sin(car.heading);
+  const fwdZ = -Math.cos(car.heading);
+
+  const candidates: Vec2[] = [
+    { x: car.x - rightX * 2.35, z: car.z - rightZ * 2.35 },
+    { x: car.x + rightX * 2.35, z: car.z + rightZ * 2.35 },
+    { x: car.x - fwdX * 3.1, z: car.z - fwdZ * 3.1 },
+    { x: car.x + fwdX * 3.1, z: car.z + fwdZ * 3.1 },
+  ];
+
+  for (const candidate of candidates) {
+    const resolved = resolveCircleCollisions(candidate.x, candidate.z, PLAYER_RADIUS, colliders, bounds);
+    if (!resolved.collided) return { x: resolved.x, z: resolved.z };
+  }
+  const fallback = resolveCircleCollisions(candidates[0]!.x, candidates[0]!.z, PLAYER_RADIUS, colliders, bounds);
+  return { x: fallback.x, z: fallback.z };
+}
+
+export interface CameraPose {
+  position: { x: number; y: number; z: number };
+  lookAt: { x: number; y: number; z: number };
+}
+
+/** Computes a behind-the-shoulder third-person chase camera pose with pitch clamped to [15°, 55°]. */
+export function computeChaseCamera(
+  target: Vec2,
+  yaw: number,
+  pitch: number,
+  driving: boolean,
+): CameraPose {
+  const clampedPitch = clamp(pitch, CAM_MIN_PITCH, CAM_MAX_PITCH);
+  const dist = driving ? 11.4 : 7.8;
+  const focusHeight = driving ? 1.55 : 1.75;
+  // Subtle right-shoulder horizontal framing when walking (classic over-the-shoulder view)
+  const shoulderOffset = driving ? 0 : 0.45;
+  const rightX = Math.cos(yaw) * shoulderOffset;
+  const rightZ = -Math.sin(yaw) * shoulderOffset;
+
+  const horiz = Math.cos(clampedPitch) * dist;
+  const camX = target.x + Math.sin(yaw) * horiz + rightX;
+  const camY = Math.max(1.4, focusHeight + Math.sin(clampedPitch) * dist);
+  const camZ = target.z + Math.cos(yaw) * horiz + rightZ;
+
+  // Look slightly ahead of the character/car so the road and Stop 1 beacon fill the upper-middle viewport
+  const lookAhead = driving ? 4.2 : 2.8;
+  const lookX = target.x - Math.sin(yaw) * lookAhead + rightX * 0.5;
+  const lookZ = target.z - Math.cos(yaw) * lookAhead + rightZ * 0.5;
+
+  return {
+    position: { x: camX, y: camY, z: camZ },
+    lookAt: { x: lookX, y: focusHeight, z: lookZ },
+  };
+}
+
+/**
+ * Computes a crisp first-person camera pose:
+ *   - On foot: citizen eye level (y = 1.65 m) looking forward along yaw/pitch
+ *   - Driving: driver windshield / hood vantage looking forward over the car hood down the avenue
+ */
+export function computeFirstPersonCamera(
+  target: Vec2,
+  yaw: number,
+  pitch: number,
+  driving: boolean,
+  carHeading = yaw,
+): CameraPose {
+  const clampedPitch = clamp(pitch, FP_MIN_PITCH, FP_MAX_PITCH);
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+
+  let camX = target.x;
+  let camY = FP_EYE_HEIGHT;
+  let camZ = target.z;
+
+  if (driving) {
+    // Sit cleanly at the front windshield cowl looking over the blue civic hood with zero interior clipping
+    camX = target.x - Math.sin(carHeading) * FP_CAR_HOOD_FORWARD;
+    camY = FP_CAR_EYE_HEIGHT;
+    camZ = target.z - Math.cos(carHeading) * FP_CAR_HOOD_FORWARD;
+  }
+
+  const lookDist = 14;
+  const horiz = Math.cos(clampedPitch) * lookDist;
+  const lookX = camX + fwdX * horiz;
+  const lookY = camY - Math.sin(clampedPitch) * lookDist;
+  const lookZ = camZ + fwdZ * horiz;
+
+  return {
+    position: { x: camX, y: camY, z: camZ },
+    lookAt: { x: lookX, y: lookY, z: lookZ },
+  };
+}
+
+export type InteractTarget =
+  | { kind: 'station'; index: number }
+  | { kind: 'citizen'; citizenId: string };
+
+/**
+ * Selects what pressing E interacts with: the active journey stop if in range, else the nearest townsperson.
+ * stationRadius is STATION_RADIUS on foot and CAR_STATION_RADIUS while driving.
+ */
+export function selectInteractTarget(
+  actorPos: Vec2,
+  nextStationPos: Vec2 | null,
+  nextStationIndex: number,
+  citizens: readonly { id: string; x: number; z: number }[],
+  stationRadius = STATION_RADIUS,
+): InteractTarget | null {
+  if (nextStationPos && Math.hypot(actorPos.x - nextStationPos.x, actorPos.z - nextStationPos.z) <= stationRadius) {
+    return { kind: 'station', index: nextStationIndex };
+  }
+  let bestId: string | null = null;
+  let bestDist = TALK_RADIUS;
+  for (const citizen of citizens) {
+    const gap = Math.hypot(actorPos.x - citizen.x, actorPos.z - citizen.z);
+    if (gap <= bestDist) {
+      bestDist = gap;
+      bestId = citizen.id;
+    }
+  }
+  return bestId ? { kind: 'citizen', citizenId: bestId } : null;
+}
+
+/** Returns true when the on-foot player is within range to board the civic car with F. */
+export function isNearCar(playerPos: Vec2, carPos: Vec2): boolean {
+  return Math.hypot(playerPos.x - carPos.x, playerPos.z - carPos.z) <= CAR_INTERACT_RADIUS;
+}

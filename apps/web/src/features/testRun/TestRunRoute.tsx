@@ -10,6 +10,7 @@ import { standingOf } from './runView';
 import { overviewWords, progressWords } from './testRunCopy';
 import { TestRunScreen } from './TestRunScreen';
 import { useTestRunJob } from './useTestRunJob';
+import { readableName } from '@utils/readableName';
 
 // The Test step's route element: reads the open project from the shell, follows its test run, fills the top bar
 // with the simulation title and policy version, and hands everything to TestRunScreen. A loading panel covers
@@ -36,7 +37,7 @@ function ProjectTestRun({ project, reload, steps, setStatusLine, setScreenTitle 
   const base = `/projects/${encodeURIComponent(project.id)}`;
 
   useEffect(() => {
-    setStatusLine(version === undefined ? null : overviewWords.statusLine(project.name, version));
+    setStatusLine(version === undefined ? null : overviewWords.statusLine(readableName(project.name), version));
     setScreenTitle?.(title);
   }, [version, title, project.name, setStatusLine, setScreenTitle]);
 

@@ -1,86 +1,79 @@
 # Well-Architected review: UwU Cialloo (UTS), Civic Zero
 
-Date: 2026-12-16 16:00 MYT · Commit: ac059bf (+ 8 uncommitted files, not scored) · Account: 086848359830 · Region: ap-southeast-5
+Date: 2026-12-17 13:20 MYT · Commit: prod `main` 24b810a (deployed 10:58) · dev `development` a860c77, same files as `development-vercel` 95cc37d (deployed 12:29) · 3 uncommitted files, not scored · Account: 086848359830 · Region: ap-southeast-5
 
-Civic Zero tests a draft aid policy on synthetic citizens. Models: Sonnet 4.6, Haiku 4.5, Nova 2 Lite (global inference profiles).
+Civic Zero tests a draft aid policy on synthetic citizens. Models: Sonnet 4.6, Haiku 4.5, Nova 2 Lite; backup Kimi K3 (global inference profiles).
 
 ## Summary
-- Must items: 8 of 12 Met · Passes: Not yet
-- Should items: 1 of 7 Met
-- Since the last review: first review
+- Must items: 12 of 12 Met on prod and dev · Passes: Yes
+- Should items: 6 of 7 Met on prod and dev (T4 still to do)
+- Since the last review: 9 improved (S2, S5, S6, T1, T3, C4, C5, O2, O3), none worse
+- Prod and dev score the same. Infra, workflows and AI code are identical; only feature code differs (dev has 46 more commits, such as Policy World).
 - Live checks for 14.30: S1, S2, S3 (mentors try the app); T4 is run by the team
 
 ## Who does what
 | Member | Task file | Must items | Should items | When |
 |---|---|---|---|---|
-| Razi | [wa-tasks/razi.md](wa-tasks/razi.md) | T1, O2 | S6; keeps S7, O1 in code | 1st: merge `feat/must-items` |
-| DPJX | [wa-tasks/dpjx.md](wa-tasks/dpjx.md) | T3; S3 prod release; S1 at 14.30 | S5, C4, O3; leads T4 | 2nd: Kimi K3 work; last: release and tag |
-| Ethan | [wa-tasks/ethan.md](wa-tasks/ethan.md) | S2; C3 screenshot | C5 | C5 now; S2 after Razi and DPJX |
+| DPJX | [wa-tasks/dpjx.md](wa-tasks/dpjx.md) | T3 re-tag after final release | Leads T4; S6 sidebar notice | Now to 16.30 |
+| Ethan | [wa-tasks/ethan.md](wa-tasks/ethan.md) | C1 spend watch | - | Now to 16.30 |
+| Razi | [wa-tasks/razi.md](wa-tasks/razi.md) | - | Joins T4 | 16.15-16.30 |
+| Darren | `wa-tasks/darren.md` (not committed yet) | - | Joins T4 | 16.15-16.30 |
 
 ## Top 5 fixes
-1. **S2: Attach the guardrail to every model call** (Must, effort M) · Owner: Ethan
-   - Problem: guardrail `civic-zero-dev-ai-guardrail` exists, but no model call uses it.
-   - Fix: add `guardrailConfig` (ID `dyrceqp95huc`, version 1) in `buildInput` in `bedrockService.ts`, which every call uses. Allow `bedrock:ApplyGuardrail` on it in both roles, then redeploy.
-2. **T1: Make the time limit work in the API function** (Must, effort S) · Owner: Razi
-   - Problem: the AI limit is 90 s, but the API function stops at 28 s, so "Confirm reading" shows a vague error. Two messages give developer instructions.
-   - Fix: merge 4f2467b, c5b6e82 (25 s AI limit) and ea85426 (plain messages) from `feat/must-items`.
-3. **T3: Name a last working version** (Must, effort S) · Owner: DPJX
-   - Problem: there are no Git tags and no Lambda version or alias, only `$LATEST`.
-   - Fix: tag the verified `main` commit (for example `last-working-2026-12-17`), push it, and add "Roll back" steps to the README.
-4. **O2: Add a diagram and fix the README** (Must, effort S) · Owner: Razi
-   - Problem: the README has no picture. Its run steps use the `civic-zero` profile, which returned "No access" on this machine.
-   - Fix: merge the README and `docs/architecture.md` from `feat/must-items`, and change the profile to `civic-zero-sandbox-193`.
-5. **S6: Tell users the AI may be wrong** (Should, effort S) · Owner: Razi
-   - Problem: screens say "Suggested by AI" but never "may be wrong, please check".
-   - Fix: merge the `AiNotice` component (commit 7686c07 on `feat/must-items`).
+1. **T4: Record three typical uses** (Should, effort S) · Owner: team, DPJX leads. After the final release, record three uses on the link mentors use, with the time, in `docs/evidence/t4-prod-uses/`.
+2. **C1: Watch the AI spend** (Must, already Met, effort S) · Owner: Ethan. USD 12.48 of 20 is used. Run no extra live AI tests or model comparisons before 16.30.
+3. **T3: Tag the final release** (Must, already Met, effort S) · Owner: DPJX. Tag the final `main` commit `last-working-2026-12-17-v4`. Then update `README.md:72-80`.
+4. **S6: Finish the sidebar notice** (Should, already Met, effort S) · Owner: DPJX. Commit and push the AppShell notice. Push it development-vercel → development → main.
+5. **Commit `docs/wa-tasks/darren.md`** (setup, effort S) · Owner: DPJX. It is untracked, so the team cannot see it.
 
 Also needed to pass: none
 
 ## Safe
 | ID | Level | Status | Evidence | Fix | Owner | Since last |
 |---|---|---|---|---|---|---|
-| S1 | Must | Met | CloudFront `d1rivuayqi1a5o.cloudfront.net` redirects to HTTPS; API on HTTPS | - | DPJX (14.30 demo) | first |
-| S2 | Must | Partial | Guardrail `dyrceqp95huc` ready; no `guardrailConfig` at `bedrockService.ts:158` | Pass guardrail on every call; add IAM; redeploy | Ethan | first |
-| S3 | Must | Met | `issueRoutes.ts:29-34` (empty, 500 chars); `documentService.ts:32` (300,000 chars) | Deploy to prod; caps dda0746, 5a0a088 not on `main` | DPJX | first |
-| S4 | Must | Met | 307 commits searched: AWS example keys, fake test values only | - | - | first |
-| S5 | Should | Partial | No `*` actions or admin; unused Sonnet 5.5 model ARNs | Remove Sonnet 5.5 ARNs from both roles | DPJX | first |
-| S6 | Should | Partial | "Suggested by AI" (`copy.ts:135`); no "may be wrong" | Merge `AiNotice` from `feat/must-items` | Razi | first |
-| S7 | Should | Met | No IAM users; SSO plus CodeBuild runner roles | Merge README removal date (18 Jan 2027) | Razi | first |
+| S1 | Must | Met | Both CloudFront links: HTTP 301 to HTTPS, HTTPS 200 | - | DPJX (14.30 demo) | same |
+| S2 | Must | Met | `bedrockService.ts:271-273`; Lambdas use `dyrceqp95huc` v2; prompt-attack HIGH | - | Ethan | improved |
+| S3 | Must | Met | `issueRoutes.ts:32-33` (empty, 500); `documentService.ts:104` (300,000) | - | DPJX | same |
+| S4 | Must | Met | 466 commits: only AWS example keys (AKIA…EXAMPLE), fake test values | - | - | same |
+| S5 | Should | Met | Worker: 4 models, own guardrail, logs; no `*`, no Sonnet 5.5 | - | DPJX | improved |
+| S6 | Should | Met | `AiNotice`; "may be wrong" (`copy.ts:246` dev, `:239` prod) | Sidebar notice in progress, uncommitted | DPJX | improved |
+| S7 | Should | Met | `list-users` empty; SSO only; removal 18 Jan 2027 (`README.md:68`) | - | - | same |
 
 ## Stable
 | ID | Level | Status | Evidence | Fix | Owner | Since last |
 |---|---|---|---|---|---|---|
-| T1 | Must | Partial | 90 s limit, 1 attempt (`bedrockService.ts:92-97`); API function stops at 28 s | Merge 4f2467b, c5b6e82 and ea85426 | Razi | first |
-| T2 | Must | Met | Stage `prod` on both APIs: 25 req/s, burst 50 | - | - | first |
-| T3 | Must | Partial | SAM deploy from `deploy.yml`; no tag, alias or version | Tag the last working `main` commit; add README steps | DPJX | first |
-| T4 | Should | Unknown | No recorded run yet; due 16.15-16.30 on Day 2 | Record three uses, with the time | Team (DPJX leads) | first |
+| T1 | Must | Met | 25 s API, 90 s Worker; retries 1/2/4 s; plain messages (`errorParser.ts:40-44`) | - | Razi | improved |
+| T2 | Must | Met | Stage `prod` on both APIs: 25 req/s, burst 50; reserved concurrency | - | - | same |
+| T3 | Must | Met | SAM deploy from workflows; tag `last-working-2026-12-17-v3`; `README.md:70-86` | Re-tag final `main`; update README | DPJX | improved |
+| T4 | Should | Missing | No `docs/evidence/t4-prod-uses/`; `evidence/README.md:15` says waiting | Record three uses, with the time | Team (DPJX leads) | same (still to do) |
 
 ## Cost-controlled
 | ID | Level | Status | Evidence | Fix | Owner | Since last |
 |---|---|---|---|---|---|---|
-| C1 | Must | Met | `civic-zero-monthly-spend` USD 20; email alerts at 50/75/100% | - | - | first |
-| C2 | Must | Met | One builder sets `maxTokens` (`bedrockService.ts:158`); caps 700-8192 | - | - | first |
-| C3 | Must | Met | ap-southeast-5: no EC2, NAT, RDS, load balancers; spend USD 0.006 | - | Ethan (screenshot) | first |
-| C4 | Should | Partial | Blind comparison in git-ignored `apps/api/.data/model-compare/results.md` | Commit a short `docs/model-choice.md` | DPJX | first |
-| C5 | Should | Partial | All 5 log groups never expire; no prompts or rows logged | Run readiness-setup step 5 (CLI, SSO); deployer role cannot | Ethan | first |
+| C1 | Must | Met | `civic-zero-monthly-spend` USD 20; email 50/75/100%; USD 12.48 used | No extra live AI tests | Ethan | same |
+| C2 | Must | Met | Every call sets `maxTokens` (`bedrockService.ts:265`) | - | - | same |
+| C3 | Must | Met | No EC2, NAT, RDS, load balancers; `c3-provisioned-throughput.png` | Confirm WAF `Firewall-JxdDo0FOzhGS` (monthly fee) | Ethan | same |
+| C4 | Should | Met | `docs/model-choice.md` (f4589f0, 18b8b0c) | - | DPJX | improved |
+| C5 | Should | Met | All 11 log groups: 7 days; logs name only (`errorParser.ts:73`) | - | Ethan | improved |
 
 ## Documented
 | ID | Level | Status | Evidence | Fix | Owner | Since last |
 |---|---|---|---|---|---|---|
-| O1 | Must | Met | 6 `civic-zero-readiness-*` alarms; email subscription confirmed | Merge `infra/readiness.yaml` so it lives in code | Razi | first |
-| O2 | Must | Partial | README covers what it does and links the deploy guide; no diagram | Merge `feat/must-items` README; fix profile name | Razi | first |
-| O3 | Should | Partial | Commits mostly small; prompts in 10 files; no `.kiro/specs/` | Add a Day 2 Kiro spec; gather prompts in one place | DPJX | first |
+| O1 | Must | Met | 11 alarms → alert Lambda → SNS; 3 emails confirmed | - | Razi | same |
+| O2 | Must | Met | `README.md`: purpose (3-5), diagram (13-24), redeploy (57-68) | - | Razi | improved |
+| O3 | Should | Met | Prompts in `ai/prompts.ts`; `.kiro/specs/guardrail-every-call`; small commits | - | DPJX | improved |
 
 ## Unknown items: what to show us
-- C3 (Ethan): `bedrock:ListProvisionedModelThroughputs` was denied. A screenshot of the empty Bedrock "Provisioned Throughput" page settles it.
-- T4 (team, DPJX leads): screenshots or a recording of three typical uses after the final update, with the time.
+- None Unknown. C3 is closed by the screenshot and the account-level refusal of `ListProvisionedModelThroughputs`.
+- T4 (Missing, team): screenshots or a recording of three typical uses after the final update, with the time.
 
 ## Questions for the team
-- S2, T1, O2 (DPJX): which branch is final? We scored `development` (ac059bf, deployed to `civic-zero-dev`). Prod Lambdas date from 02:59 UTC, and `main` lacks 21 of its commits. `feat/must-items`, `security/document-gateway` and the newer `development-vercel` (69b9a49) were not scored. Uncommitted `bedrockService.ts` changes overlap with `feat/must-items`.
-- S1, S3 (DPJX): which link will mentors open at 14.30: prod, dev, or `civic-zero-dev.vercel.app`?
-- S2 (Ethan): the `feat/must-items` README says the guardrail is "not in use". Why? Will prod use this "dev" guardrail?
+- S1, S3 (DPJX): which link will mentors open at 14.30? Prod (`main` 24b810a) lacks Policy World. Dev (CloudFront) has it. `civic-zero-dev.vercel.app` does not: Vercel deploys are rate-limited since 12:44 and it still serves 4d11770.
+- C1 (Ethan): about USD 10 of Bedrock spend is outside the app ledgers (prod USD 0.07, dev USD 2.78). Were these local runs or model comparisons? The app caps (prod 10, dev 8) allow more than the USD 7.52 left.
+- C3 (Ethan): the prod WAF web ACL has a fixed monthly fee. Is it kept on purpose?
 
 ## History
 | Date | Commit | Must Met | Should Met |
 |---|---|---|---|
+| 2026-12-17 13:20 | prod 24b810a · dev a860c77 (= 95cc37d) | 12/12 | 6/7 |
 | 2026-12-16 16:00 | ac059bf | 8/12 | 1/7 |

@@ -122,6 +122,20 @@ describe('POST /api/projects/:id/amendments', () => {
     expect(saved.aiLog.map((call) => call.purpose)).toEqual(['amendment proposal']);
   });
 
+  it('gives the AI the latest run\'s evidence when there is one, and none before any run', async () => {
+    const project = await makeProject();
+    await runJob(`${project.id}/amendments`, { issueIds: ['CZ-001'] });
+    expect(mockPropose.mock.calls[0]?.[0]).not.toHaveProperty('evidence');
+    const model = fixtureModel(['app']);
+    const journeys = project.suite.map((citizen) => runJourney(model, 1, citizen));
+    const coverage = {} as Project['runs'][number]['coverage'];
+    await store.saveProject({ ...(await reload(project.id)), runs: [{ id: 'r1', version: 1, status: 'done', rounds: 1, journeys, coverage, stopReason: '', startedAt: CONFIRMED_AT, costUsd: 0 }] });
+    await runJob(`${project.id}/amendments`, { issueIds: ['CZ-001'] });
+    const evidence = mockPropose.mock.calls[1]?.[0].evidence;
+    expect(evidence?.get('CZ-001')?.[0]).toBe('Test citizens still affected, by test levels:');
+    expect([...(evidence?.values() ?? [])].flat().join('\n')).not.toMatch(/Faridah|Bob|Nurul|Siti|Ravi/);
+  });
+
   it('refuses unknown or fixed issues, and an empty choice', async () => {
     const project = await makeProject();
     expect((await post(`${project.id}/amendments`, { issueIds: ['CZ-404'] })).status).toBe(400);
@@ -224,5 +238,48 @@ describe('POST /api/projects/:id/amendments/approve', () => {
     const saved = await reload(project.id);
     await store.saveProject({ ...saved, amendmentDraft: { ...saved.amendmentDraft!, baseVersion: 0 } });
     expect((await post(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }] })).status).toBe(409);
+  });
+});
+
+describe('POST /api/projects/:id/amendments/approve with the officer’s own wording', () => {
+  it('makes the next version without a draft, with the base version’s intents, its open targeted issues, and the officer’s own reason', async () => {
+    const project = await makeProject();
+    // CZ-404 is no open issue of the project, so the officer's version no longer claims it; the AI's reason stays behind.
+    const amendments = [{ clauseId: '10', addressesIssueIds: ['CZ-001', 'CZ-404'], rationale: 'Adds a counter route.', edited: false }];
+    const base = { ...project.versions[0]!, intent: ['change_eligibility' as const], amendments };
+    await store.saveProject({ ...project, versions: [base] });
+    const events = await runJob(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }], officer: true });
+    expect(events.at(-1)).toEqual({ type: 'done', data: { version: 2, needsAnswers: false } });
+    expect(mockPropose).not.toHaveBeenCalled();
+    const saved = await reload(project.id);
+    expect(saved.versions[1]?.model.clauses.find((clause) => clause.id === '10')?.text).toBe(APP_OR_COUNTER);
+    expect(saved.versions[1]).toMatchObject({
+      number: 2, intent: ['change_eligibility'],
+      amendments: [{ clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'Edited by the officer.', edited: true }],
+    });
+    expect(saved.versions[1]?.aiSuggested).toBeFalsy();
+    expect(saved.retests.at(-1)).toMatchObject({ fromVersion: 1, toVersion: 2 });
+  });
+
+  it('records a clause the base version did not amend as edited by the officer, adding a route by default', async () => {
+    const project = await makeProject();
+    await runJob(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }], officer: true });
+    const saved = await reload(project.id);
+    expect(saved.versions[1]).toMatchObject({
+      intent: ['add_route'], amendments: [{ clauseId: '10', addressesIssueIds: [], rationale: 'Edited by the officer.', edited: true }],
+    });
+    expect(saved.versions[1]?.aiSuggested).toBeFalsy();
+  });
+
+  it('refuses while the latest version waits for its retest, an unknown clause, unchanged wording, and no edits', async () => {
+    const project = await makeProject();
+    const approve = (edits: unknown) => post(`${project.id}/amendments/approve`, { edits, officer: true });
+    expect((await approve([{ clauseId: '404', newText: 'New wording.' }])).status).toBe(400);
+    expect((await approve([{ clauseId: '10', newText: ` ${clause10(['app'])} ` }])).status).toBe(400);
+    expect((await approve([])).status).toBe(400);
+    const waiting = { number: 2, model: fixtureModel(['app']), editedClauseIds: ['10'], confirmedAt: CONFIRMED_AT };
+    await store.saveProject({ ...project, versions: [...project.versions, waiting] });
+    expect((await approve([{ clauseId: '10', newText: APP_OR_COUNTER }])).status).toBe(409);
+    expect((await reload(project.id)).versions).toHaveLength(2);
   });
 });

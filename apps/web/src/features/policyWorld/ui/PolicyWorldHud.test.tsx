@@ -1,0 +1,298 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useEffect } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { ExploreScreen } from '../ExploreScreen';
+import type { WorldCitizen, WorldData } from '../types';
+import { PolicyWorldHud } from './PolicyWorldHud';
+import { hudReducer, useHudController, type HudController, type HudControllerOptions, type HudState } from './useHudController';
+
+vi.mock('../engine', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../engine')>();
+  return {
+    ...actual,
+    mount: vi.fn(async () => ({
+      startJourney: vi.fn(),
+      setVersion: vi.fn(),
+      setPaused: vi.fn(),
+      destroy: vi.fn(),
+    })),
+  };
+});
+
+// The HUD over the town: choosing a citizen, walking their stops, the ending under both versions, and the T switch.
+
+const step = (label: string, result: 'pass' | 'blocked' | 'unclear' | 'info', clauseRef: string | null, text: string) => ({ label, result, clauseRef, text });
+
+const aisyah: WorldCitizen = {
+  id: 'CZ-0001',
+  displayName: 'Aisyah binti Rahman',
+  age: 34,
+  district: 'Sarawak',
+  traits: { householdIncome: 1500, householdType: 'married', eligibleChildren: 2 },
+  outcome: { original: 'blocked', amended: 'eligible' },
+  reason: {
+    original: { clauseRef: '9', text: 'Not on the recipient list in clause 9' },
+    amended: { clauseRef: '4', text: 'Income RM1,500 is within the limit in clause 4' },
+  },
+  change: 'newly_helped',
+  journey: {
+    original: {
+      outcome: 'blocked',
+      benefitRm: 0,
+      steps: [
+        step('Covered by this policy', 'pass', '4', 'Income RM1,500 is within the RM5,000 limit in clause 4'),
+        step('On the recipient list', 'blocked', '9', 'Not on the recipient list in clause 9'),
+        step('Applies through the app', 'pass', '10', 'Can use the app'),
+      ],
+    },
+    amended: {
+      outcome: 'eligible',
+      benefitRm: 300,
+      steps: [
+        step('Covered by this policy', 'pass', '4', 'Income RM1,500 is within the RM5,000 limit in clause 4'),
+        step('On the recipient list', 'pass', '9', 'The list check was dropped by the amendment'),
+        step('Applies through the app', 'pass', '10', 'Can use the app'),
+      ],
+    },
+  },
+};
+
+const ben: WorldCitizen = {
+  id: 'CZ-0002',
+  displayName: 'Ben anak Jugah',
+  age: 61,
+  district: 'Sabah',
+  traits: { householdIncome: 2100, householdType: 'single' },
+  outcome: { original: 'eligible', amended: 'eligible' },
+  reason: { original: { clauseRef: '4', text: 'Within the limit' }, amended: { clauseRef: '4', text: 'Within the limit' } },
+  change: 'same_helped',
+  journey: {
+    original: { outcome: 'eligible', benefitRm: 300, steps: [step('Covered by this policy', 'pass', '4', 'Within the limit')] },
+    amended: { outcome: 'eligible', benefitRm: 300, steps: [step('Covered by this policy', 'pass', '4', 'Within the limit')] },
+  },
+};
+
+const world: WorldData = {
+  projectId: 'p-test',
+  policyTitle: 'SKAS 2026',
+  hasAmendment: true,
+  citizens: [ben, aisyah],
+  totals: {
+    original: { eligible: 12, blocked: 30, unclear: 3, notCovered: 5 },
+    amended: { eligible: 19, blocked: 23, unclear: 3, notCovered: 5 },
+  },
+  districts: ['Sabah', 'Sarawak'],
+};
+
+/** Renders the HUD and hands its controller back to the test. */
+function renderHud(
+  options: Partial<HudControllerOptions> = {},
+  onBack = vi.fn(),
+  hudProps: { isFullscreen?: boolean; onToggleFullscreen?: () => void } = {},
+) {
+  const ref: { current: HudController | null } = { current: null };
+  function Harness() {
+    const hud = useHudController({ world, ...options });
+    useEffect(() => { ref.current = hud; });
+    return (
+      <div style={{ position: 'relative', width: 1100, height: 720 }}>
+        <PolicyWorldHud hud={hud} onBackToReport={onBack} engineHandlesT={false} {...hudProps} />
+      </div>
+    );
+  }
+  render(<Harness />);
+  return { hud: () => ref.current as HudController, onBack };
+}
+
+describe('PolicyWorldHud', () => {
+  it('shows only newly helped citizens when an amendment helps people, hiding everyone else', () => {
+    renderHud();
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    const list = within(dialog).getByTestId('helped-citizen-list');
+    expect(within(list).getByRole('button', { name: 'Play as Aisyah binti Rahman' })).toBeInTheDocument();
+    expect(within(list).getByText(/Age 34 · RM1,500 a month · Married couple · 2 children/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Ben anak Jugah' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Everyone else')).not.toBeInTheDocument();
+  });
+
+  it('shows only eligible citizens under the original policy when there is no amendment', () => {
+    const blocked: WorldCitizen = {
+      ...aisyah,
+      id: 'CZ-0003',
+      displayName: 'Farid bin Yusof',
+      outcome: { original: 'blocked', amended: 'blocked' },
+      change: 'same_blocked',
+    };
+    renderHud({ world: { ...world, hasAmendment: false, citizens: [ben, aisyah, blocked] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    expect(within(dialog).getByRole('button', { name: 'Play as Ben anak Jugah' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Aisyah binti Rahman' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Farid bin Yusof' })).not.toBeInTheDocument();
+  });
+
+  it('falls back to all citizens with a plain note only when zero citizens are eligible', () => {
+    const unhelped: WorldCitizen = {
+      ...aisyah,
+      id: 'CZ-0004',
+      displayName: 'Siti binti Omar',
+      outcome: { original: 'blocked', amended: 'blocked' },
+      change: 'same_blocked',
+    };
+    renderHud({ world: { ...world, hasAmendment: false, citizens: [unhelped] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    expect(within(dialog).getByText(/No citizens are eligible under this policy yet/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Play as Siti binti Omar' })).toBeInTheDocument();
+  });
+
+  it('shows the live counter and switches the policy with T', () => {
+    const { hud } = renderHud({ initialPlayerId: aisyah.id });
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Helped 12 → 19');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Newly blocked 0');
+    expect(screen.getByRole('radio', { name: /Original policy/ })).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.keyDown(window, { key: 't' });
+    expect(hud().state.version).toBe('amended');
+    expect(screen.getByRole('radio', { name: /Amended policy/ })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('opens each stop on arrival and ends the walk at a blocked stop with clause and reason', () => {
+    const { hud } = renderHud({ initialPlayerId: aisyah.id });
+    act(() => hud().events.onQuestProgress('journey', 1, 3));
+    expect(screen.getByTestId('stop-card')).toHaveTextContent('Stop 1 of 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    const card = screen.getByTestId('stop-card');
+    expect(card).toHaveTextContent('On the recipient list');
+    expect(card).toHaveTextContent('Blocked');
+    expect(card).toHaveTextContent('Clause 9');
+    expect(card).toHaveTextContent('Not on the recipient list in clause 9');
+    expect(within(card).getByTestId('stop-other-version')).toHaveTextContent('Passed');
+
+    fireEvent.click(within(card).getByRole('button', { name: 'See how it ends' }));
+    const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
+    expect(within(ending).getByTestId('received-original')).toHaveTextContent('RM0');
+    expect(within(ending).getByTestId('received-amended')).toHaveTextContent('RM300');
+    expect(within(ending).getAllByTestId('ending-difference')).toHaveLength(2);
+  });
+
+  it('replays the same citizen under the other version from the ending', () => {
+    const { hud } = renderHud({ initialPlayerId: aisyah.id });
+    act(() => hud().events.onQuestProgress('journey', 1, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Replay under the amended policy' }));
+    expect(hud().state).toMatchObject({ screen: 'playing', version: 'amended', reached: 0, playerId: aisyah.id });
+  });
+
+  it('pauses with Esc, lists 3D and car controls, and goes back to the report', () => {
+    const { onBack } = renderHud({ initialPlayerId: aisyah.id });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const dialog = screen.getByRole('dialog', { name: 'Paused' });
+    expect(within(dialog).getByText('Move / drive')).toBeInTheDocument();
+    expect(within(dialog).getByText('Look around')).toBeInTheDocument();
+    expect(within(dialog).getByText('Get in or out of car')).toBeInTheDocument();
+    expect(within(dialog).getByText('Switch camera view')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to report' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the amended side and hides the counter when there is no amendment', () => {
+    const { hud } = renderHud({ world: { ...world, hasAmendment: false }, initialPlayerId: ben.id });
+    expect(screen.getByRole('radio', { name: /Amended policy/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByTestId('impact-counter')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 't' });
+    expect(hud().state.version).toBe('original');
+  });
+
+  it('switches every HUD word to Bahasa Malaysia', () => {
+    renderHud({ initialPlayerId: aisyah.id }, vi.fn(), { isFullscreen: false, onToggleFullscreen: vi.fn() });
+    fireEvent.click(screen.getByRole('radio', { name: 'Bahasa Malaysia' }));
+    expect(screen.getByRole('radio', { name: /Dasar asal/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('fullscreen-toggle')).toHaveTextContent('Skrin penuh');
+  });
+
+  it('renders Full screen and Exit full screen button states', () => {
+    const onToggle = vi.fn();
+    renderHud({ initialPlayerId: aisyah.id }, vi.fn(), { isFullscreen: false, onToggleFullscreen: onToggle });
+    const button = screen.getByTestId('fullscreen-toggle');
+    expect(button).toHaveTextContent('Full screen');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ExploreScreen fullscreen', () => {
+  it('toggles theater fallback fullscreen when requestFullscreen is unavailable or rejects, and exits cleanly', async () => {
+    render(<ExploreScreen world={world} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play as Aisyah binti Rahman' }));
+
+    const stage = screen.getByTestId('policy-world-stage');
+    stage.requestFullscreen = vi.fn().mockRejectedValue(new Error('blocked'));
+
+    const toggle = screen.getByTestId('fullscreen-toggle');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent('Full screen');
+
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByTestId('fullscreen-toggle')).toHaveTextContent('Exit full screen');
+    expect(stage.className).toContain('fixed inset-0');
+
+    fireEvent.click(screen.getByTestId('fullscreen-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(screen.getByTestId('fullscreen-toggle')).toHaveTextContent('Full screen');
+  });
+
+  it('syncs with native requestFullscreen and fullscreenchange events', async () => {
+    render(<ExploreScreen world={world} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play as Aisyah binti Rahman' }));
+
+    const stage = screen.getByTestId('policy-world-stage');
+    let fsElement: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fsElement });
+    const exitSpy = vi.fn(async () => {
+      fsElement = null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exitSpy });
+    stage.requestFullscreen = vi.fn(async () => {
+      fsElement = stage;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+
+    fireEvent.click(screen.getByTestId('fullscreen-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(stage.requestFullscreen).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('fullscreen-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(exitSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('hudReducer', () => {
+  const base: HudState = { screen: 'playing', version: 'original', lang: 'en', playerId: 'a', reached: 0, openStop: null, talkingTo: null };
+
+  it('ignores an arrival it has already seen', () => {
+    const once = hudReducer(base, { type: 'arrive', done: 1 });
+    const twice = hudReducer({ ...once, openStop: null }, { type: 'arrive', done: 1 });
+    expect(once.openStop).toBe(0);
+    expect(twice.openStop).toBeNull();
+  });
+
+  it('resets the walk when the version changes', () => {
+    const state = hudReducer({ ...base, screen: 'ending', reached: 3 }, { type: 'setVersion', version: 'amended' });
+    expect(state).toMatchObject({ screen: 'playing', version: 'amended', reached: 0, openStop: null });
+  });
+});

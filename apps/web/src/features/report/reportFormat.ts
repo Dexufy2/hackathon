@@ -2,6 +2,7 @@ import { readableIssueTitle, type Outcome, type ProjectResponse as Project } fro
 import { apiOutcomeWords, outcomeWords, plainDatasetNames, words } from '@constants/copy';
 import type { ReportSection } from '@domain/reports';
 import { reportUiWords } from './reportCopy';
+import { readableName } from '@utils/readableName';
 
 // How the Report screen reads the API's report text: paragraphs, outcome words, dates, and the top bar's status line.
 // Nothing here rebuilds a number; the API's sections are shown as they come. A few of the API's words are put the way
@@ -125,5 +126,6 @@ export function latestConfirmedNumber(project: Project): number | undefined {
 /** The top bar's status line, as in "SKAS 2026, version 2", or the name alone with no confirmed version. */
 export function statusLineOf(project: Project): string {
   const number = latestConfirmedNumber(project);
-  return number === undefined ? project.name : `${project.name}, ${words.version} ${number}`;
+  const name = readableName(project.name);
+  return number === undefined ? name : `${name}, ${words.version} ${number}`;
 }

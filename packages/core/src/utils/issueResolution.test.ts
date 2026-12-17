@@ -206,6 +206,11 @@ describe('summarizeOutcomes and countRegressions', () => {
     expect(summarizeOutcomes([], { ...result([]), impactDelta })).toMatchObject({ moreBlockedHouseholds: 0, fewerEligibleHouseholds: 772978, gotWorse: true });
   });
 
+  it('does not count a drop in Can claim as worse when a side assumed who qualifies, since Can claim is then a minimum', () => {
+    const impactDelta = { ...strSara.retestV2.impactDelta, blockedHouseholdsDelta: 0, eligibleHouseholdsDelta: -12141, assumedCoverage: true };
+    expect(summarizeOutcomes([], { ...result([]), impactDelta })).toMatchObject({ moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0, gotWorse: false });
+  });
+
   it('finds nothing worse when every issue holds or improves', () => {
     const a = issue('CZ-001', '3:on_recipient_list');
     const retest = result([stuckT('A', a.key), fixedT('B', a.key)]);
