@@ -47,6 +47,12 @@ export function AmendmentReview(props: AmendmentReviewProps) {
   // Set when Approve is pressed, holding the error shown then: the button spins until the route moves on, or until a
   // different error says this approval didn't start.
   const [pressed, setPressed] = useState<{ error?: string } | null>(null);
+  // An approval that ended in an error is over, even when its words match the last error, so the button comes back.
+  const [wasBusy, setWasBusy] = useState(busy);
+  if (busy !== wasBusy) {
+    setWasBusy(busy);
+    if (!busy && error !== undefined) setPressed(null);
+  }
   const starting = busy || (pressed !== null && pressed.error === error);
 
   return (

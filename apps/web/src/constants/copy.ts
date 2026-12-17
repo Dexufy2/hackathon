@@ -344,7 +344,7 @@ export const issuesWords = {
   ask: 'Ask about this issue',
   question: 'Your question',
   askButton: 'Ask',
-  askHint: 'The AI answers from this clause and these test citizens.',
+  askHint: "The AI answers from this clause and these test citizens. Don't type names, IC numbers or other personal details.",
   writeQuestion: 'Write a question first.',
   questionTooLong: (length: number, max: number) =>
     `This question is too long: ${length.toLocaleString('en-GB')} characters. Shorten it to ${max.toLocaleString('en-GB')} or fewer.`,
@@ -744,7 +744,7 @@ export const prepareWords = {
   decision: 'Your decision',
   acceptProposed: 'Accept the proposed reading',
   writeOwn: 'Write my own reading',
-  writeOwnHint: 'When you confirm, Civic Zero rewrites this clause from your words.',
+  writeOwnHint: "When you confirm, Civic Zero rewrites this clause from your words. Don't include personal details.",
   notSure: 'Not sure',
   notSureHint:
     "Civic Zero won't guess. The clause stays marked as uncertain, so the test run and the report show it as unclear instead of as a firm rule.",
