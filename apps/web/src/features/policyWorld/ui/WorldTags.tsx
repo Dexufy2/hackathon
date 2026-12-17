@@ -72,17 +72,18 @@ const resultLook: Record<JourneyStepResult, { tone: StatusTone; Icon: Sign; dash
 interface ResultBadgeProps {
   result: JourneyStepResult;
   t: HudTranslate;
+  appeal?: boolean;
   className?: string;
 }
 
-/** Shows how one stop went, such as the stop octagon and "Blocked". */
-export function ResultBadge({ result, t, className }: ResultBadgeProps) {
+/** Shows how one stop went, such as the stop octagon and "Blocked", or "Allowed on appeal". */
+export function ResultBadge({ result, t, appeal = false, className }: ResultBadgeProps) {
   const { tone, Icon, dashed } = resultLook[result];
   const look = statusClassNames[tone];
   return (
-    <span data-result={result} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
+    <span data-result={result} data-appeal={appeal || undefined} className={cn(TAG, look.ink, look.tint, dashed ? 'border-dashed' : 'border-solid', className)}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {t(`result.${result}`)}
+      {t(appeal ? 'result.appeal' : `result.${result}`)}
     </span>
   );
 }

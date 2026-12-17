@@ -149,8 +149,8 @@ describe('PolicyWorldHud', () => {
 
   it('shows the live counter and switches the policy with T, showing a version toast', () => {
     const { hud } = renderHud({ initialPlayerId: aisyah.id });
-    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Can claim: 12 of 50 → 19 of 50');
-    expect(screen.getByTestId('impact-counter')).toHaveTextContent('+RM300 unlocked');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Can claim 12 of 50 → 19 of 50');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('RM300 in modelled aid for people who can now claim');
     expect(screen.getByTestId('impact-counter')).toHaveTextContent('No one newly blocked');
     expect(screen.getByRole('radio', { name: /Original policy/ })).toHaveAttribute('aria-checked', 'true');
 
@@ -168,7 +168,7 @@ describe('PolicyWorldHud', () => {
 
     act(() => hud().events.onQuestProgress('journey', 2, 3));
     const card = screen.getByTestId('stop-card');
-    expect(card).toHaveTextContent('On the recipient list');
+    expect(card).toHaveTextContent('Can the citizen complete on the recipient list?');
     expect(card).toHaveTextContent('Blocked');
     expect(card).toHaveTextContent('Clause 9');
     expect(card).toHaveTextContent('Not on the recipient list in clause 9');
@@ -302,9 +302,38 @@ describe('PolicyWorldHud', () => {
     const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] }, initialLang: 'ms' });
     act(() => hud().events.onQuestProgress('journey', 1, 2));
     const card = screen.getByTestId('stop-card');
-    expect(card).toHaveTextContent('Siapa yang diliputi: Household');
-    expect(card).toHaveTextContent('Jenis isi rumah "berkahwin" ada dalam senarai yang dinyatakan dan pendapatan isi rumah RM3,200 dalam had RM5,000 dalam fasal 3');
+    expect(card).toHaveTextContent('Adakah isi rumah ini layak?');
+    expect(card).toHaveTextContent('Jenis isi rumah berkahwin ada dalam senarai yang dinyatakan dan pendapatan isi rumah RM3,200 dalam had RM5,000 dalam fasal 3');
     expect(card).not.toHaveTextContent('Who is covered');
+  });
+
+  it('shows Allowed via appeal for appeal steps on both StopCard and EndingCard', () => {
+    const appealCitizen: WorldCitizen = {
+      ...aisyah,
+      journey: {
+        ...aisyah.journey,
+        amended: {
+          ...aisyah.journey.amended,
+          steps: [
+            aisyah.journey.amended.steps[0]!,
+            { ...step('Recipient list', 'pass', '9', 'Not on the recipient list, but clause 9 allows an appeal'), kind: 'list' },
+            aisyah.journey.amended.steps[2]!,
+          ],
+        },
+      },
+    };
+    const { hud } = renderHud({ initialPlayerId: appealCitizen.id, world: { ...world, citizens: [appealCitizen] } });
+    act(() => hud().setVersion('amended'));
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    const card = screen.getByTestId('stop-card');
+    expect(card).toHaveTextContent('Allowed via appeal');
+    expect(card).toHaveTextContent('Clause 9 lets them appeal');
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Continue' }));
+    act(() => hud().events.onQuestProgress('journey', 3, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
+    expect(ending).toHaveTextContent('Allowed via appeal');
   });
 
   it('replays the same citizen under the other version from the ending', () => {

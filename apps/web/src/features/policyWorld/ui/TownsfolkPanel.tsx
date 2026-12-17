@@ -3,7 +3,7 @@ import { Button } from '@components/ui/button';
 import { useCardMotion } from './useCardMotion';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
-import { stepReason } from './stepText';
+import { plainStepReason } from './stepText';
 import type { HudController } from './useHudController';
 import { ChangeBadge, CitizenAvatar, ClauseTab, OutcomeBadge } from './WorldTags';
 
@@ -68,8 +68,8 @@ export function TownsfolkPanel({ hud, citizen, className }: TownsfolkPanelProps)
           {world.hasAmendment && (citizen.change === 'newly_helped' || citizen.change === 'newly_blocked') && <ChangeBadge change={citizen.change} t={t} />}
           {reason?.clauseRef && <ClauseTab clauseRef={reason.clauseRef} t={t} />}
         </div>
-        {why && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{stepReason(why, state.lang)}</p>}
-        {world.hasAmendment && (
+        {why && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{plainStepReason(why, state.lang)}</p>}
+        {world.hasAmendment && dialogue.otherVersion && (
           <p className="mt-4 border-t border-hairline pt-3 text-meta text-ink-muted">{dialogue.otherVersion}</p>
         )}
       </div>

@@ -127,19 +127,10 @@ interface ImpactCounterProps {
 /** "Can claim: X of N → Y of N", unlocked aid if known, and newly blocked status. */
 export function ImpactCounter({ world, version, lang, t }: ImpactCounterProps) {
   const counts = impactCounts(world);
-  const totalCitizens =
-    world.totals.original.eligible +
-    world.totals.original.blocked +
-    world.totals.original.unclear +
-    world.totals.original.notCovered || world.citizens.length;
+  const totalOriginal = counts.testedOriginal || world.citizens.length;
+  const totalAmended = counts.testedAmended || world.citizens.length;
 
-  const unlockedRm = world.citizens.reduce((sum, citizen) => {
-    if (citizen.change !== 'newly_helped') return sum;
-    const amount = citizen.journey.amended.benefitRm;
-    return typeof amount === 'number' && Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
-  }, 0);
-
-  const number = (value: number, live: boolean, label: string) => (
+  const number = (value: number, total: number, live: boolean, label: string) => (
     <span
       data-live={live || undefined}
       aria-label={label}
@@ -148,34 +139,30 @@ export function ImpactCounter({ world, version, lang, t }: ImpactCounterProps) {
         live ? 'bg-[#0B4F9C] text-white' : 'text-ink',
       )}
     >
-      {formatCount(value, lang)}{' '}
-      <span className={cn('text-caption font-normal', live ? 'text-white/85' : 'text-ink-muted')}>
-        {lang === 'ms' ? `drpd ${formatCount(totalCitizens, lang)}` : `of ${formatCount(totalCitizens, lang)}`}
-      </span>
+      {t('counter.ofTested', { count: formatCount(value, lang), total: formatCount(total, lang) })}
     </span>
   );
 
-  const fromNode = number(counts.helpedOriginal, version === 'original', `${t('toggle.original')}: ${formatCount(counts.helpedOriginal, lang)}`);
-  const toNode = number(counts.helpedAmended, version === 'amended', `${t('toggle.amended')}: ${formatCount(counts.helpedAmended, lang)}`);
+  const helped = fillNodes(t('counter.claims'), {
+    from: number(counts.helpedOriginal, totalOriginal, version === 'original', `${t('toggle.original')}: ${formatCount(counts.helpedOriginal, lang)}`),
+    to: number(counts.helpedAmended, totalAmended, version === 'amended', `${t('toggle.amended')}: ${formatCount(counts.helpedAmended, lang)}`),
+  });
 
   return (
     <div data-testid="impact-counter" className="mt-3 flex flex-col gap-1.5 text-body font-semibold">
       <p className="flex flex-wrap items-center gap-1.5 text-ink">
         <CanClaimSign aria-hidden="true" className="size-4 shrink-0 text-can" />
-        <span>{lang === 'ms' ? 'Boleh menuntut:' : 'Can claim:'} </span>
-        {fromNode}
-        <span aria-hidden="true" className="text-ink-muted"> → </span>
-        {toNode}
+        <span>{helped}</span>
       </p>
-      {unlockedRm > 0 && (
+      {counts.newlyHelpedAidRm !== null && counts.newlyHelpedAidRm > 0 && (
         <p className="pl-5.5 text-meta font-semibold text-can tabular-nums">
-          +{formatRinggit(unlockedRm, lang)} {lang === 'ms' ? 'dibuka' : 'unlocked'}
+          {t('counter.newlyHelpedAid', { amount: formatRinggit(counts.newlyHelpedAidRm, lang) })}
         </p>
       )}
       {counts.newlyBlocked === 0 ? (
         <p className="flex items-center gap-1.5 text-meta font-semibold text-can">
           <CanClaimSign aria-hidden="true" className="size-4 shrink-0" />
-          <span>{lang === 'ms' ? 'Tiada yang baru tersekat' : 'No one newly blocked'}</span>
+          <span>{t('counter.noneNewlyBlocked')}</span>
         </p>
       ) : (
         <p className="flex items-center gap-1.5 text-meta font-semibold text-blocked">

@@ -2,17 +2,16 @@ import { useEffect, useRef } from 'react';
 import { useCardMotion } from './useCardMotion';
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
-import type { PolicyVersion, WorldCitizen } from '../types';
-import { endsJourney, journeyOf, otherVersionStep, placeOf } from './journey';
+import type { JourneyStep, PolicyVersion, WorldCitizen } from '../types';
+import { endsJourney, journeyOf, otherVersionStep, placeOf, sameStepResult, stepQuestion, stopPlaceName } from './journey';
 import { worldPalette } from './palette';
-import { localStep } from './stepText';
+import { isAppealStep, presentStep } from './stepText';
 import type { HudController } from './useHudController';
 import { CitizenAvatar, ClauseTab, ResultBadge } from './WorldTags';
 
 // What happens at one stop of the citizen's journey, under the version the town is living: the result (passed,
-// blocked or unclear), the rules engine's reason in plain words with the clause it rests on, and how the same stop
-// goes under the other version. Its one action moves on to the next stop, or to the ending when this stop ends the
-// walk: a blocked stop, or the last one. An unclear stop says so and the walk goes on, as it does in the engine. It floats beside the player, so the town stays in view; Esc or the button closes it.
+// blocked, unclear, or allowed on appeal), the plain-language reason with its clause, and how the same stop
+// goes under the other version (collapsed to one line when identical).
 
 interface StopCardProps {
   hud: HudController;
@@ -26,22 +25,24 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
   const { world, t, state, closeStop } = hud;
   const journey = journeyOf(player, state.version);
   const raw = journey.steps[index];
-  const step = raw && localStep(raw, state.lang);
+  const step = raw && presentStep(raw, state.lang);
   const action = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLElement>(null);
   useCardMotion(card);
   useEffect(() => { action.current?.focus(); }, [index, state.version]);
-  if (!step) return null;
+  if (!raw || !step) return null;
 
   const isLast = index >= journey.steps.length - 1;
   const ends = endsJourney(step) || isLast;
   const place = placeOf(world, player, state.version, index);
-  const placeName = t(place.key, { n: place.n });
+  const placeName = stopPlaceName(place, t);
   const nextPlace = placeOf(world, player, state.version, index + 1);
+  const nextPlaceName = stopPlaceName(nextPlace, t);
   const titleId = 'policy-world-stop-title';
   const other: PolicyVersion = state.version === 'original' ? 'amended' : 'original';
+  const question = stepQuestion(player, state.version, index, state.lang);
 
-  const goesOn = isLast ? t('stop.last') : t('stop.next', { place: t(nextPlace.key, { n: nextPlace.n }) });
+  const goesOn = isLast ? t('stop.last') : t('stop.next', { place: nextPlaceName });
   const outcomeLine = step.result === 'blocked'
     ? t('stop.endsBlocked', { name: player.displayName })
     : step.result === 'unclear'
@@ -74,20 +75,20 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
           <p className="text-meta text-ink-muted">
             {player.displayName} · {t('stop.counter', { n: index + 1, total: journey.steps.length })} · {placeName}
           </p>
-          <h2 id={titleId} className="mt-0.5 text-title font-semibold">{step.label || placeName}</h2>
+          <h2 id={titleId} className="mt-0.5 text-title font-semibold">{question}</h2>
         </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <p className="text-meta font-semibold text-ink-muted">{t(state.version === 'original' ? 'dialogue.underOriginal' : 'dialogue.underAmended')}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <ResultBadge result={step.result} t={t} />
+          <ResultBadge result={step.result} t={t} appeal={isAppealStep(raw)} />
           {step.clauseRef && <ClauseTab clauseRef={step.clauseRef} t={t} />}
         </div>
         {step.text && <p className="mt-2.5 max-w-[68ch] text-body [overflow-wrap:anywhere]">{step.text}</p>}
         {step.check && <p className="mt-2 rounded-control bg-unknown-tint p-2 text-meta text-unknown">{t(`stop.${step.check}`)}</p>}
 
-        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} index={index} currentStep={step} version={other} />}
+        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} index={index} rawStep={raw} version={other} />}
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle px-5 py-3">
@@ -102,31 +103,20 @@ interface OtherVersionStopProps {
   hud: HudController;
   player: WorldCitizen;
   index: number;
-  currentStep: ReturnType<typeof localStep>;
+  rawStep: JourneyStep;
   version: PolicyVersion;
 }
 
 /** How the same check goes under the other version: collapsed to one line when identical, otherwise its result and reason. */
-function OtherVersionStop({ hud, player, index, currentStep, version }: OtherVersionStopProps) {
+function OtherVersionStop({ hud, player, index, rawStep, version }: OtherVersionStopProps) {
   const { t, state } = hud;
   const paired = otherVersionStep(player, state.version, index);
-  const match = paired && localStep(paired, state.lang);
+  const match = paired && presentStep(paired, state.lang);
 
-  const isIdentical = Boolean(
-    match &&
-    match.result === currentStep.result &&
-    match.text === currentStep.text &&
-    (match.clauseRef ?? null) === (currentStep.clauseRef ?? null) &&
-    (match.check ?? null) === (currentStep.check ?? null),
-  );
-
-  if (isIdentical) {
-    const sameText = version === 'amended'
-      ? (state.lang === 'ms' ? 'Sama di bawah polisi dipinda.' : 'Same under the amended policy.')
-      : (state.lang === 'ms' ? 'Sama di bawah polisi asal.' : 'Same under the original policy.');
+  if (sameStepResult(rawStep, paired)) {
     return (
       <div className="mt-4 border-t border-hairline pt-3" data-testid="stop-other-version">
-        <p className="text-meta text-ink-muted">{sameText}</p>
+        <p className="text-meta text-ink-muted">{t(version === 'amended' ? 'stop.sameAmended' : 'stop.sameOriginal')}</p>
       </div>
     );
   }
@@ -134,10 +124,10 @@ function OtherVersionStop({ hud, player, index, currentStep, version }: OtherVer
   return (
     <div className="mt-4 border-t border-hairline pt-3.5" data-testid="stop-other-version">
       <p className="text-meta font-semibold text-ink-muted">{t(version === 'original' ? 'dialogue.underOriginal' : 'dialogue.underAmended')}</p>
-      {match ? (
+      {paired && match ? (
         <>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <ResultBadge result={match.result} t={t} />
+            <ResultBadge result={match.result} t={t} appeal={isAppealStep(paired)} />
             {match.clauseRef && <ClauseTab clauseRef={match.clauseRef} t={t} />}
           </div>
           {match.text && <p className="mt-2 text-meta text-ink-muted [overflow-wrap:anywhere]">{match.text}</p>}

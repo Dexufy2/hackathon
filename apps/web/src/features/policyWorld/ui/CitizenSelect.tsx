@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@components/ui/button';
-import type { Lang, WorldCitizen, WorldData } from '../types';
-import { citizenFacts, formatRinggit } from './citizenFacts';
+import type { WorldCitizen } from '../types';
+import { citizenFacts, pickerComparison, pickerStake } from './citizenFacts';
 import { GameCard } from './GameCard';
-import { helpedCitizens, journeyDifferences } from './journey';
-import { stepReason } from './stepText';
-import type { HudTranslate } from './storyAdapter';
+import { impactCounts } from './impact';
+import { contrastingCitizens, helpedCitizens } from './journey';
 import type { HudController } from './useHudController';
 import { ChangeBadge, CitizenAvatar } from './WorldTags';
 
@@ -19,39 +18,15 @@ interface CitizenSelectProps {
   languageSwitch: ReactNode;
 }
 
-function outcomeArc(world: WorldData, citizen: WorldCitizen, t: HudTranslate, lang: Lang): string {
-  const amendedRm = citizen.journey.amended.benefitRm;
-  const originalRm = citizen.journey.original.benefitRm;
-  const amendedEnd = citizen.outcome.amended === 'eligible' && amendedRm !== null && amendedRm > 0
-    ? `${t('outcome.eligible')} ${formatRinggit(amendedRm, lang)}`
-    : t(`outcome.${citizen.outcome.amended}`);
-
-  if (!world.hasAmendment) {
-    return citizen.outcome.original === 'eligible' && originalRm !== null && originalRm > 0
-      ? `${t('outcome.eligible')} ${formatRinggit(originalRm, lang)}`
-      : t(`outcome.${citizen.outcome.original}`);
-  }
-  return `${t(`outcome.${citizen.outcome.original}`)} → ${amendedEnd}`;
-}
-
-function citizenStake(citizen: WorldCitizen, lang: Lang): string | null {
-  const diff = journeyDifferences(citizen)[0];
-  const raw = diff?.original?.text ?? citizen.reason.original?.text;
-  return raw ? stepReason(raw, lang) : null;
-}
-
 /** The citizen picker card, docked to the right so the live 3D town stays visible. */
 export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSelectProps) {
   const { world, t, state, choose } = hud;
   const { citizens, mode } = helpedCitizens(world);
+  const contrasting = mode === 'newly_helped' ? contrastingCitizens(world) : [];
   const titleId = 'policy-world-select-title';
   const subtitleKey = mode === 'newly_helped' ? 'select.body' : mode === 'eligible' ? 'select.bodyEligible' : 'select.bodyFallback';
   const groupHeading = mode === 'fallback' ? t('select.all') : mode === 'newly_helped' ? t('select.changed') : t('select.helped');
-  const totalCitizens =
-    world.totals.original.eligible +
-    world.totals.original.blocked +
-    world.totals.original.unclear +
-    world.totals.original.notCovered || world.citizens.length;
+  const totalCitizens = impactCounts(world).testedOriginal || world.citizens.length;
 
   return (
     <GameCard
@@ -79,7 +54,17 @@ export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSe
       <p className="mb-3 rounded-control border border-hairline bg-subtle px-3 py-2 text-meta text-ink-muted">
         {t('intro.body')}
       </p>
-      <CitizenGroup heading={groupHeading} citizens={citizens} hud={hud} onChoose={choose} showChange={mode === 'newly_helped'} autofocusFirst />
+      <CitizenGroup heading={groupHeading} citizens={citizens} hud={hud} onChoose={choose} showChange={mode === 'newly_helped'} autofocusFirst testId="helped-citizen-list" />
+      {contrasting.length > 0 && (
+        <CitizenGroup
+          heading={contrasting.some((c) => c.change === 'newly_blocked') ? t('select.newlyBlocked') : t('select.stillLeftOut')}
+          citizens={contrasting}
+          hud={hud}
+          onChoose={choose}
+          showChange
+          autofocusFirst={false}
+        />
+      )}
     </GameCard>
   );
 }
@@ -91,10 +76,11 @@ interface CitizenGroupProps {
   onChoose(citizenId: string): void;
   showChange: boolean;
   autofocusFirst: boolean;
+  testId?: string;
 }
 
 /** One titled group of citizens. */
-function CitizenGroup({ heading, citizens, hud, onChoose, showChange, autofocusFirst }: CitizenGroupProps) {
+function CitizenGroup({ heading, citizens, hud, onChoose, showChange, autofocusFirst, testId }: CitizenGroupProps) {
   const { world, story, t, state } = hud;
   if (citizens.length === 0) return null;
   return (
@@ -103,9 +89,9 @@ function CitizenGroup({ heading, citizens, hud, onChoose, showChange, autofocusF
         {heading}
         <span className="text-meta font-normal text-ink-muted tabular-nums">{citizens.length}</span>
       </h3>
-      <ul data-testid="helped-citizen-list" className="grid grid-cols-1 gap-2">
+      <ul data-testid={testId} className="grid grid-cols-1 gap-2">
         {citizens.map((citizen, index) => {
-          const stake = citizenStake(citizen, state.lang);
+          const stake = pickerStake(citizen, t, state.lang);
           return (
             <li key={citizen.id}>
               <button
@@ -124,7 +110,7 @@ function CitizenGroup({ heading, citizens, hud, onChoose, showChange, autofocusF
                     {showChange && <ChangeBadge change={citizen.change} t={t} />}
                   </span>
                   <span className="text-meta font-semibold text-ink">
-                    {outcomeArc(world, citizen, t, state.lang)}
+                    {pickerComparison(citizen, t, state.lang)}
                   </span>
                   {stake && (
                     <span className="line-clamp-1 text-caption text-ink-muted">

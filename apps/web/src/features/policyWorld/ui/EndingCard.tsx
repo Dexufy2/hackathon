@@ -2,10 +2,10 @@ import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import { figureClass } from '@utils/figure';
 import type { Lang, PolicyVersion, WorldCitizen, WorldData } from '../types';
-import { citizenFacts, formatRinggit } from './citizenFacts';
+import { citizenFacts, firstName, formatRinggit } from './citizenFacts';
 import { GameCard } from './GameCard';
-import { journeyDifferences, journeyOf, lastReachedIndex, placeOf } from './journey';
-import { localStep, stepLabel } from './stepText';
+import { journeyDifferences, journeyOf, lastReachedIndex, placeOf, stopPlaceName } from './journey';
+import { isAppealStep, presentStep, stepLabel } from './stepText';
 import type { HudTranslate } from './storyAdapter';
 import type { HudController } from './useHudController';
 import { CitizenAvatar, ClauseTab, OutcomeBadge, ResultBadge } from './WorldTags';
@@ -20,46 +20,39 @@ interface EndingCardProps {
 }
 
 /** Builds the honest, plain-language headline payoff for the ending card. */
-function endingHeadline(world: WorldData, player: WorldCitizen, lang: Lang): string {
-  const firstName = player.displayName.split(' ')[0] || player.displayName;
+function endingHeadline(world: WorldData, player: WorldCitizen, t: HudTranslate, lang: Lang): string {
+  const name = firstName(player.displayName);
   const amended = journeyOf(player, 'amended');
   const original = journeyOf(player, 'original');
 
   if (world.hasAmendment) {
     if (player.change === 'newly_helped') {
       if (amended.benefitRm !== null && amended.benefitRm > 0) {
-        const amount = formatRinggit(amended.benefitRm, lang);
-        return lang === 'ms'
-          ? `Pindaan ini membuka laluan untuk ${firstName} menuntut ${amount}.`
-          : `The amendment opens a way for ${firstName} to claim ${amount}.`;
+        return t('ending.opensRoute', { name, amount: formatRinggit(amended.benefitRm, lang) });
       }
-      return lang === 'ms'
-        ? `Pindaan ini membolehkan ${firstName} layak di bawah peraturan.`
-        : `The amendment lets ${firstName} qualify under the rules.`;
+      return t('ending.opensRouteNoAmount', { name });
     }
     if (player.change === 'newly_blocked') {
       return lang === 'ms'
-        ? `Pindaan ini menghalang ${firstName} daripada menuntut di bawah peraturan ini.`
-        : `The amendment blocks ${firstName} from claiming under these rules.`;
+        ? `Pindaan ini menghalang ${name} daripada menuntut di bawah peraturan ini.`
+        : `The amendment blocks ${name} from claiming under these rules.`;
     }
     if (amended.outcome === 'eligible' && amended.benefitRm !== null && amended.benefitRm > 0) {
       const amount = formatRinggit(amended.benefitRm, lang);
       return lang === 'ms'
-        ? `${firstName} boleh menuntut ${amount} di bawah kedua-dua versi.`
-        : `${firstName} can claim ${amount} under both versions.`;
+        ? `${name} boleh menuntut ${amount} di bawah kedua-dua versi.`
+        : `${name} can claim ${amount} under both versions.`;
     }
-    return lang === 'ms'
-      ? `Kedua-dua versi memberi keputusan yang sama untuk ${firstName}.`
-      : `Both versions lead to the same outcome for ${firstName}.`;
+    return t('ending.same', { name });
   }
 
   if (original.outcome === 'eligible' && original.benefitRm !== null && original.benefitRm > 0) {
     const amount = formatRinggit(original.benefitRm, lang);
     return lang === 'ms'
-      ? `${firstName} boleh menuntut ${amount} di bawah dasar ini.`
-      : `${firstName} can claim ${amount} under this policy.`;
+      ? `${name} boleh menuntut ${amount} di bawah dasar ini.`
+      : `${name} can claim ${amount} under this policy.`;
   }
-  return lang === 'ms' ? `Laluan ${firstName} telah selesai.` : `${firstName}'s walk is complete.`;
+  return lang === 'ms' ? `Laluan ${name} telah selesai.` : `${name}'s walk is complete.`;
 }
 
 /** The ending card comparing the original and amended policy for the citizen just played. */
@@ -69,10 +62,9 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
   const versions: PolicyVersion[] = world.hasAmendment ? ['original', 'amended'] : ['original'];
   const other: PolicyVersion = state.version === 'original' ? 'amended' : 'original';
   const differences = world.hasAmendment ? journeyDifferences(player) : [];
-  const firstName = player.displayName.split(' ')[0] || player.displayName;
+  const name = firstName(player.displayName);
   const newlyHelpedCount = world.citizens.filter((c) => c.change === 'newly_helped').length;
-  const headline = endingHeadline(world, player, state.lang);
-  const neverGotThisFar = state.lang === 'ms' ? 'Tidak sampai ke sini' : 'Never got this far';
+  const headline = endingHeadline(world, player, t, state.lang);
 
   return (
     <GameCard
@@ -103,8 +95,8 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
       {world.hasAmendment && player.change === 'newly_helped' && newlyHelpedCount > 0 && (
         <p className="mt-1 text-meta font-semibold text-signboard">
           {state.lang === 'ms'
-            ? `${firstName} ialah 1 daripada ${newlyHelpedCount} orang yang baru dibantu oleh perubahan ini`
-            : `${firstName} is 1 of ${newlyHelpedCount} people this change newly helps`}
+            ? `${name} ialah 1 daripada ${newlyHelpedCount} orang yang baru dibantu oleh perubahan ini`
+            : `${name} is 1 of ${newlyHelpedCount} people this change newly helps`}
         </p>
       )}
 
@@ -117,7 +109,7 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
       {world.hasAmendment && (
         <details className="mt-5 rounded-panel border border-hairline bg-subtle/50 px-4 py-3">
           <summary className="cursor-pointer select-none text-table font-semibold text-signboard hover:underline">
-            {state.lang === 'ms' ? 'Tunjuk butiran klausa' : 'Show clause details'}
+            {t('ending.clauseDetails')}
             {differences.length > 0 ? ` (${differences.length})` : ''}
           </summary>
           {differences.length === 0 ? (
@@ -128,21 +120,21 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
                 <li key={`${row.label}-${index}`} className="grid gap-4 px-4 py-3 sm:grid-cols-2" data-testid="ending-difference">
                   {(['original', 'amended'] as const).map((version) => {
                     const paired = row[version];
-                    const step = paired && localStep(paired, state.lang);
+                    const step = paired && presentStep(paired, state.lang);
                     return (
                       <div key={version} className="min-w-0">
                         <p className="text-caption text-ink-muted">{t(version === 'original' ? 'toggle.original' : 'toggle.amended')}</p>
-                        {step ? (
+                        {paired && step ? (
                           <>
                             <p className="mt-0.5 text-table font-semibold [overflow-wrap:anywhere]">{step.label || t('place.aidOffice')}</p>
                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              <ResultBadge result={step.result} t={t} />
+                              <ResultBadge result={step.result} t={t} appeal={isAppealStep(paired)} />
                               {step.clauseRef && <ClauseTab clauseRef={step.clauseRef} t={t} />}
                             </div>
                             {step.text && <p className="mt-1.5 text-meta text-ink-muted [overflow-wrap:anywhere]">{step.text}</p>}
                           </>
                         ) : (
-                          <p className="mt-0.5 text-meta text-ink-muted">{neverGotThisFar}</p>
+                          <p className="mt-0.5 text-meta text-ink-muted">{t('ending.neverReached')}</p>
                         )}
                       </div>
                     );
@@ -193,15 +185,13 @@ function VersionResult({ world, player, version, played, t, lang }: VersionResul
           <p className={cn(figureClass, 'text-count')} data-testid={`received-${version}`}>
             {formatRinggit(journey.benefitRm, lang)}
           </p>
-          <p className="text-caption text-ink-muted">
-            {lang === 'ms' ? 'Keputusan dimodelkan · bayaran belum disahkan' : 'Modelled result · payment not confirmed'}
-          </p>
+          <p className="text-caption text-ink-muted">{t('ending.modelledAid')}</p>
         </div>
       )}
       <p className="mt-2.5 text-meta text-ink">
         {gotThrough
           ? t('ending.reachedAll', { total: journey.steps.length })
-          : t('ending.stoppedAt', { n: last + 1, label: (lastStep && stepLabel(lastStep.label, lang)) || t(place.key, { n: place.n }) })}
+          : t('ending.stoppedAt', { n: last + 1, label: (lastStep && stepLabel(lastStep.label, lang)) || stopPlaceName(place, t) })}
       </p>
     </section>
   );
