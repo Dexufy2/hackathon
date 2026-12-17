@@ -283,7 +283,7 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
 
   const flow = useMemo(() => buildOutcomeFlow(result), [result]);
   const signature = `${result.fromVersion}-${result.toVersion}-${result.transitions.length}-${flow.bands.map((b) => `${b.key}:${b.count}`).join(',')}`;
-  const { replay, canReplay } = useOutcomeFlowMotion(rootRef, flow.dots, signature);
+  const replay = useOutcomeFlowMotion(rootRef, flow.dots, signature);
   const citizenNames = useMemo(() => new Map(citizens.map((citizen) => [citizen.id, citizen.name])), [citizens]);
 
   const activeBand = selectedKey ? flow.bands.find((band) => band.key === selectedKey) ?? null : null;
@@ -342,7 +342,7 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
           <h3 id={headingId} className="text-table font-semibold text-ink">{flowChartWords.title}</h3>
           <p className="mt-0.5 text-meta text-ink-muted">{flowChartWords.selectHint}</p>
         </div>
-        {canReplay && (
+        {flow.dots.length > 0 && (
           <Button variant="outline" size="xs" onClick={replay} aria-label={flowChartWords.replayLabel}>
             <RotateCcw aria-hidden="true" className="size-3.5" />
             {flowChartWords.replay}

@@ -168,7 +168,7 @@ describe('OutcomeFlowChart', () => {
     expect(container.querySelectorAll('[data-slot="flow-dots"] circle')).toHaveLength(300);
   });
 
-  it('hides the Replay button under prefers-reduced-motion: reduce', () => {
+  it('always shows Replay and runs full motion even when prefers-reduced-motion matches', () => {
     const original = window.matchMedia;
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -187,7 +187,7 @@ describe('OutcomeFlowChart', () => {
     try {
       const transitions = batch('M', 4, 'blocked', 'route_open', 'fixed');
       render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
-      expect(screen.queryByRole('button', { name: 'Replay how test citizens moved' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Replay how test citizens moved' })).toBeInTheDocument();
     } finally {
       Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
     }
