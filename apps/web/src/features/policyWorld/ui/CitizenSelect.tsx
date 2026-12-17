@@ -3,13 +3,12 @@ import { Button } from '@components/ui/button';
 import type { WorldCitizen } from '../types';
 import { citizenFacts } from './citizenFacts';
 import { GameCard } from './GameCard';
-import { choosableCitizens } from './journey';
+import { helpedCitizens } from './journey';
 import type { HudController } from './useHudController';
 import { ChangeBadge } from './WorldTags';
 
-// The first card in Explore: whose life the officer will live. People the amendment changes come first, newly
-// helped then newly blocked, each with the facts that matter to aid: age, income and household. Choosing one starts
-// the walk; the rest stay in the town as neighbours.
+// The first card in Explore: whose life the officer will live. Shows only citizens helped by the policy so the officer
+// walks through real beneficiaries stop by stop.
 
 interface CitizenSelectProps {
   hud: HudController;
@@ -20,8 +19,10 @@ interface CitizenSelectProps {
 /** The citizen picker card. */
 export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSelectProps) {
   const { world, t, choose } = hud;
-  const { changed, others } = choosableCitizens(world);
+  const { citizens, mode } = helpedCitizens(world);
   const titleId = 'policy-world-select-title';
+  const subtitleKey = mode === 'newly_helped' ? 'select.body' : mode === 'eligible' ? 'select.bodyEligible' : 'select.bodyFallback';
+  const groupHeading = mode === 'newly_helped' ? t('select.changed') : t('select.helped');
 
   return (
     <GameCard
@@ -30,17 +31,14 @@ export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSe
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-[1_1_25rem]">
             <h2 id={titleId} className="text-section font-semibold">{t('select.title')}</h2>
-            <p className="mt-1 max-w-[68ch] text-body text-ink-muted">{t('select.body')}</p>
+            <p className="mt-1 max-w-[68ch] text-body text-ink-muted">{t(subtitleKey)}</p>
           </div>
           {languageSwitch}
         </div>
       )}
       actions={<Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>}
     >
-      {changed.length > 0 && (
-        <CitizenGroup heading={t('select.changed')} citizens={changed} hud={hud} onChoose={choose} showChange autofocusFirst />
-      )}
-      <CitizenGroup heading={t('select.others')} citizens={others} hud={hud} onChoose={choose} showChange={false} autofocusFirst={changed.length === 0} />
+      <CitizenGroup heading={groupHeading} citizens={citizens} hud={hud} onChoose={choose} showChange={mode === 'newly_helped'} autofocusFirst />
     </GameCard>
   );
 }
@@ -64,7 +62,7 @@ function CitizenGroup({ heading, citizens, hud, onChoose, showChange, autofocusF
         {heading}
         <span className="text-meta font-normal text-ink-muted tabular-nums">{citizens.length}</span>
       </h3>
-      <ul className="grid grid-cols-1 gap-2 min-[56rem]:grid-cols-2">
+      <ul data-testid="helped-citizen-list" className="grid grid-cols-1 gap-2 min-[56rem]:grid-cols-2">
         {citizens.map((citizen, index) => (
           <li key={citizen.id}>
             <button

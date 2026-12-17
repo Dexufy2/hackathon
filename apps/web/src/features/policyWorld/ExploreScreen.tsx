@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cn } from '@utils/cn';
 import { mount, type WorldEngine } from './engine';
 import { strings } from './story';
 import { PolicyWorldHud, useHudController } from './ui';
@@ -18,11 +19,56 @@ interface AppliedJourney {
 export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
   const hud = useHudController({ world });
   const { events, inputLocked, state: { playerId, version, screen } } = hud;
+  const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState<{ world: WorldData; engine: WorldEngine } | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
+  const [theaterFallback, setTheaterFallback] = useState(false);
   const applied = useRef<AppliedJourney | null>(null);
   const engine = mounted?.world === world ? mounted.engine : null;
+  const isFullscreen = nativeFullscreen || theaterFallback;
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement === stageRef.current;
+      setNativeFullscreen(active);
+      if (active) setTheaterFallback(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (isFullscreen) {
+      setTheaterFallback(false);
+      setNativeFullscreen(false);
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // Already exited or unsupported; local state is already cleared.
+        }
+      }
+      return;
+    }
+
+    const stage = stageRef.current;
+    if (stage && typeof stage.requestFullscreen === 'function') {
+      try {
+        await stage.requestFullscreen();
+        if (document.fullscreenElement === stage) {
+          setNativeFullscreen(true);
+        } else {
+          setTheaterFallback(true);
+        }
+        return;
+      } catch {
+        // Headless browsers and restricted iframes fall back to fixed theater mode.
+      }
+    }
+    setTheaterFallback(true);
+  }, [isFullscreen]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -67,8 +113,21 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
   if (failure) throw failure;
 
   return (
-    <div className="relative min-h-[560px]" style={{ height: 'calc(100dvh - 11rem)' }}>
-      <PolicyWorldHud hud={hud} onBackToReport={onBack}>
+    <div
+      ref={stageRef}
+      data-testid="policy-world-stage"
+      className={cn(
+        'relative min-h-[560px]',
+        isFullscreen && 'fixed inset-0 z-50 h-screen w-screen bg-slate-950',
+      )}
+      style={isFullscreen ? undefined : { height: 'calc(100dvh - 11rem)' }}
+    >
+      <PolicyWorldHud
+        hud={hud}
+        onBackToReport={onBack}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
+      >
         <div
           ref={containerRef}
           tabIndex={-1}
