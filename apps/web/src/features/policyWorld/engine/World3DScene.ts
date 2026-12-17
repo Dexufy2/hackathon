@@ -1,5 +1,11 @@
 import * as THREE from 'three';
+import { placeholderStrings, fillText } from '../ui/hudText';
+import { worldPalette } from '../ui/palette';
+import { batchResidents, batchTown } from './batchTown';
+import { dressPlaza } from './plaza';
+import { walkingRoute } from './guidedWalk';
 import type { GameEvents, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import { worldSound } from './audio';
 import { JOURNEY_QUEST_ID as JOURNEY_QUEST } from './constants';
 import { journeyOf, walkLength } from './journey';
 import { stationPoints, type Point, type Rect, type WorldLayout } from './layout';
@@ -9,6 +15,7 @@ import {
   CAM_DEFAULT_PITCH,
   CAM_MAX_PITCH,
   CAM_MIN_PITCH,
+  CAR_MAX_SPEED,
   CAR_STATION_RADIUS,
   clamp,
   computeChaseCamera,
@@ -20,6 +27,7 @@ import {
   frameSubsteps,
   isNearCar,
   lerpAngle,
+  PLAYER_WALK_SPEED,
   pxToWorld,
   selectInteractTarget,
   STATION_RADIUS,
@@ -64,6 +72,7 @@ export interface MinimapSnapshot {
 }
 
 interface NpcEntity {
+  id: string;
   citizen: WorldCitizen;
   rig: CharacterRig;
   homeYard: Rect;
@@ -89,7 +98,7 @@ interface StationEntity {
   rig: StationMarkerRig;
 }
 
-const STOP_NAMES = ['Aid office', 'Documents counter', 'Payment counter', 'Market'] as const;
+const STOP_NAMES = ['place.aidOffice', 'place.documents', 'place.payment', 'place.market'] as const;
 
 export class World3DScene {
   private readonly container: HTMLElement;
@@ -109,6 +118,19 @@ export class World3DScene {
   private readonly carRig: CarRig;
   private readonly npcs: NpcEntity[] = [];
   private stations: StationEntity[] = [];
+  private readonly markers: StationMarkerRig[] = [];
+  private readonly syncResidents: () => void;
+  private readonly visibility: IntersectionObserver;
+  private onScreen = true;
+  private route: Vec2[] = [];
+  private readonly guide = document.createElement('button');
+  private readonly arrows: THREE.Mesh;
+  private cardView = false;
+  private guideState = -1;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly nearby: NpcEntity[] = [];
+  private width = 0;
+  private height = 0;
 
   private version: PolicyVersion = 'original';
   private citizenId: string | null = null;
@@ -145,9 +167,9 @@ export class World3DScene {
 
   // Crisp HTML DOM overlay prompts projected from 3D world coordinates
   private readonly overlay: HTMLDivElement;
-  private readonly interactPill: HTMLDivElement;
+  private readonly interactPill: HTMLButtonElement;
   private readonly interactLabel: HTMLSpanElement;
-  private readonly carPill: HTMLDivElement;
+  private readonly carPill: HTMLButtonElement;
   private readonly carLabel: HTMLSpanElement;
   private readonly viewPill: HTMLDivElement;
   private readonly viewLabel: HTMLSpanElement;
@@ -173,7 +195,9 @@ export class World3DScene {
       powerPreference: 'default',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.width = initW;
+    this.height = initH;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setSize(initW, initH, false);
     this.renderer.domElement.style.display = 'block';
@@ -194,6 +218,27 @@ export class World3DScene {
     buildLandmarks(this.scene, layout, this.reg);
     buildHouses(this.scene, layout.houses, this.reg);
     buildTreesAndLamps(this.scene, layout.trees, layout.lamps, this.assets, this.reg);
+    dressPlaza(this.scene, spawnW, this.reg, this.colliders);
+    batchTown(this.scene, this.reg);
+
+    // One low strip of chevrons points towards the next stop, even when it is outside the view.
+    const paths = [];
+    for (const offset of [0, 1.35, 2.7]) {
+      const path = new THREE.Shape();
+      path.moveTo(-0.5, offset);
+      path.lineTo(0, offset + 0.36);
+      path.lineTo(0.5, offset);
+      path.lineTo(0.5, offset - 0.22);
+      path.lineTo(0, offset + 0.14);
+      path.lineTo(-0.5, offset - 0.22);
+      path.closePath();
+      paths.push(path);
+    }
+    const arrows = this.reg.geo(new THREE.ShapeGeometry(paths));
+    arrows.rotateX(-Math.PI / 2);
+    this.arrows = new THREE.Mesh(arrows, this.reg.mat(new THREE.MeshBasicMaterial({ color: worldPalette.civicRoof.hex })));
+    this.arrows.visible = false;
+    this.scene.add(this.arrows);
 
     // Player character rig (hidden until startJourney runs)
     this.playerRig = createCharacterRig(this.assets, { isPlayer: true, styleSeed: 1 });
@@ -209,6 +254,9 @@ export class World3DScene {
 
     // Townspeople
     this.buildNpcs();
+    this.syncResidents = batchResidents(this.scene, this.npcs.map((npc) => npc.rig.root), this.reg);
+    this.updateNpcs(0);
+    this.syncResidents();
     this.applyVisuals(false);
 
     // DOM overlay for razor-sharp world-projected [E] & [F] prompt pills, view mode badge, and bottom controls hint
@@ -221,6 +269,12 @@ export class World3DScene {
     this.viewPill = overlayBuilt.viewPill;
     this.viewLabel = overlayBuilt.viewLabel;
     this.controlsHint = overlayBuilt.controlsHint;
+    this.guide.type = 'button';
+    this.guide.className = 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 rounded-control border border-white bg-signboard px-4 py-2.5 text-table font-semibold text-white shadow-overlay hover:bg-signboard-hover focus-visible:outline-4 focus-visible:outline-rail-focus';
+    this.guide.style.maxWidth = '94%';
+    this.guide.style.width = 'max-content';
+    this.guide.hidden = true;
+    this.overlay.appendChild(this.guide);
     container.appendChild(this.overlay);
 
     // Snap initial overview camera framing the Civic Plaza & Aid Office
@@ -230,10 +284,13 @@ export class World3DScene {
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
 
+    this.visibility = new IntersectionObserver(([entry]) => {
+      this.onScreen = Boolean(entry?.isIntersecting);
+      this.syncLoop();
+    });
+    this.visibility.observe(container);
     this.bindEvents();
-    this.lastFrameMs = performance.now();
     this.renderer.render(this.scene, this.camera);
-    this.rafId = requestAnimationFrame(this.tick);
   }
 
   // ---- Public WorldEngine API --------------------------------------------------------------------------------------
@@ -291,6 +348,10 @@ export class World3DScene {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+    if (!paused && this.cardView) {
+      this.camera.clearViewOffset();
+      this.cardView = false;
+    }
     if (paused) {
       this.keysDown.clear();
       this.player.speed = 0;
@@ -299,7 +360,9 @@ export class World3DScene {
       this.dragPointerId = null;
       this.renderer.domElement.style.cursor = 'grab';
     }
+    if (paused) this.route = [];
     this.updateOverlay();
+    this.syncLoop();
   }
 
   focusCitizen(citizenId: string): void {
@@ -330,7 +393,9 @@ export class World3DScene {
     if (this.destroyed) return;
     this.destroyed = true;
     cancelAnimationFrame(this.rafId);
+    worldSound.engine(null);
     this.resizeObserver.disconnect();
+    this.visibility.disconnect();
     this.unbindEvents();
     this.reg.dispose();
     this.renderer.dispose();
@@ -357,6 +422,7 @@ export class World3DScene {
       this.scene.add(rig.root);
 
       this.npcs.push({
+        id: citizen.id,
         citizen,
         rig,
         homeYard: home.yard,
@@ -448,6 +514,7 @@ export class World3DScene {
   }
 
   private buildStations(): void {
+    this.route = [];
     for (const station of this.stations) {
       this.scene.remove(station.rig.root);
     }
@@ -463,7 +530,8 @@ export class World3DScene {
 
     points.forEach((pointPx, index) => {
       const pos = pxToWorld(pointPx);
-      const rig = createStationMarker(index + 1, this.reg);
+      const rig = this.markers[index] ?? createStationMarker(index + 1, this.reg);
+      this.markers[index] = rig;
       rig.root.position.set(pos.x, 0, pos.z);
       this.scene.add(rig.root);
       this.stations.push({ pointPx, pos, rig });
@@ -516,26 +584,44 @@ export class World3DScene {
 
   // ---- Main Animation Loop -----------------------------------------------------------------------------------------
 
+  /** A paused, hidden or offscreen town needs no frames. Reset time on every return. */
+  private readonly syncLoop = (): void => {
+    if (this.destroyed || this.paused || !this.onScreen || document.hidden || !this.citizenId) {
+      cancelAnimationFrame(this.rafId);
+      worldSound.engine(null);
+      this.rafId = 0;
+      this.onBlur();
+    } else if (!this.rafId) {
+      this.lastFrameMs = performance.now();
+      this.rafId = requestAnimationFrame(this.tick);
+    }
+  };
+
   private readonly tick = (nowMs: number): void => {
-    if (this.destroyed) return;
+    this.rafId = 0;
+    if (this.destroyed || this.paused) return;
     // Slow frames run several short substeps, so the town keeps real-time pace on slower machines.
     const { steps, dt } = frameSubsteps((nowMs - this.lastFrameMs) / 1000);
     this.lastFrameMs = nowMs;
 
     for (let step = 0; step < steps; step += 1) {
       this.elapsedSec += dt;
-      this.updateNpcs(dt);
+      if (step === steps - 1) this.updateNpcs(steps * dt);
       if (this.citizenId && !this.paused) {
         this.updateCameraKeyboardOrbit(dt);
         this.updateActorMovement(dt);
       }
     }
 
+    // The engine hums only while the officer drives and no card or menu is open; it follows the car's speed.
+    worldSound.engine(this.citizenId && this.driving && !this.paused ? Math.abs(this.car.speed) / CAR_MAX_SPEED : null);
     this.updateCamera(steps * dt);
+    this.camera.updateMatrixWorld();
     this.updateStationsAnimation();
+    this.syncResidents();
     this.updateOverlay();
     this.renderer.render(this.scene, this.camera);
-    this.rafId = requestAnimationFrame(this.tick);
+    if (!this.paused && !this.destroyed) this.rafId = requestAnimationFrame(this.tick);
   };
 
   private updateCameraKeyboardOrbit(dt: number): void {
@@ -543,7 +629,48 @@ export class World3DScene {
     if (this.keysDown.has('c')) this.camYaw -= 1.75 * dt;
   }
 
+  /** A guided walk visits the same real stop and opens the same card as pressing E. */
+  private readonly guideToStop = (): void => {
+    const target = this.stations[this.nextStation];
+    if (!target || this.paused || this.driving) return;
+    if (this.route.length) {
+      this.route = [];
+      return;
+    }
+    this.keysDown.clear();
+    this.route = walkingRoute(this.player, target.pos, this.colliders, this.bounds);
+    if (!this.route.length && this.currentInteractTarget()?.kind === 'station') this.interact();
+  };
+
+  private walkToStop(dt: number): void {
+    const goal = this.route[0]!;
+    const dx = goal.x - this.player.x;
+    const dz = goal.z - this.player.z;
+    const distance = Math.hypot(dx, dz);
+    const step = Math.min(distance, PLAYER_WALK_SPEED * dt);
+    const heading = Math.atan2(-dx, -dz);
+    const turn = this.reducedMotion.matches ? 1 : 1 - Math.exp(-5 * dt);
+    this.camYaw = lerpAngle(this.camYaw, heading, turn);
+    this.player.heading = lerpAngle(this.player.heading, heading, turn);
+    this.player.x += dx * step / (distance || 1);
+    this.player.z += dz * step / (distance || 1);
+    const strideBefore = Math.floor(this.player.walkCycle / Math.PI);
+    this.player.walkCycle += step * 1.45;
+    if (Math.floor(this.player.walkCycle / Math.PI) > strideBefore) worldSound.footstep();
+    this.playerRig.root.position.set(this.player.x, 0, this.player.z);
+    this.playerRig.root.rotation.y = this.player.heading;
+    animateCharacterRig(this.playerRig, this.player.walkCycle, PLAYER_WALK_SPEED);
+    if (distance <= step) this.route.shift();
+    const stop = this.stations[this.nextStation]!.pos;
+    if (!this.route.length || Math.hypot(stop.x - this.player.x, stop.z - this.player.z) < 2.5) {
+      this.route = [];
+      animateCharacterRig(this.playerRig, 0, 0);
+      if (this.currentInteractTarget()?.kind === 'station') this.interact();
+    }
+  }
+
   private updateActorMovement(dt: number): void {
+    if (this.route.length) return this.walkToStop(dt);
     const forward = (this.isDown('w', 'arrowup') ? 1 : 0) - (this.isDown('s', 'arrowdown') ? 1 : 0);
     const right = (this.isDown('d', 'arrowright') ? 1 : 0) - (this.isDown('a', 'arrowleft') ? 1 : 0);
 
@@ -567,6 +694,7 @@ export class World3DScene {
       return;
     }
 
+    const strideBefore = Math.floor(this.player.walkCycle / Math.PI);
     this.player = stepFootMovement(
       this.player,
       { forward, right },
@@ -578,6 +706,8 @@ export class World3DScene {
     this.playerRig.root.position.set(this.player.x, 0, this.player.z);
     this.playerRig.root.rotation.y = this.player.heading;
     animateCharacterRig(this.playerRig, this.player.walkCycle, this.player.speed);
+    // A soft step each time a foot lands (every half walk cycle).
+    if (this.player.speed > 0.3 && Math.floor(this.player.walkCycle / Math.PI) > strideBefore) worldSound.footstep();
 
     // Subtle camera steering assist only in third-person when walking diagonally (never fights first-person strafing)
     if (this.cameraMode === 'third' && !this.dragging && forward > 0 && right !== 0) {
@@ -597,8 +727,14 @@ export class World3DScene {
 
   private updateNpcs(dt: number): void {
     const t = this.elapsedSec;
+    const actor = this.activeActorPos();
+    this.nearby.length = 0;
     for (const npc of this.npcs) {
+      const dx = actor.x - npc.x;
+      const dz = actor.z - npc.z;
+      npc.rig.root.visible = npc.id !== this.citizenId && dx * dx + dz * dz < 85 * 85;
       if (!npc.rig.root.visible) continue;
+      this.nearby.push(npc);
 
       let moveSpeed = 0;
       if (!this.paused && !npc.stationary) {
@@ -668,7 +804,24 @@ export class World3DScene {
   }
 
   private updateStationsAnimation(): void {
-    const t = this.elapsedSec;
+    const t = this.reducedMotion.matches ? 0 : this.elapsedSec;
+    const next = this.stations[this.nextStation];
+    const actor = this.activeActorPos();
+    const goal = this.route[0] ?? next?.pos;
+    this.arrows.visible = false;
+    if (goal && this.nextStation < this.walkEnd && !this.paused) {
+      const dx = goal.x - actor.x;
+      const dz = goal.z - actor.z;
+      const distance = Math.hypot(dx, dz);
+      // Leave enough road between the actor and the arrows to clear their silhouette.
+      const ahead = this.cameraMode === 'first' ? 3.2 : this.driving ? 5 : 6.6;
+      if (distance > ahead + 4) {
+        const lead = ahead + Math.sin(t * 2.8) * 0.12;
+        this.arrows.visible = true;
+        this.arrows.position.set(actor.x + dx * lead / distance, 0.08, actor.z + dz * lead / distance);
+        this.arrows.rotation.y = Math.atan2(-dx, -dz);
+      }
+    }
     this.stations.forEach((station, index) => {
       const isNext = index === this.nextStation && index < this.walkEnd;
       const camDist = Math.hypot(this.camera.position.x - station.pos.x, this.camera.position.z - station.pos.z);
@@ -677,9 +830,8 @@ export class World3DScene {
       const shown = farFade > 0.05;
 
       if (isNext) {
-        station.rig.floatingRing.rotation.y = t * 1.6;
-        station.rig.floatingRing.rotation.x = Math.sin(t * 1.2) * 0.35;
-        const bob = 3.5 + Math.sin(t * 3.0) * 0.28;
+        station.rig.floatingRing.quaternion.copy(this.camera.quaternion);
+        const bob = 3.1 + Math.sin(t * 2.3) * 0.12;
         station.rig.floatingRing.position.y = bob;
         station.rig.badge.position.y = bob;
         station.rig.beam.visible = shown;
@@ -773,20 +925,17 @@ export class World3DScene {
   // ---- Interactions (E, F, T) --------------------------------------------------------------------------------------
 
   private activeActorPos(): Vec2 {
-    return this.driving ? { x: this.car.x, z: this.car.z } : { x: this.player.x, z: this.player.z };
+    return this.driving ? this.car : this.player;
   }
 
   private currentInteractTarget() {
     if (!this.citizenId) return null;
     const nextStation = this.nextStation < this.walkEnd ? this.stations[this.nextStation] : undefined;
-    const visibleNpcs = this.npcs
-      .filter((npc) => npc.rig.root.visible)
-      .map((npc) => ({ id: npc.citizen.id, x: npc.x, z: npc.z }));
     return selectInteractTarget(
       this.activeActorPos(),
       nextStation ? nextStation.pos : null,
       this.nextStation,
-      visibleNpcs,
+      this.nearby,
       this.driving ? CAR_STATION_RADIUS : STATION_RADIUS,
     );
   }
@@ -799,6 +948,12 @@ export class World3DScene {
       this.nextStation = target.index + 1;
       this.setPaused(true);
       this.paintStations();
+      if (this.width >= 640 && this.cameraMode === 'third') {
+        this.cardView = true;
+        this.camera.setViewOffset(this.width, this.height, 194, 0, this.width, this.height);
+      }
+      this.updateStationsAnimation();
+      this.renderer.render(this.scene, this.camera);
       this.events.onQuestProgress(JOURNEY_QUEST, this.nextStation, this.walkEnd);
       return;
     }
@@ -819,6 +974,7 @@ export class World3DScene {
       const exitPos = findCarExitPosition(this.car, this.colliders, this.bounds);
       this.driving = false;
       this.car.speed = 0;
+      worldSound.door();
       this.player.x = exitPos.x;
       this.player.z = exitPos.z;
       this.player.heading = this.car.heading;
@@ -835,6 +991,7 @@ export class World3DScene {
     if (!isNearCar(this.player, this.car)) return;
     this.driving = true;
     this.player.speed = 0;
+    worldSound.door();
     this.syncPlayerVisibility();
     this.camYaw = this.car.heading;
     this.syncCameraFov();
@@ -846,9 +1003,9 @@ export class World3DScene {
 
   private buildOverlay(): {
     overlay: HTMLDivElement;
-    interactPill: HTMLDivElement;
+    interactPill: HTMLButtonElement;
     interactLabel: HTMLSpanElement;
-    carPill: HTMLDivElement;
+    carPill: HTMLButtonElement;
     carLabel: HTMLSpanElement;
     viewPill: HTMLDivElement;
     viewLabel: HTMLSpanElement;
@@ -856,13 +1013,15 @@ export class World3DScene {
   } {
     const overlay = document.createElement('div');
     overlay.style.cssText =
-      'position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none;font-family:system-ui,-apple-system,sans-serif;';
+      'position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none;font-family:inherit;';
 
     const makePill = (keyText: string, testId: string) => {
-      const pill = document.createElement('div');
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.addEventListener('click', keyText === 'E' ? this.onInteract : this.onCar);
       pill.dataset.testid = testId;
       pill.style.cssText =
-        'position:absolute;display:none;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:8px;' +
+        'position:absolute;pointer-events:auto;cursor:pointer;display:none;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:8px;' +
         'background:rgba(21,32,46,0.92);color:#FFFFFF;font-size:13px;font-weight:600;line-height:1.2;' +
         'border:1px solid rgba(255,255,255,0.22);box-shadow:0 6px 18px rgba(15,23,42,0.28);' +
         'transform:translate(-50%,-100%);white-space:nowrap;';
@@ -903,9 +1062,8 @@ export class World3DScene {
 
     const controlsHint = document.createElement('div');
     controlsHint.dataset.testid = 'world-controls-hint';
-    controlsHint.textContent = 'WASD Move · Drag / Q / C Look · E Interact · F Car · V View · T Policy';
     controlsHint.style.cssText =
-      'position:absolute;left:12px;bottom:12px;display:none;' +
+      'position:absolute;left:12px;top:12px;display:none;' +
       'padding:5px 12px;border-radius:999px;background:rgba(21,32,46,0.82);color:#F4F6F9;' +
       'font-size:12px;font-weight:500;letter-spacing:0.01em;border:1px solid rgba(255,255,255,0.16);' +
       'white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,0.22);';
@@ -923,9 +1081,12 @@ export class World3DScene {
     };
   }
 
+  private readonly onInteract = () => { if (!this.paused) this.interact(); };
+  private readonly onCar = () => { if (!this.paused) this.toggleCar(); };
+
   private projectToScreen(x: number, y: number, z: number): { left: number; top: number; visible: boolean } {
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
+    const w = this.width;
+    const h = this.height;
     if (w < 2 || h < 2) return { left: 0, top: 0, visible: false };
     this.projVec.set(x, y, z).project(this.camera);
     if (this.projVec.z > 1) return { left: 0, top: 0, visible: false };
@@ -940,9 +1101,23 @@ export class World3DScene {
 
   private updateOverlay(): void {
     const active = Boolean(this.citizenId) && !this.paused;
-    this.controlsHint.style.display = active ? 'block' : 'none';
-    this.viewPill.style.display = active ? 'inline-flex' : 'none';
-    this.viewLabel.textContent = this.cameraMode === 'first' ? 'First-person' : 'Third-person';
+    const words = placeholderStrings[this.container.closest('[lang]')?.getAttribute('lang') === 'ms' ? 'ms' : 'en'];
+    const place = words[STOP_NAMES[this.nextStation] ?? 'place.other'];
+    const hidden = !active || this.driving || this.nextStation >= this.walkEnd;
+    if (this.guide.hidden !== hidden) this.guide.hidden = hidden;
+    const state = this.nextStation * 4 + (this.route.length ? 2 : 0) + (words === placeholderStrings.ms ? 1 : 0);
+    if (!hidden && this.guideState !== state) {
+      this.guideState = state;
+      const label = this.route.length ? words['guide.stop'] : fillText(words['guide.walk'], {
+        place: fillText(place, { n: this.nextStation + 1 }),
+      });
+      if (this.guide.textContent !== label) this.guide.textContent = label;
+    }
+    if (this.controlsHint.textContent !== words['guide.keys']) this.controlsHint.textContent = words['guide.keys'];
+    this.controlsHint.style.display = active && this.width > 520 ? 'block' : 'none';
+    this.viewPill.style.display = active && this.width > 570 ? 'inline-flex' : 'none';
+    const view = words[this.cameraMode === 'first' ? 'guide.first' : 'guide.third'];
+    if (this.viewLabel.textContent !== view) this.viewLabel.textContent = view;
     if (!active) {
       this.interactPill.style.display = 'none';
       this.carPill.style.display = 'none';
@@ -950,12 +1125,12 @@ export class World3DScene {
     }
 
     // 1. Interact prompt ([E] Stop label or Citizen name)
-    const target = this.currentInteractTarget();
+    const target = this.route.length ? null : this.currentInteractTarget();
     if (target?.kind === 'station') {
       const station = this.stations[target.index];
       if (station) {
-        const placeName = STOP_NAMES[target.index] ?? `Stop ${target.index + 1}`;
-        this.interactLabel.textContent = `Stop ${target.index + 1} · ${placeName}`;
+        const placeName = `${target.index + 1} · ${fillText(place, { n: target.index + 1 })}`;
+        if (this.interactLabel.textContent !== placeName) this.interactLabel.textContent = placeName;
         const screen = this.projectToScreen(station.pos.x, 4.3, station.pos.z);
         if (screen.visible) {
           this.interactPill.style.left = `${screen.left}px`;
@@ -968,7 +1143,7 @@ export class World3DScene {
     } else if (target?.kind === 'citizen') {
       const npc = this.npcs.find((n) => n.citizen.id === target.citizenId);
       if (npc) {
-        this.interactLabel.textContent = npc.citizen.displayName;
+        if (this.interactLabel.textContent !== npc.citizen.displayName) this.interactLabel.textContent = npc.citizen.displayName;
         const screen = this.projectToScreen(npc.x, 2.5, npc.z);
         if (screen.visible) {
           this.interactPill.style.left = `${screen.left}px`;
@@ -984,12 +1159,12 @@ export class World3DScene {
 
     // 2. Car prompt ([F] Drive car / [F] Exit car)
     if (this.driving) {
-      this.carLabel.textContent = 'Exit car';
+      if (this.carLabel.textContent !== words['guide.exit']) this.carLabel.textContent = words['guide.exit'];
       this.carPill.style.left = '50%';
-      this.carPill.style.top = `${Math.max(64, this.container.clientHeight - 48)}px`;
+      this.carPill.style.top = `${Math.max(64, this.height - 48)}px`;
       this.carPill.style.display = 'inline-flex';
-    } else if (isNearCar(this.player, this.car)) {
-      this.carLabel.textContent = 'Drive car';
+    } else if (!this.route.length && this.width >= 480 && isNearCar(this.player, this.car)) {
+      if (this.carLabel.textContent !== words['guide.drive']) this.carLabel.textContent = words['guide.drive'];
       const screen = this.projectToScreen(this.car.x, 2.35, this.car.z);
       if (screen.visible) {
         this.carPill.style.left = `${screen.left}px`;
@@ -1012,6 +1187,9 @@ export class World3DScene {
     const h = Math.floor(rect.height);
     // Guard against 0x0 or 1x1 frames during mount/unmount or fullscreen transitions
     if (w < 2 || h < 2) return;
+    if (this.width === w && this.height === h) return;
+    this.width = w;
+    this.height = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
@@ -1019,11 +1197,12 @@ export class World3DScene {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (this.paused || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) return;
+    if (event.defaultPrevented || this.paused || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) return;
     const key = event.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
       event.preventDefault();
     }
+    if (['w', 'a', 's', 'd', 'q', 'c', 'e', 'f'].includes(key) || key.startsWith('arrow')) this.route = [];
     this.keysDown.add(key);
     if (event.repeat) return;
 
@@ -1103,6 +1282,8 @@ export class World3DScene {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('visibilitychange', this.syncLoop);
+    this.guide.addEventListener('click', this.guideToStop);
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
@@ -1116,6 +1297,10 @@ export class World3DScene {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('visibilitychange', this.syncLoop);
+    this.guide.removeEventListener('click', this.guideToStop);
+    this.interactPill.removeEventListener('click', this.onInteract);
+    this.carPill.removeEventListener('click', this.onCar);
     canvas.removeEventListener('pointerdown', this.onPointerDown);
     canvas.removeEventListener('pointermove', this.onPointerMove);
     canvas.removeEventListener('pointerup', this.onPointerUp);

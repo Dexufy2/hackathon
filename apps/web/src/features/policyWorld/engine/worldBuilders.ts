@@ -12,6 +12,13 @@ export class ResourceRegistry {
   private readonly geometries = new Set<THREE.BufferGeometry>();
   private readonly materials = new Set<THREE.Material>();
   private readonly textures = new Set<THREE.Texture>();
+  private readonly batches = new Set<THREE.InstancedMesh>();
+  readonly badges = new Map<string, THREE.CanvasTexture>();
+
+  instances(mesh: THREE.InstancedMesh): THREE.InstancedMesh {
+    this.batches.add(mesh);
+    return mesh;
+  }
 
   geo<T extends THREE.BufferGeometry>(geometry: T): T {
     this.geometries.add(geometry);
@@ -29,6 +36,9 @@ export class ResourceRegistry {
   }
 
   dispose(): void {
+    for (const batch of this.batches) batch.dispose();
+    this.batches.clear();
+    this.badges.clear();
     for (const geometry of this.geometries) geometry.dispose();
     for (const material of this.materials) material.dispose();
     for (const texture of this.textures) texture.dispose();
@@ -177,22 +187,19 @@ export function buildSkyAndLighting(scene: THREE.Scene, reg: ResourceRegistry, c
   sunMesh.lookAt(center.x, 0, center.z);
   scene.add(sunMesh);
 
-  // Hemisphere + warm afternoon directional sunlight + soft fill rim light
-  const hemi = new THREE.HemisphereLight(0xe4f3ff, 0x89a96f, 0.98);
+  const hemi = new THREE.HemisphereLight(0xe4f3ff, 0xffebcb, 1.38);
   scene.add(hemi);
-
-  const sun = new THREE.DirectionalLight(0xfff4dd, 1.25);
-  sun.position.set(center.x + 65, 95, center.z + 45);
+  const sun = new THREE.DirectionalLight(0xfff4dd, 1.85);
+  sun.position.set(55, 85, 68);
   scene.add(sun);
-
-  const fill = new THREE.DirectionalLight(0xcbe2ff, 0.35);
-  fill.position.set(center.x - 50, 40, center.z - 60);
+  const fill = new THREE.DirectionalLight(0xcbe2ff, 0.45);
+  fill.position.set(-50, 40, -60);
   scene.add(fill);
 }
 
 /** Paints the entire town's asphalt avenues, lane lines, crosswalks, pavements, plazas, lawns and ponds onto a crisp ground plane. */
 export function buildGround(scene: THREE.Scene, layout: WorldLayout, reg: ResourceRegistry): void {
-  const pxPerTile = 16;
+  const pxPerTile = 32;
   const cw = layout.cols * pxPerTile;
   const ch = layout.rows * pxPerTile;
   const canvas = document.createElement('canvas');
@@ -276,6 +283,11 @@ export function buildGround(scene: THREE.Scene, layout: WorldLayout, reg: Resour
       ctx.fillStyle = '#D8CEB9';
       ctx.fillRect((bx + 7) * pxPerTile, (by + 6) * pxPerTile, 3, 8 * pxPerTile);
       ctx.fillRect((bx + 11) * pxPerTile - 3, (by + 6) * pxPerTile, 3, 8 * pxPerTile);
+      // Paint the veranda shade once, so it costs nothing during a walk.
+      ctx.fillStyle = worldPalette.shadow.css;
+      ctx.globalAlpha = worldShadowAlpha;
+      ctx.fillRect((bx + 5) * pxPerTile, (by + 5) * pxPerTile, 8 * pxPerTile, 0.42 * pxPerTile);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -496,7 +508,7 @@ function buildAidOffice(scene: THREE.Scene, landmark: LandmarkLayout, reg: Resou
     win1.position.set(wx, 2.4, d / 2 - 2.15);
     group.add(win1);
     const win2 = new THREE.Mesh(winGeo, glassMat);
-    win2.position.set(wx, 6.1, d / 2 - 0.18);
+    win2.position.set(Math.sign(wx) * (Math.abs(wx) + 1.6), 6.1, d / 2 - 0.18);
     group.add(win2);
   }
 
@@ -795,12 +807,14 @@ export function buildTreesAndLamps(
   const palmMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.palmFrond.hex }));
 
   const rainTrunkGeo = reg.geo(new THREE.CylinderGeometry(0.28, 0.44, 3.2, 7));
-  const mainCanopyGeo = reg.geo(new THREE.DodecahedronGeometry(2.15, 1));
+  const mainCanopyGeo = reg.geo(new THREE.DodecahedronGeometry(2.15, 0));
   const subCanopyGeo = reg.geo(new THREE.DodecahedronGeometry(1.45, 0));
 
   const palmTrunkGeo = reg.geo(new THREE.CylinderGeometry(0.18, 0.32, 5.2, 7));
-  const palmFrondGeo = reg.geo(new THREE.BoxGeometry(0.55, 0.12, 2.8));
-  palmFrondGeo.translate(0, 0, 1.3);
+  const palmFrondGeo = reg.geo(new THREE.OctahedronGeometry(1));
+  palmFrondGeo.scale(0.55, 0.22, 1.9);
+  palmFrondGeo.rotateX(0.17);
+  palmFrondGeo.translate(0, 0.15, 1.65);
 
   for (const tree of trees) {
     const pos = pxToWorld(tree);
@@ -843,8 +857,9 @@ export function buildTreesAndLamps(
       crown.position.set(-0.15, 5.15, 0);
       for (let i = 0; i < 6; i += 1) {
         const frond = new THREE.Mesh(palmFrondGeo, palmMat);
+        frond.rotation.order = 'YXZ';
         frond.rotation.y = (i * Math.PI * 2) / 6;
-        frond.rotation.x = 0.34;
+        frond.rotation.x = i % 2 ? 0.18 : -0.16;
         crown.add(frond);
       }
       group.add(crown);
@@ -858,7 +873,7 @@ export function buildTreesAndLamps(
   const bulbMat = reg.mat(new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
   const poleGeo = reg.geo(new THREE.CylinderGeometry(0.08, 0.13, 4.6, 8));
   const capGeo = reg.geo(new THREE.ConeGeometry(0.42, 0.25, 8));
-  const globeGeo = reg.geo(new THREE.SphereGeometry(0.26, 10, 10));
+  const globeGeo = reg.geo(new THREE.SphereGeometry(0.26, 6, 4));
 
   for (const lamp of lamps) {
     const pos = pxToWorld(lamp);
@@ -904,10 +919,10 @@ export function createCharacterRig(
   root.add(shadow);
 
   const skinMat = assets.skinMats[options.styleSeed % assets.skinMats.length]!;
-  const hairMat = assets.hairMats[(options.styleSeed >> 2) % assets.hairMats.length]!;
+  const hairMat = assets.hairMats[(options.styleSeed >>> 2) % assets.hairMats.length]!;
   const shirtMat = options.isPlayer
     ? assets.officerShirtMat
-    : assets.shirtMats[(options.styleSeed >> 1) % assets.shirtMats.length]!;
+    : assets.shirtMats[(options.styleSeed >>> 1) % assets.shirtMats.length]!;
 
   // Legs pivoted at hip height (y = 0.74)
   const leftLeg = new THREE.Group();
@@ -931,6 +946,14 @@ export function createCharacterRig(
   if (options.isPlayer) {
     const lanyard = new THREE.Mesh(assets.charArmGeo, assets.lanyardMat);
     lanyard.scale.set(0.55, 0.65, 0.22);
+    const bag = new THREE.Mesh(assets.charHeadGeo, assets.lanyardMat);
+    bag.scale.set(1, 1.08, 0.38);
+    bag.position.set(0, 1.05, 0.2);
+    body.add(bag);
+    const flap = new THREE.Mesh(assets.charHairGeo, assets.officerShirtMat);
+    flap.scale.set(1, 0.7, 0.45);
+    flap.position.set(0, 1.18, 0.21);
+    body.add(flap);
     lanyard.position.set(0, 1.34, -0.15);
     body.add(lanyard);
   }
@@ -955,6 +978,15 @@ export function createCharacterRig(
 
   // Citizen status halo + overhead warning diamond + celebration sparkles (toggled live on T!)
   let halo: THREE.Mesh | null = null;
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(assets.charHeadGeo, assets.shoeMat);
+    eye.scale.set(0.11, 0.16, 0.06);
+    eye.position.set(side * 0.088, 1.58, -0.19);
+    body.add(eye);
+    const sleeve = new THREE.Mesh(assets.charArmGeo, shirtMat);
+    sleeve.scale.set(1.08, 0.43, 1.08);
+    (side < 0 ? leftArm : rightArm).add(sleeve);
+  }
   let alert: THREE.Mesh | null = null;
   const sparkles: THREE.Mesh[] = [];
 
@@ -1110,6 +1142,9 @@ export interface StationMarkerRig {
 
 /** Creates a numbered badge texture for a journey stop marker. */
 function makeNumberBadgeTexture(reg: ResourceRegistry, num: number, bgHex: string, textHex: string): THREE.CanvasTexture {
+  const key = `${num}:${bgHex}:${textHex}`;
+  const cached = reg.badges.get(key);
+  if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
@@ -1132,6 +1167,7 @@ function makeNumberBadgeTexture(reg: ResourceRegistry, num: number, bgHex: strin
   }
   const tex = reg.tex(new THREE.CanvasTexture(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
+  reg.badges.set(key, tex);
   return tex;
 }
 
@@ -1140,8 +1176,8 @@ export function createStationMarker(stepNumber: number, reg: ResourceRegistry): 
   const root = new THREE.Group();
 
   // Tall glowing vertical beacon beam (visible down the avenue from behind the player's shoulder!)
-  const beamGeo = reg.geo(new THREE.CylinderGeometry(0.42, 1.15, 16, 16, 1, true));
-  beamGeo.translate(0, 8, 0);
+  const beamGeo = reg.geo(new THREE.CylinderGeometry(0.15, 1.15, 3, 12, 1, true));
+  beamGeo.translate(0, 1.5, 0);
   const beamMat = reg.mat(
     new THREE.MeshBasicMaterial({
       color: talkRing.inner.hex,
@@ -1171,7 +1207,7 @@ export function createStationMarker(stepNumber: number, reg: ResourceRegistry): 
   root.add(groundRing);
 
   // Floating rotating 3D torus ring around the badge
-  const torusGeo = reg.geo(new THREE.TorusGeometry(0.95, 0.10, 10, 24));
+  const torusGeo = reg.geo(new THREE.TorusGeometry(0.95, 0.055, 4, 24));
   const floatingRing = new THREE.Mesh(torusGeo, ringMat);
   floatingRing.position.y = 3.2;
   root.add(floatingRing);
@@ -1229,5 +1265,4 @@ export function styleStationMarker(
     marker.badge.scale.set(1.15, 1.15, 1);
   }
   marker.badgeMat.opacity = marker.badgeOpacity;
-  marker.badgeMat.needsUpdate = true;
 }

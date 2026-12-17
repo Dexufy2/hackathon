@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import type { HudController } from './useHudController';
+import { worldSound } from '../engine';
 
-// The HUD's own key is Esc: it closes what is open, or pauses. The engine owns WASD, the arrows, E, F and T, and
+// The HUD's own keys are Esc, which closes what is open or pauses, and N, which mutes or unmutes the sound. The engine owns WASD, the arrows, E, F and T, and
 // reports T through GameEvents.onToggle. While a card is open the engine is paused and ignores T, so the HUD takes T
 // on the ending card (replay under the other version). Without an engine (tests, previews) pass engineHandlesT false
 // and the HUD takes T everywhere in the town.
@@ -20,6 +21,9 @@ export function useHudKeys(hud: HudController, enabled = true, engineHandlesT = 
       if (key === 't' && hudTakesT) {
         event.preventDefault();
         toggleVersion();
+      } else if (key === 'n') {
+        event.preventDefault();
+        worldSound.toggleMuted();
       } else if (key === 'escape') {
         event.preventDefault();
         if (state.openStop !== null) closeStop();

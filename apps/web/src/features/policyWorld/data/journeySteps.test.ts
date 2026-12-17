@@ -36,6 +36,17 @@ describe('journeySteps', () => {
     ]);
   });
 
+  it('identifies the exact stop where facts could not be checked', () => {
+    const model = fixtureModel(['app']);
+    const journey = runJourney(model, 1, fixtureCitizens()[0]!);
+    const reason = { ruleId: 'R4', clauseId: '4', unchecked: ['Vehicle ownership'] };
+    const assumed = journeySteps(model, { ...journey, assumed: reason });
+    expect(assumed.map((step) => step.check)).toEqual(['assumed', undefined]);
+    const unknown = journeySteps(model, { ...journey, unknownCause: { ...reason, kind: 'not_checkable' } });
+    expect(unknown[0]?.check).toBe('not_checkable');
+    expect(journeySteps(model, journey)[0]?.check).toBeUndefined();
+  });
+
   it('marks an open question as unclear', () => {
     const steps = journeySteps(skasV3, skasJourney('CZ-R2-0001'));
     expect(steps.at(-1)).toMatchObject({ clauseRef: '9', result: 'unclear' });

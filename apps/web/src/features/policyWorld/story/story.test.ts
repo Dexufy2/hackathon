@@ -57,7 +57,7 @@ describe('dialogue', () => {
     const unknown = { ...citizen, age: null, traits: { householdIncome: 'unknown' } };
     const lines = getDialogue(unknown, 'original', 'en');
     expect(lines).toHaveLength(3);
-    expect(lines[1]?.text).toContain('do not know if I qualify');
+    expect(lines[1]?.text).toContain('do not know if I can claim');
     expect(getCitizenDialogue(unknown, 'original', 'en')).not.toHaveProperty('reason');
     expect(getDialogue(unknown, 'original', 'en')).toEqual(lines);
   });

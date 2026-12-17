@@ -28,7 +28,14 @@ function settledSteps(model: PolicyModel, journey: Journey): EngineStep[] {
 export function journeySteps(model: PolicyModel, journey: Journey): JourneyStep[] {
   return settledSteps(model, journey).map((step) => {
     const readable = readableJourneyStep(step);
-    return { label: readable.label, clauseRef: step.clauseId ?? null, result: RESULTS[step.result], text: readable.detail };
+    const stop: JourneyStep = { label: readable.label, clauseRef: step.clauseId ?? null, result: RESULTS[step.result], text: readable.detail };
+    const unknown = journey.unknownCause;
+    if (journey.assumed && step.ruleId === journey.assumed.ruleId) stop.check = 'assumed';
+    if (unknown?.kind === 'not_checkable' && (unknown.ruleId ? unknown.ruleId === step.ruleId
+      : step.result === 'unknown' && (!unknown.clauseId || unknown.clauseId === step.clauseId))) {
+      stop.check = 'not_checkable';
+    }
+    return stop;
   });
 }
 

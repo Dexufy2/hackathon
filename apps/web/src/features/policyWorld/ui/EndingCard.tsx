@@ -48,7 +48,7 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
         </>
       )}
     >
-      <div className={cn('grid gap-3', versions.length === 2 && 'grid-cols-2')}>
+      <div className={cn('grid gap-3', versions.length === 2 && 'sm:grid-cols-2')}>
         {versions.map((version) => (
           <VersionResult key={version} player={player} version={version} played={version === state.version} t={t} lang={state.lang} />
         ))}
@@ -62,7 +62,7 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
           ) : (
             <ul className="mt-2.5 flex flex-col divide-y divide-hairline rounded-panel border border-hairline">
               {differences.map((row, index) => (
-                <li key={`${row.label}-${index}`} className="grid grid-cols-2 gap-4 px-4 py-3" data-testid="ending-difference">
+                <li key={`${row.label}-${index}`} className="grid gap-4 px-4 py-3 sm:grid-cols-2" data-testid="ending-difference">
                   {(['original', 'amended'] as const).map((version) => {
                     const step = row[version];
                     return (
@@ -108,9 +108,10 @@ function VersionResult({ player, version, played, t, lang }: VersionResultProps)
   const lastStep = journey.steps[last];
   const gotThrough = last === journey.steps.length - 1 && lastStep?.result !== 'blocked';
   const place = placeOf(last);
-  const life = journey.outcome === 'eligible' && (journey.benefitRm ?? 1) > 0
-    ? t('ending.couldDo')
-    : journey.outcome === 'unclear' ? t('ending.waiting') : t('ending.couldNot');
+  const check = journey.steps.find((step) => step.check)?.check;
+  const uncertain = journey.outcome === 'unclear' || Boolean(check);
+  const life = check ? t(`stop.${check}`) : uncertain ? t('ending.waiting')
+    : journey.outcome === 'eligible' ? t('ending.couldDo') : t('ending.couldNot');
 
   return (
     <section
@@ -124,10 +125,14 @@ function VersionResult({ player, version, played, t, lang }: VersionResultProps)
         {played && <p className="text-caption font-semibold text-signboard">{t('ending.played')}</p>}
       </div>
       <OutcomeBadge outcome={journey.outcome} t={t} className="mt-2 self-start" />
-      <p className="mt-4 text-caption text-ink-muted">{t('ending.received')}</p>
-      <p className="font-num text-count font-semibold tabular-nums" data-testid={`received-${version}`}>
-        {journey.benefitRm === null ? <span className="font-ui text-title">{t('ending.noAmount')}</span> : formatRinggit(journey.benefitRm, lang)}
-      </p>
+      {!uncertain && (
+        <>
+          <p className="mt-4 text-caption text-ink-muted">{t('ending.received')}</p>
+          <p className="font-num text-count font-semibold tabular-nums" data-testid={`received-${version}`}>
+            {journey.benefitRm === null ? <span className="font-ui text-title">{t('ending.noAmount')}</span> : formatRinggit(journey.benefitRm, lang)}
+          </p>
+        </>
+      )}
       <p className="mt-3 text-meta text-ink">
         {gotThrough
           ? t('ending.reachedAll', { total: journey.steps.length })

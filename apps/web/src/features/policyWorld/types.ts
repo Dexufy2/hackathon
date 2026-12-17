@@ -5,7 +5,7 @@ export type Change = 'newly_helped' | 'newly_blocked' | 'same_helped' | 'same_bl
 export type JourneyStepResult = 'pass' | 'blocked' | 'unclear' | 'info';
 
 /** One stop on a citizen's journey through the policy, straight from the rules engine's run (no AI call). */
-export interface JourneyStep { label: string; clauseRef: string | null; result: JourneyStepResult; text: string }
+export interface JourneyStep { label: string; clauseRef: string | null; result: JourneyStepResult; text: string; check?: 'assumed' | 'not_checkable' }
 
 /** A citizen's whole journey under one version. benefitRm is the stated amount for their category: 0 when not paid,
  * null when the policy states none. */

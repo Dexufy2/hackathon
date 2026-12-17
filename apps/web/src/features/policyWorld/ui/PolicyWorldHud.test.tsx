@@ -140,7 +140,7 @@ describe('PolicyWorldHud', () => {
     };
     renderHud({ world: { ...world, hasAmendment: false, citizens: [unhelped] } });
     const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
-    expect(within(dialog).getByText(/No citizens are eligible under this policy yet/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/No test citizen can claim in these results/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Play as Siti binti Omar' })).toBeInTheDocument();
   });
 
@@ -174,6 +174,37 @@ describe('PolicyWorldHud', () => {
     expect(within(ending).getByTestId('received-original')).toHaveTextContent('RM0');
     expect(within(ending).getByTestId('received-amended')).toHaveTextContent('RM300');
     expect(within(ending).getAllByTestId('ending-difference')).toHaveLength(2);
+  });
+
+  it('keeps a rewritten check alongside its original clause', () => {
+    const amended = aisyah.journey.amended;
+    const citizen = { ...aisyah, journey: { ...aisyah.journey, amended: {
+      ...amended, steps: amended.steps.map((item) => item.clauseRef === '9' ? { ...item, label: 'New list check' } : item),
+    } } };
+    const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] } });
+    act(() => hud().events.onQuestProgress('journey', 2, 2));
+    expect(screen.getByTestId('stop-other-version')).toHaveTextContent('The list check was dropped');
+  });
+
+  it('compares the right clause when two stops share a label', () => {
+    const citizen = {
+      ...aisyah,
+      journey: {
+        original: { ...aisyah.journey.original, steps: [
+          step('Recipient list', 'pass', '3', 'First check'),
+          step('Recipient list', 'blocked', '7', 'Second check'),
+        ] },
+        amended: { ...aisyah.journey.amended, steps: [
+          step('Recipient list', 'pass', '3', 'First check'),
+          step('Recipient list', 'pass', '7', 'Second check now passes'),
+        ] },
+      },
+    };
+    const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] } });
+    act(() => hud().events.onQuestProgress('journey', 2, 2));
+    expect(screen.getByTestId('stop-other-version')).toHaveTextContent('Second check now passes');
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    expect(screen.getByTestId('ending-difference')).toHaveTextContent('Second check now passes');
   });
 
   it('replays the same citizen under the other version from the ending', () => {

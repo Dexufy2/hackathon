@@ -12,6 +12,8 @@ import { StopCard } from './StopCard';
 import { TownsfolkPanel } from './TownsfolkPanel';
 import type { HudController } from './useHudController';
 import { useHudKeys } from './useHudKeys';
+import { useSoundCues } from './useWorldSound';
+import { SoundToggle } from './SoundToggle';
 import { KeyCap } from './WorldTags';
 
 // Keep persistent controls beside the town in normal mode, or pinned to the edges in fullscreen so the centre stays clear.
@@ -40,6 +42,7 @@ export function PolicyWorldHud({
   className,
 }: PolicyWorldHudProps) {
   useHudKeys(hud, handleKeys, engineHandlesT);
+  useSoundCues(hud);
   const { world, state, t, player, setVersion, pause } = hud;
   const talkingTo = state.talkingTo ? world.citizens.find((citizen) => citizen.id === state.talkingTo) ?? null : null;
   const inTown = state.screen !== 'select';
@@ -47,6 +50,7 @@ export function PolicyWorldHud({
   const topActions = state.screen === 'playing' && (
     <div className={cn('flex flex-wrap items-center gap-2', isFullscreen && 'pointer-events-auto justify-end')}>
       <LanguageSwitch hud={hud} />
+      <SoundToggle hud={hud} className={cn(isFullscreen && 'bg-panel/92 backdrop-blur-md')} />
       {onToggleFullscreen && (
         <Button
           type="button"
@@ -76,15 +80,16 @@ export function PolicyWorldHud({
   return (
     <div
       className={cn(
-        'relative grid size-full min-h-0 font-ui text-ink',
+        'group/world relative grid size-full min-h-0 font-ui text-ink [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-signboard',
         inTown && !isFullscreen && 'grid-rows-[auto_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(21rem,31%)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]',
         className,
       )}
+      lang={state.lang}
       data-testid="policy-world-hud"
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
       {inTown && !isFullscreen && (
-        <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-h-0 flex-col gap-3 max-sm:gap-1.5" inert={state.screen !== 'playing'}>
           {topActions}
           <PolicyPanel world={world} version={state.version} lang={state.lang} t={t} onVersionChange={setVersion} className="shadow-none" />
           {player && <JourneyTracker hud={hud} player={player} className="min-h-0 overflow-y-auto shadow-none max-sm:max-h-32" />}
@@ -98,6 +103,7 @@ export function PolicyWorldHud({
           isFullscreen ? 'absolute inset-0 rounded-none border-0' : 'rounded-panel border border-hairline',
         )}
       >
+        {inTown && <span role="status" className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-paper text-body group-has-[canvas]/world:hidden">{t('guide.loading')}</span>}
         {children}
         {player && state.screen === 'playing' && state.openStop !== null && (
           <StopCard
@@ -105,7 +111,7 @@ export function PolicyWorldHud({
             player={player}
             index={state.openStop}
             className={cn(
-              'absolute right-4 max-w-[calc(100%-2rem)]',
+              'absolute right-4 z-30 max-sm:fixed max-sm:inset-x-4 max-sm:mx-auto max-sm:top-[10dvh] max-sm:max-h-[80dvh] max-w-[calc(100%-2rem)]',
               isFullscreen ? 'top-[4.5rem] max-h-[calc(100%-5.5rem)]' : 'top-4 max-h-[calc(100%-2rem)]',
             )}
           />
@@ -115,7 +121,7 @@ export function PolicyWorldHud({
             hud={hud}
             citizen={talkingTo}
             className={cn(
-              'absolute right-4 max-w-[calc(100%-2rem)]',
+              'absolute right-4 z-30 max-sm:fixed max-sm:inset-x-4 max-sm:mx-auto max-sm:top-[10dvh] max-sm:max-h-[80dvh] max-w-[calc(100%-2rem)]',
               isFullscreen ? 'top-[4.5rem] max-h-[calc(100%-5.5rem)]' : 'top-4 max-h-[calc(100%-2rem)]',
             )}
           />
@@ -124,7 +130,7 @@ export function PolicyWorldHud({
 
       {inTown && isFullscreen && (
         <>
-          <div className="pointer-events-none absolute top-4 left-4 z-20 flex w-[min(21rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] flex-col gap-2.5">
+          <div className="pointer-events-none max-sm:hidden absolute top-4 left-4 z-20 flex w-[min(21rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] flex-col gap-2.5">
             <PolicyPanel
               world={world}
               version={state.version}

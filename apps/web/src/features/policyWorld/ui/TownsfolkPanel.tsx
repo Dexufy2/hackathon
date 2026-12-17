@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { Button } from '@components/ui/button';
+import { useCardMotion } from './useCardMotion';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
 import type { HudController } from './useHudController';
@@ -19,9 +21,13 @@ export function TownsfolkPanel({ hud, citizen, className }: TownsfolkPanelProps)
   const dialogue = story.getCitizenDialogue(citizen, state.version, state.lang);
   const reason = citizen.reason[state.version];
   const titleId = 'policy-world-talk-title';
+  const card = useRef<HTMLElement>(null);
+  useCardMotion(card);
+  useEffect(() => { card.current?.querySelector('button')?.focus(); }, []);
 
   return (
     <section
+      ref={card}
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}

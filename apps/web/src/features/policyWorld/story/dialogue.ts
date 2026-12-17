@@ -10,9 +10,9 @@ export interface CitizenDialogue {
 
 const outcomeLines = {
   en: {
-    eligible: 'Under this policy, I qualify for aid.',
+    eligible: 'Under this policy, I can claim aid.',
     blocked: 'Under this policy, I am blocked from receiving aid.',
-    unclear: 'I still do not know if I qualify for aid under this policy.',
+    unclear: 'I still do not know if I can claim aid under this policy.',
     not_covered: 'This policy does not cover people in my situation.',
   },
   ms: {
@@ -25,9 +25,9 @@ const outcomeLines = {
 
 const comparisonLines = {
   en: {
-    newly_helped: 'The amendment makes me eligible for aid.',
+    newly_helped: 'The amendment lets me claim aid.',
     newly_blocked: 'The amendment leaves me blocked from receiving aid.',
-    same_helped: 'I qualify for aid under both versions.',
+    same_helped: 'I can claim aid under both versions.',
     same_blocked: 'I face a barrier to receiving aid under both versions.',
   },
   ms: {
@@ -40,9 +40,9 @@ const comparisonLines = {
 
 const otherOutcomes = {
   en: {
-    eligible: 'I qualify for aid under {policy}.',
+    eligible: 'I can claim aid under {policy}.',
     blocked: 'I am blocked from receiving aid under {policy}.',
-    unclear: 'I cannot tell whether I qualify for aid under {policy}.',
+    unclear: 'I cannot tell whether I can claim aid under {policy}.',
     not_covered: '{policy} does not cover people in my situation.',
   },
   ms: {

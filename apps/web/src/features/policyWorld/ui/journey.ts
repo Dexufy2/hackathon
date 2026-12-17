@@ -32,21 +32,38 @@ export interface StepDifference {
 }
 
 /** The steps where the two versions part ways, matched by label, in the order the citizen meets them. */
-export function journeyDifferences(citizen: WorldCitizen): StepDifference[] {
+export function pairedSteps(citizen: WorldCitizen): StepDifference[] {
   const reached = (version: PolicyVersion) => {
     const journey = journeyOf(citizen, version);
     return journey.steps.slice(0, lastReachedIndex(journey) + 1);
   };
   const original = reached('original');
   const amended = reached('amended');
-  const labels = [...new Set([...original, ...amended].map((step) => step.label))];
-  return labels
-    .map((label) => ({
-      label,
-      original: original.find((step) => step.label === label) ?? null,
-      amended: amended.find((step) => step.label === label) ?? null,
-    }))
-    .filter((row) => row.original?.result !== row.amended?.result || row.original?.text !== row.amended?.text);
+  const rows: StepDifference[] = original.map((step) => ({ label: step.label, original: step, amended: null }));
+  // More than one clause can have the same label. Match like clauses first, then pair renamed clauses in order.
+  const unmatched: JourneyStep[] = [];
+  for (const step of amended) {
+    const row = rows.find((item) => !item.amended && item.label === step.label && item.original?.clauseRef === step.clauseRef);
+    if (row) row.amended = step;
+    else unmatched.push(step);
+  }
+  for (const step of unmatched) {
+    // A rewritten check can change its name. Only use its clause when both sides have one such check.
+    const sameClause = (candidate: JourneyStep) => candidate.clauseRef === step.clauseRef;
+    const uniqueClause = step.clauseRef && original.filter(sameClause).length === 1 && amended.filter(sameClause).length === 1;
+    const row = (uniqueClause && rows.find((item) => !item.amended && item.original && sameClause(item.original)))
+      || rows.find((item) => !item.amended && item.label === step.label);
+    if (row) row.amended = step;
+    else rows.push({ label: step.label, original: null, amended: step });
+  }
+  return rows;
+}
+
+/** Use the same pairs in the stop dialog and the final comparison. */
+export function journeyDifferences(citizen: WorldCitizen): StepDifference[] {
+  return pairedSteps(citizen).filter(({ original, amended }) =>
+    original?.result !== amended?.result || original?.text !== amended?.text ||
+    original?.check !== amended?.check || original?.clauseRef !== amended?.clauseRef);
 }
 
 const changeOrder: Record<WorldCitizen['change'], number> = {

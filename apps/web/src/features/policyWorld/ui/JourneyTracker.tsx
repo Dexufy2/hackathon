@@ -1,4 +1,4 @@
-import { PlainStopSign } from '@components/OutcomeTag/OutcomeSigns';
+import { useEffect, useRef } from 'react';
 import { cn } from '@utils/cn';
 import type { WorldCitizen } from '../types';
 import { journeyOf, placeOf } from './journey';
@@ -20,31 +20,42 @@ export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) 
   const { t, state } = hud;
   const journey = journeyOf(player, state.version);
   const titleId = 'policy-world-journey-title';
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const row = list.current?.querySelector<HTMLElement>('[aria-current="step"]');
+    const panel = list.current?.parentElement;
+    if (panel && row) {
+      const distance = row.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom;
+      if (state.reached === 0) panel.scrollTop = 0;
+      else if (distance > 0) panel.scrollTop += distance + 12;
+    }
+  }, [state.reached]);
 
   return (
     <section aria-labelledby={titleId} className={cn('pointer-events-auto rounded-panel border border-hairline bg-panel px-4 py-3.5 text-ink shadow-overlay', className)}>
-      <h2 id={titleId} className="text-meta font-semibold text-ink-muted">{t('journey.title', { name: player.displayName })}</h2>
-      <ol className="mt-2 flex flex-col">
+      <h2 id={titleId} className="text-title font-semibold">{t('journey.title', { name: player.displayName })}</h2>
+      <ol ref={list} className="mt-2 flex flex-col">
         {journey.steps.map((step, index) => {
           const reached = index < state.reached;
           const next = index === state.reached;
           const place = placeOf(index);
           return (
-            <li key={`${index}-${step.label}`} className="relative flex items-start gap-2.5 pb-2.5 last:pb-0" aria-current={next ? 'step' : undefined}>
+            <li key={`${index}-${step.label}`} className={cn('relative flex items-start gap-2.5 rounded-control px-2 py-2', next && 'bg-selected text-signboard', !next && 'max-sm:hidden')} aria-current={next ? 'step' : undefined}>
               {index < journey.steps.length - 1 && (
-                <span aria-hidden="true" className="absolute top-6 bottom-0 left-[9.5px] w-px bg-hairline" />
+                <span aria-hidden="true" className="absolute top-8 -bottom-2 left-[19.5px] w-px bg-hairline max-sm:hidden" />
               )}
               {reached ? (
-                <ResultSign result={step.result} className="relative bg-panel" />
+                <ResultSign result={step.result} className="relative mt-0.5 bg-panel" />
               ) : (
-                <PlainStopSign className={cn('relative size-5 shrink-0', next ? 'text-signboard' : 'text-control')} />
+                <span aria-hidden="true" className={cn('relative grid size-6 shrink-0 place-items-center rounded-full text-meta font-semibold', next ? 'bg-signboard text-white' : 'border border-control bg-panel text-ink-muted')}>{index + 1}</span>
               )}
               <span className="min-w-0 flex-1">
-                <span className={cn('block text-table font-semibold', !reached && !next && 'text-ink-muted')}>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-1 text-table font-semibold">
                   {t(place.key, { n: place.n })}
+                  <span className="text-caption">{reached ? t(`result.${step.result}`) : next ? t('journey.next') : ''}</span>
                 </span>
-                <span className="block text-caption text-ink-muted">
-                  {reached ? t(`result.${step.result}`) : next ? t('journey.next') : t('journey.notReached')}
+                <span className="block text-meta text-ink-muted [overflow-wrap:anywhere]">
+                  {reached || next ? step.label : t('journey.notReached')}
                 </span>
               </span>
             </li>

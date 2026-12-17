@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import type { WorldCitizen } from '../types';
 import { citizenFacts } from './citizenFacts';
@@ -22,7 +23,7 @@ export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSe
   const { citizens, mode } = helpedCitizens(world);
   const titleId = 'policy-world-select-title';
   const subtitleKey = mode === 'newly_helped' ? 'select.body' : mode === 'eligible' ? 'select.bodyEligible' : 'select.bodyFallback';
-  const groupHeading = mode === 'newly_helped' ? t('select.changed') : t('select.helped');
+  const groupHeading = mode === 'fallback' ? t('select.all') : mode === 'newly_helped' ? t('select.changed') : t('select.helped');
 
   return (
     <GameCard
@@ -36,7 +37,12 @@ export function CitizenSelect({ hud, onBackToReport, languageSwitch }: CitizenSe
           {languageSwitch}
         </div>
       )}
-      actions={<Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>}
+      actions={(
+        <>
+          <span role="status" className="mr-auto text-meta text-ink-muted group-has-[canvas]/world:hidden">{t('guide.loading')}</span>
+          <Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>
+        </>
+      )}
     >
       <CitizenGroup heading={groupHeading} citizens={citizens} hud={hud} onChoose={choose} showChange={mode === 'newly_helped'} autofocusFirst />
     </GameCard>
@@ -73,7 +79,9 @@ function CitizenGroup({ heading, citizens, hud, onChoose, showChange, autofocusF
               className="flex h-full w-full flex-col items-start gap-1.5 rounded-control border border-hairline bg-panel px-3.5 py-3 text-left transition-colors hover:border-control hover:bg-panel-hover"
             >
               <span className="flex w-full flex-wrap items-center justify-between gap-2">
-                <span className="text-body font-semibold">{citizen.displayName}</span>
+                <span className="flex items-center gap-2 text-title font-semibold text-signboard">
+                  {citizen.displayName}<ArrowRight className="size-4" aria-hidden="true" />
+                </span>
                 {showChange && <ChangeBadge change={citizen.change} t={t} />}
               </span>
               <span className="text-meta text-ink-muted">{citizenFacts(citizen, t, state.lang).join(' · ')}</span>
