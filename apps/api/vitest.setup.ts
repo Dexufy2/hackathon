@@ -8,5 +8,9 @@ import { afterAll } from 'vitest';
 // A test that stubs CIVIC_DATA_DIR itself still wins.
 const dataDir = mkdtempSync(join(tmpdir(), 'civic-test-'));
 process.env.CIVIC_DATA_DIR = dataDir;
+// A developer's .env turns the guardrail on so local runs match the server; tests start with it off, as in CI, and a
+// test that needs it stubs CIVIC_GUARDRAIL_ID itself. The .env never overrides a variable that is already set.
+process.env.CIVIC_GUARDRAIL_ID = '';
+process.env.CIVIC_GUARDRAIL_VERSION = '';
 
 afterAll(() => rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 }));
