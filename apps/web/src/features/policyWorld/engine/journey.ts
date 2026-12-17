@@ -10,10 +10,10 @@ const FALLBACK_RESULT: Record<Outcome, JourneyStepResult> = {
   not_covered: 'info',
 };
 
-/** The citizen's journey under one version; one stop from outcome and reason when the data has no journey. */
+/** The citizen's journey under one version; one stop from outcome and reason when the journey has no steps. */
 export function journeyOf(citizen: WorldCitizen, version: PolicyVersion): CitizenJourney {
-  const journey = citizen.journey?.[version];
-  if (journey && journey.steps.length > 0) return journey;
+  const journey = citizen.journey[version];
+  if (journey.steps.length > 0) return journey;
   const reason = citizen.reason[version];
   const outcome = citizen.outcome[version];
   return {

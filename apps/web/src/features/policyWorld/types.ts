@@ -20,9 +20,8 @@ export interface WorldCitizen {
   outcome: Record<PolicyVersion, Outcome>;
   reason: Record<PolicyVersion, { clauseRef: string | null; text: string } | null>;
   change: Change;
-  /** The citizen's journey under each version, played as missions in the town. Optional until the data lane fills it;
-   * the game falls back to one stop built from outcome and reason when it is missing. */
-  journey?: Record<PolicyVersion, CitizenJourney>;
+  /** The citizen's journey under each version, played as missions in the town. */
+  journey: Record<PolicyVersion, CitizenJourney>;
 }
 
 export interface WorldData {
