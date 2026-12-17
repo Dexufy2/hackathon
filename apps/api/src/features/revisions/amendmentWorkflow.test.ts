@@ -122,6 +122,20 @@ describe('POST /api/projects/:id/amendments', () => {
     expect(saved.aiLog.map((call) => call.purpose)).toEqual(['amendment proposal']);
   });
 
+  it('gives the AI the latest run\'s evidence when there is one, and none before any run', async () => {
+    const project = await makeProject();
+    await runJob(`${project.id}/amendments`, { issueIds: ['CZ-001'] });
+    expect(mockPropose.mock.calls[0]?.[0]).not.toHaveProperty('evidence');
+    const model = fixtureModel(['app']);
+    const journeys = project.suite.map((citizen) => runJourney(model, 1, citizen));
+    const coverage = {} as Project['runs'][number]['coverage'];
+    await store.saveProject({ ...(await reload(project.id)), runs: [{ id: 'r1', version: 1, status: 'done', rounds: 1, journeys, coverage, stopReason: '', startedAt: CONFIRMED_AT, costUsd: 0 }] });
+    await runJob(`${project.id}/amendments`, { issueIds: ['CZ-001'] });
+    const evidence = mockPropose.mock.calls[1]?.[0].evidence;
+    expect(evidence?.get('CZ-001')?.[0]).toBe('Test citizens still affected, by test levels:');
+    expect([...(evidence?.values() ?? [])].flat().join('\n')).not.toMatch(/Faridah|Bob|Nurul|Siti|Ravi/);
+  });
+
   it('refuses unknown or fixed issues, and an empty choice', async () => {
     const project = await makeProject();
     expect((await post(`${project.id}/amendments`, { issueIds: ['CZ-404'] })).status).toBe(400);
