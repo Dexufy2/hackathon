@@ -8,9 +8,10 @@ import { KeyCap } from './WorldTags';
 
 const CONTROLS: { keys: string[]; word: HudKey }[] = [
   { keys: ['W', 'A', 'S', 'D'], word: 'controls.move' },
-  { keys: ['Mouse', 'Q', 'E'], word: 'controls.look' },
+  { keys: ['Mouse', 'Q', 'C'], word: 'controls.look' },
   { keys: ['E'], word: 'controls.talk' },
   { keys: ['F'], word: 'controls.car' },
+  { keys: ['V'], word: 'controls.camera' },
   { keys: ['T'], word: 'controls.toggle' },
   { keys: ['Esc'], word: 'controls.pause' },
 ];

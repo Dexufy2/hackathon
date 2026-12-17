@@ -193,6 +193,7 @@ describe('PolicyWorldHud', () => {
     expect(within(dialog).getByText('Move / drive')).toBeInTheDocument();
     expect(within(dialog).getByText('Look around')).toBeInTheDocument();
     expect(within(dialog).getByText('Get in or out of car')).toBeInTheDocument();
+    expect(within(dialog).getByText('Switch camera view')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Back to report' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
