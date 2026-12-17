@@ -11,8 +11,9 @@ export interface VersionInput { edits: ClauseEdit[]; intents: ChangeIntent[]; no
 /** POST /retests/:index/decide: approve ("This is intended") or reject ("Fix this in the next version") one citizen's change. */
 export type DecisionInput = Omit<ChangeDecision, 'at'>;
 
-/** POST /amendments/approve: the included amendments' wording (edited or as proposed) and an optional note. */
-export interface ApproveInput { edits: ClauseEdit[]; note?: string }
+/** POST /amendments/approve: the included amendments' wording (edited or as proposed) and an optional note; officer
+ * marks the officer's own wording, typed on Refine with no AI draft behind it. */
+export interface ApproveInput { edits: ClauseEdit[]; note?: string; officer?: boolean }
 
 /** The stages the approval job reports in each progress event's data, in order. */
 export type ApprovalStage = 'save' | 'validate' | 'replay' | 'issues' | 'regressions' | 'impact';

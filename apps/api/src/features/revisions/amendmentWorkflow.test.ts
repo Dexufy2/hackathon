@@ -240,3 +240,44 @@ describe('POST /api/projects/:id/amendments/approve', () => {
     expect((await post(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }] })).status).toBe(409);
   });
 });
+
+describe('POST /api/projects/:id/amendments/approve with the officer’s own wording', () => {
+  it('makes the next version without a draft, carrying the base version’s intents and amendments', async () => {
+    const project = await makeProject();
+    const base = { ...project.versions[0]!, intent: ['change_eligibility' as const], amendments: [{ clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'Adds a counter route.', edited: false }] };
+    await store.saveProject({ ...project, versions: [base] });
+    const events = await runJob(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }], officer: true });
+    expect(events.at(-1)).toEqual({ type: 'done', data: { version: 2, needsAnswers: false } });
+    expect(mockPropose).not.toHaveBeenCalled();
+    const saved = await reload(project.id);
+    expect(saved.versions[1]?.model.clauses.find((clause) => clause.id === '10')?.text).toBe(APP_OR_COUNTER);
+    expect(saved.versions[1]).toMatchObject({
+      number: 2, intent: ['change_eligibility'],
+      amendments: [{ clauseId: '10', addressesIssueIds: ['CZ-001'], rationale: 'Adds a counter route.', edited: true }],
+    });
+    expect(saved.versions[1]?.aiSuggested).toBeFalsy();
+    expect(saved.retests.at(-1)).toMatchObject({ fromVersion: 1, toVersion: 2 });
+  });
+
+  it('records a clause the base version did not amend as edited by the officer, adding a route by default', async () => {
+    const project = await makeProject();
+    await runJob(`${project.id}/amendments/approve`, { edits: [{ clauseId: '10', newText: APP_OR_COUNTER }], officer: true });
+    const saved = await reload(project.id);
+    expect(saved.versions[1]).toMatchObject({
+      intent: ['add_route'], amendments: [{ clauseId: '10', addressesIssueIds: [], rationale: 'Edited by the officer.', edited: true }],
+    });
+    expect(saved.versions[1]?.aiSuggested).toBeFalsy();
+  });
+
+  it('refuses while the latest version waits for its retest, an unknown clause, unchanged wording, and no edits', async () => {
+    const project = await makeProject();
+    const approve = (edits: unknown) => post(`${project.id}/amendments/approve`, { edits, officer: true });
+    expect((await approve([{ clauseId: '404', newText: 'New wording.' }])).status).toBe(400);
+    expect((await approve([{ clauseId: '10', newText: ` ${clause10(['app'])} ` }])).status).toBe(400);
+    expect((await approve([])).status).toBe(400);
+    const waiting = { number: 2, model: fixtureModel(['app']), editedClauseIds: ['10'], confirmedAt: CONFIRMED_AT };
+    await store.saveProject({ ...project, versions: [...project.versions, waiting] });
+    expect((await approve([{ clauseId: '10', newText: APP_OR_COUNTER }])).status).toBe(409);
+    expect((await reload(project.id)).versions).toHaveLength(2);
+  });
+});

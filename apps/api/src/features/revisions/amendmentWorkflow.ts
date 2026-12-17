@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  fail, ok,
+  cleanIntents, fail, ok,
   type AiCall, type AmendmentDraft, type Issue, type IssueStatus, type PolicyVersion, type Project, type Question, type Result, type Run,
   type VersionAmendment,
 } from '@civic/core';
@@ -38,12 +38,17 @@ const STALE_DRAFT = 'The policy changed since these amendments were proposed. As
 const PICK_AMENDMENT = 'Include at least one amendment.';
 const NOT_IN_DRAFT = (clauseId: string) => `Clause ${clauseId} is not one of the proposed amendments.`;
 const CHANGED = 'The policy changed while the amendments were being drafted. Ask for new amendments.';
+const EDIT_A_CLAUSE = 'Change at least one clause.';
+const UNCHANGED = (clauseId: string) => `Clause ${clauseId} still has its current wording. Change it, or cancel the edit.`;
+const OFFICER_RATIONALE = 'Edited by the officer.';
 
 const AmendBodySchema = z.object({ issueIds: z.array(z.string().min(1)) });
 const ApproveBodySchema = z.object({
   edits: z.array(z.object({ clauseId: z.string(), newText: z.string() })),
   note: z.string().optional(),
+  officer: z.boolean().optional(),
 });
+const OfficerFlagSchema = z.object({ officer: z.literal(true) });
 
 /** Finds the version amendments are drafted against: the latest, which must be confirmed with no version waiting. */
 function draftBase(project: Project): Result<PolicyVersion> {
@@ -164,6 +169,42 @@ function readApproval(project: Project, body: unknown): Result<ApproveJobInput> 
   return ok({ projectId: project.id, input: input.data, amendments, aiSuggested: amendments.every((amendment) => !amendment.edited) });
 }
 
+/** Refuses an edit that keeps its clause's current wording, so the officer's version always changes something. */
+function checkChanged(base: PolicyVersion, edits: ClauseEdit[]): Result<ClauseEdit[]> {
+  const same = edits.find((edit) => base.model.clauses.some((clause) => clause.id === edit.clauseId && clause.text.trim() === edit.newText));
+  return same ? fail(UNCHANGED(same.clauseId), 'invalid_input') : ok(edits);
+}
+
+/** Records each officer edit, carrying what the base version's amendment to that clause addresses and why. */
+function officerAmendments(base: PolicyVersion, edits: ClauseEdit[]): VersionAmendment[] {
+  return edits.map((edit) => {
+    const carried = base.amendments?.find((amendment) => amendment.clauseId === edit.clauseId);
+    return { clauseId: edit.clauseId, addressesIssueIds: carried?.addressesIssueIds ?? [], rationale: carried?.rationale ?? OFFICER_RATIONALE, edited: true };
+  });
+}
+
+/** Reads the officer's own wording, with no draft: checked as any new version's edits, with the base version's intents. */
+function readOfficerApproval(project: Project, body: unknown): Result<ApproveJobInput> {
+  const base = draftBase(project);
+  if (!base.ok) return base;
+  const parsed = ApproveBodySchema.safeParse(body);
+  if (!parsed.success || parsed.data.edits.length === 0) return fail(EDIT_A_CLAUSE, 'invalid_input');
+  // The officer refines the base version's change, so its intents still say what the change does.
+  const intents = cleanIntents(base.data.intent ?? []);
+  const input = readVersionInput({ edits: parsed.data.edits, intents, ...(parsed.data.note ? { note: parsed.data.note } : {}) });
+  if (!input.ok) return input;
+  const editable = checkEditable(project, input.data.edits);
+  if (!editable.ok) return editable;
+  const changed = checkChanged(base.data, input.data.edits);
+  if (!changed.ok) return changed;
+  return ok({ projectId: project.id, input: input.data, amendments: officerAmendments(base.data, input.data.edits), aiSuggested: false });
+}
+
+/** Reads an approval of the officer's own wording when the body says so, otherwise of the stored draft. */
+function readAnyApproval(project: Project, body: unknown): Result<ApproveJobInput> {
+  return OfficerFlagSchema.safeParse(body).success ? readOfficerApproval(project, body) : readApproval(project, body);
+}
+
 /** Builds a progress event naming the stage that starts. */
 function stageEvent(stage: ApprovalStage, message: string): JobEvent {
   return { type: 'progress', message, data: { stage } };
@@ -217,11 +258,12 @@ export async function approveJob({ projectId, input, amendments, aiSuggested }: 
   emit({ type: 'done', data: { version: number, needsAnswers: false } });
 }
 
-/** Checks the approval against the draft and the project, then starts the approval job; gives its job id. */
+/** Checks the approval (the draft's or the officer's own wording) against the project, then starts the approval job;
+ * gives its job id. */
 export async function startApproval(projectId: string, body: unknown): Promise<Result<string>> {
   const loaded = await loadProject(projectId);
   if (!loaded.ok) return loaded;
-  const approval = readApproval(loaded.data, body);
+  const approval = readAnyApproval(loaded.data, body);
   if (!approval.ok) return approval;
   // Checked after the last await, so two presses at once can never make two versions.
   if (await runningJob(projectId, APPROVE_JOB) || await runningJob(projectId, VERSION_JOB)) return fail(APPROVING, 'conflict');

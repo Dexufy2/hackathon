@@ -198,12 +198,12 @@ describe('RetestRoute', { timeout: 20000 }, () => {
     expect(screen.queryByRole('tab', { name: 'More checks' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Look for new issues' })).not.toBeInTheDocument();
     // The fix loop ends on Results: no Fix remaining issues. The pinned bar counts what is open as Issues does, goes
-    // back to Issues, starts version 3 on the issue left open, and goes on to the Report.
+    // back to Issues, starts version 3 on Refine (where the clauses are edited in place), and goes on to the Report.
     expect(screen.queryByRole('button', { name: /Fix remaining issues/ })).not.toBeInTheDocument();
     const bar = screen.getByRole('region', { name: 'Next step' });
     expect(within(bar).getByText('1 open issue')).toBeInTheDocument();
     expect(within(bar).getByRole('link', { name: 'Back to Issues' })).toHaveAttribute('href', '/projects/p1/issues');
-    expect(within(bar).getByRole('link', { name: 'Start version 3' })).toHaveAttribute('href', '/projects/p1/refine?issue=CZ-001');
+    expect(within(bar).getByRole('link', { name: 'Start version 3' })).toHaveAttribute('href', '/projects/p1/refine');
     await userEvent.click(within(bar).getByRole('button', { name: 'Go to Report' }));
     expect(router.state.location.pathname).toBe('/projects/p1/report');
   });

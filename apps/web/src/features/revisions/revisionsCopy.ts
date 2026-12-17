@@ -305,7 +305,6 @@ export const refineStepWords = {
   retestedNoClauses: (version: number) => `See what version ${version} fixed on Results, then write it up on Report.`,
   changedTitle: (version: number) => `What version ${version} changed`,
   seeResults: 'See results',
-  changeYourself: 'Change a clause yourself',
   /** In place of an expected effect when no suggestion gave one: what the retest will look at for this citizen. */
   retestChecks: 'The retest checks',
   getsPast: (name: string, clauseId: string) => `whether ${name} gets past clause ${clauseId}.`,

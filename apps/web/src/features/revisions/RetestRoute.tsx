@@ -103,7 +103,7 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
       onOpenReport={openReport}
       issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
       issuesHref={`${projectPath}/issues`}
-      refineHref={(issueId) => (issueId ? `${projectPath}/refine?issue=${encodeURIComponent(issueId)}` : `${projectPath}/refine`)}
+      refineHref={`${projectPath}/refine`}
     />
   );
 }
