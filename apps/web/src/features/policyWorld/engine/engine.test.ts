@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest';
+import { skasWorldData } from '../data/skasWorldFixture';
+import type { WorldCitizen } from '../types';
+import { journeyOf, walkLength } from './journey';
+import { buildLayout, stationPoints } from './layout';
+import { npcVisual } from './npcVisual';
+import {
+  buildColliders,
+  CAM_MAX_PITCH,
+  CAM_MIN_PITCH,
+  CAR_INTERACT_RADIUS,
+  CAR_MAX_REVERSE,
+  CAR_MAX_SPEED,
+  computeChaseCamera,
+  computeFirstPersonCamera,
+  findCarExitPosition,
+  FP_CAR_EYE_HEIGHT,
+  FP_CAR_HOOD_FORWARD,
+  FP_EYE_HEIGHT,
+  FP_MAX_PITCH,
+  FP_MIN_PITCH,
+  isNearCar,
+  PLAYER_RADIUS,
+  pxToWorld,
+  resolveCircleCollisions,
+  selectInteractTarget,
+  stepCarMovement,
+  stepFootMovement,
+  TALK_RADIUS,
+  worldBounds,
+  worldToPx,
+  type CarState,
+  type FootState,
+} from './physics';
+
+describe('policyWorld 3D engine — journey & npc visuals', () => {
+  it('computes walkLength up to and including the first blocked step', () => {
+    const citizen: WorldCitizen = {
+      ...skasWorldData.citizens[0]!,
+      journey: {
+        original: {
+          outcome: 'blocked',
+          benefitRm: 0,
+          steps: [
+            { label: 'Eligibility', clauseRef: '4', result: 'pass', text: 'Passed' },
+            { label: 'Documents', clauseRef: '5', result: 'unclear', text: 'Unclear' },
+            { label: 'App activation', clauseRef: '9', result: 'blocked', text: 'No smartphone' },
+            { label: 'Payment', clauseRef: '10', result: 'pass', text: 'Never reached' },
+          ],
+        },
+        amended: { outcome: 'eligible', benefitRm: 1100, steps: [] },
+      },
+    };
+
+    expect(walkLength(journeyOf(citizen, 'original'))).toBe(3);
+    // Fallback journey when steps are empty still yields 1 stop
+    const fallback = journeyOf(citizen, 'amended');
+    expect(fallback.steps).toHaveLength(1);
+    expect(walkLength(fallback)).toBe(1);
+  });
+
+  it('maps npcVisual to celebrate / distress only under amended version', () => {
+    expect(npcVisual('newly_helped', 'original')).toBe('neutral');
+    expect(npcVisual('newly_blocked', 'original')).toBe('neutral');
+    expect(npcVisual('newly_helped', 'amended')).toBe('celebrate');
+    expect(npcVisual('newly_blocked', 'amended')).toBe('distress');
+    expect(npcVisual('same_helped', 'amended')).toBe('neutral');
+  });
+});
+
+describe('policyWorld 3D engine — Malaysian civic town layout', () => {
+  it('builds a deterministic town with 4 distinct civic landmarks and supports 7+ step journeys', () => {
+    const layoutA = buildLayout(skasWorldData);
+    const layoutB = buildLayout(skasWorldData);
+    expect(layoutA.width).toBe(layoutB.width);
+    expect(layoutA.height).toBe(layoutB.height);
+    expect(layoutA.landmarks.map((l) => l.kind)).toEqual(['aidOffice', 'documents', 'payment', 'market']);
+
+    const stops4 = stationPoints(layoutA, 4);
+    expect(stops4).toHaveLength(4);
+    expect(stops4[0]).toEqual(layoutA.landmarks[0]!.station);
+    expect(stops4[3]).toEqual(layoutA.landmarks[3]!.station);
+
+    const stops7 = stationPoints(layoutA, 7);
+    expect(stops7).toHaveLength(7);
+    // All 7 stops are distinct points inside the world
+    const keys = new Set(stops7.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`));
+    expect(keys.size).toBe(7);
+  });
+
+  it('spawns player facing straight north toward Stop 1 with clear sightline, neighbour at curb, and car nearby', () => {
+    const layout = buildLayout(skasWorldData);
+    const colliders = buildColliders(layout);
+    const bounds = worldBounds(layout);
+
+    const spawn = pxToWorld(layout.spawn);
+    const stop1 = pxToWorld(layout.landmarks[0]!.station);
+    const neighbour = pxToWorld(layout.featuredNeighbourPos);
+    const car = pxToWorld(layout.carSpawn);
+
+    // Stop 1 is directly due north (-Z) of spawn with matching X
+    expect(stop1.x).toBeCloseTo(spawn.x, 3);
+    expect(stop1.z).toBeLessThan(spawn.z);
+
+    // Straight north walk from spawn to Stop 1 has zero obstacle collisions
+    let foot: FootState = { x: spawn.x, z: spawn.z, heading: 0, speed: 0, walkCycle: 0 };
+    for (let step = 0; step < 60; step += 1) {
+      foot = stepFootMovement(foot, { forward: 1, right: 0 }, 0, 0.05, colliders, bounds);
+    }
+    expect(foot.x).toBeCloseTo(spawn.x, 1);
+    expect(foot.z).toBeLessThanOrEqual(stop1.z + 1.0);
+
+    // Neighbour stands within immediate talk radius and inside initial first-person FOV (< 32° off-center)
+    const neighbourDist = Math.hypot(neighbour.x - spawn.x, neighbour.z - spawn.z);
+    expect(neighbourDist).toBeLessThan(TALK_RADIUS);
+    const neighbourAngleDeg = (Math.atan2(Math.abs(neighbour.x - spawn.x), spawn.z - neighbour.z) * 180) / Math.PI;
+    expect(neighbourAngleDeg).toBeLessThan(32);
+
+    // Civic car is parked cleanly within enter radius and inside initial first-person FOV (< 32° off-center)
+    const carDist = Math.hypot(car.x - spawn.x, car.z - spawn.z);
+    expect(carDist).toBeLessThan(CAR_INTERACT_RADIUS);
+    expect(car.x).toBeGreaterThan(spawn.x);
+    expect(isNearCar(spawn, car)).toBe(true);
+    const carAngleDeg = (Math.atan2(Math.abs(car.x - spawn.x), spawn.z - car.z) * 180) / Math.PI;
+    expect(carAngleDeg).toBeLessThan(32);
+  });
+});
+
+describe('policyWorld 3D engine — physics, car kinematics & chase camera', () => {
+  it('blocks player and car against building colliders and world bounds', () => {
+    const layout = buildLayout(skasWorldData);
+    const colliders = buildColliders(layout);
+    const bounds = worldBounds(layout);
+
+    // Coordinate round-trip
+    const px = worldToPx(pxToWorld(layout.spawn));
+    expect(px.x).toBeCloseTo(layout.spawn.x, 4);
+    expect(px.y).toBeCloseTo(layout.spawn.y, 4);
+
+    // Attempt to place inside the Aid Office building -> pushed outside
+    const aidCenter = pxToWorld({
+      x: layout.aidOffice.rect.x + layout.aidOffice.rect.w / 2,
+      y: layout.aidOffice.rect.y + layout.aidOffice.rect.h / 2,
+    });
+    const pushed = resolveCircleCollisions(aidCenter.x, aidCenter.z, PLAYER_RADIUS, colliders, bounds);
+    expect(pushed.collided).toBe(true);
+
+    // Out-of-bounds clamped cleanly
+    const clamped = resolveCircleCollisions(-50, -50, PLAYER_RADIUS, colliders, bounds);
+    expect(clamped.collided).toBe(true);
+    expect(clamped.x).toBeGreaterThanOrEqual(bounds.minX + PLAYER_RADIUS);
+    expect(clamped.z).toBeGreaterThanOrEqual(bounds.minZ + PLAYER_RADIUS);
+  });
+
+  it('accelerates, steers, spins wheels, reverses, coasts with drag, and finds a safe car exit spot', () => {
+    const layout = buildLayout(skasWorldData);
+    const colliders = buildColliders(layout);
+    const bounds = worldBounds(layout);
+    const start = pxToWorld(layout.carSpawn);
+
+    let car: CarState = { x: start.x, z: start.z, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
+
+    // Accelerate straight north
+    for (let i = 0; i < 12; i += 1) {
+      car = stepCarMovement(car, { throttle: 1, steer: 0 }, 0.05, colliders, bounds);
+    }
+    expect(car.speed).toBeGreaterThan(5);
+    expect(car.speed).toBeLessThanOrEqual(CAR_MAX_SPEED);
+    expect(car.z).toBeLessThan(start.z);
+    expect(car.wheelSpin).toBeGreaterThan(0);
+
+    // Steer left while moving
+    const headingBefore = car.heading;
+    for (let i = 0; i < 6; i += 1) {
+      car = stepCarMovement(car, { throttle: 1, steer: 1 }, 0.05, colliders, bounds);
+    }
+    expect(car.heading).toBeGreaterThan(headingBefore);
+    expect(car.steerAngle).toBeGreaterThan(0);
+
+    // Natural drag coasts speed down when no throttle is pressed
+    const speedBeforeCoast = car.speed;
+    for (let i = 0; i < 10; i += 1) {
+      car = stepCarMovement(car, { throttle: 0, steer: 0 }, 0.05, colliders, bounds);
+    }
+    expect(car.speed).toBeLessThan(speedBeforeCoast);
+
+    // Reverse is clamped at CAR_MAX_REVERSE
+    let revCar: CarState = { x: start.x, z: start.z, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
+    for (let i = 0; i < 40; i += 1) {
+      revCar = stepCarMovement(revCar, { throttle: -1, steer: 0 }, 0.05, colliders, bounds);
+    }
+    expect(revCar.speed).toBeGreaterThanOrEqual(CAR_MAX_REVERSE);
+    expect(revCar.speed).toBeLessThan(0);
+
+    // Safe exit beside driver door is collision-free
+    const exitPos = findCarExitPosition(car, colliders, bounds);
+    const check = resolveCircleCollisions(exitPos.x, exitPos.z, PLAYER_RADIUS, colliders, bounds);
+    expect(check.collided).toBe(false);
+  });
+
+  it('clamps chase camera pitch to [15°, 55°], pulls back when driving, and prioritizes stations for E interact', () => {
+    const target = { x: 40, z: 60 };
+    const walkLow = computeChaseCamera(target, 0, -1, false);
+    const walkMin = computeChaseCamera(target, 0, CAM_MIN_PITCH, false);
+    expect(walkLow.position.y).toBeCloseTo(walkMin.position.y, 4);
+
+    const walkHigh = computeChaseCamera(target, 0, 2.5, false);
+    const walkMax = computeChaseCamera(target, 0, CAM_MAX_PITCH, false);
+    expect(walkHigh.position.y).toBeCloseTo(walkMax.position.y, 4);
+
+    const walkPose = computeChaseCamera(target, 0, 0.36, false);
+    const drivePose = computeChaseCamera(target, 0, 0.36, true);
+    expect(drivePose.position.z - target.z).toBeGreaterThan(walkPose.position.z - target.z);
+
+    // First-person on-foot camera sits at eye height (1.65 m) looking straight north (-Z)
+    const fpFoot = computeFirstPersonCamera(target, 0, 0, false);
+    expect(fpFoot.position).toEqual({ x: target.x, y: FP_EYE_HEIGHT, z: target.z });
+    expect(fpFoot.lookAt.z).toBeLessThan(target.z);
+
+    // First-person driving camera sits cleanly at the windshield cowl looking forward over the car hood
+    const fpCar = computeFirstPersonCamera(target, 0, 0, true, 0);
+    expect(fpCar.position.y).toBeCloseTo(FP_CAR_EYE_HEIGHT, 4);
+    expect(fpCar.position.z).toBeCloseTo(target.z - FP_CAR_HOOD_FORWARD, 4);
+    expect(fpCar.lookAt.z).toBeLessThan(fpCar.position.z);
+
+    // First-person pitch clamping
+    const fpLow = computeFirstPersonCamera(target, 0, -2, false);
+    const fpMin = computeFirstPersonCamera(target, 0, FP_MIN_PITCH, false);
+    expect(fpLow.lookAt.y).toBeCloseTo(fpMin.lookAt.y, 4);
+    const fpHigh = computeFirstPersonCamera(target, 0, 2, false);
+    const fpMax = computeFirstPersonCamera(target, 0, FP_MAX_PITCH, false);
+    expect(fpHigh.lookAt.y).toBeCloseTo(fpMax.lookAt.y, 4);
+
+    // Interact prioritizes active journey stop over nearby citizen
+    const hitStation = selectInteractTarget(
+      { x: 10, z: 10 },
+      { x: 11, z: 10 },
+      0,
+      [{ id: 'CZ-0001', x: 10.5, z: 10 }],
+    );
+    expect(hitStation).toEqual({ kind: 'station', index: 0 });
+
+    const hitCitizen = selectInteractTarget(
+      { x: 10, z: 10 },
+      { x: 40, z: 40 },
+      0,
+      [{ id: 'CZ-0001', x: 11.5, z: 10 }],
+    );
+    expect(hitCitizen).toEqual({ kind: 'citizen', citizenId: 'CZ-0001' });
+  });
+});

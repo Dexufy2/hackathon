@@ -1,20 +1,25 @@
 import type { WorldData } from '../types';
 import { hashString, seededRandom, shuffled } from './rng';
 
-// The town plan, worked out from the project's districts before Phaser starts. Pure, so it is tested without a canvas.
-// The town is a grid of city blocks with three-tile roads between and around them. The block nearest the middle is the
-// civic block (the aid office, a plaza and a park); each district gets one block of houses, nearest the middle first;
-// spare blocks become parks. Each citizen lives in a house of their district and wanders its front yard.
-// Units: tile grids are in tiles; every rect and point a game object or the minimap uses is in pixels.
+// The town plan, computed deterministically from the project's districts and citizens before Three.js mounts.
+// Pure math (no Three.js, no DOM), so it is unit-tested fast in Vitest and shared by the 3D builder and minimap.
+//
+// Units: tile grids are in tiles; every rect and point is in 2D plan pixels (TILE = 32 px = 4.0 m in 3D world space).
+// The central block is the Malaysian Civic Plaza featuring the 4 landmarked journey stops:
+//   1. Aid Office (Pejabat Bantuan) — north plaza, Signboard blue civic hall with red/white heart emblem
+//   2. Documents Counter (Kaunter Dokumen) — east civic records pavilion
+//   3. Payment Counter (Kaunter Bayaran) — south-east community disbursement kiosk
+//   4. Market (Pasar Komuniti) — west open-air Malaysian pasar with striped awning
+// Surrounding blocks are residential shophouse & kampung districts and tropical parks.
 
 export const TILE = 32;
 export const BLOCK_W = 18;
 export const BLOCK_H = 14;
 export const ROAD = 3;
-/** The house roof colours a district can take; districts cycle through them. */
+/** The house palette styles a district can take; districts cycle through them. */
 export const HOUSE_STYLES = 6;
 
-/** Tile indices in the generated tileset, in the order textures.ts draws them. */
+/** Tile indices in the ground plan. */
 export const TILES = {
   grass: 0,
   road: 1,
@@ -34,12 +39,21 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 export type BlockKind = 'district' | 'civic' | 'park';
 export interface BlockLayout { kind: BlockKind; district: string | null; rect: Rect }
-export interface HouseLayout { district: string; rect: Rect; door: Point; yard: Rect; style: number }
+export interface HouseLayout { district: string; rect: Rect; door: Point; yard: Rect; style: number; kampung: boolean }
 export interface TreeLayout extends Point { variant: number }
 export interface HomeLayout { citizenId: string; district: string; house: number; yard: Rect; start: Point }
 
+export type LandmarkKind = 'aidOffice' | 'documents' | 'payment' | 'market';
+export interface LandmarkLayout {
+  kind: LandmarkKind;
+  rect: Rect;
+  station: Point;
+  /** Facing yaw in radians (0 = north / -Z, Math.PI = south / +Z, Math.PI/2 = west / -X, -Math.PI/2 = east / +X). */
+  facing: number;
+}
+
 export interface WorldLayout {
-  /** Size in pixels. */
+  /** Size in plan pixels. */
   width: number;
   height: number;
   /** Size in tiles; tiles[row][col] holds a TileIndex. */
@@ -51,9 +65,19 @@ export interface WorldLayout {
   trees: TreeLayout[];
   ponds: Rect[];
   aidOffice: { rect: Rect; door: Point; zone: Rect };
-  /** The walk around the civic block that journey markers sit on: the aid office's plaza first, then the pavement ring. */
+  /** The 4 distinct landmarked civic stops around the Civic Block. */
+  landmarks: LandmarkLayout[];
+  /** Streetlamps lining the central civic promenade. */
+  lamps: Point[];
+  /** The walk around the civic block that extra journey markers sit on. */
   civicLoop: { start: Point; ring: Rect };
+  /** Where the player spawns facing straight north (-Z) toward Stop 1 (Aid Office). */
   spawn: Point;
+  /** Where the featured neighbour stands at the curb beside spawn. */
+  featuredNeighbourPos: Point;
+  /** Civic plaza stroll slots so townsfolk (including changed citizens) are visible on the central plaza. */
+  plazaSlots: Point[];
+  /** Where the drivable civic car is parked cleanly by the curb near spawn (angle in 3D heading radians, 0 = north). */
   carSpawn: Point & { angle: number };
   homes: HomeLayout[];
   /** Every district in town, in block order: WorldData.districts first, then any a citizen names that it missed. */
@@ -109,8 +133,12 @@ export function buildLayout(world: WorldData): WorldLayout {
     trees: [],
     ponds: [],
     aidOffice: { rect: { x: 0, y: 0, w: 0, h: 0 }, door: { x: 0, y: 0 }, zone: { x: 0, y: 0, w: 0, h: 0 } },
+    landmarks: [],
+    lamps: [],
     civicLoop: { start: { x: 0, y: 0 }, ring: { x: 0, y: 0, w: 0, h: 0 } },
     spawn: { x: 0, y: 0 },
+    featuredNeighbourPos: { x: 0, y: 0 },
+    plazaSlots: [],
     carSpawn: { x: 0, y: 0, angle: 0 },
     homes: [],
     districts,
@@ -179,37 +207,95 @@ function paintBlock(layout: WorldLayout, origin: Point, inside: TileIndex) {
   paint(layout, origin.x + 1, origin.y + 1, BLOCK_W - 2, BLOCK_H - 2, inside);
 }
 
-/** The aid office, its plaza and the park around it; the officer starts on the plaza with the car on the road below. */
+/**
+ * The civic block: Aid Office (Stop 1) on the north plaza, Documents Counter (Stop 2) on the east,
+ * Payment Counter (Stop 3) on the south-east, and Community Market / Pasar (Stop 4) on the west,
+ * joined by a wide sunny central boulevard with clear sightlines from spawn straight to Stop 1.
+ */
 function addCivicBlock(layout: WorldLayout, origin: Point) {
   const { x: bx, y: by } = origin;
   paintBlock(layout, origin, TILES.parkGrass);
-  paint(layout, bx + 4, by + 6, 10, 2, TILES.plaza);
-  paint(layout, bx + 1, by + 10, BLOCK_W - 2, 1, TILES.path);
-  paint(layout, bx + 8, by + 8, 2, BLOCK_H - 9, TILES.path);
-  paint(layout, bx + 12, by + 11, 4, 2, TILES.water);
-  layout.ponds.push(tileRect(bx + 12, by + 11, 4, 2));
 
-  const door = { x: (bx + 9) * TILE, y: (by + 6) * TILE };
+  // Grand central plaza & boulevard leading straight from southern avenue to the Aid Office
+  paint(layout, bx + 4, by + 5, 10, 4, TILES.plaza);
+  paint(layout, bx + 7, by + 9, 4, 5, TILES.plaza);
+  // Side walkways to Documents Counter (east), Payment Counter (south-east), and Market (west)
+  paint(layout, bx + 3, by + 7, 12, 2, TILES.plaza);
+  paint(layout, bx + 11, by + 10, 4, 3, TILES.path);
+  paint(layout, bx + 3, by + 10, 4, 1, TILES.path);
+
+  // Decorative reflective pond in the south-west lawn, well clear of roads and stops
+  paint(layout, bx + 1, by + 11, 3, 2, TILES.water);
+  layout.ponds.push(tileRect(bx + 1, by + 11, 3, 2));
+
+  // Stop 1: Aid Office (Pejabat Bantuan)
+  const aidRect = tileRect(bx + 5, by + 1, 8, 4);
+  const door = { x: (bx + 9) * TILE, y: (by + 5) * TILE };
+  const stop1 = { x: (bx + 9) * TILE, y: (by + 6.4) * TILE };
   layout.aidOffice = {
-    rect: tileRect(bx + 5, by + 1, 8, 5),
+    rect: aidRect,
     door,
-    zone: { x: door.x - 1.5 * TILE, y: door.y - 4, w: 3 * TILE, h: 1.25 * TILE },
+    zone: { x: door.x - 1.5 * TILE, y: door.y - 4, w: 3 * TILE, h: 1.5 * TILE },
   };
-  layout.spawn = { x: door.x, y: door.y + 1.5 * TILE };
+
+  // Stop 2: Documents Counter (Kaunter Dokumen) — east side facing west into the plaza
+  const docsRect = tileRect(bx + 14.5, by + 5.8, 2.8, 3.2);
+  const stop2 = { x: (bx + 13.4) * TILE, y: (by + 7.4) * TILE };
+
+  // Stop 3: Payment Counter (Kaunter Bayaran) — south-east facing west/north-west
+  const payRect = tileRect(bx + 14.5, by + 10.3, 2.8, 2.6);
+  const stop3 = { x: (bx + 13.4) * TILE, y: (by + 11.6) * TILE };
+
+  // Stop 4: Community Market (Pasar Komuniti) — west side facing east into the plaza
+  const marketRect = tileRect(bx + 0.7, by + 6.0, 2.8, 3.8);
+  const stop4 = { x: (bx + 4.5) * TILE, y: (by + 7.9) * TILE };
+
+  layout.landmarks = [
+    { kind: 'aidOffice', rect: aidRect, station: stop1, facing: Math.PI },
+    { kind: 'documents', rect: docsRect, station: stop2, facing: Math.PI / 2 },
+    { kind: 'payment', rect: payRect, station: stop3, facing: Math.PI / 2 },
+    { kind: 'market', rect: marketRect, station: stop4, facing: -Math.PI / 2 },
+  ];
+
+  // Player spawns on the central civic avenue facing straight North (-Z) toward Stop 1 (24.8m straight ahead)
+  layout.spawn = { x: (bx + 9.0) * TILE, y: (by + 12.6) * TILE };
+  // Featured neighbour stands calmly on the left curb ahead-left (~3.76m away, 25° left — squarely inside first-person FOV)
+  layout.featuredNeighbourPos = { x: (bx + 8.6) * TILE, y: (by + 11.75) * TILE };
+  // Drivable civic car parked cleanly at the right curb ahead-right (~5.64m away, 27.5° right — inside first-person FOV, clear of straight walk)
+  layout.carSpawn = { x: (bx + 9.65) * TILE, y: (by + 11.35) * TILE, angle: 0 };
+
+  // Stroll spots on the central plaza so changed townsfolk celebrate / alert visibly on T toggle
+  layout.plazaSlots = [
+    { x: (bx + 6.6) * TILE, y: (by + 8.8) * TILE },
+    { x: (bx + 11.4) * TILE, y: (by + 8.8) * TILE },
+    { x: (bx + 6.2) * TILE, y: (by + 6.8) * TILE },
+    { x: (bx + 11.8) * TILE, y: (by + 6.8) * TILE },
+    { x: (bx + 5.8) * TILE, y: (by + 10.4) * TILE },
+  ];
+
+  // Warm streetlamps framing the central promenade without blocking the avenue
+  layout.lamps = [
+    { x: (bx + 6.6) * TILE, y: (by + 11.4) * TILE },
+    { x: (bx + 11.4) * TILE, y: (by + 11.4) * TILE },
+    { x: (bx + 6.6) * TILE, y: (by + 7.4) * TILE },
+    { x: (bx + 11.4) * TILE, y: (by + 7.4) * TILE },
+  ];
+
   layout.civicLoop = {
-    start: { x: door.x, y: door.y + 0.75 * TILE },
+    start: stop1,
     ring: { x: (bx + 0.5) * TILE, y: (by + 0.5) * TILE, w: (BLOCK_W - 1) * TILE, h: (BLOCK_H - 1) * TILE },
   };
-  layout.carSpawn = { x: (bx + 12) * TILE, y: (by + BLOCK_H + 0.5) * TILE, angle: 0 };
   layout.blocks.push({ kind: 'civic', district: null, rect: tileRect(bx, by, BLOCK_W, BLOCK_H) });
 
+  // Perimeter tropical rain trees & palms framing the civic plaza (leaving the central avenue wide open)
   const treeTiles: [number, number][] = [
-    [2, 2], [2, 5], [15, 2], [15, 5], [2, 8], [5, 8], [12, 8], [15, 8], [3, 12], [6, 12], [11, 12],
+    [2, 2], [2, 4.5], [15.5, 2], [15.5, 4.5],
+    [5.2, 11.8], [12.5, 13.0], [16.4, 13.2], [1.6, 10.2],
   ];
   treeTiles.forEach(([tx, ty], index) => layout.trees.push({ ...tileCentre(bx + tx, by + ty), variant: index % 2 }));
 }
 
-/** A spare block: a lawn with a crossing path and seeded trees. */
+/** A spare block: a tropical community park with crossing footpaths and seeded rain/palm trees. */
 function addParkBlock(layout: WorldLayout, origin: Point, index: number) {
   const { x: bx, y: by } = origin;
   paintBlock(layout, origin, TILES.parkGrass);
@@ -225,7 +311,7 @@ function addParkBlock(layout: WorldLayout, origin: Point, index: number) {
   }
 }
 
-/** One district's block: its houses (one per three residents, 3 to 15), trees in spare plots, and its residents. */
+/** One district's block: Malaysian shophouses & kampung houses (one per three residents, 3 to 15), trees, and residents. */
 function addDistrictBlock(layout: WorldLayout, origin: Point, district: string, index: number, world: WorldData) {
   const { x: bx, y: by } = origin;
   paintBlock(layout, origin, TILES.grass);
@@ -252,7 +338,15 @@ function addDistrictBlock(layout: WorldLayout, origin: Point, district: string, 
     const yard = crowded
       ? { x: (bx + 1.25) * TILE, y: (hy + 2) * TILE + 6, w: (BLOCK_W - 2.5) * TILE, h: 2 * TILE - 12 }
       : { x: (hx - 0.5) * TILE, y: (hy + 2) * TILE + 6, w: 3 * TILE, h: 2 * TILE - 12 };
-    layout.houses.push({ district, rect: tileRect(hx, hy, 2, 2), door: { x: (hx + 1) * TILE, y: (hy + 2) * TILE }, yard, style });
+    const kampung = (slotIndex + index) % 3 === 2;
+    layout.houses.push({
+      district,
+      rect: tileRect(hx, hy, 2, 2),
+      door: { x: (hx + 1) * TILE, y: (hy + 2) * TILE },
+      yard,
+      style: (style + slotIndex) % HOUSE_STYLES,
+      kampung,
+    });
   });
 
   residents.forEach((citizen, residentIndex) => {
@@ -270,17 +364,45 @@ function addDistrictBlock(layout: WorldLayout, origin: Point, district: string, 
   });
 }
 
-/** Where count journey markers stand: the first on the aid office's plaza, the rest spaced evenly clockwise round the
- * civic block's pavement, starting from the middle of its bottom edge. */
+/**
+ * Where `count` journey markers stand:
+ *   1 -> Aid Office front plaza
+ *   2 -> Documents Counter pavilion
+ *   3 -> Payment Counter kiosk
+ *   4 -> Community Market / Pasar
+ *   5+ -> Additional civic promenade points clockwise around the Civic Block
+ */
 export function stationPoints(layout: WorldLayout, count: number): Point[] {
   if (count <= 0) return [];
-  const { start, ring } = layout.civicLoop;
-  const points: Point[] = [{ ...start }];
-  const perimeter = 2 * (ring.w + ring.h);
-  const others = count - 1;
-  for (let index = 0; index < others; index += 1) {
-    const along = (ring.w / 2 + (perimeter * index) / Math.max(others, 1)) % perimeter;
-    points.push(pointOnRing(ring, along));
+  const points: Point[] = [];
+  for (let i = 0; i < Math.min(count, layout.landmarks.length); i += 1) {
+    const landmark = layout.landmarks[i];
+    if (landmark) points.push({ ...landmark.station });
+  }
+  if (count <= points.length) return points;
+
+  const { ring } = layout.civicLoop;
+  const bx = ring.x - 0.5 * TILE;
+  const by = ring.y - 0.5 * TILE;
+  const extras: Point[] = [
+    { x: bx + 4.2 * TILE, y: by + 4.4 * TILE },
+    { x: bx + 13.8 * TILE, y: by + 4.4 * TILE },
+    { x: bx + 5.2 * TILE, y: by + 11.4 * TILE },
+  ];
+  let extraIndex = 0;
+  while (points.length < count && extraIndex < extras.length) {
+    const pt = extras[extraIndex];
+    if (pt) points.push({ ...pt });
+    extraIndex += 1;
+  }
+
+  const remaining = count - points.length;
+  if (remaining > 0) {
+    const perimeter = 2 * (ring.w + ring.h);
+    for (let i = 0; i < remaining; i += 1) {
+      const along = (ring.w * 0.25 + (perimeter * i) / Math.max(remaining, 1)) % perimeter;
+      points.push(pointOnRing(ring, along));
+    }
   }
   return points;
 }
