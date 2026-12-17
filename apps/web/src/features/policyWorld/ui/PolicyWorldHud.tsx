@@ -27,6 +27,8 @@ interface PolicyWorldHudProps {
   handleKeys?: boolean;
   /** The engine listens for T in the town. Pass false when there is no engine, as in tests and previews. */
   engineHandlesT?: boolean;
+  /** The test citizen a "Play as" link opened the town with; their journey says which test citizen they are. */
+  linkedCitizenId?: string;
   className?: string;
 }
 
@@ -39,6 +41,7 @@ export function PolicyWorldHud({
   onToggleFullscreen,
   handleKeys = true,
   engineHandlesT = true,
+  linkedCitizenId,
   className,
 }: PolicyWorldHudProps) {
   useHudKeys(hud, handleKeys, engineHandlesT);
@@ -92,7 +95,15 @@ export function PolicyWorldHud({
         <div className="flex min-h-0 flex-col gap-3 max-sm:gap-1.5" inert={state.screen !== 'playing'}>
           {topActions}
           <PolicyPanel world={world} version={state.version} lang={state.lang} t={t} onVersionChange={setVersion} className="shadow-none" />
-          {player && <JourneyTracker hud={hud} player={player} className="min-h-0 overflow-y-auto shadow-none max-sm:max-h-32" />}
+          {player && (
+            <JourneyTracker
+              hud={hud}
+              player={player}
+              linkedCitizenId={linkedCitizenId}
+              // The Play as line takes two more rows on a phone, so the panel grows to keep the next stop in view.
+              className={cn('min-h-0 overflow-y-auto shadow-none', player.id === linkedCitizenId ? 'max-sm:max-h-44' : 'max-sm:max-h-32')}
+            />
+          )}
         </div>
       )}
 
@@ -143,6 +154,7 @@ export function PolicyWorldHud({
               <JourneyTracker
                 hud={hud}
                 player={player}
+                linkedCitizenId={linkedCitizenId}
                 className="min-h-0 max-h-[42vh] overflow-y-auto bg-panel/92 backdrop-blur-md"
               />
             )}

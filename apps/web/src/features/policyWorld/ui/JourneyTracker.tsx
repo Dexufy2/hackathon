@@ -8,16 +8,19 @@ import { ResultSign } from './WorldTags';
 
 // The player's journey as a line of stops, drawn like Civic Zero's step rail: each stop shows its state twice, as a
 // sign and as a word. Results appear only once a stop is reached, so the walk is never spoiled; the next stop is
-// marked "Next" and the rest "Not reached yet".
+// marked "Next" and the rest "Not reached yet". When a "Play as" link opened the town as this citizen, one line under
+// the title names their test citizen id, since the town gives everyone a made-up name.
 
 interface JourneyTrackerProps {
   hud: HudController;
   player: WorldCitizen;
+  /** The citizen a "Play as" link opened the town with, if any. */
+  linkedCitizenId?: string;
   className?: string;
 }
 
 /** The journey line for the citizen being played, under the current version. */
-export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) {
+export function JourneyTracker({ hud, player, linkedCitizenId, className }: JourneyTrackerProps) {
   const { world, t, state } = hud;
   const journey = journeyOf(player, state.version);
   const titleId = 'policy-world-journey-title';
@@ -35,6 +38,11 @@ export function JourneyTracker({ hud, player, className }: JourneyTrackerProps) 
   return (
     <section aria-labelledby={titleId} className={cn('pointer-events-auto rounded-panel border border-hairline bg-panel px-4 py-3.5 text-ink shadow-overlay', className)}>
       <h2 id={titleId} className="text-title font-semibold">{t('journey.title', { name: player.displayName })}</h2>
+      {player.id === linkedCitizenId && (
+        <p data-testid="play-as-note" className="mt-0.5 text-meta text-ink-muted [overflow-wrap:anywhere]">
+          {t('journey.linked', { id: player.id, name: player.displayName })}
+        </p>
+      )}
       <ol ref={list} className="mt-2 flex flex-col">
         {journey.steps.map((step, index) => {
           const reached = index < state.reached;

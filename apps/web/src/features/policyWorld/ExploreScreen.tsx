@@ -6,7 +6,12 @@ import { NextStopCue, PolicyWorldHud, useHudController } from './ui';
 import { worldPalette } from './ui/palette';
 import type { PolicyVersion, WorldData } from './types';
 
-interface ExploreScreenProps { world: WorldData; onBack: () => void }
+interface ExploreScreenProps {
+  world: WorldData;
+  onBack: () => void;
+  /** Starts already playing this citizen, when a "Play as this citizen" link opened Explore. */
+  initialPlayerId?: string;
+}
 
 interface AppliedJourney {
   engine: WorldEngine;
@@ -16,8 +21,8 @@ interface AppliedJourney {
 }
 
 /** The town canvas and the HUD that controls the current walk. */
-export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
-  const hud = useHudController({ world });
+export function ExploreScreen({ world, onBack, initialPlayerId }: ExploreScreenProps) {
+  const hud = useHudController({ world, initialPlayerId });
   const { events, inputLocked, state: { playerId, version, screen } } = hud;
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -130,6 +135,7 @@ export function ExploreScreen({ world, onBack }: ExploreScreenProps) {
         onBackToReport={onBack}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
+        linkedCitizenId={initialPlayerId}
       >
         <div
           ref={containerRef}
