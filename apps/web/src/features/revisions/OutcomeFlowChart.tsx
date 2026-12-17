@@ -7,7 +7,7 @@ import { Button } from '@components/ui/button';
 import { outcomeWords } from '@constants/copy';
 import { colors, outcomeTones, statusClassNames, statusColors } from '@constants/theme';
 import { cn } from '@utils/cn';
-import { buildOutcomeFlow, type FlowBand, type FlowBox } from './outcomeFlow';
+import { buildOutcomeFlow, FLOW_BADGE_HEIGHT, pillWidth, type FlowBand, type FlowBox } from './outcomeFlow';
 import { assumedIn } from './resultsFacts';
 import { flowChartWords } from './revisionsCopy';
 import { useOutcomeFlowMotion } from './useOutcomeFlowMotion';
@@ -30,19 +30,13 @@ interface OutcomeFlowChartProps {
   className?: string;
 }
 
-/** Splits the long "Not covered by this policy" label onto two tidy lines while preserving full text spacing. */
+/** Derives two tidy lines for "Not covered by this policy" directly from outcomeWords.excluded so wording stays in sync. */
 function labelLines(outcome: Outcome): readonly string[] {
   const full = outcomeWords[outcome];
-  if (outcome === 'excluded') return ['Not covered ', 'by this policy'];
+  if (outcome !== 'excluded') return [full];
+  const splitAt = full.indexOf('by this policy');
+  if (splitAt > 0) return [full.slice(0, splitAt), full.slice(splitAt)];
   return [full];
-}
-
-/** Measures pill width for a count badge so 1- to 4-digit numbers sit comfortably inside. */
-function pillWidth(count: number): number {
-  const digits = count.toLocaleString('en-GB').length;
-  if (digits <= 2) return 34;
-  if (digits === 3) return 42;
-  return 52;
 }
 
 /** Renders one outcome box inside the SVG with its OutcomeTag sign shape, word, and tabular count. */
@@ -123,55 +117,49 @@ interface FlowBandShapeProps {
   band: FlowBand;
   selected: boolean;
   hovered: boolean;
+  focused: boolean;
   dimmed: boolean;
-  onRef: (el: SVGGElement | null) => void;
   onSelect: () => void;
-  onKeyDown: (event: KeyboardEvent<SVGGElement>) => void;
   onHoverChange: (hovered: boolean) => void;
 }
 
-/** Draws one interactive Sankey band coloured by its destination box (band.after), with a high-contrast count badge. */
-function FlowBandShape({ band, selected, hovered, dimmed, onRef, onSelect, onKeyDown, onHoverChange }: FlowBandShapeProps) {
+/** Draws one Sankey band coloured by its destination box (band.after), with a high-contrast count badge. */
+function FlowBandShape({ band, selected, hovered, focused, dimmed, onSelect, onHoverChange }: FlowBandShapeProps) {
   const palette = statusColors[outcomeTones[band.after]];
-  const fillOpacity = selected ? 0.5 : hovered ? 0.36 : dimmed ? 0.1 : 0.24;
-  const strokeOpacity = selected ? 1 : hovered ? 0.8 : dimmed ? 0.22 : 0.55;
+  const active = selected || focused;
+  const fillOpacity = selected ? 0.5 : hovered || focused ? 0.36 : dimmed ? 0.1 : 0.24;
+  const strokeOpacity = active ? 1 : hovered ? 0.8 : dimmed ? 0.22 : 0.55;
   const badgeW = pillWidth(band.count);
-  const badgeH = 24;
-  const labelText = flowChartWords.bandLabel(band.count, outcomeWords[band.before], outcomeWords[band.after]);
+  const badgeH = FLOW_BADGE_HEIGHT;
 
   return (
     <g
-      ref={onRef}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      aria-label={labelText}
       data-band={band.key}
       data-band-color={palette.ink}
       onClick={onSelect}
-      onKeyDown={onKeyDown}
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
-      className="group cursor-pointer outline-none focus-visible:outline-none"
+      className="cursor-pointer"
     >
       <path
         d={band.path}
         fill={palette.ink}
         fillOpacity={fillOpacity}
-        stroke={selected ? colors.signboard : palette.ink}
-        strokeWidth={selected ? 2 : 1}
+        stroke={active ? colors.signboard : palette.ink}
+        strokeWidth={active ? 2 : 1}
         strokeOpacity={strokeOpacity}
         strokeDasharray={band.after === 'unknown' ? '4 3' : undefined}
         className="transition-[fill-opacity,stroke-opacity] duration-150"
       />
-      <path
-        d={band.path}
-        fill="none"
-        stroke={colors.signboard}
-        strokeWidth={2.5}
-        pointerEvents="none"
-        className="opacity-0 group-focus-visible:opacity-100"
-      />
+      {focused && (
+        <path
+          d={band.path}
+          fill="none"
+          stroke={colors.signboard}
+          strokeWidth={2.5}
+          pointerEvents="none"
+        />
+      )}
       <path
         d={band.centerPath}
         fill="none"
@@ -185,8 +173,8 @@ function FlowBandShape({ band, selected, hovered, dimmed, onRef, onSelect, onKey
         height={badgeH}
         rx={12}
         fill={selected ? colors.signboard : colors.panel}
-        stroke={selected ? colors.signboard : palette.ink}
-        strokeWidth={1.4}
+        stroke={active ? colors.signboard : palette.ink}
+        strokeWidth={focused ? 2 : 1.4}
         strokeDasharray={band.after === 'unknown' && !selected ? '3 2' : undefined}
       />
       <text
@@ -287,27 +275,28 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
   const headingId = useId();
   const rootRef = useRef<HTMLElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
-  const bandRefs = useRef(new Map<string, SVGGElement>());
+  const bandButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const restoreBandKey = useRef<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
 
   const flow = useMemo(() => buildOutcomeFlow(result), [result]);
   const signature = `${result.fromVersion}-${result.toVersion}-${result.transitions.length}-${flow.bands.map((b) => `${b.key}:${b.count}`).join(',')}`;
-  const replay = useOutcomeFlowMotion(rootRef, flow.dots, signature);
+  const { replay, canReplay } = useOutcomeFlowMotion(rootRef, flow.dots, signature);
   const citizenNames = useMemo(() => new Map(citizens.map((citizen) => [citizen.id, citizen.name])), [citizens]);
 
   const activeBand = selectedKey ? flow.bands.find((band) => band.key === selectedKey) ?? null : null;
-  const focusKey = activeBand?.key ?? hoveredKey;
+  const focusKey = activeBand?.key ?? focusedKey ?? hoveredKey;
   const assumed = assumedIn(result);
   const canPlay = canExplore && typeof onPlayCitizen === 'function';
 
-  // Move focus into the opened citizen list when a band is chosen, and restore focus to the band when cleared.
+  // Move focus into the opened citizen list when a band is chosen, and restore focus to its band button when cleared.
   useEffect(() => {
     if (activeBand) {
       drawerRef.current?.focus();
     } else if (restoreBandKey.current) {
-      bandRefs.current.get(restoreBandKey.current)?.focus();
+      bandButtonRefs.current.get(restoreBandKey.current)?.focus();
       restoreBandKey.current = null;
     }
   }, [activeBand]);
@@ -326,11 +315,8 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
     }
   };
 
-  const onBandKeyDown = (event: KeyboardEvent<SVGGElement>, key: string) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      toggleBand(key);
-    } else if (event.key === 'Escape' && selectedKey !== null) {
+  const onBandButtonKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Escape' && selectedKey !== null) {
       event.preventDefault();
       clearSelection();
     }
@@ -356,7 +342,7 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
           <h3 id={headingId} className="text-table font-semibold text-ink">{flowChartWords.title}</h3>
           <p className="mt-0.5 text-meta text-ink-muted">{flowChartWords.selectHint}</p>
         </div>
-        {flow.dots.length > 0 && (
+        {canReplay && (
           <Button variant="outline" size="xs" onClick={replay} aria-label={flowChartWords.replayLabel}>
             <RotateCcw aria-hidden="true" className="size-3.5" />
             {flowChartWords.replay}
@@ -369,7 +355,7 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
           viewBox={`0 0 ${flow.width} ${flow.height}`}
           role="img"
           aria-label={flowChartWords.svgLabel(flow.total, flow.fromVersion, flow.toVersion)}
-          className="block h-auto w-full min-w-[480px] select-none"
+          className="block h-auto w-full min-w-[640px] max-w-[760px] select-none"
         >
           <text x={4} y={17} fontSize={14} fontWeight={600} fill={colors.inkMuted}>
             {flowChartWords.versionColumn(flow.fromVersion)}
@@ -386,13 +372,9 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
                 band={band}
                 selected={activeBand?.key === band.key}
                 hovered={hoveredKey === band.key}
+                focused={focusedKey === band.key}
                 dimmed={focusKey !== null && focusKey !== band.key}
-                onRef={(el) => {
-                  if (el) bandRefs.current.set(band.key, el);
-                  else bandRefs.current.delete(band.key);
-                }}
                 onSelect={() => toggleBand(band.key)}
-                onKeyDown={(event) => onBandKeyDown(event, band.key)}
                 onHoverChange={(on) => setHoveredKey((cur) => (on ? band.key : cur === band.key ? null : cur))}
               />
             ))}
@@ -404,14 +386,14 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
               <OutcomeBox
                 key={`before-${box.outcome}`}
                 box={box}
-                highlighted={activeBand?.before === box.outcome || hoveredKey?.startsWith(`${box.outcome}->`) === true}
+                highlighted={activeBand?.before === box.outcome || focusKey?.startsWith(`${box.outcome}->`) === true}
               />
             ))}
             {flow.afterBoxes.map((box) => (
               <OutcomeBox
                 key={`after-${box.outcome}`}
                 box={box}
-                highlighted={activeBand?.after === box.outcome || hoveredKey?.endsWith(`->${box.outcome}`) === true}
+                highlighted={activeBand?.after === box.outcome || focusKey?.endsWith(`->${box.outcome}`) === true}
               />
             ))}
           </g>
@@ -437,13 +419,29 @@ export function OutcomeFlowChart({ result, citizens, canExplore = false, onPlayC
         </svg>
       </div>
 
-      {/* Screen-reader-only summary of every band, e.g. "33 test citizens: Blocked to Unclear". */}
+      {/* Screen-reader and keyboard-accessible band controls outside the role="img" SVG. */}
       <ul className="sr-only">
-        {flow.bands.map((band) => (
-          <li key={band.key}>
-            {flowChartWords.bandLabel(band.count, outcomeWords[band.before], outcomeWords[band.after])}
-          </li>
-        ))}
+        {flow.bands.map((band) => {
+          const isSelected = activeBand?.key === band.key;
+          return (
+            <li key={band.key}>
+              <button
+                ref={(el) => {
+                  if (el) bandButtonRefs.current.set(band.key, el);
+                  else bandButtonRefs.current.delete(band.key);
+                }}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => toggleBand(band.key)}
+                onKeyDown={onBandButtonKeyDown}
+                onFocus={() => setFocusedKey(band.key)}
+                onBlur={() => setFocusedKey((cur) => (cur === band.key ? null : cur))}
+              >
+                {flowChartWords.bandLabel(band.count, outcomeWords[band.before], outcomeWords[band.after])}
+              </button>
+            </li>
+          );
+        })}
       </ul>
 
       {activeBand && (

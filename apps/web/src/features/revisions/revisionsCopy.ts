@@ -331,7 +331,7 @@ export const flowChartWords = {
   sampledNote: (shown: number, total: number) =>
     `Showing ${shown.toLocaleString('en-GB')} evenly sampled dots for ${total.toLocaleString('en-GB')} test citizens.`,
   assumedNote:
-    'Some eligibility facts could not be checked by rules in this policy, so test citizens who clear a barrier may move to Unclear rather than Can claim.',
+    "Who qualifies depends on facts the app can't check. Those test citizens are assumed to qualify only to test the later steps, so one who clears every barrier shows as Unclear, not Can claim.",
   replay: 'Replay',
   replayLabel: 'Replay how test citizens moved',
   clear: 'Clear',

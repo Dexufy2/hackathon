@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome, RetestResult, Transition, TransitionKind } from '@civic/core';
-import { buildOutcomeFlow, MAX_FLOW_DOTS, OUTCOME_ORDER } from './outcomeFlow';
+import { buildOutcomeFlow, FLOW_BADGE_GAP, FLOW_BADGE_HEIGHT, MAX_FLOW_DOTS, OUTCOME_ORDER, pillWidth } from './outcomeFlow';
 
 interface PairSpec {
   before: Outcome;
@@ -76,7 +76,24 @@ const STR_SARA = makeRetest(1, 2, [
   { before: 'blocked', after: 'route_open', kind: 'fixed', count: 2 },
 ]);
 
-// 4. Mixed regressions + intended changes (verifies Can claim -> Blocked + Can claim -> Not covered).
+// 4. BUDI MADANI dense retest (p-8c94a877): 124 test citizens across 13 bands.
+const BUDI_MADANI_DENSE = makeRetest(1, 2, [
+  { before: 'route_open', after: 'excluded', kind: 'side_effect', count: 16 },
+  { before: 'route_open', after: 'route_open', kind: 'still_works', count: 47 },
+  { before: 'unknown', after: 'route_open', kind: 'unchanged_other', count: 18 },
+  { before: 'excluded', after: 'route_open', kind: 'unchanged_other', count: 2 },
+  { before: 'route_open', after: 'unknown', kind: 'unchanged_other', count: 11 },
+  { before: 'blocked', after: 'blocked', kind: 'still_broken', count: 8 },
+  { before: 'unknown', after: 'unknown', kind: 'unchanged_other', count: 3 },
+  { before: 'unknown', after: 'excluded', kind: 'unchanged_other', count: 8 },
+  { before: 'blocked', after: 'unknown', kind: 'unchanged_other', count: 2 },
+  { before: 'excluded', after: 'unknown', kind: 'unchanged_other', count: 2 },
+  { before: 'excluded', after: 'excluded', kind: 'unchanged_other', count: 4 },
+  { before: 'blocked', after: 'route_open', kind: 'fixed', count: 2 },
+  { before: 'blocked', after: 'excluded', kind: 'unchanged_other', count: 1 },
+]);
+
+// 5. Mixed regressions + intended changes (verifies Can claim -> Blocked + Can claim -> Not covered).
 const MIXED_REGRESSIONS = makeRetest(2, 3, [
   { before: 'blocked', after: 'route_open', kind: 'fixed', count: 4 },
   { before: 'blocked', after: 'blocked', kind: 'still_broken', count: 3 },
@@ -89,6 +106,7 @@ const MIXED_REGRESSIONS = makeRetest(2, 3, [
 describe('buildOutcomeFlow', () => {
   it.each([
     ['BUDI MADANI', BUDI_MADANI],
+    ['BUDI MADANI (dense 13-band)', BUDI_MADANI_DENSE],
     ['SKAS', SKAS],
     ['STR & SARA', STR_SARA],
     ['mixed regressions and intended changes', MIXED_REGRESSIONS],
@@ -152,6 +170,25 @@ describe('buildOutcomeFlow', () => {
     }
   });
 
+  it.each([
+    ['STR & SARA', STR_SARA],
+    ['SKAS', SKAS],
+    ['BUDI MADANI', BUDI_MADANI],
+    ['BUDI MADANI (p-8c94a877)', BUDI_MADANI_DENSE],
+  ])('places every band count badge with no overlapping rectangles for %s', (_name, result) => {
+    const flow = buildOutcomeFlow(result);
+    for (let i = 0; i < flow.bands.length; i += 1) {
+      for (let j = i + 1; j < flow.bands.length; j += 1) {
+        const a = flow.bands[i]!;
+        const b = flow.bands[j]!;
+        const minDx = (pillWidth(a.count) + pillWidth(b.count)) / 2 + FLOW_BADGE_GAP;
+        const minDy = FLOW_BADGE_HEIGHT + FLOW_BADGE_GAP;
+        const overlaps = Math.abs(a.label.x - b.label.x) < minDx && Math.abs(a.label.y - b.label.y) < minDy;
+        expect(overlaps, `${a.key} overlaps ${b.key}`).toBe(false);
+      }
+    }
+  });
+
   it('samples evenly down to 300 dots when a retest has more than 300 transitions', () => {
     const huge = makeRetest(1, 2, [
       { before: 'blocked', after: 'route_open', kind: 'fixed', count: 150 },
@@ -163,6 +200,26 @@ describe('buildOutcomeFlow', () => {
     expect(flow.sampled).toBe(true);
     expect(flow.dots).toHaveLength(MAX_FLOW_DOTS);
     expect(new Set(flow.dots.map((d) => d.bandKey)).size).toBe(3);
+  });
+
+  it('enforces the 300-dot cap across 16 skewed bands (985 in one band and 1 in each other)', () => {
+    const specs: PairSpec[] = [];
+    for (const before of OUTCOME_ORDER) {
+      for (const after of OUTCOME_ORDER) {
+        const first = before === 'route_open' && after === 'route_open';
+        specs.push({
+          before,
+          after,
+          kind: first ? 'still_works' : 'unchanged_other',
+          count: first ? 985 : 1,
+        });
+      }
+    }
+    const flow = buildOutcomeFlow(makeRetest(1, 2, specs));
+    expect(flow.total).toBe(1000);
+    expect(flow.sampled).toBe(true);
+    expect(flow.dots).toHaveLength(MAX_FLOW_DOTS);
+    expect(new Set(flow.dots.map((d) => d.bandKey)).size).toBe(16);
   });
 
   it('handles an empty retest without producing NaN geometry', () => {

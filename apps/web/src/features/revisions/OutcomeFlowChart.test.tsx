@@ -68,9 +68,12 @@ describe('OutcomeFlowChart', () => {
 
     const { container } = render(<OutcomeFlowChart result={result} citizens={citizens} />);
 
-    expect(screen.getByRole('img', { name: 'How 18 test citizens moved from version 1 to version 2' })).toBeInTheDocument();
-    expect(screen.getByText('16 test citizens: Blocked to Unclear')).toBeInTheDocument();
-    expect(screen.getByText('2 test citizens: Blocked to Blocked')).toBeInTheDocument();
+    const svg = screen.getByRole('img', { name: 'How 18 test citizens moved from version 1 to version 2' });
+    expect(svg).toBeInTheDocument();
+    // No interactive/focusable children inside the role="img" SVG (avoids axe nested-interactive).
+    expect(svg.querySelector('[role="button"], [tabindex]')).toBeNull();
+    expect(screen.getByRole('button', { name: '16 test citizens: Blocked to Unclear' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '2 test citizens: Blocked to Blocked' })).toHaveAttribute('aria-pressed', 'false');
 
     // No Can claim box when nobody can claim before or after.
     expect(container.querySelector('[data-box-outcome="route_open"]')).toBeNull();
@@ -82,7 +85,11 @@ describe('OutcomeFlowChart', () => {
 
     // Assumed-coverage note and caption appear under the chart, with "test citizens" and never "households".
     expect(screen.getByText(/Can claim to Blocked can be higher than the Regressions card/)).toBeInTheDocument();
-    expect(screen.getByText(/may move to Unclear rather than Can claim/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Who qualifies depends on facts the app can't check. Those test citizens are assumed to qualify only to test the later steps, so one who clears every barrier shows as Unclear, not Can claim.",
+      ),
+    ).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/households/i);
 
     // Dots are aria-hidden and not focusable.
@@ -108,6 +115,7 @@ describe('OutcomeFlowChart', () => {
 
     const bandButton = screen.getByRole('button', { name: '15 test citizens: Blocked to Can claim' });
     await user.click(bandButton);
+    expect(bandButton).toHaveAttribute('aria-pressed', 'true');
 
     const drawer = screen.getByRole('region', { name: '15 test citizens: Blocked → Can claim' });
     expect(within(drawer).getByText('Aminah 1')).toBeInTheDocument();
@@ -158,6 +166,31 @@ describe('OutcomeFlowChart', () => {
     const { container } = render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
     expect(screen.getByText(/Showing 300 evenly sampled dots for 350 test citizens/)).toBeInTheDocument();
     expect(container.querySelectorAll('[data-slot="flow-dots"] circle')).toHaveLength(300);
+  });
+
+  it('hides the Replay button under prefers-reduced-motion: reduce', () => {
+    const original = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      const transitions = batch('M', 4, 'blocked', 'route_open', 'fixed');
+      render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
+      expect(screen.queryByRole('button', { name: 'Replay how test citizens moved' })).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
+    }
   });
 
   it('keeps the static chart intact when Replay is pressed and disconnects IntersectionObserver on unmount', async () => {
