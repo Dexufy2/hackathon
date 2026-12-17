@@ -1,9 +1,23 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { ExploreScreen } from '../ExploreScreen';
 import type { WorldCitizen, WorldData } from '../types';
 import { PolicyWorldHud } from './PolicyWorldHud';
 import { hudReducer, useHudController, type HudController, type HudControllerOptions, type HudState } from './useHudController';
+
+vi.mock('../engine', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../engine')>();
+  return {
+    ...actual,
+    mount: vi.fn(async () => ({
+      startJourney: vi.fn(),
+      setVersion: vi.fn(),
+      setPaused: vi.fn(),
+      destroy: vi.fn(),
+    })),
+  };
+});
 
 // The HUD over the town: choosing a citizen, walking their stops, the ending under both versions, and the T switch.
 
@@ -71,25 +85,63 @@ const world: WorldData = {
 };
 
 /** Renders the HUD and hands its controller back to the test. */
-function renderHud(options: Partial<HudControllerOptions> = {}, onBack = vi.fn()) {
+function renderHud(
+  options: Partial<HudControllerOptions> = {},
+  onBack = vi.fn(),
+  hudProps: { isFullscreen?: boolean; onToggleFullscreen?: () => void } = {},
+) {
   const ref: { current: HudController | null } = { current: null };
   function Harness() {
     const hud = useHudController({ world, ...options });
     useEffect(() => { ref.current = hud; });
-    return <div style={{ position: 'relative', width: 1100, height: 720 }}><PolicyWorldHud hud={hud} onBackToReport={onBack} engineHandlesT={false} /></div>;
+    return (
+      <div style={{ position: 'relative', width: 1100, height: 720 }}>
+        <PolicyWorldHud hud={hud} onBackToReport={onBack} engineHandlesT={false} {...hudProps} />
+      </div>
+    );
   }
   render(<Harness />);
   return { hud: () => ref.current as HudController, onBack };
 }
 
 describe('PolicyWorldHud', () => {
-  it('lists the people the amendment changes first, with their facts', () => {
+  it('shows only newly helped citizens when an amendment helps people, hiding everyone else', () => {
     renderHud();
     const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
-    const [changed, others] = within(dialog).getAllByRole('list') as [HTMLElement, HTMLElement];
-    expect(within(changed).getByRole('button', { name: 'Play as Aisyah binti Rahman' })).toBeInTheDocument();
-    expect(within(changed).getByText(/Age 34 · RM1,500 a month · Married couple · 2 children/)).toBeInTheDocument();
-    expect(within(others).getByRole('button', { name: 'Play as Ben anak Jugah' })).toBeInTheDocument();
+    const list = within(dialog).getByTestId('helped-citizen-list');
+    expect(within(list).getByRole('button', { name: 'Play as Aisyah binti Rahman' })).toBeInTheDocument();
+    expect(within(list).getByText(/Age 34 · RM1,500 a month · Married couple · 2 children/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Ben anak Jugah' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Everyone else')).not.toBeInTheDocument();
+  });
+
+  it('shows only eligible citizens under the original policy when there is no amendment', () => {
+    const blocked: WorldCitizen = {
+      ...aisyah,
+      id: 'CZ-0003',
+      displayName: 'Farid bin Yusof',
+      outcome: { original: 'blocked', amended: 'blocked' },
+      change: 'same_blocked',
+    };
+    renderHud({ world: { ...world, hasAmendment: false, citizens: [ben, aisyah, blocked] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    expect(within(dialog).getByRole('button', { name: 'Play as Ben anak Jugah' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Aisyah binti Rahman' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Farid bin Yusof' })).not.toBeInTheDocument();
+  });
+
+  it('falls back to all citizens with a plain note only when zero citizens are eligible', () => {
+    const unhelped: WorldCitizen = {
+      ...aisyah,
+      id: 'CZ-0004',
+      displayName: 'Siti binti Omar',
+      outcome: { original: 'blocked', amended: 'blocked' },
+      change: 'same_blocked',
+    };
+    renderHud({ world: { ...world, hasAmendment: false, citizens: [unhelped] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    expect(within(dialog).getByText(/No citizens are eligible under this policy yet/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Play as Siti binti Omar' })).toBeInTheDocument();
   });
 
   it('shows the live counter and switches the policy with T', () => {
@@ -134,10 +186,14 @@ describe('PolicyWorldHud', () => {
     expect(hud().state).toMatchObject({ screen: 'playing', version: 'amended', reached: 0, playerId: aisyah.id });
   });
 
-  it('pauses with Esc and goes back to the report', () => {
+  it('pauses with Esc, lists 3D and car controls, and goes back to the report', () => {
     const { onBack } = renderHud({ initialPlayerId: aisyah.id });
     fireEvent.keyDown(window, { key: 'Escape' });
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Paused' })).getByRole('button', { name: 'Back to report' }));
+    const dialog = screen.getByRole('dialog', { name: 'Paused' });
+    expect(within(dialog).getByText('Move / drive')).toBeInTheDocument();
+    expect(within(dialog).getByText('Look around')).toBeInTheDocument();
+    expect(within(dialog).getByText('Get in or out of car')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to report' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
@@ -150,9 +206,77 @@ describe('PolicyWorldHud', () => {
   });
 
   it('switches every HUD word to Bahasa Malaysia', () => {
-    renderHud({ initialPlayerId: aisyah.id });
+    renderHud({ initialPlayerId: aisyah.id }, vi.fn(), { isFullscreen: false, onToggleFullscreen: vi.fn() });
     fireEvent.click(screen.getByRole('radio', { name: 'Bahasa Malaysia' }));
     expect(screen.getByRole('radio', { name: /Dasar asal/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('fullscreen-toggle')).toHaveTextContent('Skrin penuh');
+  });
+
+  it('renders Full screen and Exit full screen button states', () => {
+    const onToggle = vi.fn();
+    renderHud({ initialPlayerId: aisyah.id }, vi.fn(), { isFullscreen: false, onToggleFullscreen: onToggle });
+    const button = screen.getByTestId('fullscreen-toggle');
+    expect(button).toHaveTextContent('Full screen');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ExploreScreen fullscreen', () => {
+  it('toggles theater fallback fullscreen when requestFullscreen is unavailable or rejects, and exits cleanly', async () => {
+    render(<ExploreScreen world={world} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play as Aisyah binti Rahman' }));
+
+    const stage = screen.getByTestId('policy-world-stage');
+    stage.requestFullscreen = vi.fn().mockRejectedValue(new Error('blocked'));
+
+    const toggle = screen.getByTestId('fullscreen-toggle');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent('Full screen');
+
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(screen.getByTestId('fullscreen-toggle')).toHaveTextContent('Exit full screen');
+    expect(stage.className).toContain('fixed inset-0');
+
+    fireEvent.click(screen.getByTestId('fullscreen-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(screen.getByTestId('fullscreen-toggle')).toHaveTextContent('Full screen');
+  });
+
+  it('syncs with native requestFullscreen and fullscreenchange events', async () => {
+    render(<ExploreScreen world={world} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play as Aisyah binti Rahman' }));
+
+    const stage = screen.getByTestId('policy-world-stage');
+    let fsElement: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fsElement });
+    const exitSpy = vi.fn(async () => {
+      fsElement = null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exitSpy });
+    stage.requestFullscreen = vi.fn(async () => {
+      fsElement = stage;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+
+    fireEvent.click(screen.getByTestId('fullscreen-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(stage.requestFullscreen).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('fullscreen-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('fullscreen-toggle')).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(exitSpy).toHaveBeenCalledTimes(1);
   });
 });
 

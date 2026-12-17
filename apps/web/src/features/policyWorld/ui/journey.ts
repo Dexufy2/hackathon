@@ -57,9 +57,19 @@ const changeOrder: Record<WorldCitizen['change'], number> = {
   same_blocked: 4,
 };
 
-/** The people to choose from: those the amendment changes first (newly helped, then newly blocked), then the rest. */
-export function choosableCitizens(world: WorldData): { changed: WorldCitizen[]; others: WorldCitizen[] } {
+export type HelpedFilterMode = 'newly_helped' | 'eligible' | 'fallback';
+
+/** Citizens helped by the policy: newly helped when an amendment helps people, otherwise eligible citizens, with a safe fallback. */
+export function helpedCitizens(world: WorldData): { citizens: WorldCitizen[]; mode: HelpedFilterMode } {
   const sorted = [...world.citizens].sort((a, b) => changeOrder[a.change] - changeOrder[b.change] || a.displayName.localeCompare(b.displayName));
-  const isChanged = (citizen: WorldCitizen) => world.hasAmendment && (citizen.change === 'newly_helped' || citizen.change === 'newly_blocked' || citizen.change === 'changed_other');
-  return { changed: sorted.filter(isChanged), others: sorted.filter((citizen) => !isChanged(citizen)) };
+  if (world.hasAmendment) {
+    const newlyHelped = sorted.filter((citizen) => citizen.change === 'newly_helped');
+    if (newlyHelped.length > 0) return { citizens: newlyHelped, mode: 'newly_helped' };
+    const eligibleAmended = sorted.filter((citizen) => citizen.outcome.amended === 'eligible');
+    if (eligibleAmended.length > 0) return { citizens: eligibleAmended, mode: 'eligible' };
+  } else {
+    const eligibleOriginal = sorted.filter((citizen) => citizen.outcome.original === 'eligible');
+    if (eligibleOriginal.length > 0) return { citizens: eligibleOriginal, mode: 'eligible' };
+  }
+  return { citizens: sorted, mode: 'fallback' };
 }
