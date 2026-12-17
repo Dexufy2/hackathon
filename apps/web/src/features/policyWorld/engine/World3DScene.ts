@@ -225,7 +225,6 @@ export class World3DScene {
   private lastPointerY = 0;
   private focusTarget: { x: number; z: number; until: number } | null = null;
   private camTransition: CameraTransition | null = null;
-  private policyNoticeUntil = 0;
 
   // Input tracking
   private readonly keysDown = new Set<string>();
@@ -242,7 +241,6 @@ export class World3DScene {
   private readonly viewPill: HTMLDivElement;
   private readonly viewLabel: HTMLSpanElement;
   private readonly controlsHint: HTMLDivElement;
-  private readonly policyNotice: HTMLDivElement;
   private readonly resizeObserver: ResizeObserver;
   private readonly projVec = new THREE.Vector3();
 
@@ -350,7 +348,6 @@ export class World3DScene {
     this.viewPill = overlayBuilt.viewPill;
     this.viewLabel = overlayBuilt.viewLabel;
     this.controlsHint = overlayBuilt.controlsHint;
-    this.policyNotice = overlayBuilt.policyNotice;
     this.guide.type = 'button';
     this.guide.className = 'pointer-events-auto absolute bottom-12 left-1/2 -translate-x-1/2 rounded-control border border-white bg-signboard px-4 py-2.5 text-table font-semibold text-white shadow-overlay hover:bg-signboard-hover focus-visible:outline-4 focus-visible:outline-rail-focus';
     this.guide.style.maxWidth = '94%';
@@ -395,7 +392,6 @@ export class World3DScene {
     this.driving = false;
     this.focusTarget = null;
     this.camTransition = null;
-    this.policyNoticeUntil = 0;
     this.keysDown.clear();
     this.restoreDynamicTrees();
 
@@ -456,7 +452,6 @@ export class World3DScene {
     if (this.citizenId) {
       this.buildStations();
       this.applyVisuals(true);
-      this.policyNoticeUntil = this.elapsedSec + 3.4;
       // 1.4 s showcase pan toward the changed building so pressing T right at spawn (or anywhere) visibly reveals the shutter & queue reacting!
       if (this.policyBuilding && !this.reducedMotion.matches && !this.paused) {
         const showcase = computeShowcaseCamera(
@@ -1426,7 +1421,6 @@ export class World3DScene {
     viewPill: HTMLDivElement;
     viewLabel: HTMLSpanElement;
     controlsHint: HTMLDivElement;
-    policyNotice: HTMLDivElement;
   } {
     const overlay = document.createElement('div');
     overlay.style.cssText =
@@ -1496,18 +1490,6 @@ export class World3DScene {
       'white-space:nowrap;max-width:calc(100% - 260px);overflow:hidden;text-overflow:ellipsis;';
     overlay.appendChild(controlsHint);
 
-    // Top-center subtle Civic Zero notice pill shown briefly after toggling policy version (T)
-    const policyNotice = document.createElement('div');
-    policyNotice.dataset.testid = 'world-policy-notice';
-    policyNotice.setAttribute('role', 'status');
-    policyNotice.setAttribute('aria-live', 'polite');
-    policyNotice.style.cssText =
-      'position:absolute;left:50%;top:12px;transform:translateX(-50%);display:none;align-items:center;gap:8px;' +
-      'padding:7px 14px;border-radius:8px;' +
-      panelCss +
-      'font-size:13px;font-weight:600;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;';
-    overlay.appendChild(policyNotice);
-
     return {
       overlay,
       interactPill: interact.pill,
@@ -1517,7 +1499,6 @@ export class World3DScene {
       viewPill,
       viewLabel,
       controlsHint,
-      policyNotice,
     };
   }
 
@@ -1557,21 +1538,10 @@ export class World3DScene {
     if (this.controlsHint.textContent !== words['guide.keys']) this.controlsHint.textContent = words['guide.keys'];
     const showHint = active && this.width > 520;
     this.controlsHint.style.display = showHint ? 'block' : 'none';
-    this.guide.style.bottom = showHint ? '46px' : '12px';
+    this.guide.style.bottom = showHint ? '52px' : '12px';
     this.viewPill.style.display = active && this.width > 570 ? 'inline-flex' : 'none';
     const view = words[this.cameraMode === 'first' ? 'guide.first' : 'guide.third'];
     if (this.viewLabel.textContent !== view) this.viewLabel.textContent = view;
-
-    // Brief top-center notice after T switches policy version
-    const showNotice = active && this.elapsedSec < this.policyNoticeUntil;
-    if (showNotice) {
-      const text = this.policyNoticeText(lang);
-      if (this.policyNotice.textContent !== text) this.policyNotice.textContent = text;
-      this.policyNotice.style.borderColor = this.version === 'amended' ? '#1B7F45' : '#CBD5E1';
-      this.policyNotice.style.display = 'inline-flex';
-    } else {
-      this.policyNotice.style.display = 'none';
-    }
 
     if (!active) {
       this.interactPill.style.display = 'none';
@@ -1631,29 +1601,6 @@ export class World3DScene {
     } else {
       this.carPill.style.display = 'none';
     }
-  }
-
-  /** Builds a concise bilingual one-line notice when the player toggles policy version with T. */
-  private policyNoticeText(lang: Lang): string {
-    const info = this.changedInfo;
-    const clause = info?.clauseRef;
-    const isAmended = this.version === 'amended';
-    if (lang === 'ms') {
-      if (isAmended) {
-        const clausePart = clause ? `Klausa ${clause} membuka kaunter.` : 'Kaunter dibuka.';
-        const helpedPart = info && info.newlyHelped > 0 ? ` ${info.newlyHelped} lagi boleh menuntut.` : '';
-        return `Polisi dipinda · ${clausePart}${helpedPart}`;
-      }
-      const clausePart = clause ? `Klausa ${clause} aplikasi sahaja.` : 'Kaunter ditutup.';
-      return `Polisi asal · ${clausePart}`;
-    }
-    if (isAmended) {
-      const clausePart = clause ? `Clause ${clause} opens counter access.` : 'Counter now open.';
-      const helpedPart = info && info.newlyHelped > 0 ? ` ${info.newlyHelped} more can claim.` : '';
-      return `Amended policy · ${clausePart}${helpedPart}`;
-    }
-    const clausePart = clause ? `Clause ${clause} is app only · counter closed.` : 'Counter closed.';
-    return `Original policy · ${clausePart}`;
   }
 
   // ---- Input & Resize Listeners ------------------------------------------------------------------------------------
