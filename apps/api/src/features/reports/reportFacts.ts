@@ -78,15 +78,20 @@ export function countOutcomes(journeys: Journey[]): Record<Outcome, number> {
 }
 
 /** Says, when the estimate had to assume who qualifies, which facts the app can't check, that Blocked is an upper bound
- * and that Can claim can't be estimated; nothing when it assumed nobody, so other reports keep their words and hash. */
+ * and that Can claim is a minimum (or can't be estimated when it is 0, since assumed households never count as Can
+ * claim); nothing when it assumed nobody, so other reports keep their words and hash. */
 export function assumedCoverageLines(impact: PopulationImpact | undefined): string[] {
   const assumed = impact?.assumedCoverage;
-  if (!assumed) return [];
+  if (!impact || !assumed) return [];
+  const eligible = impact.overall.eligible;
+  const blocked = `So Blocked is an upper bound: up to ${assumed.blockedHouseholds.toLocaleString('en-US')} of the Blocked households are Blocked `;
+  const canClaim = Math.round(eligible.households) > 0
+    ? `only if they qualify. At least ${Math.round(eligible.households).toLocaleString('en-US')} households (${eligible.pct}%) Can claim. More may qualify.`
+    : "only if they qualify, and how many households Can claim can't be estimated.";
   return [
     `Who qualifies depends on facts the app can't check: ${assumed.unchecked.join(', ')}. ` +
     `The estimate assumed ${assumed.households.toLocaleString('en-US')} households (${assumed.pct}%) qualify, to test their later steps. ` +
-    `So Blocked is an upper bound: up to ${assumed.blockedHouseholds.toLocaleString('en-US')} of the Blocked households are Blocked ` +
-    "only if they qualify, and how many households Can claim can't be estimated.",
+    blocked + canClaim,
   ];
 }
 

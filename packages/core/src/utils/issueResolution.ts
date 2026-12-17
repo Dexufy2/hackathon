@@ -126,12 +126,14 @@ export function isWorse(outcome: IssueOutcome): boolean {
   return outcome.verdict === 'open' && outcome.witnessesAfter > outcome.witnessesBefore;
 }
 
-/** Reads how the modelled households moved against the version before, in whole households as the screens show them. */
+/** Reads how the modelled households moved against the version before, in whole households as the screens show them.
+ * When either side assumed who qualifies, Can claim is a minimum there, so a drop in it is not counted as people losing
+ * their claim. */
 function populationWorse(delta: ImpactDelta | undefined): Pick<OutcomeSummary, 'moreBlockedHouseholds' | 'fewerEligibleHouseholds'> {
   if (!delta) return { moreBlockedHouseholds: 0, fewerEligibleHouseholds: 0 };
   return {
     moreBlockedHouseholds: Math.max(0, Math.round(delta.blockedHouseholdsDelta)),
-    fewerEligibleHouseholds: Math.max(0, -Math.round(delta.eligibleHouseholdsDelta)),
+    fewerEligibleHouseholds: delta.assumedCoverage ? 0 : Math.max(0, -Math.round(delta.eligibleHouseholdsDelta)),
   };
 }
 

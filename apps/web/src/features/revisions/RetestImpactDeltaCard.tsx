@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, TrendingDown, TrendingUp } from 'lucide-react';
-import type { ImpactDelta } from '@civic/core';
+import type { ImpactDelta, RetestImpacts } from '@civic/core';
 import { assumedCoverageWords, populationImpactWords } from '@constants/copy';
+import { assumedCanClaimChange, canClaimMinimumNote, canClaimOf } from '@utils/assumedCoverage';
 import { cn } from '@utils/cn';
 import { figureTextClass } from '@utils/figure';
 import { useRevealMotion } from './useRefineMotion';
@@ -11,13 +12,15 @@ import { useRevealMotion } from './useRefineMotion';
 
 interface RetestImpactDeltaCardProps {
   delta: ImpactDelta;
+  /** Both versions' estimates, so a Can claim minimum can be shown beside the other version's count. */
+  impacts?: RetestImpacts;
   /** Play a subtle entrance when the officer just ran this retest. */
   fresh?: boolean;
   className?: string;
 }
 
 /** Displays projected Malaysian household eligibility and blocked deltas between two versions. */
-export function RetestImpactDeltaCard({ delta, fresh = false, className }: RetestImpactDeltaCardProps) {
+export function RetestImpactDeltaCard({ delta, impacts, fresh = false, className }: RetestImpactDeltaCardProps) {
   const cardRef = useRef<HTMLElement>(null);
   const [showStates, setShowStates] = useState(false);
   useRevealMotion(cardRef, `${delta.fromVersion}-${delta.toVersion}`, {
@@ -30,9 +33,11 @@ export function RetestImpactDeltaCard({ delta, fresh = false, className }: Retes
     .filter((row) => Math.round(row.eligibleHouseholdsDelta) !== 0 || Math.round(row.blockedHouseholdsDelta) !== 0)
     .sort((a, b) => Math.abs(b.eligibleHouseholdsDelta) + Math.abs(b.blockedHouseholdsDelta) - (Math.abs(a.eligibleHouseholdsDelta) + Math.abs(a.blockedHouseholdsDelta)));
   const stateRows = movedStates.length > 0 ? movedStates : delta.byStateDelta;
-  // Households assumed to qualify are never Can claim, so Can claim can't be compared and Blocked is an upper bound.
+  // Households assumed to qualify are never Can claim, so a Can claim count is a minimum and Blocked is an upper bound.
   const assumed = delta.assumedCoverage === true;
   const blockedChange = populationImpactWords.blockedDelta(delta.blockedHouseholdsDelta, delta.blockedPctDelta);
+  const canClaim = assumedCanClaim(delta, impacts);
+  const note = canClaim.minimumNote ? `${canClaim.minimumNote} ${assumedCoverageWords.changeNote}` : assumedCoverageWords.changeNote;
 
   return (
     <section
@@ -66,7 +71,7 @@ export function RetestImpactDeltaCard({ delta, fresh = false, className }: Retes
 
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {assumed ? (
-          <DeltaTile label={populationImpactWords.eligible} value={assumedCoverageWords.changeCanClaim} direction={0} favorable="neutral" />
+          <DeltaTile label={populationImpactWords.eligible} value={canClaim.value} direction={0} favorable="neutral" />
         ) : (
           <DeltaTile
             label={populationImpactWords.eligible}
@@ -82,11 +87,22 @@ export function RetestImpactDeltaCard({ delta, fresh = false, className }: Retes
           favorable={delta.blockedHouseholdsDelta < 0 ? 'good' : delta.blockedHouseholdsDelta > 0 ? 'warn' : 'neutral'}
         />
       </div>
-      {assumed && <p className="mt-2 text-meta text-ink-muted">{assumedCoverageWords.changeNote}</p>}
+      {assumed && <p className="mt-2 text-meta text-ink-muted">{note}</p>}
 
       {showStates && stateRows.length > 0 && <StateDeltaTable rows={stateRows} showEligible={!assumed} />}
     </section>
   );
+}
+
+/** The Can claim tile's words when some version assumed who qualifies: both versions' counts, each minimum marked
+ * "at least", when both estimates are at hand and both have households that surely can claim; else "can't be compared". */
+function assumedCanClaim(delta: ImpactDelta, impacts?: RetestImpacts): { value: string; minimumNote?: string } {
+  if (!impacts) return { value: assumedCoverageWords.changeCanClaim };
+  const before = canClaimOf(impacts.before.impact, delta.fromVersion);
+  const after = canClaimOf(impacts.after.impact, delta.toVersion);
+  // The tile value stands alone, so "at least …" starts in sentence case.
+  const value = assumedCanClaimChange(before, after);
+  return { value: value.charAt(0).toUpperCase() + value.slice(1), minimumNote: canClaimMinimumNote(before, after) };
 }
 
 interface DeltaTileProps {

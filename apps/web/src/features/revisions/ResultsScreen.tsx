@@ -116,7 +116,7 @@ export function ResultsScreen(props: ResultsScreenProps) {
             body: (
               <>
                 <RetestCounts result={result} regressions={card.summary.regressions} newIssues={card.summary.newIssues} />
-                {result.impactDelta && <RetestImpactDeltaCard delta={result.impactDelta} className="mt-4" />}
+                {result.impactDelta && <RetestImpactDeltaCard delta={result.impactDelta} impacts={result.impacts} className="mt-4" />}
                 <TransitionTable result={result} citizens={project.suite} earlier={project.retests.filter((r) => r !== result)} fresh={fresh} className="mt-5" />
               </>
             ),
