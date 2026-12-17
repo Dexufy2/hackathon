@@ -69,15 +69,15 @@ Merging a reviewed PR into `development` or `main` runs `CI`, then automatically
 
 ## Roll back
 
-**In one sentence:** open a pull request that puts the files of tag `last-working-2026-12-17-v3` back on `main`, and the deploy workflow redeploys them. The tag marks the last production release the team checked.
+**In one sentence:** open a pull request that puts the files of tag `last-working-2026-12-17-v4` back on `main`, and the deploy workflow redeploys them. The tag marks the last production release the team checked.
 
 ```sh
 git fetch origin --tags
 git switch -c rollback/last-working origin/main
-git restore --source last-working-2026-12-17-v3 --staged --worktree .
-git commit -m "Roll back to last-working-2026-12-17-v3"
+git restore --source last-working-2026-12-17-v4 --staged --worktree .
+git commit -m "Roll back to last-working-2026-12-17-v4"
 git push -u origin rollback/last-working
-gh pr create --base main --title "Roll back to last-working-2026-12-17-v3" --body "Restores the last working version."
+gh pr create --base main --title "Roll back to last-working-2026-12-17-v4" --body "Restores the last working version."
 ```
 
 1. Merge the pull request. `CI` runs, then `Deploy Civic Zero` updates production by itself.
