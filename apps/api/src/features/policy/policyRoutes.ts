@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { QuestionSchema, fail, ok, type Result } from '@civic/core';
-import { answerQuestion, confirmReading, type Answer } from './confirmWorkflow.js';
+import { durable } from '../../services/durableJobs.js';
+import { answerQuestion, confirmReading, startConfirm, type Answer } from './confirmWorkflow.js';
 import { startReading } from './readingWorkflow.js';
 
 // Policy routes: upload a policy file (.pdf, .docx, .txt, .md) to read, answer questions, and confirm the reading.
@@ -74,7 +75,14 @@ policyRoutes.patch('/:id/questions/:qid', async (c) => {
   return saved.ok ? c.json(saved.data) : c.json({ error: saved.error }, statusFor(saved.kind));
 });
 
+// On AWS a Confirm that needs the AI answers 202 with the job that confirms it; any other Confirm answers 200 with the
+// confirmed version.
 policyRoutes.post('/:id/policy/confirm', async (c) => {
+  if (durable) {
+    const started = await startConfirm(c.req.param('id'));
+    if (!started.ok) return c.json({ error: started.error }, statusFor(started.kind));
+    return started.data.mode === 'async' ? c.json({ jobId: started.data.jobId }, 202) : c.json(started.data.version);
+  }
   const confirmed = await confirmReading(c.req.param('id'));
   return confirmed.ok ? c.json(confirmed.data) : c.json({ error: confirmed.error }, statusFor(confirmed.kind));
 });

@@ -4,15 +4,23 @@ import {
   type Project, type Question, type ReadingChunk, type Result,
 } from '@civic/core';
 import { applyAnswers, type AnswerUpdate } from '../../services/ai/policyReader.js';
+import { type JobListener } from '../../services/jobService.js';
 import { appendAiCalls, loadProject, updateProject } from '../../services/projectStore.js';
+import { queueWork, runningJob } from '../../services/workQueue.js';
 import { byClauseOrder, cleanChunk, isUnread, linkRules, uniqueRuleIds } from '../../utils/readingCleaner.js';
 import { ALREADY_CONFIRMED } from './readingWorkflow.js';
 
 // Answers and confirm: save the officer's answers to the reader's questions, then confirm the reading.
 // Confirm's AI call runs outside the project queue; its result is applied inside updateProject after re-checking.
+// On AWS, a Confirm that needs the AI runs as a background job (startConfirm), so it never outlasts the API's timeout.
 
 export type Answer = NonNullable<Question['answer']>;
+/** How a Confirm on AWS went: confirmed at once, or started as the job that confirms it. */
+export type ConfirmStart = { mode: 'sync'; version: PolicyVersion } | { mode: 'async'; jobId: string };
 interface Confirmation { number: number; readModel: string; model: PolicyModel }
+
+export const CONFIRM_JOB = 'confirm';
+const STILL_CONFIRMING = 'This reading is already being confirmed. Wait for it to finish.';
 
 const NO_POLICY = 'Upload a policy PDF first.';
 const QUESTION_GONE = 'This question no longer exists.';
@@ -133,9 +141,14 @@ function mergeAnswers(model: PolicyModel, update: AnswerUpdate): PolicyModel {
   return { ...model, rules, readings: linkRules(readings, rules) };
 }
 
+/** Lists the questions whose answers Confirm sends to the AI: those answered clarify or not_sure. */
+function rewriteQuestions(model: PolicyModel): Question[] {
+  return model.questions.filter((q) => q.answer?.kind === 'clarify' || q.answer?.kind === 'not_sure');
+}
+
 /** Rewrites the clauses answered clarify or not_sure through the AI, adding every AI call to calls; else no AI call. */
 async function rewriteModel(model: PolicyModel, calls: AiCall[]): Promise<Result<PolicyModel>> {
-  const answered = model.questions.filter((q) => q.answer?.kind === 'clarify' || q.answer?.kind === 'not_sure');
+  const answered = rewriteQuestions(model);
   if (answered.length === 0) return ok(model);
   const applied = await applyAnswers(model, answered, (call) => { calls.push(call); });
   if (!applied.ok) return applied;
@@ -174,4 +187,26 @@ export async function confirmReading(projectId: string): Promise<Result<PolicyVe
   if (!saved.ok) return saved;
   const version = saved.data.versions.at(-1);
   return version ? ok(version) : fail(NO_POLICY, 'conflict');
+}
+
+/** The confirm job: ends with the confirmed version, or with the plain reason and kind it was not confirmed. */
+export async function confirmJob({ projectId }: { projectId: string }, emit: JobListener): Promise<void> {
+  emit({ type: 'progress', message: 'Applying your answers and confirming the reading.' });
+  const confirmed = await confirmReading(projectId);
+  emit(confirmed.ok ? { type: 'done', data: confirmed.data } : { type: 'failed', kind: confirmed.kind ?? 'unknown', message: confirmed.error });
+}
+
+/** Confirms on AWS: at once when no answer needs the AI, else checks the answers now and queues the confirm job. */
+export async function startConfirm(projectId: string): Promise<Result<ConfirmStart>> {
+  const loaded = await loadProject(projectId);
+  if (!loaded.ok) return loaded;
+  const ready = readyToConfirm(loaded.data);
+  if (!ready.ok) return ready;
+  if (await runningJob(projectId, CONFIRM_JOB)) return fail(STILL_CONFIRMING, 'conflict');
+  if (rewriteQuestions(ready.data.model).length === 0) {
+    const confirmed = await confirmReading(projectId);
+    return confirmed.ok ? ok({ mode: 'sync', version: confirmed.data }) : confirmed;
+  }
+  const queued = await queueWork(CONFIRM_JOB, projectId, { projectId }, confirmJob);
+  return queued.ok ? ok({ mode: 'async', jobId: queued.data }) : queued;
 }

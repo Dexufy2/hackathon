@@ -1,6 +1,6 @@
 # Requirements: guardrail on every model call
 
-> **Status: Implemented and extended to v2 in code and workflows (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81` → `main` `bf499b3`). WA-10 hardening landed in `828828d`, `8f0f9c2` (PR #43: fail-closed Guardrail v2 in template and workflows) and `269df69`, `c16c5a3` (API: `rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost accounting, and fail-closed AWS Lambda env check). Production runs `bf499b3` until the next release to `main`.
+> **Status: Implemented and extended to v2 in code and workflows (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81` → `main` `bf499b3`). WA-10 hardening landed in `828828d`, `8f0f9c2` (PR #43: fail-closed Guardrail v2 in template and workflows) and `269df69`, `c16c5a3` (API: `rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost accounting, and fail-closed AWS Lambda env check). Production was released from `main` at `d40d1f9` (tag `last-working-2026-12-17-v2`).
 
 ## Introduction
 
@@ -70,8 +70,8 @@ Three facts from the AWS documentation ([Include a guardrail with the Converse A
 1. WHEN Bedrock returns `stopReason: 'guardrail_intervened'` without a tool call, THE SYSTEM SHALL return a failed result with kind `blocked` and a plain message. When the guardrail only anonymises PII and the model still returns a tool call, THE SYSTEM SHALL process the tool call as normal.
 2. WHEN a request is blocked, THE SYSTEM SHALL NOT retry it as a format retry or a throttling retry.
 3. WHEN a request is blocked, THE SYSTEM SHALL NOT switch to the tier's backup model and SHALL NOT mark the main model unavailable.
-4. WHEN a synchronous API route is blocked, THE SYSTEM SHALL respond with HTTP status `422` and the plain message, not `500` or `503`. Confirming Clarify answers (`POST /api/projects/:id/policy/confirm`) runs synchronously in `ApiFunction` (HTTP `200` on success, `422` on block).
-5. WHEN a step inside a background job is blocked, THE SYSTEM SHALL handle it using that step's failure path (see the table in [design.md](design.md)), emitting a failed job event with kind `blocked` and the plain message. On AWS, the worker runs every AI job except confirming a reading (Ask AI, reading, rereading, test runs, fixes, amendments, and reports).
+4. WHEN a synchronous API route is blocked, THE SYSTEM SHALL respond with HTTP status `422` and the plain message, not `500` or `503`. This covers local runs, where confirming Clarify answers answers directly.
+5. WHEN a step inside a background job is blocked, THE SYSTEM SHALL handle it using that step's failure path (see the table in [design.md](design.md)), emitting a failed job event with kind `blocked` and the plain message. On AWS, the worker runs every AI job: reading, rereading, confirming Clarify or Not-sure answers (`4e44b31`), Ask AI, test runs, fixes, amendments, and reports.
 6. THE SYSTEM SHALL NOT display the guardrail's raw blocked text and SHALL NOT echo the officer's text in the error message.
 
 ### Requirement 4: logs carry no personal data
@@ -91,7 +91,7 @@ Three facts from the AWS documentation ([Include a guardrail with the Converse A
 
 1. `infra/template.yaml` SHALL define `AiGuardrailId` and `AiGuardrailVersion` parameters (v1 `fc341c3` allowed empty ID via `WithGuardrail`; WA-10 `828828d` requires a 12-character `AiGuardrailId` defaulting to `dyrceqp95huc` and `AiGuardrailVersion` defaulting to `'2'`, failing closed).
 2. `infra/template.yaml` SHALL set `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION` on both `ApiFunction` and `Worker`.
-3. `infra/template.yaml` SHALL allow `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the `apac.guardrail.v1:0` cross-Region profile ARNs for `ApiFunctionRole` and `WorkerRole`.
+3. `infra/template.yaml` SHALL allow `bedrock:ApplyGuardrail` on `guardrail/${AiGuardrailId}` and the `apac.guardrail.v1:0` cross-Region profile ARNs for `WorkerRole`, the only role that calls Bedrock.
 4. `.github/workflows/deploy-dev.yml` and `.github/workflows/deploy.yml` SHALL pass `AiGuardrailId=dyrceqp95huc AiGuardrailVersion=2` (upgraded from `1` in `8f0f9c2`) in `--parameter-overrides`.
 
 ### Requirement 6: tested without AWS cost, then checked live

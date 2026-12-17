@@ -4,7 +4,7 @@
 >
 > Core v1 commits: `40bba57`, `fc341c3`, `89f1756` (16 December 2026, PR #40 `eb67c81` → `main` `bf499b3`).
 > WA-10 infrastructure commits: `828828d`, `8f0f9c2` (17 December 2026, PR #43 `74ca233`).
-> WA-10 API commits: `269df69`, `c16c5a3` (17 December 2026). Production runs `bf499b3` until the next release to `main`.
+> WA-10 API commits: `269df69`, `c16c5a3` (17 December 2026). Production was released from `main` at `d40d1f9` (tag `last-working-2026-12-17-v2`).
 
 - [x] 1. Start from the latest `development-vercel` *(16 Dec 2026, PR #40 `eb67c81`)*
   - Branched and built after `apps/api/src/services/ai/prompts.ts` was in place.
@@ -48,7 +48,7 @@
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6_
 
 - [x] 8. Turn on the guardrail in the SAM template *(16 Dec 2026 `fc341c3`; hardened to fail-closed v2 on 17 Dec 2026 `828828d`)*
-  - `infra/template.yaml`: added `AiGuardrailId` (fail-closed pattern `^[a-z0-9]{12}$`, default `dyrceqp95huc`), `AiGuardrailVersion` (default `'2'`), `Globals` env vars `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION`, and `bedrock:ApplyGuardrail` on `ApiFunctionRole` and `WorkerRole` for the guardrail and 10 APAC `guardrail-profile/apac.guardrail.v1:0` ARNs.
+  - `infra/template.yaml`: added `AiGuardrailId` (fail-closed pattern `^[a-z0-9]{12}$`, default `dyrceqp95huc`), `AiGuardrailVersion` (default `'2'`), `Globals` env vars `CIVIC_GUARDRAIL_ID` and `CIVIC_GUARDRAIL_VERSION`, and `bedrock:ApplyGuardrail` on `WorkerRole` (`ApiFunctionRole` had it until `e717ff2`) for the guardrail and 10 APAC `guardrail-profile/apac.guardrail.v1:0` ARNs.
   - _Requirements: 5.1, 5.2, 5.3, 5.4_
 
 - [x] 9. Pass the guardrail ID and version in both deploy workflows *(16 Dec 2026 `fc341c3`; upgraded to v2 on 17 Dec 2026 `8f0f9c2`)*
