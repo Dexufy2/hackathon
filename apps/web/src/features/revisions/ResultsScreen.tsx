@@ -9,6 +9,7 @@ import { retestWords } from '@constants/copy';
 import { cn } from '@utils/cn';
 import { ClauseDiff, DiffLegend } from './ClauseDiff';
 import { IntentSummary } from './IntentPicker';
+import { OutcomeFlowChart } from './OutcomeFlowChart';
 import { ResolutionSummary, VerdictTag } from './ResolutionSummary';
 import { ResultsHeadline } from './ResultsHeadline';
 import { assumedIn, householdsLine, scorecardOf, type Scorecard } from './resultsFacts';
@@ -41,11 +42,15 @@ interface ResultsScreenProps {
   issuesHref: string;
   /** Refine's own editor for one issue, to try another wording; Refine with no issue for a draft waiting there. */
   refineHref: string;
+  /** True when Explore (step 8) is open and "Play as this citizen" controls may appear. */
+  canExplore?: boolean;
+  /** Opens Explore as the chosen test citizen. */
+  onPlayCitizen?: (citizenId: string) => void;
 }
 
 /** Shows the scorecard for a retest. */
 export function ResultsScreen(props: ResultsScreenProps) {
-  const { project, result, change, fresh, onDecide, onOpenReport, issueHref, issuesHref, refineHref } = props;
+  const { project, result, change, fresh, onDecide, onOpenReport, issueHref, issuesHref, refineHref, canExplore, onPlayCitizen } = props;
   const card = scorecardOf(project, result);
   const worseIssues = card.outcomes.filter((outcome) => card.summary.worseIssueIds.includes(outcome.issueId));
   const households = householdsLine(card.summary, assumedIn(result));
@@ -116,8 +121,23 @@ export function ResultsScreen(props: ResultsScreenProps) {
             body: (
               <>
                 <RetestCounts result={result} regressions={card.summary.regressions} newIssues={card.summary.newIssues} />
+                <OutcomeFlowChart
+                  result={result}
+                  citizens={project.suite}
+                  canExplore={canExplore}
+                  onPlayCitizen={onPlayCitizen}
+                  className="mt-4"
+                />
                 {result.impactDelta && <RetestImpactDeltaCard delta={result.impactDelta} impacts={result.impacts} className="mt-4" />}
-                <TransitionTable result={result} citizens={project.suite} earlier={project.retests.filter((r) => r !== result)} fresh={fresh} className="mt-5" />
+                <TransitionTable
+                  result={result}
+                  citizens={project.suite}
+                  earlier={project.retests.filter((r) => r !== result)}
+                  fresh={fresh}
+                  canExplore={canExplore}
+                  onPlayCitizen={onPlayCitizen}
+                  className="mt-5"
+                />
               </>
             ),
           },
