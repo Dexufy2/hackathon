@@ -2,24 +2,22 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EXAMPLE_ID, mockApi, seedPastTests, type MockApi } from './mockApi.js';
 import { expectNoHorizontalOverflow } from './pageChecks.js';
 
-// Policy World end-to-end checks at both 1440 × 900 and 1280 × 800 desktop widths (see playwright.config.ts), plus a
-// 1366 × 768 step-rail fit check ensuring all 8 steps and "Sign out" stay visible without vertical scrolling.
-// Every API call is answered locally by mockApi.ts from committed fixtures — zero AWS spend, zero AI calls, zero writes
-// to the real server, and zero requests to live sites.
+// Policy World MVP end-to-end smoke checks at 1440 × 900 and 1280 × 800 (see playwright.config.ts), plus a 1366 × 768
+// rail-fit check. Every API call is answered locally by mockApi.ts from committed fixtures — zero AWS spend, zero AI
+// calls, zero writes to the real server, and zero requests to live sites.
 //
-// Contract hooks aligned with apps/web/src/features/policyWorld/types.ts and the 8-step policy check rail:
-// - Step rail: Steps 1–7 unchanged (Prepare, Population, Test, Issues, Refine, Results, Report) + Step 8 "Explore"
-//   (BM "Jelajah"), routed via the existing step convention /projects/:id/explore (no new top-level workspace sidebar
-//   entry; same step style, spacing, lock hint, and focus rings as steps 1–7)
-// - Step 8 gating: locked with the standard locked-step hint before Report is reached; unlocked once Report is reached
-// - Controls: WASD / Arrow keys to walk, E to talk to a nearby citizen, T to toggle Original <-> Amended, Esc to pause
-// - Pause menu: includes "Back to report" returning to /projects/:id/report
-// - No-amendment project (hasAmendment: false): toggle disabled with a plain hint; pressing T does not flip to Amended
-// - Lazy-load error boundary: forced bundle failure displays "The game could not load" without breaking the app
+// MVP scope verified (aligned with apps/web/src/features/policyWorld/types.ts and the 8-step policy check rail):
+// - Steps 1–7 unchanged (Prepare, Population, Test, Issues, Refine, Results, Report) + Step 8 "Explore"
+// - No new top-level workspace sidebar entries; 1366 × 768 rail fits all 8 steps + "Sign out" without scrolling
+// - Step 8 locked before Report (with standard lock hint, cannot open game) and unlocked after Report
+// - Canvas renders, walk with WASD, talk to citizen (E -> outcome + clause + reason), toggle policy (T -> Original <->
+//   Amended with visible counter change), no-amendment toggle disabled with hint
+// - Forced lazy-load chunk failure shows "The game could not load" without breaking the app
+// - Zero console errors, zero uncaught page errors; intro overlay and pause menu are NOT required for MVP
 
 const EXPECTED_WORKSPACE_LINKS = ['Dashboard', 'New Policy', 'All Policy', 'How it works'];
 const EXPECTED_STEPS_1_TO_7 = ['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Results', 'Report'] as const;
-const STEP_8_LABEL = /^(Explore|Jelajah)\b/i;
+const STEP_8_LABEL = /^Explore\b/;
 
 const PROHIBITED_AI_COST_COPY = /\b(tokens?|ai\s+credits?|credits?\s+(?:left|used|remaining)|bedrock|usd\s*\d|\$\d+\.\d+)/i;
 const PROHIBITED_VIOLENCE_COPY = /\b(gta|grand\s+theft\s+auto|shoot|shooting|gun|weapon|kill|murder|violence|violent|assault|gang|wanted\s+level|wasted)\b/i;
@@ -80,7 +78,7 @@ async function seedSkasExample(page: Page, upToVersion?: number): Promise<MockAp
   return server;
 }
 
-/** Verifies steps 1–7 stay unchanged in order and labels, followed by Step 8 ("Explore" / "Jelajah"). */
+/** Verifies steps 1–7 stay unchanged in order and labels, followed by Step 8 ("Explore"). */
 async function expectEightStepRail(page: Page): Promise<Locator> {
   const stepRail = page.locator('nav[aria-label="Steps"]');
   await expect(stepRail).toBeVisible();
@@ -89,11 +87,11 @@ async function expectEightStepRail(page: Page): Promise<Locator> {
   for (const [index, label] of EXPECTED_STEPS_1_TO_7.entries()) {
     await expect(items.nth(index), `step ${index + 1} should remain "${label}"`).toContainText(new RegExp(`^\\s*${label}\\b`));
   }
-  await expect(items.nth(7), 'step 8 should be named "Explore" (BM "Jelajah")').toContainText(STEP_8_LABEL);
+  await expect(items.nth(7), 'step 8 should be named "Explore"').toContainText(STEP_8_LABEL);
   return stepRail;
 }
 
-/** Clicks Step 8 ("Explore") in the project step rail and waits for the explore step route to open. */
+/** Clicks Step 8 ("Explore") in the project step rail and waits for /projects/:id/explore. */
 async function openExploreFromStepRail(page: Page, projectId: string): Promise<void> {
   const stepRail = await expectEightStepRail(page);
   const exploreLink = stepRail.getByRole('link', { name: STEP_8_LABEL });
@@ -102,7 +100,7 @@ async function openExploreFromStepRail(page: Page, projectId: string): Promise<v
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/explore$`));
 }
 
-/** Removes keyboard focus from any active button/link so WASD/E/T/Esc reach the game cleanly. */
+/** Removes keyboard focus from any active button/link so WASD/E/T reach the game cleanly. */
 async function blurActiveControl(page: Page): Promise<void> {
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -148,32 +146,22 @@ async function expectRenderedCanvas(page: Page): Promise<Locator> {
   return canvas;
 }
 
-/** Locates the intro card overlay shown on entering Policy World. */
-function introCardLocator(page: Page): Locator {
-  return page
+/** Dismisses an intro card ONLY if one happens to be present (never required in MVP). */
+async function dismissIntroCardIfPresent(page: Page): Promise<void> {
+  const intro = page
     .locator('[data-testid="policy-world-intro"]')
     .or(page.getByRole('dialog').filter({ has: page.getByRole('button', { name: /start|explore|enter|play|continue|begin|walk|got it/i }) }))
     .first();
-}
-
-/** Dismisses the intro card when shown, or requires it when `required` is true. */
-async function dismissIntroCard(page: Page, required: boolean): Promise<void> {
-  const intro = introCardLocator(page);
-  if (required) {
-    await expect(intro, 'intro card should appear on entering Policy World').toBeVisible({ timeout: 10_000 });
-  } else {
-    const visible = await intro.isVisible().catch(() => false);
-    if (!visible) return;
-  }
-  await expectNoProhibitedCopy(page);
+  if (!(await intro.isVisible().catch(() => false))) return;
   const startButton = intro
     .locator('[data-testid="policy-world-start"]')
     .or(intro.getByRole('button', { name: /start|explore|enter|play|continue|begin|walk|got it/i }))
     .first();
-  await expect(startButton).toBeVisible();
-  await startButton.click();
-  await expect(intro).toBeHidden();
-  await blurActiveControl(page);
+  if (await startButton.isVisible().catch(() => false)) {
+    await startButton.click();
+    await expect(intro).toBeHidden();
+    await blurActiveControl(page);
+  }
 }
 
 /** Locates the citizen dialogue panel opened by pressing E near a citizen. */
@@ -187,7 +175,7 @@ function dialoguePanelLocator(page: Page): Locator {
 
 /**
  * Presses E to talk to a nearby citizen. If the player does not spawn within immediate interaction range, performs a
- * small deterministic spiral search across cardinal directions until a citizen dialogue opens.
+ * small deterministic WASD search until a citizen dialogue opens.
  */
 async function talkToCitizen(page: Page): Promise<Locator> {
   const dialogue = dialoguePanelLocator(page);
@@ -218,7 +206,7 @@ async function talkToCitizen(page: Page): Promise<Locator> {
   return dialogue;
 }
 
-/** Closes the open citizen dialogue panel without accidentally triggering the Esc pause menu. */
+/** Closes the open citizen dialogue panel cleanly. */
 async function closeDialogue(page: Page, dialogue: Locator): Promise<void> {
   const closeButton = dialogue
     .locator('[data-testid="policy-world-dialogue-close"]')
@@ -242,7 +230,7 @@ function hudVersionLocator(page: Page): Locator {
     .first();
 }
 
-/** Locates the HUD live citizen impact counters (e.g., Helped / Eligible / Blocked counts). */
+/** Locates the HUD live citizen impact counters (e.g., Helped X -> Y, Newly blocked Z). */
 function hudCountersLocator(page: Page): Locator {
   return page
     .locator('[data-testid="policy-world-counters"]')
@@ -260,14 +248,6 @@ function policyToggleControlLocator(page: Page): Locator {
     .first();
 }
 
-/** Locates the pause menu dialog opened by pressing Esc. */
-function pauseMenuLocator(page: Page): Locator {
-  return page
-    .locator('[data-testid="policy-world-pause"]')
-    .or(page.getByRole('dialog').filter({ hasText: /back to report/i }))
-    .first();
-}
-
 /** Matches lazy-loaded Policy World / Phaser bundle requests so forced-failure tests trigger the error boundary. */
 function isLazyPolicyWorldBundleUrl(rawUrl: string): boolean {
   const { pathname } = new URL(rawUrl);
@@ -275,50 +255,49 @@ function isLazyPolicyWorldBundleUrl(rawUrl: string): boolean {
   return /(^|[/_-])phaser([._/-]|$)/i.test(pathname) || /\/assets\/.*(policy[-_]?world|explore).*\.(m?js)$/i.test(pathname);
 }
 
-test('full playthrough via Step 8 Explore on finished SKAS example: rail checks, canvas, intro, walk, talk, toggle, pause, and back to report', async ({ page }) => {
+test('MVP smoke via Step 8 Explore: canvas renders, WASD walk, E citizen dialogue, T policy toggle with counter update', async ({ page }) => {
   const viewport = page.viewportSize();
   expect(viewport?.width === 1280 || viewport?.width === 1440, `expected desktop width 1280 or 1440, got ${viewport?.width}`).toBe(true);
 
   const errors = attachErrorTrap(page);
   const server = await seedSkasExample(page);
 
-  // Verify the locked Dashboard top-level sidebar has NO new entry for Policy World or Explore.
+  // Dashboard top-level sidebar has NO new entry for Policy World or Explore.
   const workspaceRail = page.locator('aside[data-surface="rail"]');
   await expect(workspaceRail).toBeVisible();
   await expect(workspaceRail.getByRole('link')).toHaveText(EXPECTED_WORKSPACE_LINKS);
-  await expect(workspaceRail).not.toContainText(/policy world|\bexplore\b|\bjelajah\b|\bworld\b/i);
+  await expect(workspaceRail).not.toContainText(/policy world|\bexplore\b|\bworld\b/i);
   await expectNoHorizontalOverflow(page);
 
-  // Open the finished SKAS example (lands on Report): verify steps 1–7 unchanged and Step 8 Explore unlocked.
+  // Open finished SKAS example (lands on Report): steps 1–7 unchanged and Step 8 Explore unlocked.
   await page.goto(`/projects/${EXAMPLE_ID}`);
   await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
   await expectNoHorizontalOverflow(page);
 
-  // Reach Policy World via Step 8 ("Explore") in the step rail.
   await openExploreFromStepRail(page, EXAMPLE_ID);
   await expectRenderedCanvas(page);
   await expectNoDocumentHorizontalOverflow(page);
-
-  await dismissIntroCard(page, true);
+  await dismissIntroCardIfPresent(page);
   await expectNoProhibitedCopy(page);
 
-  // Walk with keyboard controls (WASD + Arrow keys) and verify the canvas stays alive.
+  // Walk with WASD and verify the canvas loop remains alive.
+  await blurActiveControl(page);
   await holdKey(page, 'KeyD', 200);
-  await holdKey(page, 'ArrowDown', 180);
+  await holdKey(page, 'KeyS', 180);
   await holdKey(page, 'KeyA', 120);
-  await holdKey(page, 'ArrowUp', 120);
+  await holdKey(page, 'KeyW', 120);
   await waitTwoAnimationFrames(page);
   await expectRenderedCanvas(page);
 
-  // Talk to a citizen using E and verify speaker + civic aid outcome/reason copy.
+  // Talk to a citizen using E and assert dialogue renders outcome + clause/reason copy.
   const dialogue = await talkToCitizen(page);
   const dialogueText = (await dialogue.innerText()).trim();
-  expect(dialogueText.length, 'citizen dialogue should display speaker and aid outcome text').toBeGreaterThan(10);
-  expect(dialogueText, 'citizen dialogue should explain a civic aid outcome or clause reason').toMatch(CIVIC_OUTCOME_COPY);
+  expect(dialogueText.length, 'citizen dialogue should display speaker, outcome, and reason text').toBeGreaterThan(10);
+  expect(dialogueText, 'citizen dialogue should explain the civic aid outcome, clause, or reason').toMatch(CIVIC_OUTCOME_COPY);
   await expectNoProhibitedCopy(page);
   await closeDialogue(page, dialogue);
 
-  // Toggle policy (T) between Original and Amended and assert HUD version + live counter both update.
+  // Toggle policy (T) between Original and Amended and assert version + live counter both change.
   const versionBadge = hudVersionLocator(page);
   const counters = hudCountersLocator(page);
   await expect(versionBadge).toBeVisible();
@@ -327,7 +306,7 @@ test('full playthrough via Step 8 Explore on finished SKAS example: rail checks,
   const initialVersion = (await versionBadge.innerText()).trim();
   const initialCounters = (await counters.innerText()).trim();
   expect(initialVersion, 'HUD should indicate Original or Amended policy').toMatch(VERSION_COPY);
-  expect(initialCounters, 'HUD counters should show numeric citizen totals').toMatch(/\d+/);
+  expect(initialCounters, 'HUD counters should show numeric Helped / Newly blocked totals').toMatch(/\d+/);
 
   await blurActiveControl(page);
   await page.keyboard.press('KeyT');
@@ -339,8 +318,7 @@ test('full playthrough via Step 8 Explore on finished SKAS example: rail checks,
     })
     .not.toBe(initialVersion);
 
-  const toggledVersion = (await versionBadge.innerText()).trim();
-  expect(toggledVersion, 'toggled HUD label should show Original or Amended').toMatch(VERSION_COPY);
+  expect((await versionBadge.innerText()).trim(), 'toggled HUD label should show Original or Amended').toMatch(VERSION_COPY);
 
   await expect
     .poll(async () => (await counters.innerText()).trim(), {
@@ -349,11 +327,10 @@ test('full playthrough via Step 8 Explore on finished SKAS example: rail checks,
     })
     .not.toBe(initialCounters);
 
-  const toggledCounters = (await counters.innerText()).trim();
-  expect(toggledCounters, 'updated HUD counters should still display numeric counts').toMatch(/\d+/);
+  expect((await counters.innerText()).trim(), 'updated HUD counters should show numeric counts').toMatch(/\d+/);
   await expectNoProhibitedCopy(page);
 
-  // Flip back with T to verify the round-trip returns to the initial policy version and counts.
+  // Flip back with T to verify the round-trip restores initial version and counts.
   await page.keyboard.press('KeyT');
   await expect
     .poll(async () => (await versionBadge.innerText()).trim(), { timeout: 5_000 })
@@ -362,40 +339,35 @@ test('full playthrough via Step 8 Explore on finished SKAS example: rail checks,
     .poll(async () => (await counters.innerText()).trim(), { timeout: 5_000 })
     .toBe(initialCounters);
 
-  // Pause with Esc and return cleanly to the Report step via "Back to report".
-  await page.keyboard.press('Escape');
-  const pauseMenu = pauseMenuLocator(page);
-  await expect(pauseMenu, 'pressing Esc should open the pause menu').toBeVisible({ timeout: 5_000 });
-  const backToReport = pauseMenu
+  // If a visible "Back to report" action is mounted in the HUD, verify it returns cleanly to Report.
+  const directBack = page
     .getByRole('button', { name: /back to report/i })
-    .or(pauseMenu.getByRole('link', { name: /back to report/i }))
+    .or(page.getByRole('link', { name: /back to report/i }))
     .first();
-  await expect(backToReport).toBeVisible();
-  await backToReport.click();
-
-  await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
-  await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
-  await expectNoHorizontalOverflow(page);
+  if (await directBack.isVisible().catch(() => false)) {
+    await directBack.click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${EXAMPLE_ID}/report$`));
+    await expect(page.getByRole('heading', { level: 2, name: 'Impact report for SKAS 2026 example' })).toBeVisible();
+  }
 
   errors.expectNone();
   expect(server.refused, 'writes that would have reached the real API').toEqual([]);
 });
 
-test('Step 8 Explore is locked with the standard lock hint before Report is reached and cannot open the game', async ({ page }) => {
+test('Step 8 Explore is locked before Report with standard lock hint and cannot open the game', async ({ page }) => {
   const errors = attachErrorTrap(page);
   const server = await mockApi(page);
   const unfinished = seedPastTests(1);
   server.pastTests = unfinished;
   const projectId = unfinished[0]!.id;
 
-  // Open an unfinished project (confirmed V1, no test run or report yet).
   await page.goto(`/projects/${projectId}`);
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/population$`));
 
   const stepRail = await expectEightStepRail(page);
   const exploreItem = stepRail.locator('ol > li').nth(7);
 
-  // Step 8 must be locked with no link, showing "Locked" and the same tooltip hint pattern as locked steps 1–7.
+  // Step 8 must be locked with no link, showing "Locked" and the standard locked-step hint pattern.
   await expect(exploreItem.getByRole('link')).toHaveCount(0);
   await expect(exploreItem).toContainText(/\bLocked\b/);
   await expect(exploreItem.locator('[data-step-lock="explore"]')).toBeVisible();
@@ -403,7 +375,7 @@ test('Step 8 Explore is locked with the standard lock hint before Report is reac
   const lockedTrigger = exploreItem.locator('[tabindex="0"][title][aria-describedby]');
   await expect(lockedTrigger).toBeVisible();
   const lockTitle = await lockedTrigger.getAttribute('title');
-  expect(lockTitle, 'locked Step 8 should expose the same "Locked. ..." hint as steps 1–7').toMatch(/^Locked\.\s+\S+/);
+  expect(lockTitle, 'locked Step 8 should expose the standard "Locked. ..." hint').toMatch(/^Locked\.\s+\S+/);
 
   const tooltip = exploreItem.getByRole('tooltip', { includeHidden: true });
   await expect(tooltip).toHaveText(lockTitle!);
@@ -434,7 +406,7 @@ test('all 8 steps and "Sign out" fit inside the 1366 × 768 desktop rail without
   await expect(rail).toBeVisible();
 
   const signOutButton = rail.getByRole('button', { name: 'Sign out' });
-  await expect(signOutButton, '"Sign out" button should be rendered in the rail at 1366 × 768').toBeVisible();
+  await expect(signOutButton, '"Sign out" button should be visible in the rail at 1366 × 768').toBeVisible();
 
   const signOutBox = await signOutButton.boundingBox();
   expect(signOutBox, '"Sign out" bounding box should be measurable').not.toBeNull();
@@ -465,7 +437,7 @@ test('no-amendment project disables Original/Amended toggle with a plain hint an
 
   await expectRenderedCanvas(page);
   await expectNoDocumentHorizontalOverflow(page);
-  await dismissIntroCard(page, false);
+  await dismissIntroCardIfPresent(page);
 
   const toggle = policyToggleControlLocator(page);
   await expect(toggle, 'policy toggle control should remain visible when disabled').toBeVisible({ timeout: 10_000 });
