@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { PolicyModel, PolicyVersion, Question } from '@civic/core';
@@ -285,8 +285,14 @@ describe('PrepareScreen: clause cards, rules and the original document', () => {
     expect(card).toHaveFocus();
     expect(within(card).getByRole('radio', { name: 'Write my own reading' })).toBeChecked();
     expect(within(card).getByRole('textbox', { name: 'What does this clause mean?' })).toBeInTheDocument();
-    // The API refuses longer answers, so the box stops at the same limit.
-    expect(within(card).getByRole('textbox', { name: 'What does this clause mean?' })).toHaveAttribute('maxlength', '1000');
+    // The API refuses longer answers. Long words are kept and refused with the reason, never cut.
+    const own = within(card).getByRole('textbox', { name: 'What does this clause mean?' });
+    fireEvent.change(own, { target: { value: 'a'.repeat(1001) } });
+    expect(own).toHaveValue('a'.repeat(1001));
+    expect(within(card).getByText('Your reading is too long: 1,001 characters. Shorten it to 1,000 or fewer.')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /^Save/ })).toBeDisabled();
+    fireEvent.change(own, { target: { value: 'a'.repeat(1000) } });
+    expect(within(card).getByRole('button', { name: /^Save/ })).toBeEnabled();
   });
 
   it('lists the extracted rules with their clause, fields and the words they rest on', async () => {

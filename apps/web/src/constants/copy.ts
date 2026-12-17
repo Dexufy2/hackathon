@@ -346,6 +346,8 @@ export const issuesWords = {
   askButton: 'Ask',
   askHint: 'The AI answers from this clause and these test citizens.',
   writeQuestion: 'Write a question first.',
+  questionTooLong: (length: number, max: number) =>
+    `This question is too long: ${length.toLocaleString('en-GB')} characters. Shorten it to ${max.toLocaleString('en-GB')} or fewer.`,
   thinking: 'Thinking about your question',
   /** Labels the question an answer is for, shown above that answer. */
   youAsked: 'You asked',
@@ -748,6 +750,8 @@ export const prepareWords = {
     "Civic Zero won't guess. The clause stays marked as uncertain, so the test run and the report show it as unclear instead of as a firm rule.",
   ownReadingLabel: 'What does this clause mean?',
   writeFirst: 'Write what this clause means first.',
+  ownReadingTooLong: (length: number, max: number) =>
+    `Your reading is too long: ${length.toLocaleString('en-GB')} characters. Shorten it to ${max.toLocaleString('en-GB')} or fewer.`,
   chooseFirst: 'Choose an answer first.',
   saveAndContinue: 'Save and continue',
   saveAnswer: 'Save answer',
