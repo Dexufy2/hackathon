@@ -460,3 +460,39 @@ describe('hudReducer', () => {
     expect(state).toMatchObject({ screen: 'playing', version: 'amended', reached: 0, openStop: null });
   });
 });
+
+describe('CitizenSelect tabs (Valkra)', () => {
+  const farid: WorldCitizen = {
+    ...aisyah,
+    id: 'CZ-0005',
+    displayName: 'Farid bin Yusof',
+    outcome: { original: 'eligible', amended: 'blocked' },
+    change: 'newly_blocked',
+  };
+
+  it('sorts the town into Gains aid, Loses aid and No change, opening Gains aid', () => {
+    renderHud({ world: { ...world, citizens: [ben, aisyah, farid] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    const tabs = within(dialog).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Gains aid1', 'Loses aid1', 'No change1']);
+    expect(within(dialog).getByRole('tab', { name: /Gains aid/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Play as Aisyah binti Rahman' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Farid bin Yusof' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Loses aid/ }));
+    expect(within(dialog).getByRole('button', { name: 'Play as Farid bin Yusof' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Play as Aisyah binti Rahman' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(within(dialog).getByRole('tablist'), { key: 'ArrowRight' });
+    expect(within(dialog).getByRole('tab', { name: /No change/ })).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Play as Ben anak Jugah' })).toBeInTheDocument();
+  });
+
+  it('says plainly when a tab is empty, and opens the first tab with anyone in it', () => {
+    renderHud({ world: { ...world, citizens: [ben, farid] } });
+    const dialog = screen.getByRole('dialog', { name: 'Choose whose life to live' });
+    expect(within(dialog).getByRole('tab', { name: /Loses aid/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Gains aid/ }));
+    expect(within(dialog).getByText('Nobody gains aid from the amendment.')).toBeInTheDocument();
+  });
+});

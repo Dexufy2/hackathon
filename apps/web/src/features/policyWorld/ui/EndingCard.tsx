@@ -80,15 +80,18 @@ export function EndingCard({ hud, player, onBackToReport }: EndingCardProps) {
         </div>
       )}
       actions={(
-        <>
-          <Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>
-          <Button variant="outline" onClick={chooseAnother}>{t('ending.chooseAnother')}</Button>
+        // The replay is the one next move, so it takes the full first row; the two ways out share the row below.
+        <div className="flex w-full flex-col gap-2">
           {world.hasAmendment && (
-            <Button data-autofocus onClick={() => setVersion(other)}>
+            <Button data-autofocus className="w-full" onClick={() => setVersion(other)}>
               {t(other === 'original' ? 'ending.replayOriginal' : 'ending.replayAmended')}
             </Button>
           )}
-        </>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>
+            <Button variant="outline" data-autofocus={world.hasAmendment ? undefined : true} onClick={chooseAnother}>{t('ending.chooseAnother')}</Button>
+          </div>
+        </div>
       )}
     >
       <p className="text-section font-semibold text-ink">{headline}</p>
@@ -167,6 +170,11 @@ function VersionResult({ world, player, version, played, t, lang }: VersionResul
   const place = placeOf(world, player, version, last);
   const check = journey.steps.find((step) => step.check)?.check;
   const uncertain = journey.outcome === 'unclear' || Boolean(check);
+  // When this version does not end in a claim, the check that decided it, in plain words with its clause.
+  const decidingRaw = journey.outcome === 'eligible'
+    ? null
+    : journey.steps.slice(0, last + 1).find((step) => step.result === 'blocked' || step.result === 'unclear') ?? null;
+  const deciding = decidingRaw && presentStep(decidingRaw, lang);
 
   return (
     <section
@@ -185,7 +193,8 @@ function VersionResult({ world, player, version, played, t, lang }: VersionResul
           <p className={cn(figureClass, 'text-count')} data-testid={`received-${version}`}>
             {formatRinggit(journey.benefitRm, lang)}
           </p>
-          <p className="text-caption text-ink-muted">{t('ending.modelledAid')}</p>
+          {/* "Payment is not confirmed" only makes sense under an amount someone could be paid. */}
+          {journey.benefitRm > 0 && <p className="text-caption text-ink-muted">{t('ending.modelledAid')}</p>}
         </div>
       )}
       <p className="mt-2.5 text-meta text-ink">
@@ -193,6 +202,12 @@ function VersionResult({ world, player, version, played, t, lang }: VersionResul
           ? t('ending.reachedAll', { total: journey.steps.length })
           : t('ending.stoppedAt', { n: last + 1, label: (lastStep && stepLabel(lastStep.label, lang)) || stopPlaceName(place, t) })}
       </p>
+      {deciding?.text && (
+        <div className="mt-2.5 border-t border-hairline pt-2.5" data-testid={`ending-reason-${version}`}>
+          <p className="text-meta text-ink [overflow-wrap:anywhere]">{deciding.text}</p>
+          {deciding.clauseRef && <ClauseTab clauseRef={deciding.clauseRef} t={t} className="mt-1.5" />}
+        </div>
+      )}
     </section>
   );
 }
