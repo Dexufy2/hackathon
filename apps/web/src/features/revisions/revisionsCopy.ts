@@ -313,3 +313,34 @@ export const refineStepWords = {
   /** Above a suggestion, marked against the confirmed wording it would replace. */
   suggestedMarked: (version: number) => `Suggested wording, changes from version ${version} marked`,
 } as const;
+
+/** Step 6: the "who moved" outcome flow chart and "Play as this citizen" controls on Results. */
+export const flowChartWords = {
+  title: 'How test citizens moved',
+  svgLabel: (total: number, from: number, to: number) =>
+    `How ${plural(total, 'test citizen', 'test citizens')} moved from version ${from} to version ${to}`,
+  versionColumn: (version: number) => `Version ${version}`,
+  /** Screen-reader and button name for one band, e.g. "33 test citizens: Blocked to Unclear". */
+  bandLabel: (count: number, before: string, after: string) =>
+    `${plural(count, 'test citizen', 'test citizens')}: ${before} to ${after}`,
+  bandHeading: (count: number, before: string, after: string) =>
+    `${plural(count, 'test citizen', 'test citizens')}: ${before} → ${after}`,
+  selectHint: 'Select any band to inspect the test citizens who made that move.',
+  caption:
+    'This chart counts every move, so Can claim to Blocked can be higher than the Regressions card, which leaves out moves marked "This is intended".',
+  sampledNote: (shown: number, total: number) =>
+    `Showing ${shown.toLocaleString('en-GB')} evenly sampled dots for ${total.toLocaleString('en-GB')} test citizens.`,
+  assumedNote:
+    'Some eligibility facts could not be checked by rules in this policy, so test citizens who clear a barrier may move to Unclear rather than Can claim.',
+  replay: 'Replay',
+  replayLabel: 'Replay how test citizens moved',
+  clear: 'Clear',
+  andMore: (count: number) => `and ${count.toLocaleString('en-GB')} more`,
+  playAsCitizen: 'Play as this citizen',
+  playAsCitizenFor: (name: string) => `Play as this citizen, ${name}`,
+  playShort: 'Play',
+  /** Accessible name for the compact table button: "Play as <name>". */
+  playAsNamed: (name: string) => `Play as ${name}`,
+  actionColumn: 'Explore',
+  empty: 'No test citizens were replayed in this retest.',
+} as const;

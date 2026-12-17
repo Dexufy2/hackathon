@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { UnlockStepAction } from '@components/UnlockStepAction/UnlockStepAction';
 import { retestWords, stepNames } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
+import { usePlayAsCitizen } from '@hooks/usePlayAsCitizen';
 import { useProjectOutlet } from '@hooks/useProjectOutlet';
 import { decideChange, retestVersion } from '@services/revisionApi';
 import { claimFinish, releaseFinish } from './jobMemory';
@@ -33,9 +34,11 @@ export function RetestRoute() {
 
 /** Runs the Retest step once the project has a version to retest. */
 function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
-  const { project, reload, setStatusLine } = outlet;
+  const { project, reload, setStatusLine, steps } = outlet;
   const navigate = useNavigate();
   const location = useLocation();
+  const playAsCitizen = usePlayAsCitizen(project.id);
+  const canExplore = steps.report !== 'locked';
   const [fresh, setFresh] = useState(() => arrivedFresh(location.state));
   const [retesting, setRetesting] = useState(false);
   const [retestError, setRetestError] = useState<string>();
@@ -104,6 +107,8 @@ function RetestFlow({ outlet }: { outlet: ProjectOutletContext }) {
       issueHref={(issueId) => `${projectPath}/issues/${encodeURIComponent(issueId)}`}
       issuesHref={`${projectPath}/issues`}
       refineHref={`${projectPath}/refine`}
+      canExplore={canExplore}
+      onPlayCitizen={playAsCitizen}
     />
   );
 }
