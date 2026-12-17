@@ -36,10 +36,14 @@ export const reviewWords = {
   viewEvidence: 'View supporting evidence',
   hideEvidence: 'Hide supporting evidence',
   evidenceAffects: (count: number) => `Affects ${plural(count, 'test citizen', 'test citizens')}`,
-  /** Under the reason: how many test citizens the amendment's issues reach, each person once. */
-  covers: (count: number) => `Covers ${plural(count, 'test citizen', 'test citizens')}`,
-  /** The AI's one-line trade-off of the change. */
-  tradeoff: (line: string) => `Trade-off: ${line}`,
+  /** Over the "Note:" sentence of the AI's reason, shown as a caution. */
+  checkFirst: 'Check before approving',
+  reachLabel: 'Reach',
+  /** How many test citizens the amendment's issues reach, each person once. */
+  reach: (citizens: number, issues: number) =>
+    `${plural(citizens, 'test citizen is', 'test citizens are')} affected by the ${issues === 1 ? 'issue' : 'issues'} this fixes`,
+  /** Over the AI's one-line trade-off of the change. */
+  tradeoffLabel: 'Trade-off',
   openIssue: 'Open issue',
   excluded: 'Left out of this version',
   approve: (to: number) => `Approve Version ${to} & retest`,
@@ -49,7 +53,6 @@ export const reviewWords = {
   statusLine: (version: number) => `Reviewing the draft of version ${version}`,
   fixOpen: (count: number) => `Fix all open issues (${count})`,
   backToIssues: 'Back to Issues',
-  aiLabel: 'Suggested by AI. Not approved yet.',
 } as const;
 
 /** Step 5 before any amendments exist, and while the AI drafts them. */

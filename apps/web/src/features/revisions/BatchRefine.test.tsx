@@ -106,8 +106,12 @@ describe('batch Refine', { timeout: 20000 }, () => {
     expect(card.querySelector('ins')).toHaveTextContent(/Added: .*authorised counter/);
     expect(within(card).getByText('Reason for amendment')).toBeInTheDocument();
     expect(within(card).getByText('Adds a counter route for both issues.')).toBeInTheDocument();
-    expect(within(card).getByText('Covers 2 test citizens')).toBeInTheDocument();
-    expect(within(card).getByText('Trade-off: Counters need staff on the acknowledgement days.')).toBeInTheDocument();
+    expect(within(card).getByText('2 test citizens are affected by the issues this fixes')).toBeInTheDocument();
+    expect(within(card).getByText('Trade-off')).toBeInTheDocument();
+    expect(within(card).getByText('Counters need staff on the acknowledgement days.')).toBeInTheDocument();
+    expect(within(card).getByText('Suggested by AI')).toBeInTheDocument();
+    expect(within(card).getByText('Not approved yet')).toBeInTheDocument();
+    expect(within(card).queryByText('Check before approving')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Add another way to complete a step' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save as version/ })).not.toBeInTheDocument();
     // The review offers Back to Issues and Approve only: no way off to write the amendments by hand.
@@ -117,6 +121,20 @@ describe('batch Refine', { timeout: 20000 }, () => {
     await userEvent.click(within(card).getByRole('button', { name: 'View supporting evidence' }));
     expect(within(card).getByText('Issue CZ-001 on clause 10')).toBeInTheDocument();
     expect(within(card).getAllByText('Affects 2 test citizens')).toHaveLength(2);
+  });
+
+  it('shows a "Note:" sentence in the AI reason as a caution to check before approving', async () => {
+    const [clause4, clause10] = DRAFT.amendments;
+    const noted = { ...clause10!, rationale: 'Adds a counter route for both issues. Note: clause 4 may still block the same people.' };
+    shell.saved = projectWith({ amendmentDraft: { ...DRAFT, amendments: [clause4!, noted] } });
+    openStep('refine', <RefineRoute />);
+    const card = (await screen.findByRole('heading', { level: 3, name: 'Clause 10' })).closest('article')!;
+    expect(within(card).getByText('Adds a counter route for both issues.')).toBeInTheDocument();
+    expect(within(card).getByText('Check before approving')).toBeInTheDocument();
+    expect(within(card).getByText('Clause 4 may still block the same people.')).toBeInTheDocument();
+    expect(within(card).queryByText(/Note:/)).not.toBeInTheDocument();
+    expect(within(card).getByText('2 test citizens are affected by the issues this fixes')).toBeInTheDocument();
+    expect(within(card).getByText('Counters need staff on the acknowledgement days.')).toBeInTheDocument();
   });
 
   it('approves the included, edited amendments with one press, follows each verification stage, then opens Results', async () => {

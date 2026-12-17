@@ -1,7 +1,9 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronDown, PenLine } from 'lucide-react';
+import { ChevronDown, PenLine, Scale, Users, type LucideIcon } from 'lucide-react';
 import { readableIssueTitle, type Issue, type ProposedAmendment } from '@civic/core';
+import { AiSuggestion } from '@components/AiSuggestion/AiSuggestion';
+import { WarningDiamond } from '@components/Banner/WarningDiamond';
 import { SeverityBadge } from '@components/SeverityBadge/SeverityBadge';
 import { Button } from '@components/ui/button';
 import { retestWords } from '@constants/copy';
@@ -12,10 +14,11 @@ import { diffWords, type DiffPart } from './wordDiff';
 
 // One proposed clause amendment on Step 5: the clause heading with its Include switch and the issues it addresses,
 // then the original and proposed wording side by side (stacked on narrow screens) with the dropped words struck through
-// on the left and the added words underlined on the right, the AI's reason, and two quiet actions: Edit wording opens
-// the wording in a text box, and View supporting evidence lists the issues behind the change with their reach.
+// on the left and the added words underlined on the right, the AI's reason in the AI frame on the same two columns, and
+// two quiet actions: Edit wording opens the wording in a text box, and View supporting evidence lists the issues behind
+// the change with their reach.
 
-import type { AmendmentChoice } from './batchFacts';
+import { splitReason, type AmendmentChoice } from './batchFacts';
 export type { AmendmentChoice };
 
 interface AmendmentCardProps {
@@ -104,13 +107,7 @@ export function AmendmentCard({ amendment, heading, choice, onChange, issues, is
           )}
         </div>
 
-        <div className="rounded-control border border-hairline bg-subtle px-4 py-3">
-          <p className="text-meta font-semibold text-ink">{reviewWords.reason}</p>
-          <p className="mt-1 max-w-[72ch] text-body text-ink">{amendment.rationale}</p>
-          <p className="mt-2 text-meta text-ink-muted tabular-nums">{reviewWords.covers(citizensCovered(issues))}</p>
-          {amendment.tradeoff && <p className="mt-1 max-w-[72ch] text-meta text-ink">{reviewWords.tradeoff(amendment.tradeoff)}</p>}
-          <p className="mt-2 text-caption text-ink-muted">{reviewWords.aiLabel}</p>
-        </div>
+        <AmendmentReason amendment={amendment} issues={issues} />
 
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" aria-expanded={editing} aria-controls={editorId} onClick={() => setEditing((open) => !open)}>
@@ -151,6 +148,60 @@ export function AmendmentCard({ amendment, heading, choice, onChange, issues, is
         </div>
       </div>
     </article>
+  );
+}
+
+/** The two columns of the papers above, with the gutter lined up inside the AI frame's symmetric padding. */
+const COLUMNS = 'grid grid-cols-1 gap-y-3.5 md:grid-cols-2 md:gap-x-4';
+/** The thin rule down the right column's left edge, under the proposed paper's edge. */
+const RIGHT_RULE = 'min-w-0 md:border-l md:border-violet-frame/30 md:pl-4';
+
+/** The AI's reason on the papers' two columns: why on the left, its "Note:" caution or else reach and trade-off on the right. */
+function AmendmentReason({ amendment, issues }: { amendment: ProposedAmendment; issues: Issue[] }) {
+  const { reason, caution } = splitReason(amendment.rationale, amendment.clauseId);
+  const reach = <ReasonFact Icon={Users} label={reviewWords.reachLabel} value={reviewWords.reach(citizensCovered(issues), issues.length)} valueClass="tabular-nums" />;
+  const tradeoff = amendment.tradeoff ? <ReasonFact Icon={Scale} label={reviewWords.tradeoffLabel} value={amendment.tradeoff} valueClass="text-pretty" /> : null;
+  return (
+    <AiSuggestion notApprovedYet>
+      <div className={COLUMNS}>
+        <div className="min-w-0">
+          <p className="text-meta font-semibold text-ink-muted">{reviewWords.reason}</p>
+          <p className="mt-1 text-body text-ink text-pretty">{reason}</p>
+        </div>
+        <div className={cn(RIGHT_RULE, 'border-t border-violet-frame/30 pt-3.5 md:border-t-0 md:pt-0')}>
+          {caution ? (
+            <>
+              <p className="flex items-center gap-1.5 text-body font-semibold text-side-effect">
+                <WarningDiamond aria-hidden="true" className="size-4 shrink-0" />
+                {reviewWords.checkFirst}
+              </p>
+              <p className="mt-1 text-body text-ink text-pretty">{caution}</p>
+            </>
+          ) : (
+            <div className="grid gap-3">{reach}{tradeoff}</div>
+          )}
+        </div>
+      </div>
+      {caution && (
+        <div className={cn(COLUMNS, 'mt-4 border-t border-violet-frame/30 pt-3.5')}>
+          {reach}
+          {tradeoff && <div className={RIGHT_RULE}>{tradeoff}</div>}
+        </div>
+      )}
+    </AiSuggestion>
+  );
+}
+
+/** One labelled fact under the AI's reason, such as Reach or Trade-off, with its icon over the value. */
+function ReasonFact({ Icon, label, value, valueClass }: { Icon: LucideIcon; label: string; value: string; valueClass: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="flex items-center gap-1.5 text-meta font-semibold text-ink-muted">
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {label}
+      </p>
+      <p className={cn('mt-1 text-table text-ink', valueClass)}>{value}</p>
+    </div>
   );
 }
 
