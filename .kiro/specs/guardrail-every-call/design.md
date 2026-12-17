@@ -53,7 +53,8 @@ feature route or job (features/*)
 
 ```ts
 export function requireGuardrail(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env.AWS_EXECUTION_ENV?.trim() || env.AWS_LAMBDA_RUNTIME_API?.trim())
+  return Boolean(env.AWS_LAMBDA_RUNTIME_API?.trim())
+    || Boolean(env.AWS_EXECUTION_ENV?.trim().startsWith('AWS_Lambda_'))
     || env.CIVIC_REQUIRE_GUARDRAIL?.trim() === 'true';
 }
 const guardrailId = required('CIVIC_GUARDRAIL_ID', requireGuardrail(process.env));
@@ -138,7 +139,7 @@ export type Prompt = string | readonly (string | OfficerText)[];
 | `filterRelevantClauses` (section filter) | `fast` | Keeps every clause; reading continues and logs the block |
 | `pdfService.ts` `transcribeFlaggedPages` | `fast` | Scanned PDF upload job fails with kind `blocked` |
 | `rereadClauses` → `revisionWorkflow.ts` | `reading` | Revision reading job fails with kind `blocked` |
-| `applyAnswers` → `confirmWorkflow.ts` (`ApiFunction`) | `reading` | Sync HTTP `422` with plain message |
+| `applyAnswers` → `confirmWorkflow.ts` (`Worker` on AWS) | `reading` | AWS: `202 { jobId }`, failed job event with kind `blocked`; local: HTTP `422` |
 | `answerAboutIssue` → `issueWorkflow.ts` | `fast` + `ApplyGuardrail` (`OUTPUT`) | AWS: failed job event with kind `blocked`; local: HTTP `422` |
 | `proposeEdgeCases` → `testRunLoop.ts` | `reasoning` | Test run discovery step fails with kind `blocked` |
 | `simulateCitizens` → test run | `sim` | Falls back to deterministic rule outcome (`markFallback`); logs the block |
