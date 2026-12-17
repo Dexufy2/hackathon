@@ -20,7 +20,9 @@ import {
   CAM_MIN_PITCH,
   CAR_MAX_SPEED,
   CAR_STATION_RADIUS,
+  CAR_BODY_RADIUS,
   clamp,
+  clipCameraArm,
   computeChaseCamera,
   computeFirstPersonCamera,
   computeOverviewCamera,
@@ -38,6 +40,8 @@ import {
   lerpAngle,
   PLAYER_WALK_SPEED,
   pointToSegmentDistSq,
+  pushClearOfCar,
+  resolveCircleCollisions,
   pxToWorld,
   selectInteractTarget,
   STATION_RADIUS,
@@ -183,7 +187,9 @@ export class World3DScene {
   private queueSlots: QueueSlot[] = [];
   private stations: StationEntity[] = [];
   private readonly markers: StationMarkerRig[] = [];
-  private readonly syncResidents: () => void;
+  private readonly syncResidents: (dimmed?: ReadonlySet<THREE.Object3D>) => void;
+  /** Residents the policy on show newly blocks: drawn greyed out, as the people it newly helps celebrate. */
+  private readonly dimmed = new Set<THREE.Object3D>();
   private readonly visibility: IntersectionObserver;
   private onScreen = true;
   private route: Vec2[] = [];
@@ -258,14 +264,17 @@ export class World3DScene {
     const initH = Math.max(container.clientHeight, 240);
     this.camera = new THREE.PerspectiveCamera(52, initW / initH, 0.2, 360);
 
+    // Software WebGL (SwiftShader in headless Chrome, llvmpipe on a VM) draws every pixel on the CPU: there the town
+    // skips multisampling and renders at a lower resolution, which keeps it near 30 fps at 1440 x 900.
+    const software = isSoftwareRenderer();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !software,
       powerPreference: 'default',
       alpha: false,
     });
     this.width = initW;
     this.height = initH;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(software ? SOFTWARE_PIXEL_RATIO : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setSize(initW, initH, false);
     this.renderer.domElement.style.display = 'block';
@@ -482,9 +491,16 @@ export class World3DScene {
       this.cardView = false;
     }
     if (!paused) {
+      const leavingCard = this.cardStop !== null;
       this.cardStop = null;
       this.restoreDynamicTrees();
       this.updateStationsAnimation();
+      // A stop card is framed from outside even in first person; on Continue the view goes back behind the eyes.
+      if (leavingCard && this.cameraMode === 'first') {
+        this.fpPitch = FP_DEFAULT_PITCH;
+        this.syncPlayerVisibility();
+        this.snapCameraBehindActor();
+      }
     }
     if (paused) {
       this.keysDown.clear();
@@ -809,6 +825,8 @@ export class World3DScene {
     for (const npc of this.npcs) {
       const state = residentVisual(npc.citizen.outcome, npc.citizen.change, this.version);
       npc.visual = state.reaction;
+      if (state.reaction === 'distress') this.dimmed.add(npc.rig.root);
+      else this.dimmed.delete(npc.rig.root);
 
       if (npc.rig.halo) {
         if (state.reaction === 'celebrate') npc.rig.halo.material = this.assets.celebrateRingMat;
@@ -877,7 +895,7 @@ export class World3DScene {
     this.updateCamera(frameDt);
     this.camera.updateMatrixWorld();
     this.updateStationsAnimation();
-    this.syncResidents();
+    this.syncResidents(this.dimmed);
     this.updateOverlay();
     this.renderer.render(this.scene, this.camera);
     if (!this.destroyed && (!this.paused || (!this.citizenId && !this.reducedMotion.matches))) {
@@ -1074,11 +1092,63 @@ export class World3DScene {
         npc.rig.halo.scale.setScalar(pulse);
       }
 
+      if (this.citizenId && this.makeWayForCar(npc, dt)) moveSpeed = Math.max(moveSpeed, 3.5);
+
       npc.rig.root.position.set(npc.x, 0, npc.z);
       npc.rig.root.rotation.y = npc.heading;
       const idlePhase = this.reducedMotion.matches ? 0 : t * 2.1 + npc.sparklePhase;
       animateCharacterRig(npc.rig, npc.walkCycle, moveSpeed, hop, idlePhase);
     }
+  }
+
+  /**
+   * Townsfolk make way for the car: anyone in its path steps briskly to the nearer side, and no one ever stands inside
+   * it, parked or moving. A queued resident steps out and walks back to their place a little later. Returns true when
+   * the resident moved.
+   */
+  private makeWayForCar(npc: NpcEntity, dt: number): boolean {
+    const car = this.car;
+    let moved = false;
+    if (this.driving && Math.abs(car.speed) > 0.5) {
+      const fwdX = -Math.sin(car.heading);
+      const fwdZ = -Math.cos(car.heading);
+      const rightX = Math.cos(car.heading);
+      const rightZ = -Math.sin(car.heading);
+      const relX = npc.x - car.x;
+      const relZ = npc.z - car.z;
+      const along = (relX * fwdX + relZ * fwdZ) * Math.sign(car.speed);
+      const side = relX * rightX + relZ * rightZ;
+      const lane = CAR_BODY_RADIUS + 0.9;
+      if (along > -1.5 && along < 2.6 + Math.abs(car.speed) * 0.55 && Math.abs(side) < lane) {
+        const away = side >= 0 ? 1 : -1;
+        const step = Math.min(4.8 * dt, lane - Math.abs(side));
+        npc.x += rightX * away * step;
+        npc.z += rightZ * away * step;
+        npc.heading = Math.atan2(-rightX * away, -rightZ * away);
+        moved = true;
+      }
+    }
+    const clear = pushClearOfCar(npc, car);
+    if (clear) {
+      npc.x = clear.x;
+      npc.z = clear.z;
+      moved = true;
+    }
+    if (!moved) return false;
+    const inside = resolveCircleCollisions(npc.x, npc.z, 0.4, this.colliders, this.bounds);
+    npc.x = inside.x;
+    npc.z = inside.z;
+    const slot = this.queueSlots.find((q) => q.npc === npc);
+    if (slot && this.policyBuilding && this.policyBuilding.targetOpen < 0.5) {
+      npc.stationary = false;
+      npc.targetX = slot.queuePos.x;
+      npc.targetZ = slot.queuePos.z;
+    } else {
+      npc.targetX = npc.x;
+      npc.targetZ = npc.z;
+    }
+    npc.wait = Math.max(npc.wait, 1.8);
+    return true;
   }
 
   private updateStationsAnimation(): void {
@@ -1100,6 +1170,7 @@ export class World3DScene {
         this.arrows.rotation.y = Math.atan2(-dx, -dz);
       }
     }
+    const isNextStop = (index: number) => index === this.nextStation && index < this.walkEnd;
     this.stations.forEach((station, index) => {
       // While a stop card is open, hide all non-active stop markers & floating rings so they never photobomb the view!
       if (this.cardStop) {
@@ -1115,10 +1186,12 @@ export class World3DScene {
       }
 
       station.rig.root.visible = true;
-      const isNext = index === this.nextStation && index < this.walkEnd;
+      const isNext = isNextStop(index);
       const camDist = Math.hypot(this.camera.position.x - station.pos.x, this.camera.position.z - station.pos.z);
       // Fade the overhead badge, ring and beam as the camera reaches the stop, so they never fill the view up close.
-      const farFade = clamp((camDist - 4.2) / 3.8, 0, 1);
+      // And as the officer reaches it: the [E] prompt names the stop there, so the badge need not fill the view.
+      const actorDist = Math.hypot(actor.x - station.pos.x, actor.z - station.pos.z);
+      const farFade = Math.min(clamp((camDist - 4.2) / 3.8, 0, 1), isNextStop(index) ? clamp((actorDist - 2.2) / 3.2, 0, 1) : 1);
       const shown = farFade > 0.05;
 
       if (isNext) {
@@ -1127,6 +1200,8 @@ export class World3DScene {
         station.rig.floatingRing.position.y = bob;
         station.rig.badge.position.y = bob;
         station.rig.beam.visible = shown;
+        // From afar the next stop's beam stands well above the rooftops, so it can be found from anywhere in town.
+        station.rig.beam.scale.set(1, 1 + 5 * clamp((actorDist - 9) / 14, 0, 1), 1);
         station.rig.floatingRing.visible = shown;
         station.rig.badge.visible = shown;
         station.rig.beamMat.opacity = (0.24 + 0.10 * Math.sin(t * 3.2)) * farFade;
@@ -1138,6 +1213,7 @@ export class World3DScene {
         station.rig.badge.position.y = bob;
         station.rig.badge.visible = shown;
         station.rig.beam.visible = shown;
+        station.rig.beam.scale.set(1, 1, 1);
         station.rig.floatingRing.visible = false;
         station.rig.beamMat.opacity = (0.20 + 0.08 * Math.sin(t * 3.0)) * farFade;
         station.rig.badgeMat.opacity = station.rig.badgeOpacity * farFade;
@@ -1160,11 +1236,14 @@ export class World3DScene {
     if (this.cameraMode === 'first') {
       return computeFirstPersonCamera(actor, this.camYaw, this.fpPitch, this.driving, this.car.heading);
     }
-    return computeChaseCamera(actor, this.camYaw, this.camPitch, this.driving);
+    const pose = computeChaseCamera(actor, this.camYaw, this.camPitch, this.driving);
+    // A spring arm: the camera comes in along its arm rather than stand inside or behind a wall.
+    const focus = { x: actor.x, y: pose.lookAt.y, z: actor.z };
+    return { position: clipCameraArm(focus, pose.position, this.walls), lookAt: pose.lookAt };
   }
 
   private syncPlayerVisibility(): void {
-    this.playerRig.root.visible = Boolean(this.citizenId) && !this.driving && this.cameraMode === 'third';
+    this.playerRig.root.visible = Boolean(this.citizenId) && !this.driving && (this.cameraMode === 'third' || this.cardStop !== null);
   }
 
   private syncCameraFov(): void {
@@ -1309,7 +1388,7 @@ export class World3DScene {
       this.setPaused(true);
       this.paintStations();
       // Wide enough, the view slides left so the building stands in the part of the town the card leaves open.
-      if (this.width >= 640 && this.cameraMode === 'third') {
+      if (this.width >= 640) {
         this.cardView = true;
         this.camera.setViewOffset(this.width, this.height, CARD_COVER_PX / 2, 0, this.width, this.height);
       }
@@ -1346,11 +1425,9 @@ export class World3DScene {
       this.playerRig.root.position.set(station.pos.x, 0, station.pos.z);
       this.playerRig.root.rotation.y = station.faceYaw;
     }
-    if (this.cameraMode === 'first') {
-      this.fpPitch = -0.2;
-      this.snapCameraBehindActor();
-      return;
-    }
+    // First person too: from the citizen's eyes the stop's building filled the view, cut its sign in half and hid the
+    // citizen and the ring, so a card is always framed from outside, as in third person.
+    this.syncPlayerVisibility();
     const lens = {
       fov: this.camera.fov,
       aspect: this.width / this.height,
@@ -1620,7 +1697,7 @@ export class World3DScene {
     this.renderer.setSize(w, h, false);
     if (this.cardStop) {
       // A stop's card is open: keep its building framed beside the card at the new size.
-      this.cardView = w >= 640 && this.cameraMode === 'third';
+      this.cardView = w >= 640;
       if (this.cardView) this.camera.setViewOffset(w, h, CARD_COVER_PX / 2, 0, w, h);
       else this.camera.clearViewOffset();
       this.faceStop(this.cardStop);
@@ -1751,6 +1828,24 @@ export class World3DScene {
 
   private currentCitizen(): WorldCitizen | undefined {
     return this.world.citizens.find((citizen) => citizen.id === this.citizenId);
+  }
+}
+
+/** The resolution scale for software WebGL, where every pixel costs CPU time. */
+const SOFTWARE_PIXEL_RATIO = 0.6;
+
+/** Says whether WebGL runs on the CPU (SwiftShader, llvmpipe and the like) rather than a graphics card. */
+function isSoftwareRenderer(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = (probe.getContext('webgl2') ?? probe.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return false;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+  } catch {
+    return false;
   }
 }
 

@@ -45,8 +45,16 @@ export function batchTown(scene: THREE.Scene, reg: ResourceRegistry): void {
   }
 }
 
-/** Keep the animated skeletons, but draw matching body parts for all nearby residents in one pass. */
-export function batchResidents(scene: THREE.Scene, roots: THREE.Group[], reg: ResourceRegistry) {
+/** How far a dimmed resident's colours fall toward a flat grey: people a policy switch newly blocks lose their colour. */
+const DIM_TO_GREY = 0.6;
+const DIM_GREY = new THREE.Color(0x8a9099);
+const dimColour = new THREE.Color();
+
+/**
+ * Keep the animated skeletons, but draw matching body parts for all nearby residents in one pass. The returned sync
+ * draws the residents in `dimmed` greyed out.
+ */
+export function batchResidents(scene: THREE.Scene, roots: THREE.Group[], reg: ResourceRegistry): (dimmed?: ReadonlySet<THREE.Object3D>) => void {
   const parts = new Map<THREE.BufferGeometry, { root: THREE.Group; mesh: THREE.Mesh }[]>();
   for (const root of roots) {
     root.traverse((mesh) => {
@@ -66,7 +74,7 @@ export function batchResidents(scene: THREE.Scene, roots: THREE.Group[], reg: Re
     return { batch, group };
   });
 
-  return () => {
+  return (dimmed) => {
     for (const root of roots) {
       if (root.visible) root.updateMatrixWorld(true);
     }
@@ -75,7 +83,7 @@ export function batchResidents(scene: THREE.Scene, roots: THREE.Group[], reg: Re
       for (const { root, mesh } of group) {
         if (!root.visible || !mesh.visible || !(mesh.material instanceof THREE.MeshLambertMaterial)) continue;
         batch.setMatrixAt(count, mesh.matrixWorld);
-        batch.setColorAt(count, mesh.material.color);
+        batch.setColorAt(count, dimmed?.has(root) ? dimColour.copy(mesh.material.color).lerp(DIM_GREY, DIM_TO_GREY) : mesh.material.color);
         count++;
       }
       batch.count = count;

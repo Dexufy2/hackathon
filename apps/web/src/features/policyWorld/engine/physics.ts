@@ -267,7 +267,52 @@ export function stepFootMovement(
   };
 }
 
-/** Advances arcade third-person civic car physics with smooth steering, turning radius, drag, and collision damping. */
+/**
+ * The car's body as three circles along its length (rear, middle, front), in metres from its centre along its
+ * heading. One circle as wide as the car left its nose and tail 0.8 m inside walls and porches.
+ */
+export const CAR_BODY_OFFSETS = [-1.25, 0, 1.25] as const;
+/** Each body circle's radius: half the car's width plus a hand's width (m). */
+export const CAR_BODY_RADIUS = 1.12;
+
+/** Pushes the whole car body (all three circles) clear of the colliders and inside the bounds. */
+export function resolveCarBody(
+  x: number,
+  z: number,
+  heading: number,
+  colliders: readonly ColliderBox[],
+  bounds: WorldBounds,
+): { x: number; z: number; collided: boolean } {
+  const fwdX = -Math.sin(heading);
+  const fwdZ = -Math.cos(heading);
+  let cx = x;
+  let cz = z;
+  let collided = false;
+  for (let pass = 0; pass < 3; pass += 1) {
+    let moved = false;
+    for (const offset of CAR_BODY_OFFSETS) {
+      const px = cx + fwdX * offset;
+      const pz = cz + fwdZ * offset;
+      const out = resolveCircleCollisions(px, pz, CAR_BODY_RADIUS, colliders, bounds);
+      if (!out.collided) continue;
+      collided = true;
+      moved = true;
+      cx += out.x - px;
+      cz += out.z - pz;
+    }
+    if (!moved) break;
+  }
+  return { x: cx, z: cz, collided };
+}
+
+/** Below this speed a held throttle still lets the wheel turn the car, so it can always steer off a wall (m/s). */
+const CAR_CREEP_SPEED = 1.6;
+
+/**
+ * Advances arcade civic car physics: smooth steering, turning radius and drag. Against a wall or porch the car keeps
+ * the part of its speed that runs along the wall, so it slides off instead of sticking, and a head-on hit bumps it
+ * back a little. Held throttle always lets it turn, even when it is stopped against something.
+ */
 export function stepCarMovement(
   state: CarState,
   input: CarInput,
@@ -293,21 +338,35 @@ export function stepCarMovement(
   const targetSteer = input.steer * 0.45;
   const steerAngle = state.steerAngle + (targetSteer - state.steerAngle) * (1 - Math.exp(-12 * dt));
 
-  // Steering rotates the car only while moving (smooth turning radius, reversed when backing up)
+  // Steering turns the car while it moves (reversed when backing up), and while the throttle is held at a standstill.
   let heading = state.heading;
-  if (Math.abs(speed) > 0.15 && Math.abs(input.steer) > 1e-3) {
-    const speedFactor = clamp(Math.abs(speed) / 5.5, 0.25, 1.0);
-    const reverseSign = speed >= 0 ? 1 : -1;
+  const turning = Math.abs(speed) > 0.15 ? speed : input.throttle * CAR_CREEP_SPEED;
+  if (Math.abs(turning) > 0.15 && Math.abs(input.steer) > 1e-3) {
+    const speedFactor = clamp(Math.abs(turning) / 5.5, 0.25, 1.0);
+    const reverseSign = turning >= 0 ? 1 : -1;
     heading += input.steer * CAR_TURN_RATE * speedFactor * reverseSign * dt;
   }
 
-  const vx = -Math.sin(heading) * speed;
-  const vz = -Math.cos(heading) * speed;
-  const resolved = resolveCircleCollisions(state.x + vx * dt, state.z + vz * dt, CAR_RADIUS, colliders, bounds);
+  const fwdX = -Math.sin(heading);
+  const fwdZ = -Math.cos(heading);
+  const resolved = resolveCarBody(state.x + fwdX * speed * dt, state.z + fwdZ * speed * dt, heading, colliders, bounds);
 
-  if (resolved.collided) {
-    speed *= 0.35;
-    if (Math.abs(speed) < 0.4) speed = 0;
+  if (resolved.collided && dt > 0 && Math.abs(speed) > 1e-3) {
+    const mx = resolved.x - state.x;
+    const mz = resolved.z - state.z;
+    const made = Math.hypot(mx, mz) / dt;
+    const along = ((mx * fwdX + mz * fwdZ) / dt) * Math.sign(speed);
+    if (along > Math.abs(speed) * 0.3 && made > 0.2) {
+      // A glancing touch: keep the speed the car made and turn it toward the wall's line, so it slides off.
+      const slide = Math.atan2(-mx, -mz) + (speed < 0 ? Math.PI : 0);
+      heading = lerpAngle(heading, slide, 0.3);
+      speed = Math.sign(speed) * Math.min(Math.abs(speed), made) * 0.97;
+    } else if (Math.abs(speed) > 4) {
+      // A square hit: a small bump back, so the car never ends up pinned against the wall.
+      speed = -Math.sign(speed) * Math.min(2.2, Math.abs(speed) * 0.18);
+    } else {
+      speed = 0;
+    }
   }
 
   const wheelSpin = state.wheelSpin + (speed * dt) / CAR_WHEEL_RADIUS;
@@ -319,6 +378,56 @@ export function stepCarMovement(
     steerAngle,
     wheelSpin,
   };
+}
+
+/**
+ * Moves a person standing in the car's body out to its side, so the car never shows anyone inside it. `radius` is the
+ * person's; returns null when they stand clear.
+ */
+export function pushClearOfCar(person: Vec2, car: Pick<CarState, 'x' | 'z' | 'heading'>, radius = 0.4): Vec2 | null {
+  const fwdX = -Math.sin(car.heading);
+  const fwdZ = -Math.cos(car.heading);
+  const reach = CAR_BODY_RADIUS + radius;
+  const rel = { x: person.x - car.x, z: person.z - car.z };
+  const along = clamp(rel.x * fwdX + rel.z * fwdZ, CAR_BODY_OFFSETS[0], CAR_BODY_OFFSETS[2]);
+  const dx = rel.x - fwdX * along;
+  const dz = rel.z - fwdZ * along;
+  const gap = Math.hypot(dx, dz);
+  if (gap >= reach) return null;
+  // Straight on the centre line: step out to the car's right (its kerb side).
+  const nx = gap > 1e-4 ? dx / gap : Math.cos(car.heading);
+  const nz = gap > 1e-4 ? dz / gap : -Math.sin(car.heading);
+  return { x: car.x + fwdX * along + nx * reach, z: car.z + fwdZ * along + nz * reach };
+}
+
+/**
+ * Pulls a chase camera in along its arm so it never stands inside or behind a wall: walks from the focus point out
+ * towards the wanted position and stops just short of the first wall. Height shortens with the arm.
+ */
+export function clipCameraArm(
+  focus: { x: number; y: number; z: number },
+  wanted: { x: number; y: number; z: number },
+  walls: readonly ColliderBox[],
+  minArm = 1.6,
+): { x: number; y: number; z: number } {
+  const dx = wanted.x - focus.x;
+  const dz = wanted.z - focus.z;
+  const arm = Math.hypot(dx, dz);
+  if (arm < 1e-3) return wanted;
+  const clearance = 0.45;
+  const step = 0.25;
+  let free = arm;
+  for (let d = step; d <= arm; d += step) {
+    const x = focus.x + (dx * d) / arm;
+    const z = focus.z + (dz * d) / arm;
+    if (walls.some((b) => x > b.minX - clearance && x < b.maxX + clearance && z > b.minZ - clearance && z < b.maxZ + clearance)) {
+      free = Math.max(minArm, d - step);
+      break;
+    }
+  }
+  if (free >= arm) return wanted;
+  const k = free / arm;
+  return { x: focus.x + dx * k, y: focus.y + (wanted.y - focus.y) * Math.max(k, 0.55), z: focus.z + dz * k };
 }
 
 /** Finds a collision-free exit spot beside the car's driver door (left side first, then right, rear, front). */

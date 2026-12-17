@@ -1,4 +1,7 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { batchResidents } from './batchTown';
+import { ResourceRegistry } from './worldBuilders';
 import { sideEffectWorldData } from '../data/sideEffectWorldFixture';
 import { skasWorldData } from '../data/skasWorldFixture';
 import type { WorldCitizen } from '../types';
@@ -9,6 +12,12 @@ import { npcVisual, residentVisual } from './npcVisual';
 import {
   buildColliders,
   CAM_MAX_PITCH,
+  CAR_BODY_OFFSETS,
+  CAR_BODY_RADIUS,
+  clipCameraArm,
+  pushClearOfCar,
+  type ColliderBox,
+  type WorldBounds,
   CAM_MIN_PITCH,
   CAR_INTERACT_RADIUS,
   CAR_MAX_REVERSE,
@@ -327,9 +336,9 @@ describe('policyWorld 3D engine — real-time pacing & driving to a stop', () =>
       if (target?.kind === 'station') seenInCar = true;
     }
     expect(seenInCar).toBe(true);
-    // Parked against the building (north of the stop), the car still reaches Stop 1, though its centre is past STATION_RADIUS
+    // Parked with its nose against the building (north of the stop), well past the ring, the car still reaches Stop 1
     expect(car.z).toBeLessThan(stop1.z);
-    expect(Math.hypot(car.x - stop1.x, car.z - stop1.z)).toBeGreaterThan(STATION_RADIUS);
+    expect(Math.hypot(car.x - stop1.x, car.z - stop1.z)).toBeGreaterThan(3);
     expect(selectInteractTarget(car, stop1, 0, [], CAR_STATION_RADIUS)).toEqual({ kind: 'station', index: 0 });
 
     // Stepping out beside the driver's door lands within on-foot reach of Stop 1
@@ -426,5 +435,73 @@ describe('policyWorld 3D engine — physical policy toggle, all-resident halos, 
     // Sightline distance helper identifies a tree directly on the camera-to-sign ray
     expect(pointToSegmentDistSq(5, 0, 0, 0, 10, 0)).toBeCloseTo(0, 6);
     expect(pointToSegmentDistSq(5, 4, 0, 0, 10, 0)).toBeCloseTo(16, 6);
+  });
+});
+
+describe('policyWorld 3D engine — car body, walls, townsfolk and the camera arm', () => {
+  const wall: ColliderBox = { minX: 10, maxX: 30, minZ: -2, maxZ: 0 };
+  const open: WorldBounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
+
+  it('keeps the whole car body, nose included, out of a wall it drives into', () => {
+    let car: CarState = { x: 20, z: 12, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
+    for (let i = 0; i < 80; i += 1) car = stepCarMovement(car, { throttle: 1, steer: 0 }, 0.05, [wall], open);
+    // Heading 0 drives north (-Z); the nose sits 1.25 + CAR_BODY_RADIUS ahead of the centre and must not pass maxZ.
+    expect(car.z - (CAR_BODY_OFFSETS[2] + CAR_BODY_RADIUS)).toBeGreaterThanOrEqual(wall.maxZ - 1e-6);
+  });
+
+  it('slides along a wall it meets at an angle instead of sticking to it', () => {
+    // Heading 45 degrees north-east into the wall's south face.
+    let car: CarState = { x: 14, z: 6, heading: -Math.PI / 4, speed: 10, steerAngle: 0, wheelSpin: 0 };
+    for (let i = 0; i < 30; i += 1) car = stepCarMovement(car, { throttle: 1, steer: 0 }, 0.05, [wall], open);
+    expect(car.x).toBeGreaterThan(24);
+    expect(car.speed).toBeGreaterThan(3);
+  });
+
+  it('can always steer off a wall it is stopped against while the throttle is held', () => {
+    let car: CarState = { x: 20, z: 2.4, heading: 0, speed: 0, steerAngle: 0, wheelSpin: 0 };
+    const before = car.heading;
+    for (let i = 0; i < 20; i += 1) car = stepCarMovement(car, { throttle: 1, steer: 1 }, 0.05, [wall], open);
+    expect(Math.abs(car.heading - before)).toBeGreaterThan(0.3);
+  });
+
+  it('moves anyone standing inside the car out to its side, and leaves people clear of it alone', () => {
+    const car = { x: 0, z: 0, heading: 0 };
+    const out = pushClearOfCar({ x: 0.3, z: -1 }, car);
+    expect(out).not.toBeNull();
+    expect(Math.abs(out!.x)).toBeCloseTo(CAR_BODY_RADIUS + 0.4, 5);
+    expect(pushClearOfCar({ x: 3, z: 0 }, car)).toBeNull();
+  });
+
+  it('pulls the chase camera in short of a wall behind the officer', () => {
+    const focus = { x: 20, y: 1.75, z: 4 };
+    const wanted = { x: 20, y: 4.5, z: -4 };
+    const pose = clipCameraArm(focus, wanted, [wall]);
+    expect(pose.z).toBeGreaterThan(wall.maxZ);
+    expect(pose.y).toBeLessThanOrEqual(wanted.y);
+    expect(clipCameraArm(focus, { x: 20, y: 4.5, z: 10 }, [wall])).toEqual({ x: 20, y: 4.5, z: 10 });
+  });
+});
+
+describe('policyWorld 3D engine — residents a policy switch newly blocks', () => {
+  it('draws dimmed residents greyed out and everyone else in their own colours', () => {
+    const scene = new THREE.Scene();
+    const reg = new ResourceRegistry();
+    const make = () => {
+      const root = new THREE.Group();
+      root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xff2200 })));
+      return root;
+    };
+    const kept = make();
+    const blocked = make();
+    // Both residents share one geometry per part only when built from shared assets; here each has its own batch.
+    const sync = batchResidents(scene, [kept, blocked], reg);
+    sync(new Set([blocked]));
+    const batches = scene.children.filter((child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh);
+    const colour = (batch: THREE.InstancedMesh) => { const c = new THREE.Color(); batch.getColorAt(0, c); return c; };
+    const [first, second] = batches.map(colour);
+    expect(first!.getHex()).toBe(0xff2200);
+    expect(second!.r).toBeLessThan(first!.r);
+    expect(second!.g).toBeGreaterThan(first!.g);
+    reg.dispose();
   });
 });
