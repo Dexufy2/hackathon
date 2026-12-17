@@ -4,7 +4,7 @@
 >
 > Core v1 commits: `40bba57`, `fc341c3`, `89f1756` (16 December 2026, PR #40 `eb67c81` → `main` `bf499b3`).
 > WA-10 infrastructure commits: `828828d`, `8f0f9c2` (17 December 2026, PR #43 `74ca233`).
-> WA-10 API commits: `269df69`, `c16c5a3` (17 December 2026). Production runs `bf499b3` until the next release to `main`.
+> WA-10 API commits: `269df69`, `c16c5a3` (17 December 2026). Production was released from `main` at `d40d1f9` (tag `last-working-2026-12-17-v2`).
 
 - [x] 1. Start from the latest `development-vercel` *(16 Dec 2026, PR #40 `eb67c81`)*
   - Branched and built after `apps/api/src/services/ai/prompts.ts` was in place.
