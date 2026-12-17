@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Lang, Outcome, WorldCitizen, WorldData } from '../types';
-import { districtName, getCitizenDialogue, getDialogue, getQuests, strings } from './index';
+import { citizenArea, districtName, getCitizenDialogue, getDialogue, getQuests, neighbourhoodName, strings } from './index';
 
 const citizen: WorldCitizen = {
   id: '1',
@@ -141,12 +141,18 @@ describe('districts and HUD strings', () => {
     `);
   });
 
-  it('assigns distinct proper names that stay stable across order, version and language', () => {
-    const name = districtName(world, 'Sarawak', 'en');
-    expect(name).not.toBe('Sarawak');
-    expect(name).not.toBe(districtName(world, 'Sabah', 'en'));
-    expect(districtName({ ...world, districts: [...world.districts].reverse(), hasAmendment: false }, 'Sarawak', 'ms')).toBe(name);
-    expect(districtName({ ...world, districts: [] }, 'Sarawak', 'ms')).toBe('Kawasan tidak diketahui');
+  it('names the real district, and gives every citizen a distinct neighbourhood that stays stable across order and language', () => {
+    expect(districtName(world, 'Sarawak', 'en')).toBe('Sarawak');
+    expect(districtName(world, 'Unknown area', 'ms')).toBe('Kawasan tidak diketahui');
+    const town = { ...world, citizens: ['1', '2', '3', '4'].map((id) => ({ ...citizen, id })) };
+    const areas = town.citizens.map((person) => citizenArea(town, person, 'en'));
+    expect(new Set(areas).size).toBe(town.citizens.length);
+    const reversed = { ...town, citizens: [...town.citizens].reverse() };
+    expect(town.citizens.map((person) => citizenArea(reversed, person, 'ms'))).toEqual(areas);
+    expect(areas[0]).toMatch(/^\S+ \S+, Sarawak$/);
+    const names = Array.from({ length: 180 }, (_, index) => neighbourhoodName(index));
+    expect(new Set(names).size).toBe(180);
+    expect(neighbourhoodName(180)).toBe(`${neighbourhoodName(0)} 2`);
   });
 
   it.each<Lang>(['en', 'ms'])('has the same interpolation tokens in %s', (lang) => {
@@ -156,5 +162,29 @@ describe('districts and HUD strings', () => {
       expect(translated).toBeTruthy();
       expect(translated.match(/\{\w+\}/g)?.sort()).toEqual(english.match(/\{\w+\}/g)?.sort());
     }
+  });
+});
+
+describe('the neighbour card reason', () => {
+  const blockedStep = { label: 'Recipient list', kind: 'list' as const, clauseRef: '7', result: 'blocked' as const, text: 'Not on the recipient list, and clause 7 allows no appeal' };
+  const blocked: WorldCitizen = {
+    ...citizen,
+    outcome: { original: 'blocked', amended: 'blocked' },
+    reason: { original: { clauseRef: '4', text: 'Household type "married" is one of those listed in clause 4' }, amended: null },
+    journey: {
+      original: { steps: [{ label: 'Who is covered: Household', kind: 'category', clauseRef: '4', result: 'pass', text: 'x' }, blockedStep], outcome: 'blocked', benefitRm: 0 },
+      amended: { steps: [blockedStep], outcome: 'blocked', benefitRm: 0 },
+    },
+  };
+
+  it('cites the clause that decides the outcome, with the reason from the same step', () => {
+    const dialogue = getCitizenDialogue(blocked, 'original', 'en');
+    expect(dialogue.clauseRef).toBe('7');
+    expect(dialogue.reason).toBe('Not on the recipient list, and clause 7 allows no appeal');
+    expect(getDialogue(blocked, 'original', 'en').at(-1)).toEqual({ speaker: 'Clause 7', text: 'Not on the recipient list, and clause 7 allows no appeal' });
+  });
+
+  it("keeps the builder's reason for a sure claim", () => {
+    expect(getCitizenDialogue(citizen, 'amended', 'en')).toMatchObject({ clauseRef: '4.2', reason: 'The new income limit includes this household.' });
   });
 });

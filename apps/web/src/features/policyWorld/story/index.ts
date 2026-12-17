@@ -1,6 +1,6 @@
 export { getCitizenDialogue, getDialogue } from './dialogue';
 export type { CitizenDialogue } from './dialogue';
-export { districtName } from './districts';
+export { citizenArea, districtName, neighbourhoodName } from './districts';
 export { getQuests } from './quests';
 export type { QuestDef, QuestId } from './quests';
 export { strings } from './strings';

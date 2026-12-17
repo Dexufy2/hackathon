@@ -13,6 +13,8 @@ export interface CitizenDialogue {
   lines: StoryLine[];
   /** A plain-language reason in the officer's language; the HUD falls back to the rules engine's own text. */
   reason?: string;
+  /** The clause that decides their outcome under this version, the same clause the reason names; absent when none. */
+  clauseRef?: string;
   /** One sentence on what changes for them under the other version, or that nothing does. */
   otherVersion: string;
 }
@@ -33,6 +35,8 @@ export interface HudStory {
   getCitizenDialogue(citizen: WorldCitizen, version: PolicyVersion, lang: Lang): CitizenDialogue;
   getQuests(world: WorldData, lang: Lang): QuestDef[];
   districtName(world: WorldData, district: string, lang: Lang): string;
+  /** Where one citizen lives: their own neighbourhood and real district, distinct for every citizen in the town. */
+  citizenArea(world: WorldData, citizen: WorldCitizen, lang: Lang): string;
 }
 
 /** A lookup that fills placeholders, taking STORY's words first and the placeholder table for any key it lacks. */

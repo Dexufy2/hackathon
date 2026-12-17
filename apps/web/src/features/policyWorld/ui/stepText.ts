@@ -1,5 +1,5 @@
 import { appealRoute } from '../data/journeySteps';
-import type { JourneyStep, Lang } from '../types';
+import type { JourneyStep, JourneyStepResult, Lang } from '../types';
 
 // Keep the source step intact and localise the rules engine's known templates at the display boundary.
 // Source wording outside those templates is shown as written.
@@ -76,22 +76,50 @@ function lookup(table: Record<string, string>, phrase: string): string | null {
   return table[phrase.trim().toLowerCase()] ?? null;
 }
 
-/** "complete verification" → "melengkapkan verification"; a verb the policy names stays as written. */
+/** Actions the engine names, in Bahasa Malaysia; any other action is the policy's own wording and is quoted. */
 const ACTIONS: Record<string, string> = {
   activate: 'mengaktifkan akaun',
   'activate s pay global account': 'mengaktifkan akaun S Pay Global',
   acknowledge: 'mengesahkan kelayakan',
   'acknowledge eligibility': 'mengesahkan kelayakan',
   'complete verification': 'melengkapkan pengesahan',
+  'install s pay global app': 'memasang aplikasi S Pay Global',
+  apply: 'memohon',
+  register: 'mendaftar',
+  'complete registration': 'melengkapkan pendaftaran',
+  'complete application': 'melengkapkan permohonan',
+  'complete payment': 'melengkapkan bayaran',
+  'complete acknowledgement': 'melengkapkan pengesahan kelayakan',
+};
+
+/** Verbs a policy's step often starts with, so "install the app" reads "memasang the app" only for the verb. */
+const VERBS: Record<string, string> = {
+  activate: 'mengaktifkan', acknowledge: 'mengesahkan', apply: 'memohon', register: 'mendaftar', install: 'memasang',
+  submit: 'menghantar', upload: 'memuat naik', verify: 'mengesahkan', update: 'mengemas kini', claim: 'menuntut',
+  collect: 'mengambil', open: 'membuka', confirm: 'mengesahkan', download: 'memuat turun', complete: 'melengkapkan',
 };
 
 export function actionInLanguage(action: string, lang: Lang): string {
-  return lang === 'ms' ? lookup(ACTIONS, action) ?? doing(action) : action;
+  return lang === 'ms' ? doing(action) : action;
 }
 
+/**
+ * An action in Bahasa Malaysia: the app's own words where it knows them, else the verb in BM with the policy's own
+ * object quoted ("memasang “the S Pay Global app”"), else the whole action quoted as the policy's wording.
+ */
 function doing(doIt: string): string {
-  const complete = /^complete (.+)$/.exec(doIt);
-  return complete ? `melengkapkan ${complete[1]}` : doIt;
+  const known = lookup(ACTIONS, doIt);
+  if (known) return known;
+  const [verb, ...rest] = doIt.trim().split(/\s+/);
+  const bm = verb ? VERBS[verb.toLowerCase()] : undefined;
+  if (bm) return rest.length ? `${bm} “${rest.join(' ')}”` : bm;
+  return `melaksanakan langkah “${doIt.trim()}”`;
+}
+
+/** An action in English as a sentence uses it: "activate their S Pay Global account", "install the S Pay Global app". */
+function enAction(doIt: string): string {
+  return doIt.replace(/^activate S Pay Global account$/i, 'activate their S Pay Global account')
+    .replace(/^install S Pay Global app$/i, 'install the S Pay Global app');
 }
 
 /** A list of facts the app can't check, each in BM when it is one of the app's own names. */
@@ -163,12 +191,20 @@ const DETAILS: Rewrite[] = [
   [/^(.+) in clause (\S+)$/, (joined, id) => conditions(joined, id) ?? `${joined} in clause ${id}`],
 ];
 
+/** Labels the app writes itself for a step whose name is a noun ("Verification"), in Bahasa Malaysia. */
+const NOUN_LABELS: Record<string, string> = {
+  verification: 'Pengesahan', registration: 'Pendaftaran', application: 'Permohonan', payment: 'Bayaran',
+  acknowledgement: 'Pengesahan kelayakan', 'apply for aid': 'Memohon bantuan',
+};
+
 const LABELS: Rewrite[] = [
-  [/^Who is covered: (.+)$/, (category) => `Siapa yang diliputi: ${category}`],
+  [/^Who is covered: (.+)$/, (category) => `Siapa yang diliputi: “${category}”`],
   [/^Assumed to qualify$/, () => 'Dianggap layak'],
   [/^Recipient list$/, () => 'Senarai penerima'],
-  [/^How to (.+)$/, (name) => `Cara untuk ${name}`],
-  [/^Deadline (?:to|for) (.+)$/, (name) => `Tarikh akhir untuk ${name}`],
+  [/^How to (.+)$/, (name) => `Cara untuk ${doing(name)}`],
+  [/^Deadline to (.+)$/, (name) => `Tarikh akhir untuk ${doing(name)}`],
+  [/^Deadline for (.+)$/, (name) => `Tarikh akhir untuk ${doing(`complete ${name}`)}`],
+  [/^(.+)$/, (name) => lookup(NOUN_LABELS, name) ?? `“${name}”`],
 ];
 
 /** Rewrites text by the first template it fits; unchanged when it fits none. */
@@ -180,85 +216,223 @@ function rewrite(text: string, rules: Rewrite[]): string {
   return text;
 }
 
+/** Lower-cases the first letter. */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** Ends a sentence with a full stop unless it has one. */
+function sentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+/** Joins words as a list: "a", "a or b", "a, b or c". */
+function orList(items: string[], or: string): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${or} ${items[items.length - 1]}`;
+}
+
+/** What the app can't check, in reading order: "disability (OKU) status or occupation". */
+function uncheckedWords(list: string, lang: Lang): string {
+  const facts = list.split(/,\s*/).map((fact) => (lang === 'ms' ? lookup(UNCHECKED, fact) ?? `“${fact}”` : lowerFirst(fact).replace(/\(oku\)/i, '(OKU)')));
+  return orList(facts, lang === 'ms' ? 'atau' : 'or');
+}
+
+/** A fact named as the object of "We don't know …": "whether they can use the app", "their household income". */
+function unknownFactEn(fact: string): string {
+  const words = lowerFirst(fact.trim());
+  if (/^(?:whether|their)\b/.test(words)) return words;
+  if (words === 'number of eligible children') return 'how many eligible children they have';
+  return `their ${words}`;
+}
 
 const CONDITION_SENTENCE = /^(.+) in clause (\S+)$/;
 const CHOICE = /^(.*?) "(.*)" is (not )?one of those listed$/;
+const MEASURED = /^(.+?) (\S+) ((?:is|meets|matches|does) .+)$/;
+
+/** One decided coverage condition as a short English sentence, without its clause. */
+function conditionEn(part: string): string {
+  const choice = CHOICE.exec(part);
+  if (choice) {
+    const [, fact = '', value = '', excluded] = choice;
+    const name = fact.toLowerCase();
+    if (name === 'citizenship') return `${excluded ? 'they do not meet' : 'they meet'} the citizenship rule (${value})`;
+    if (name === 'their state') return `${value} is ${excluded ? 'not ' : ''}one of the states covered`;
+    return `their ${name}, ${value}, is ${excluded ? 'not ' : ''}covered`;
+  }
+  const measured = MEASURED.exec(part);
+  if (!measured) return lowerFirst(part);
+  const [, fact = '', value = '', verdict = ''] = measured;
+  if (/^household income$/i.test(fact)) {
+    const atLimit = /^is within the (RM\S+) limit$/.exec(verdict);
+    if (atLimit && atLimit[1] === value) return `their household income is ${value} a month, exactly at the limit`;
+    return `their household income of ${value} a month ${verdict}`;
+  }
+  return `their ${fact.toLowerCase()}, ${value}, ${verdict}`;
+}
+
+/** One decided coverage condition as a short Bahasa Malaysia phrase, without its clause; null when it fits no template. */
+function conditionMs(part: string): string | null {
+  const fact = FACT_START.exec(part);
+  if (!fact?.[1]) return null;
+  const name = FACTS[fact[1].toLowerCase()]!;
+  const rest = part.slice(fact[0].length);
+  const listed = /^"(.*)" is (not )?one of those listed$/.exec(rest);
+  if (listed) {
+    // A state is a proper name, the same in both languages; any other value the app has no word for is quoted.
+    const value = lookup(VALUES, listed[1] ?? '') ?? (name === FACTS['their state'] ? listed[1] : `“${listed[1]}”`);
+    return `${name} ${value} ${listed[2] ? 'tidak diliputi' : 'diliputi'}`;
+  }
+  const measured = /^(\S+) (.+)$/.exec(rest);
+  if (!measured?.[1] || !measured[2]) return null;
+  const income = name === 'pendapatan isi rumah';
+  const atLimit = income && /^is within the (RM\S+) limit$/.exec(measured[2]);
+  if (atLimit && atLimit[1] === measured[1]) return `${name} ${measured[1]} sebulan, tepat pada had`;
+  for (const [pattern, write] of LIMITS) {
+    const limit = pattern.exec(measured[2]);
+    if (limit) return `${name} ${measured[1]}${income ? ' sebulan' : ''} ${write(...limit.slice(1))}`;
+  }
+  return null;
+}
+
+/** Coverage conditions as short sentences led by their clause: "Under clause 4, their household type, married, is covered." */
+function coverage(joined: string, clause: string, lang: Lang): string | null {
+  const parts = joined.split(NEXT_FACT);
+  if (!parts.every((part) => condition(part) !== null)) return null;
+  const words = lang === 'ms' ? parts.map(conditionMs) : parts.map(conditionEn);
+  if (words.some((part) => part === null)) return null;
+  const [first, ...rest] = words as string[];
+  const lead = lang === 'ms' ? `Di bawah fasal ${clause}, ${first}` : `Under clause ${clause}, ${first}`;
+  return [lead, ...rest.map(capital)].map(sentence).join(' ');
+}
+
+const VIA_EN = /( in the app| at a counter| by phone| through a helper)?/.source;
+
 const PLAIN_EN: Rewrite[] = [
-  [/^On the recipient list that clause (\S+) relies on$/, (clause) => `The citizen is on the recipient list used by clause ${clause}.`],
-  [/^Whether they can use the app is not known, so clause (\S+) can't be checked$/, (clause) => `The test could not confirm app access for clause ${clause}.`],
-  [CONDITION_SENTENCE, (joined, clause) => {
-    const parts = joined.split(NEXT_FACT);
-    if (!parts.every((part) => condition(part) !== null)) return `${joined} in clause ${clause}`;
-    return parts.map((part) => {
-      const match = CHOICE.exec(part);
-      if (match) {
-        const [, fact, value, excluded] = match;
-        const coverage = excluded ? 'outside the listed categories' : 'covered by the rule';
-        if (fact?.toLowerCase() === 'citizenship') return excluded ? `Citizenship does not meet the rule (${value}).` : `Citizenship meets the rule (${value}).`;
-        if (fact?.toLowerCase() === 'their state') return excluded ? `${value} is outside the listed states.` : `${value} is a covered state.`;
-        return `${capital(fact ?? '')} is ${value}, which is ${coverage}.`;
-      }
-      const atLimit = /^(household income) (RM\S+) is within the (RM\S+) limit$/i.exec(part);
-      if (atLimit && atLimit[2] === atLimit[3]) return `Monthly household income is ${atLimit[2]}, exactly at the limit.`;
-      return `${capital(part.replace(/^household income (RM\S+)/i, 'monthly household income of $1'))}.`;
-    }).join(' ');
-  }],
+  [/^On the recipient list that clause (\S+) relies on$/, (id) => `They are on the recipient list in clause ${id}.`],
+  [/^Not on the recipient list, and clause (\S+) allows no appeal$/, (id) => `They are not on the recipient list. Clause ${id} allows no appeal.`],
+  [/^Not on the recipient list, and clause (\S+) doesn't say if an appeal is possible$/,
+    (id) => `They are not on the recipient list. Clause ${id} does not say if they can appeal.`],
+  [/^Not on the recipient list, but clause (\S+) allows an appeal$/,
+    (id) => `They are not on the recipient list. Clause ${id} lets them appeal, so the result is not certain yet.`],
+  [/^Clause (\S+) allows an appeal, so it doesn't matter whether they are on the recipient list$/,
+    (id) => `We don't know if they are on the recipient list. Clause ${id} lets them appeal if they are not, so the result is not certain yet.`],
+  [/^Clause (\S+) sets no limits for this group$/, (id) => `Clause ${id} covers this group with no limits.`],
+  [/^Some facts are not known, so clause (\S+) can't be checked$/, (id) => `Some facts are missing, so clause ${id} can't be checked.`],
+  [/^(.+) is not known, so clause (\S+) can't be checked$/, (fact, id) => `We don't know ${unknownFactEn(fact)}, so clause ${id} can't be checked.`],
+  [/^The app assumed they qualify under clause (\S+) to test the later steps, because it can't check: (.+)$/,
+    (id, list) => `The app can't check ${uncheckedWords(list, 'en')}. It assumed they qualify under clause ${id} to test the later steps.`],
+  [/^The app can't check: (.+)$/, (list) => `The app can't check ${uncheckedWords(list, 'en')}.`],
+  [/^Clause (\S+) gives no way to (.+)$/, (id, doIt) => `Clause ${id} gives no way to ${enAction(doIt)}.`],
+  [/^Can't (.+?) and clause (\S+) allows no other way to (.+)$/,
+    (barriers, id, doIt) => `They can't ${barriers}. Clause ${id} gives no other way to ${enAction(doIt)}.`],
+  [/^They have a helper, but clause (\S+) doesn't say if a helper may (.+) for them$/,
+    (id, doIt) => `They have a helper. Clause ${id} does not say if a helper may ${enAction(doIt)} for them.`],
+  [/^Acts in time to (.+) before the deadline in clause (\S+)$/, (doIt, id) => `They ${enAction(doIt)} before the clause ${id} deadline.`],
+  [/^Acts after the deadline to (.+), and clause (\S+) does not cover late claims$/,
+    (doIt, id) => `They miss the deadline to ${enAction(doIt)}. Clause ${id} does not accept late claims.`],
+  [/^Acts after the deadline to (.+), and clause (\S+) doesn't say what happens to late claims$/,
+    (doIt, id) => `They miss the deadline to ${enAction(doIt)}. Clause ${id} does not say what happens to late claims.`],
+  [new RegExp(`^Can (.+?)${VIA_EN}, as clause (\\S+) allows$`), (doIt, via, id) => `They can ${enAction(doIt)}${via}, as clause ${id} allows.`],
+  [CONDITION_SENTENCE, (joined, id) => coverage(joined, id, 'en') ?? sentence(`${joined} in clause ${id}`)],
 ];
 
 const PLAIN_MS: Rewrite[] = [
-  [/^Whether they can use the app is not known, so clause (\S+) can't be checked$/, (clause) => `Ujian tidak dapat mengesahkan akses kepada aplikasi bagi fasal ${clause}.`],
+  [/^On the recipient list that clause (\S+) relies on$/, (id) => `Mereka ada dalam senarai penerima di bawah fasal ${id}.`],
+  [/^Not on the recipient list, and clause (\S+) allows no appeal$/, (id) => `Mereka tiada dalam senarai penerima. Fasal ${id} tidak membenarkan rayuan.`],
+  [/^Not on the recipient list, and clause (\S+) doesn't say if an appeal is possible$/,
+    (id) => `Mereka tiada dalam senarai penerima. Fasal ${id} tidak menyatakan sama ada mereka boleh merayu.`],
+  [/^Not on the recipient list, but clause (\S+) allows an appeal$/,
+    (id) => `Mereka tiada dalam senarai penerima. Fasal ${id} membenarkan rayuan, jadi keputusannya belum pasti.`],
+  [/^Clause (\S+) allows an appeal, so it doesn't matter whether they are on the recipient list$/,
+    (id) => `Tidak diketahui sama ada mereka dalam senarai penerima. Fasal ${id} membenarkan rayuan jika tiada, jadi keputusannya belum pasti.`],
+  [/^Clause (\S+) sets no limits for this group$/, (id) => `Fasal ${id} meliputi kumpulan ini tanpa sebarang had.`],
+  [/^Some facts are not known, so clause (\S+) can't be checked$/, (id) => `Sesetengah fakta tiada, jadi fasal ${id} tidak dapat disemak.`],
+  [/^(.+) is not known, so clause (\S+) can't be checked$/, (fact, id) => {
+    const name = lookup(FACTS, fact) ?? `“${fact}”`;
+    return name.startsWith('sama ada')
+      ? `Tidak diketahui ${name}, jadi fasal ${id} tidak dapat disemak.`
+      : `${capital(name)} tidak diketahui, jadi fasal ${id} tidak dapat disemak.`;
+  }],
+  [/^The app assumed they qualify under clause (\S+) to test the later steps, because it can't check: (.+)$/,
+    (id, list) => `Aplikasi tidak dapat menyemak ${uncheckedWords(list, 'ms')}. Ia menganggap mereka layak di bawah fasal ${id} untuk menguji langkah seterusnya.`],
+  [/^The app can't check: (.+)$/, (list) => `Aplikasi tidak dapat menyemak ${uncheckedWords(list, 'ms')}.`],
+  [/^Clause (\S+) gives no way to (.+)$/, (id, doIt) => `Fasal ${id} tidak menyediakan cara untuk ${doing(doIt)}.`],
+  [/^Can't (.+?) and clause (\S+) allows no other way to (.+)$/, (barriers, id, doIt) => {
+    const words = barriers.split(' or ').map((barrier) => lookup(BARRIERS, barrier) ?? `“${barrier}”`).join(' atau ');
+    return `Mereka tidak dapat ${words}. Fasal ${id} tidak menyediakan cara lain untuk ${doing(doIt)}.`;
+  }],
+  [/^They have a helper, but clause (\S+) doesn't say if a helper may (.+) for them$/,
+    (id, doIt) => `Mereka ada pembantu. Fasal ${id} tidak menyatakan sama ada pembantu boleh ${doing(doIt)} bagi pihak mereka.`],
+  [/^Acts in time to (.+) before the deadline in clause (\S+)$/, (doIt, id) => `Mereka ${doing(doIt)} sebelum tarikh akhir fasal ${id}.`],
+  [/^Acts after the deadline to (.+), and clause (\S+) does not cover late claims$/,
+    (doIt, id) => `Mereka terlepas tarikh akhir untuk ${doing(doIt)}. Fasal ${id} tidak menerima tuntutan lewat.`],
+  [/^Acts after the deadline to (.+), and clause (\S+) doesn't say what happens to late claims$/,
+    (doIt, id) => `Mereka terlepas tarikh akhir untuk ${doing(doIt)}. Fasal ${id} tidak menyatakan apa yang berlaku kepada tuntutan lewat.`],
+  [new RegExp(`^Can (.+?)${VIA_EN}, as clause (\\S+) allows$`), (doIt, via, id) => {
+    const how = via ? ` ${VIA[via.trim()]}` : '';
+    return `Mereka boleh ${doing(doIt)}${how}, seperti yang dibenarkan oleh fasal ${id}.`;
+  }],
+  [CONDITION_SENTENCE, (joined, id) => coverage(joined, id, 'ms') ?? `“${joined}” (fasal ${id})`],
 ];
 
-const APPEAL_COPY = {
-  en: {
-    off_list: (clause: string) => `The citizen is outside the recipient list. Clause ${clause} lets them appeal and the simulation continues on that basis. Eligibility and payment are still to be confirmed.`,
-    list_unknown: (clause: string) => `The test could not confirm list membership. Clause ${clause} allows an appeal if needed, so the simulation continues. Eligibility and payment are still to be confirmed.`,
-  },
-  ms: {
-    off_list: (clause: string) => `Warga ini tiada dalam senarai penerima. Fasal ${clause} membenarkan rayuan, maka simulasi diteruskan atas dasar itu. Kelayakan dan bayaran masih perlu disahkan.`,
-    list_unknown: (clause: string) => `Ujian tidak dapat mengesahkan status dalam senarai penerima. Fasal ${clause} membenarkan rayuan jika perlu, maka simulasi diteruskan. Kelayakan dan bayaran masih perlu disahkan.`,
-  },
-};
+/** The clause numbers of a run of recipient-list passes, when every line of a reason is one; null otherwise. */
+function listedClauses(lines: string[]): string[] | null {
+  const clauses = lines.map((line) => /^On the recipient list that clause (\S+) relies on$/.exec(line)?.[1]);
+  return lines.length > 1 && clauses.every(Boolean) ? clauses as string[] : null;
+}
 
 export function isAppealStep(step: JourneyStep): boolean {
   return appealRoute(step) !== null;
 }
 
-/** A step's label in the officer's language. */
+/**
+ * The result a player sees for a step. A list check passed only on appeal is not a pass: the citizen still has to
+ * appeal and win, so it shows as unclear ("Can appeal") while the engine's verdict stays on the stored step.
+ */
+export function displayResult(step: JourneyStep): JourneyStepResult {
+  return isAppealStep(step) ? 'unclear' : step.result;
+}
+
+/** A step's label in the officer's language; in BM the policy's own words are quoted. */
 export function stepLabel(label: string, lang: Lang): string {
   return lang === 'ms' ? rewrite(label, LABELS) : label;
 }
 
-/** A source reason, using the original translation contract for existing consumers. */
+/** A source reason, word for word in the officer's language; a merged step's lines are read one by one. */
 export function stepReason(text: string, lang: Lang): string {
-  return lang === 'ms' ? rewrite(text, DETAILS) : text;
+  if (lang !== 'ms') return text;
+  return text.split('\n').map((line) => rewrite(line, DETAILS)).join('. ');
 }
 
-/** The existing source translation, with the source label and reason preserved for older consumers. */
+/** The source translation, with the source label and reason preserved for older consumers. */
 export function localStep(step: JourneyStep, lang: Lang): JourneyStep {
   return lang === 'ms' ? { ...step, label: stepLabel(step.label, lang), text: stepReason(step.text, lang) } : step;
 }
 
-/** Plain display wording for known rules-engine templates, while preserving arbitrary source text. */
+/**
+ * Plain display wording: short sentences, each naming the clause it rests on. A merged step's lines are read one by
+ * one; a reason the app does not know is kept as written (and quoted in BM, as the source's own words).
+ */
 export function plainStepReason(text: string, lang: Lang): string {
-  if (lang === 'en') return rewrite(text, PLAIN_EN);
-  const translated = rewrite(text, [...PLAIN_MS, ...DETAILS]);
-  if (translated === text) return text;
-  let plain = translated;
-  const coverage = CONDITION_SENTENCE.exec(text);
-  if (coverage?.[1] && coverage[1].split(NEXT_FACT).every((part) => condition(part) !== null)) {
-    plain = plain.replace(/"([^"]+)"/g, '$1');
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const lists = listedClauses(lines);
+  if (lists) {
+    const clauses = orList(lists, lang === 'ms' ? 'dan' : 'and');
+    return lang === 'ms' ? `Mereka ada dalam senarai penerima di bawah fasal ${clauses}.` : `They are on the recipient lists in clauses ${clauses}.`;
   }
-  return plain
-    .replace(/\bactivate S Pay Global account\b/gi, ACTIONS['activate s pay global account']!)
-    .replace(/\bactivate\b/gi, ACTIONS.activate!)
-    .replace(/\backnowledge(?: eligibility)?\b/gi, ACTIONS.acknowledge!)
-    .replace(/\bmelengkapkan verification\b/gi, ACTIONS['complete verification']!);
+  return lines.map((line) => {
+    const plain = rewrite(line, lang === 'ms' ? PLAIN_MS : PLAIN_EN);
+    if (plain !== line) return plain;
+    if (lang === 'ms') {
+      const word = rewrite(line, DETAILS);
+      return word === line ? `“${line}”` : sentence(word);
+    }
+    return lines.length > 1 ? sentence(line) : line;
+  }).join(' ');
 }
 
-/** The player-facing answer. Keep the verdict intact so appeal copy never changes the rules engine. */
+/** The player-facing step: plain reason, BM label, and an appeal shown as unclear rather than passed. */
 export function presentStep(step: JourneyStep, lang: Lang): JourneyStep {
-  const appeal = appealRoute(step);
-  const text = appeal && step.clauseRef ? APPEAL_COPY[lang][appeal](step.clauseRef) : plainStepReason(step.text, lang);
-  return { ...localStep(step, lang), text };
+  return { ...localStep(step, lang), result: displayResult(step), text: plainStepReason(step.text, lang) };
 }

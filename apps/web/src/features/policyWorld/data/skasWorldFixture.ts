@@ -54,16 +54,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -84,15 +77,8 @@ export const skasWorldData: WorldData = {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge in the app, as clause 10 allows",
+              "text": "Can acknowledge in the app, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10",
               "kind": "step"
-            },
-            {
-              "label": "Deadline to acknowledge",
-              "clauseRef": "10",
-              "result": "pass",
-              "text": "Acts in time to acknowledge before the deadline in clause 10",
-              "kind": "deadline"
             }
           ],
           "outcome": "eligible",
@@ -109,16 +95,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -132,15 +111,8 @@ export const skasWorldData: WorldData = {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge in the app, as clause 10 allows",
+              "text": "Can acknowledge in the app, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10",
               "kind": "step"
-            },
-            {
-              "label": "Deadline to acknowledge",
-              "clauseRef": "10",
-              "result": "pass",
-              "text": "Acts in time to acknowledge before the deadline in clause 10",
-              "kind": "deadline"
             }
           ],
           "outcome": "eligible",
@@ -351,16 +323,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -385,16 +350,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -471,16 +429,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -501,15 +452,8 @@ export const skasWorldData: WorldData = {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge in the app, as clause 10 allows",
+              "text": "Can acknowledge in the app, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10",
               "kind": "step"
-            },
-            {
-              "label": "Deadline to acknowledge",
-              "clauseRef": "10",
-              "result": "pass",
-              "text": "Acts in time to acknowledge before the deadline in clause 10",
-              "kind": "deadline"
             }
           ],
           "outcome": "eligible",
@@ -526,16 +470,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -549,15 +486,8 @@ export const skasWorldData: WorldData = {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge in the app, as clause 10 allows",
+              "text": "Can acknowledge in the app, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10",
               "kind": "step"
-            },
-            {
-              "label": "Deadline to acknowledge",
-              "clauseRef": "10",
-              "result": "pass",
-              "text": "Acts in time to acknowledge before the deadline in clause 10",
-              "kind": "deadline"
             }
           ],
           "outcome": "eligible",
@@ -882,16 +812,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -916,16 +839,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -939,15 +855,8 @@ export const skasWorldData: WorldData = {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge at a counter, as clause 10 allows",
+              "text": "Can acknowledge at a counter, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10",
               "kind": "step"
-            },
-            {
-              "label": "Deadline to acknowledge",
-              "clauseRef": "10",
-              "result": "pass",
-              "text": "Acts in time to acknowledge before the deadline in clause 10",
-              "kind": "deadline"
             }
           ],
           "outcome": "eligible",
@@ -1080,16 +989,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1114,16 +1016,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1186,16 +1081,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1220,16 +1108,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1448,16 +1329,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1482,16 +1356,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1505,15 +1372,8 @@ export const skasWorldData: WorldData = {
               "label": "How to acknowledge",
               "clauseRef": "10",
               "result": "pass",
-              "text": "Can acknowledge at a counter, as clause 10 allows",
+              "text": "Can acknowledge at a counter, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10",
               "kind": "step"
-            },
-            {
-              "label": "Deadline to acknowledge",
-              "clauseRef": "10",
-              "result": "pass",
-              "text": "Acts in time to acknowledge before the deadline in clause 10",
-              "kind": "deadline"
             }
           ],
           "outcome": "eligible",
@@ -1568,16 +1428,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1623,16 +1476,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1773,16 +1619,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {
@@ -1807,16 +1646,9 @@ export const skasWorldData: WorldData = {
             },
             {
               "label": "Recipient list",
-              "clauseRef": "3",
+              "clauseRef": "3, 7",
               "result": "pass",
-              "text": "On the recipient list that clause 3 relies on",
-              "kind": "list"
-            },
-            {
-              "label": "Recipient list",
-              "clauseRef": "7",
-              "result": "pass",
-              "text": "On the recipient list that clause 7 relies on",
+              "text": "On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on",
               "kind": "list"
             },
             {

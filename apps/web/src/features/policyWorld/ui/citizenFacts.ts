@@ -1,5 +1,5 @@
 import type { Lang, WorldCitizen } from '../types';
-import { journeyDifferences } from './journey';
+import { journeyDifferences, shownOutcome, sureAidRm } from './journey';
 import { plainStepReason, presentStep } from './stepText';
 import { HUD_KEYS, formatCount, placeholderStrings, type HudKey } from './hudText';
 import type { HudTranslate } from './storyAdapter';
@@ -53,15 +53,15 @@ export function youngMarriedHousehold(citizen: WorldCitizen, lang: Lang): string
   return placeholderStrings[lang]['dialogue.youngMarried'];
 }
 
-/** Short outcome arc, showing a stated amount only where the model opens a claim route. */
+/**
+ * Short outcome arc, as "Blocked → Can claim RM1,100". A claim that rests on an appeal reads "Can claim after appeal"
+ * with no amount, and an amount shows only where the claim is sure.
+ */
 export function pickerComparison(citizen: WorldCitizen, t: HudTranslate, lang: Lang): string {
   const outcome = (version: 'original' | 'amended') => {
-    const status = citizen.outcome[version];
-    const label = t(`outcome.${status}`);
-    const amount = citizen.journey[version].benefitRm;
-    return status === 'eligible' && amount !== null && Number.isFinite(amount) && amount > 0
-      ? t('select.outcomeAmount', { outcome: label, amount: formatRinggit(amount, lang) })
-      : label;
+    const label = t(`outcome.${shownOutcome(citizen, version)}`);
+    const amount = sureAidRm(citizen, version);
+    return amount !== null ? t('select.outcomeAmount', { outcome: label, amount: formatRinggit(amount, lang) }) : label;
   };
   const original = outcome('original');
   const amended = outcome('amended');

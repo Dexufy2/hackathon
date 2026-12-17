@@ -1,5 +1,5 @@
 import { journeyOf, placeKey, stopPlan, walkLength } from '../engine';
-import type { CitizenJourney, JourneyStep, Lang, PolicyVersion, StepKind, WorldCitizen, WorldData } from '../types';
+import type { CitizenJourney, JourneyStep, Lang, Outcome, PolicyVersion, StepKind, WorldCitizen, WorldData } from '../types';
 import type { HudKey } from './hudText';
 import { actionInLanguage, isAppealStep } from './stepText';
 import type { HudTranslate } from './storyAdapter';
@@ -245,4 +245,69 @@ export function contrastingCitizens(world: WorldData): WorldCitizen[] {
   const newlyBlocked = leftOut.filter((citizen) => citizen.change === 'newly_blocked');
   const stillLeftOut = leftOut.filter((citizen) => citizen.change !== 'newly_blocked');
   return [...newlyBlocked, ...stillLeftOut.slice(0, 1)];
+}
+
+/** Says whether a citizen's claim under one version rests on an appeal: a recipient-list check passed only by appealing. */
+export function claimsOnAppeal(citizen: WorldCitizen, version: PolicyVersion): boolean {
+  const journey = journeyOf(citizen, version);
+  return journey.outcome === 'eligible' && journey.steps.slice(0, walkLength(journey)).some(isAppealStep);
+}
+
+/** An outcome as the player sees it: a claim that rests on an appeal is "appeal" (amber), never a plain "eligible". */
+export type ShownOutcome = Outcome | 'appeal';
+
+/** The outcome to show for a citizen under one version: "appeal" when their claim depends on winning an appeal. */
+export function shownOutcome(citizen: WorldCitizen, version: PolicyVersion): ShownOutcome {
+  return claimsOnAppeal(citizen, version) ? 'appeal' : journeyOf(citizen, version).outcome;
+}
+
+/**
+ * The aid a citizen surely gets under one version, in RM: the stated amount only when they can claim outright, with
+ * no appeal and no check the app had to assume. Null when the claim is not sure or the policy states no amount, so
+ * the HUD never shows a sure amount next to an unsure outcome.
+ */
+export function sureAidRm(citizen: WorldCitizen, version: PolicyVersion): number | null {
+  const journey = journeyOf(citizen, version);
+  const amount = journey.benefitRm;
+  if (journey.outcome !== 'eligible' || claimsOnAppeal(citizen, version) || journey.steps.some((step) => step.check)) return null;
+  return amount !== null && Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+/** The picker's groups: who gains aid under the amendment, who loses it, and whose result does not change. */
+export type PickerGroupId = 'gains' | 'loses' | 'no_change';
+
+export interface PickerGroup {
+  id: PickerGroupId;
+  /** The word key for the group's tab or heading. */
+  titleKey: Extract<HudKey, 'select.gains' | 'select.loses' | 'select.noChange'>;
+  citizens: WorldCitizen[];
+  count: number;
+}
+
+/** How sure a claim is, from no claim (0) to a sure claim (3); an appeal or an unclear result sits between. */
+function claimRank(citizen: WorldCitizen, version: PolicyVersion): number {
+  const shown = shownOutcome(citizen, version);
+  return shown === 'eligible' ? 3 : shown === 'appeal' ? 2 : shown === 'unclear' ? 1 : 0;
+}
+
+/**
+ * Splits the town's citizens into Gains, Loses and No change, in that order, each with its count. Gains: the amendment
+ * opens or firms up a claim (newly helped, or a claim now sure). Loses: it takes a claim away or makes it less sure,
+ * or newly blocks them. No change: everyone else, including a change of reason with the same claim. Within a group,
+ * the most instructive citizens come first, then by name. With no amendment, everyone is in No change.
+ */
+export function pickerGroups(world: WorldData): PickerGroup[] {
+  const groups: Record<PickerGroupId, WorldCitizen[]> = { gains: [], loses: [], no_change: [] };
+  const sorted = [...world.citizens].sort((a, b) => changeOrder[a.change] - changeOrder[b.change]
+    || claimRank(b, 'amended') - claimRank(a, 'amended') || a.displayName.localeCompare(b.displayName));
+  for (const citizen of sorted) {
+    if (!world.hasAmendment) { groups.no_change.push(citizen); continue; }
+    const before = claimRank(citizen, 'original');
+    const after = claimRank(citizen, 'amended');
+    if (citizen.change === 'newly_blocked' || after < before) groups.loses.push(citizen);
+    else if (citizen.change === 'newly_helped' || after > before) groups.gains.push(citizen);
+    else groups.no_change.push(citizen);
+  }
+  const titles = { gains: 'select.gains', loses: 'select.loses', no_change: 'select.noChange' } as const;
+  return (['gains', 'loses', 'no_change'] as const).map((id) => ({ id, titleKey: titles[id], citizens: groups[id], count: groups[id].length }));
 }

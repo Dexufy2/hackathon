@@ -93,16 +93,16 @@ describe('policyWorld 3D engine — Malaysian civic town layout', () => {
     const plan = stopPlan(skasWorldData);
     const azlan = skasWorldData.citizens[0]!;
     const steps = journeyOf(azlan, 'original').steps;
-    expect(steps).toHaveLength(7);
+    // The two recipient-list checks, and acknowledging with its deadline, are one stop each (data/journeySteps.ts)
+    expect(steps).toHaveLength(5);
     const stops = stopStations(layoutA, steps.map((step) => plan.kindOf(step)));
-    expect(stops.map((stop) => stop.kind)).toEqual(['assessment', 'registry', 'registry', 'payment', 'service', 'aidOffice', 'aidOffice']);
-    // Stop 1 is the grand hall's main counter; the second recipient list check stands at the next registry counter
+    expect(stops.map((stop) => stop.kind)).toEqual(['assessment', 'registry', 'payment', 'service', 'aidOffice']);
+    // Stop 1 is the grand hall's main counter; the recipient list check stands at the registry counter
     expect(stops[0]!.point).toEqual(layoutA.landmarks[0]!.station);
     expect(stops[1]!.point).toEqual(layoutA.landmarks[1]!.counters[0]);
-    expect(stops[2]!.point).toEqual(layoutA.landmarks[1]!.counters[1]);
-    // All 7 stops are distinct points inside the world
+    // All 5 stops are distinct points inside the world
     const keys = new Set(stops.map(({ point: p }) => `${Math.round(p.x)},${Math.round(p.y)}`));
-    expect(keys.size).toBe(7);
+    expect(keys.size).toBe(5);
   });
 
   it('spawns player facing straight north toward Stop 1 at the grand hall with clear sightline, neighbour at curb, and car nearby', () => {
@@ -355,12 +355,12 @@ describe('policyWorld 3D engine — physical policy toggle, all-resident halos, 
 
     expect(changedStopInfo({ ...skasWorldData, hasAmendment: false })).toBeNull();
 
-    // Haziq's stop 4 (index 3, clause 9) flips from amber "?" under original to emerald "✓" under amended
+    // Haziq's stop 3 (index 2, clause 9) flips from amber "?" under original to emerald "✓" under amended
     const plan = stopPlan(skasWorldData);
     const haziq = skasWorldData.citizens.find((c) => c.displayName === 'Haziq bin Salleh')!;
     expect(stepDiffBadge(haziq, 'original', 0, plan)).toBeNull();
-    expect(stepDiffBadge(haziq, 'original', 3, plan)).toBe('original-unclear');
-    expect(stepDiffBadge(haziq, 'amended', 3, plan)).toBe('amended-open');
+    expect(stepDiffBadge(haziq, 'original', 2, plan)).toBe('original-unclear');
+    expect(stepDiffBadge(haziq, 'amended', 2, plan)).toBe('amended-open');
   });
 
   it('gives every resident a live outcome halo under BOTH original and amended versions', () => {

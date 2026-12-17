@@ -165,12 +165,12 @@ describe('policyWorld stops — each step is checked at the building that does t
         }
       }
     }
-    // The SKAS amended walk keeps its first four stops where the original has them, and stops 5 and 6 at the aid office
+    // The SKAS amended walk keeps its first three stops where the original has them, and stop 4 at the aid office
     const layout = buildLayout(skasWorldData);
     const plan = stopPlan(skasWorldData);
     const azlan = skasWorldData.citizens[0]!;
     const amended = stopStations(layout, journeyOf(azlan, 'amended').steps.map((step) => plan.kindOf(step)));
-    expect(amended.map((stop) => stop.kind)).toEqual(['assessment', 'registry', 'registry', 'payment', 'aidOffice', 'aidOffice']);
+    expect(amended.map((stop) => stop.kind)).toEqual(['assessment', 'registry', 'payment', 'aidOffice']);
   });
 
   // The town at 1440 x 900 is 767 x 722 px; an open card covers the right 416 px of it.

@@ -61,8 +61,65 @@ function kindOf(step: EngineStep, rules: Map<string, PolicyRule>, categories: Se
   }
 }
 
-/** Turns the engine's steps into world steps, in order, with alternative coverage categories settled into one. */
+/** The action a "How to …" or "Deadline to/for …" label names, lower-cased; null for any other label. */
+function actionOf(label: string): string | null {
+  return /^(?:How to|Deadline (?:to|for))\s+(.+)$/i.exec(label.trim())?.[1]?.toLowerCase() ?? null;
+}
+
+/**
+ * Says whether `next` repeats `step` at the same building with the same result, so the walk shows them as one stop:
+ * two recipient-list checks in a row, a step and the deadline for that same step, or the same check twice. A blocked
+ * step ends the walk, and an appeal or a step the app could not check keeps its own stop, so neither is merged.
+ */
+function repeats(step: JourneyStep, next: JourneyStep): boolean {
+  if (step.result !== next.result || step.result === 'blocked' || step.result === 'info' || step.check !== next.check) return false;
+  if (appealRoute(step) || appealRoute(next)) return false;
+  if (step.kind === 'list' && next.kind === 'list') return true;
+  const action = actionOf(step.label) ?? (step.kind === 'step' ? step.label.trim().toLowerCase() : null);
+  if (step.kind === 'step' && next.kind === 'deadline' && action !== null && action === actionOf(next.label)) return true;
+  return step.label === next.label && step.clauseRef === next.clauseRef && step.kind === next.kind;
+}
+
+/** Lists two clause references as one, as in "3, 7"; one reference when they are the same. */
+function joinClauses(first: string | null, second: string | null): string | null {
+  const refs = [...new Set([first, second].flatMap((ref) => ref?.split(/,\s*/) ?? []))];
+  return refs.length ? refs.join(', ') : null;
+}
+
+/**
+ * Merges back-to-back checks that the town plays at one building with one result, so the citizen does not meet
+ * "Passed" twice at the same counter. The merged step keeps the first label and kind; its reason keeps each source
+ * sentence on its own line, which the display layer reads one by one.
+ */
+export function collapseRepeats(steps: JourneyStep[]): JourneyStep[] {
+  const out: JourneyStep[] = [];
+  for (const step of steps) {
+    const last = out[out.length - 1];
+    if (last && repeats(last, step)) {
+      const texts = last.text.split('\n');
+      const merged: JourneyStep = {
+        ...last,
+        clauseRef: joinClauses(last.clauseRef, step.clauseRef),
+        text: texts.includes(step.text) ? last.text : [...texts, step.text].join('\n'),
+      };
+      out[out.length - 1] = merged;
+    } else {
+      out.push(step);
+    }
+  }
+  return out;
+}
+
+/**
+ * Turns the engine's steps into world steps, in order, with alternative coverage categories settled into one and
+ * back-to-back repeats of one check at one building merged into a single stop.
+ */
 export function journeySteps(model: PolicyModel, journey: Journey): JourneyStep[] {
+  return collapseRepeats(rawSteps(model, journey));
+}
+
+/** The engine's steps as world steps, one for one, with alternative coverage categories settled into one. */
+function rawSteps(model: PolicyModel, journey: Journey): JourneyStep[] {
   const rules = new Map(model.rules.map((rule) => [rule.id, rule]));
   const categories = categoryIds(model);
   return settledSteps(model, journey).map((step) => {

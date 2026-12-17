@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureCitizens, fixtureModel, runJourney, skasRun, type Citizen, type PolicyModel, type PolicyRule } from '@civic/core';
 import skasProject from '../../../../../api/fixtures/skas-2026/project.json';
-import { amountInClause, amountInTable, benefitOf, categoryNames, journeySteps } from './journeySteps';
+import type { JourneyStep } from '../types';
+import { amountInClause, amountInTable, benefitOf, categoryNames, collapseRepeats, journeySteps } from './journeySteps';
+import { skasWorldData } from './skasWorldFixture';
 
 const skas = skasProject as unknown as { versions: { model: PolicyModel }[]; suite: Parameters<typeof runJourney>[2][] };
 const skasV3 = skas.versions[2]!.model;
@@ -180,5 +182,44 @@ describe('amounts in a rates table (the SKAS sample)', () => {
     const steps = journeySteps(model, runJourney(model, 1, sarawakian('married', 3200, 40)));
     expect(steps.slice(0, 2).map((step) => step.kind)).toEqual(['required', 'category']);
     expect(steps.map((step) => step.kind)).toContain('list');
+  });
+});
+
+describe('collapseRepeats', () => {
+  const step = (label: string, kind: JourneyStep['kind'], clauseRef: string, result: JourneyStep['result'], text: string): JourneyStep =>
+    ({ label, kind, clauseRef, result, text });
+
+  it('merges back-to-back checks at one building with one result into a single stop', () => {
+    const merged = collapseRepeats([
+      step('Recipient list', 'list', '3', 'pass', 'On the recipient list that clause 3 relies on'),
+      step('Recipient list', 'list', '7', 'pass', 'On the recipient list that clause 7 relies on'),
+      step('How to acknowledge', 'step', '10', 'pass', 'Can acknowledge in the app, as clause 10 allows'),
+      step('Deadline to acknowledge', 'deadline', '10', 'pass', 'Acts in time to acknowledge before the deadline in clause 10'),
+    ]);
+    expect(merged).toEqual([
+      step('Recipient list', 'list', '3, 7', 'pass', 'On the recipient list that clause 3 relies on\nOn the recipient list that clause 7 relies on'),
+      step('How to acknowledge', 'step', '10', 'pass', 'Can acknowledge in the app, as clause 10 allows\nActs in time to acknowledge before the deadline in clause 10'),
+    ]);
+  });
+
+  it('keeps a stop of its own for a different result, an appeal, or a different step', () => {
+    const steps = [
+      step('Recipient list', 'list', '3', 'pass', 'On the recipient list that clause 3 relies on'),
+      step('Recipient list', 'list', '7', 'pass', 'Not on the recipient list, but clause 7 allows an appeal'),
+      step('Recipient list', 'list', '8', 'unclear', "Whether they are on the recipient list is not known, so clause 8 can't be checked"),
+      step('How to activate', 'step', '9', 'pass', 'Can activate in the app, as clause 9 allows'),
+      step('Deadline to acknowledge', 'deadline', '10', 'pass', 'Acts in time to acknowledge before the deadline in clause 10'),
+    ];
+    expect(collapseRepeats(steps)).toEqual(steps);
+  });
+
+  it('leaves no SKAS walk with two stops in a row at the same check', () => {
+    for (const citizen of skasWorldData.citizens) {
+      for (const version of ['original', 'amended'] as const) {
+        const steps = citizen.journey[version].steps;
+        expect(collapseRepeats(steps), `${citizen.id} ${version}`).toEqual(steps);
+        expect(steps.filter((item) => item.kind === 'list').length, `${citizen.id} ${version}`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });

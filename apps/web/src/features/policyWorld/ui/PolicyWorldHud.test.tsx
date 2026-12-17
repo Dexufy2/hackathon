@@ -150,7 +150,7 @@ describe('PolicyWorldHud', () => {
   it('shows the live counter and switches the policy with T, showing a version toast', () => {
     const { hud } = renderHud({ initialPlayerId: aisyah.id });
     expect(screen.getByTestId('impact-counter')).toHaveTextContent('Can claim 12 of 50 → 19 of 50');
-    expect(screen.getByTestId('impact-counter')).toHaveTextContent('RM300 in modelled aid for people who can now claim');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('RM300 in aid for people who can now claim');
     expect(screen.getByTestId('impact-counter')).toHaveTextContent('No one newly blocked');
     expect(screen.getByRole('radio', { name: /Original policy/ })).toHaveAttribute('aria-checked', 'true');
 
@@ -252,7 +252,7 @@ describe('PolicyWorldHud', () => {
     expect(other).toHaveTextContent('Same under the amended policy.');
   });
 
-  it('shows headline payoff and "Never got this far" in ending details, and Exit full screen in PauseCard', () => {
+  it('shows headline payoff and "Does not get this far" in ending details, and Exit full screen in PauseCard', () => {
     const onToggle = vi.fn();
     const { hud } = renderHud({ initialPlayerId: aisyah.id }, vi.fn(), { isFullscreen: true, onToggleFullscreen: onToggle });
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -265,9 +265,9 @@ describe('PolicyWorldHud', () => {
     act(() => hud().events.onQuestProgress('journey', 2, 3));
     fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
     const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
-    expect(ending).toHaveTextContent('The amendment opens a way for Aisyah to claim RM300.');
+    expect(ending).toHaveTextContent('Under the amendment, Aisyah gets RM300.');
     expect(ending).toHaveTextContent('Aisyah is 1 of 1 people this change newly helps');
-    expect(ending).toHaveTextContent('Never got this far');
+    expect(ending).toHaveTextContent('Does not get this far');
     expect(ending).not.toHaveTextContent('Not reached yet');
   });
 
@@ -303,11 +303,11 @@ describe('PolicyWorldHud', () => {
     act(() => hud().events.onQuestProgress('journey', 1, 2));
     const card = screen.getByTestId('stop-card');
     expect(card).toHaveTextContent('Adakah isi rumah ini layak?');
-    expect(card).toHaveTextContent('Jenis isi rumah berkahwin ada dalam senarai yang dinyatakan dan pendapatan isi rumah RM3,200 dalam had RM5,000 dalam fasal 3');
+    expect(card).toHaveTextContent('Di bawah fasal 3, jenis isi rumah berkahwin diliputi. Pendapatan isi rumah RM3,200 sebulan dalam had RM5,000.');
     expect(card).not.toHaveTextContent('Who is covered');
   });
 
-  it('shows Allowed via appeal for appeal steps on both StopCard and EndingCard', () => {
+  it('shows an appeal as Can appeal, never Passed, on both StopCard and EndingCard', () => {
     const appealCitizen: WorldCitizen = {
       ...aisyah,
       journey: {
@@ -326,14 +326,15 @@ describe('PolicyWorldHud', () => {
     act(() => hud().setVersion('amended'));
     act(() => hud().events.onQuestProgress('journey', 2, 3));
     const card = screen.getByTestId('stop-card');
-    expect(card).toHaveTextContent('Allowed via appeal');
+    expect(card).toHaveTextContent('Can appeal');
+    expect(card).not.toHaveTextContent('Passed');
     expect(card).toHaveTextContent('Clause 9 lets them appeal');
 
     fireEvent.click(within(card).getByRole('button', { name: 'Continue' }));
     act(() => hud().events.onQuestProgress('journey', 3, 3));
     fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
     const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
-    expect(ending).toHaveTextContent('Allowed via appeal');
+    expect(ending).toHaveTextContent('Can appeal');
   });
 
   it('replays the same citizen under the other version from the ending', () => {
