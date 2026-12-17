@@ -1,6 +1,6 @@
 # Design: guardrail on every model call
 
-> **Status: Implemented and synced to codebase (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81`); WA-10 infrastructure hardening landed in `828828d` and `8f0f9c2` (PR #43); WA-10 API hardening landed in `269df69` and `c16c5a3` (`rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost counting, fail-closed AWS Lambda env). Production runs `bf499b3` until the next release to `main`.
+> **Status: Implemented and synced to codebase (16–17 December 2026).** Core v1 landed in commits `40bba57`, `fc341c3`, and `89f1756` (PR #40 `eb67c81`); WA-10 infrastructure hardening landed in `828828d` and `8f0f9c2` (PR #43); WA-10 API hardening landed in `269df69` and `c16c5a3` (`rereadClauses` `guardContent`, `guardrailService.ts` document `INPUT` pre-scan and `OUTPUT` screening, guardrail cost counting, fail-closed AWS Lambda env). Production was released from `main` at `d40d1f9` (tag `last-working-2026-12-17-v2`).
 
 ## Overview
 
@@ -102,7 +102,7 @@ export type Prompt = string | readonly (string | OfficerText)[];
 ### 6. Error kind and HTTP status
 
 - `apps/api/src/utils/errorParser.ts`: `'blocked'` is part of `ErrorKind` and excluded from `ThrownKind` (`40bba57`).
-- `blocked: 422` is mapped in `STATUS_BY_KIND` in `issueRoutes.ts`, `policyRoutes.ts`, and `revisionRoutes.ts` (`40bba57`). Confirming a reading (`POST /api/projects/:id/policy/confirm`) runs synchronously in `ApiFunction` and returns HTTP `422` on block. On AWS background jobs (such as `answerJob` in `issueWorkflow.ts`), a block emits `{ type: 'failed', kind: 'blocked', message }` (`89f1756`).
+- `blocked: 422` is mapped in `STATUS_BY_KIND` in `issueRoutes.ts`, `policyRoutes.ts`, and `revisionRoutes.ts` (`40bba57`). On AWS, a blocked background job (such as `answerJob` in `issueWorkflow.ts`, or confirming a reading with Clarify or Not-sure answers, `4e44b31`) ends with `{ type: 'failed', kind: 'blocked', message }` (`89f1756`).
 
 ### 7. Template and deploy workflows (`fc341c3`, hardened in `828828d` and `8f0f9c2`)
 

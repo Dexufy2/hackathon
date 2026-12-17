@@ -18,7 +18,6 @@ flowchart LR
   WorkerLambda --> DataS3
   WorkerLambda --> Core["@civic/core (Deterministic Rules)"]
   WorkerLambda --> Bedrock["Amazon Bedrock (global profiles)"]
-  ApiLambda --> Bedrock
   CW["CloudWatch Alarms (11)"] --> AlertFn["Alert Email Lambda"]
   AlertFn --> SNS["SNS Topic"]
   SNS --> Inbox["Team Alert Inbox"]
@@ -31,8 +30,8 @@ flowchart LR
 | --- | --- | --- |
 | **Web SPA** | `apps/web` (React 19, Vite, Tailwind 4) on private S3 + CloudFront OAC + security headers | 7-step officer workflow (`Prepare → Population → Test → Issues → Refine → Results → Report`) with visible AI notices. |
 | **Identity** | Amazon Cognito User Pool + Hosted UI (public client, Authorization Code + S256 PKCE) | Issues 15-minute ID/access tokens and 1-day refresh tokens; optional `LockSelfSignup=true` restricts user creation to admins. |
-| **API Layer** | Regional API Gateway REST (`prod`) + `ApiFunction` Lambda (Node 22, Hono, 28 s, 100 reserved concurrency) | Verifies JWTs, enforces CORS/CSRF, validates uploads, acquires project leases, serves reads/polls, confirms policy readings (calling Bedrock within 25 s when Clarify or Not-sure answers are present), and queues Worker jobs. |
-| **Worker** | `Worker` Lambda (Node 22, 900 s, 10 reserved concurrency, max 1 retry, SNS failure destination) | Runs every AI job except confirming a reading: policy reading, test runs, Ask AI, fixes, amendments, and report summaries. |
+| **API Layer** | Regional API Gateway REST (`prod`) + `ApiFunction` Lambda (Node 22, Hono, 28 s, 100 reserved concurrency) | Verifies JWTs, enforces CORS/CSRF, validates uploads, acquires project leases, serves reads/polls, confirms readings that need no AI, and queues every AI job for the Worker. |
+| **Worker** | `Worker` Lambda (Node 22, 900 s, 10 reserved concurrency, max 1 retry, SNS failure destination) | Runs every AI job: policy reading, confirming a reading with Clarify or Not-sure answers, test runs, Ask AI, fixes, amendments, and report summaries. |
 | **Rules Engine** | `packages/core` (`@civic/core`, pure TypeScript) | Deterministic `runJourney`, `groupIssues`, `compareVersions`, `measureCoverage`, DOSM weighting, and CSV parsing. Zero AI and zero I/O. |
 | **AI Layer** | Amazon Bedrock (`ap-southeast-5`) via 4 global inference profiles | Sonnet 4.6 (`reading`, `reasoning`), Haiku 4.5 (`fast`), Nova 2 Lite (`sim`); cross-provider backups Kimi K3 (flat 16,000-token output floor) and Nova 2 Lite (disabled for `citizenReasoner`). See [Model choice](model-choice.md) and [Blind grading rubric](model-choice-rubric.md). |
 | **Alerts** | `infra/readiness.yaml` and `infra/budget.json` | 11 CloudWatch alarms (`civic-zero-readiness-*`), plain-English alert email Lambda, SNS topic for the team's alert inbox, and USD 20 monthly AWS Budget. |
