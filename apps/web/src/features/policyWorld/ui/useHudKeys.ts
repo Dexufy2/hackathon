@@ -1,37 +1,33 @@
 import { useEffect } from 'react';
 import type { HudController } from './useHudController';
 
-// The HUD's own keys: T switches the policy, M opens or closes the town map, Esc closes what is open or pauses.
-// The engine keeps WASD, the arrows and E, and must not bind T, M or Esc, or the two would fight over them.
+// The HUD's own keys: T switches the policy (and replays the same citizen), Esc closes what is open or pauses.
+// The engine keeps WASD, the arrows and E, and must not bind T or Esc, or the two would fight over them.
 // Keys typed into a field, or pressed with Ctrl, Alt or Meta, are left alone so browser shortcuts still work.
 
-/** Listens on the window for T, M and Esc while enabled. */
+/** Listens on the window for T and Esc while enabled. */
 export function useHudKeys(hud: HudController, enabled = true): void {
-  const { state, toggleVersion, toggleMap, closeMap, closeDialogue, pause, resume, start } = hud;
+  const { state, toggleVersion, closeStop, closeTalk, pause, resume } = hud;
 
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || isTyping(event.target)) return;
       const key = event.key.toLowerCase();
-      if (key === 't' && state.screen === 'playing') {
+      if (key === 't' && (state.screen === 'playing' || state.screen === 'ending')) {
         event.preventDefault();
         toggleVersion();
-      } else if (key === 'm' && state.screen === 'playing') {
-        event.preventDefault();
-        toggleMap();
       } else if (key === 'escape') {
         event.preventDefault();
-        if (state.mapOpen) closeMap();
-        else if (state.talkingTo) closeDialogue();
+        if (state.openStop !== null) closeStop();
+        else if (state.talkingTo) closeTalk();
         else if (state.screen === 'playing') pause();
-        else if (state.screen === 'paused' || state.screen === 'outro') resume();
-        else if (state.screen === 'intro') start();
+        else if (state.screen === 'paused') resume();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, state.screen, state.mapOpen, state.talkingTo, toggleVersion, toggleMap, closeMap, closeDialogue, pause, resume, start]);
+  }, [enabled, state.screen, state.openStop, state.talkingTo, toggleVersion, closeStop, closeTalk, pause, resume]);
 }
 
 /** Says whether a key went to a text field, where letters are typing, not commands. */

@@ -1,143 +1,142 @@
 import { useCallback, useMemo, useReducer } from 'react';
-import type { GameEvents, Lang, PolicyVersion, WorldData } from '../types';
-import { makeTranslate, placeholderStory, type HudStory, type HudTranslate, type QuestDef } from './storyAdapter';
+import * as storyModule from '../story';
+import type { GameEvents, Lang, PolicyVersion, WorldCitizen, WorldData } from '../types';
+import { endsJourney, journeyOf } from './journey';
+import { makeTranslate, type HudStory, type HudTranslate } from './storyAdapter';
 
 // The HUD's state, kept in one reducer so the screen, the Phaser scene and the HUD all read the same truth.
-// The scene reports through `events` (the GameEvents contract); the HUD's buttons and its T, M and Esc keys act through
-// the returned actions. The outro opens by itself the first time every quest is done. The scene should freeze the player while `inputLocked` is true and repaint the town whenever
-// `state.version` changes.
+//
+// The officer lives one citizen's life: they choose a citizen (select), walk that citizen to each stop of their
+// journey (playing), and see how it ends under both versions (ending). The scene reports arrival at step k (1-based)
+// as onQuestProgress('journey', k, steps.length); the HUD then opens that stop's card. A blocked or unclear stop, or the
+// last stop, leads to the ending. T switches the version and replays the same citizen from the start.
+//
+// The scene reads `state.playerId`, `state.version` and `state.reached`, resets the walk when the version or the
+// player changes, and freezes the player while `inputLocked` is true.
 
-export type HudScreen = 'intro' | 'playing' | 'paused' | 'outro';
+export const JOURNEY_QUEST = 'journey';
 
-export interface QuestProgress {
-  done: number;
-  total: number;
-}
+export type HudScreen = 'select' | 'playing' | 'paused' | 'ending';
 
 export interface HudState {
   screen: HudScreen;
   version: PolicyVersion;
   lang: Lang;
-  mapOpen: boolean;
-  /** The citizen the officer is talking to, or null. */
+  /** The citizen the officer is playing, or null before they choose. */
+  playerId: string | null;
+  /** How many stops the player has reached under the current version. */
+  reached: number;
+  /** The index of the stop whose card is open, or null. */
+  openStop: number | null;
+  /** A townsperson the officer is talking to, or null. */
   talkingTo: string | null;
-  /** Everyone the officer has talked to, in order, for the outro count. */
-  met: string[];
-  progress: Record<string, QuestProgress>;
-  /** Each quest's total from STORY, so the reducer can tell when the last one is done. */
-  questTotals: Record<string, number>;
-  /** The outro shows once, when every quest is done; after "Keep exploring" it stays away. */
-  outroShown: boolean;
 }
 
 type HudAction =
-  | { type: 'start' }
+  | { type: 'choose'; citizenId: string }
+  | { type: 'chooseAnother' }
   | { type: 'pause' }
   | { type: 'resume' }
-  | { type: 'finish' }
   | { type: 'setVersion'; version: PolicyVersion }
   | { type: 'setLang'; lang: Lang }
-  | { type: 'toggleMap' }
-  | { type: 'closeMap' }
+  | { type: 'arrive'; done: number }
+  | { type: 'closeStop'; endsHere: boolean }
   | { type: 'talk'; citizenId: string }
-  | { type: 'closeDialogue' }
-  | { type: 'quest'; id: string; done: number; total: number };
+  | { type: 'closeTalk' };
 
 /** Applies one HUD action. Exported for tests. */
 export function hudReducer(state: HudState, action: HudAction): HudState {
   switch (action.type) {
-    case 'start':
-      return state.screen === 'intro' ? { ...state, screen: 'playing' } : state;
+    case 'choose':
+      return { ...state, screen: 'playing', playerId: action.citizenId, reached: 0, openStop: null, talkingTo: null };
+    case 'chooseAnother':
+      return { ...state, screen: 'select', playerId: null, reached: 0, openStop: null, talkingTo: null };
     case 'pause':
-      return state.screen === 'playing' ? { ...state, screen: 'paused', mapOpen: false } : state;
+      return state.screen === 'playing' ? { ...state, screen: 'paused' } : state;
     case 'resume':
-      return state.screen === 'paused' || state.screen === 'outro' ? { ...state, screen: 'playing' } : state;
-    case 'finish':
-      return state.outroShown ? state : { ...state, screen: 'outro', outroShown: true, mapOpen: false, talkingTo: null };
+      return state.screen === 'paused' ? { ...state, screen: 'playing' } : state;
     case 'setVersion':
-      return state.version === action.version ? state : { ...state, version: action.version };
+      if (state.version === action.version) return state;
+      return {
+        ...state,
+        version: action.version,
+        reached: 0,
+        openStop: null,
+        screen: state.screen === 'ending' ? 'playing' : state.screen,
+      };
     case 'setLang':
       return state.lang === action.lang ? state : { ...state, lang: action.lang };
-    case 'toggleMap':
-      return state.screen === 'playing' ? { ...state, mapOpen: !state.mapOpen, talkingTo: state.mapOpen ? state.talkingTo : null } : state;
-    case 'closeMap':
-      return state.mapOpen ? { ...state, mapOpen: false } : state;
-    case 'talk': {
-      if (state.screen !== 'playing') return state;
-      const met = state.met.includes(action.citizenId) ? state.met : [...state.met, action.citizenId];
-      return { ...state, talkingTo: action.citizenId, mapOpen: false, met };
+    case 'arrive': {
+      if (state.screen !== 'playing' || state.playerId === null) return state;
+      const done = Math.max(0, Math.floor(action.done));
+      if (done <= state.reached) return { ...state, reached: done };
+      return { ...state, reached: done, openStop: done - 1, talkingTo: null };
     }
-    case 'closeDialogue':
+    case 'closeStop':
+      if (state.openStop === null) return state;
+      return action.endsHere ? { ...state, openStop: null, screen: 'ending' } : { ...state, openStop: null };
+    case 'talk':
+      return state.screen === 'playing' && state.openStop === null && action.citizenId !== state.playerId
+        ? { ...state, talkingTo: action.citizenId }
+        : state;
+    case 'closeTalk':
       return state.talkingTo === null ? state : { ...state, talkingTo: null };
-    case 'quest': {
-      const total = Math.max(0, Math.floor(action.total));
-      const done = Math.max(0, Math.min(total, Math.floor(action.done)));
-      const prev = state.progress[action.id];
-      if (prev && prev.done === done && prev.total === total) return state;
-      const next = { ...state, progress: { ...state.progress, [action.id]: { done, total } } };
-      const finished = allQuestsDone(next.questTotals, next.progress);
-      return finished && !next.outroShown && next.screen === 'playing' ? hudReducer(next, { type: 'finish' }) : next;
-    }
   }
-}
-
-/** Says whether every quest that can be done is done; false when there are none to do. */
-export function allQuestsDone(totals: Record<string, number>, progress: Record<string, QuestProgress>): boolean {
-  const doable = Object.entries(totals).filter(([, total]) => total > 0);
-  return doable.length > 0 && doable.every(([id, total]) => (progress[id]?.done ?? 0) >= total);
 }
 
 export interface HudControllerOptions {
   world: WorldData;
-  /** The STORY module; the placeholder until story/ lands. */
+  /** The STORY module; story/ by default. */
   story?: HudStory;
   initialLang?: Lang;
-  /** Skips the intro card, for tests and previews. */
-  skipIntro?: boolean;
+  /** Starts already playing this citizen, for tests and previews. */
+  initialPlayerId?: string;
 }
 
 export interface HudController {
   world: WorldData;
   story: HudStory;
   state: HudState;
-  quests: QuestDef[];
   t: HudTranslate;
-  /** True while the officer should not walk: a card, the big map or a conversation is open. */
+  /** The citizen being played, or null. */
+  player: WorldCitizen | null;
+  /** True while the officer should not walk: a card or a conversation is open. */
   inputLocked: boolean;
   /** Pass to the Phaser scene. onToggle sets the version it names; it never flips it. */
   events: GameEvents;
-  start(): void;
+  choose(citizenId: string): void;
+  chooseAnother(): void;
   pause(): void;
   resume(): void;
   setVersion(version: PolicyVersion): void;
   toggleVersion(): void;
   setLang(lang: Lang): void;
-  toggleMap(): void;
-  closeMap(): void;
-  closeDialogue(): void;
+  /** Closes the open stop card: on to the next stop, or to the ending when this stop ends the walk. */
+  closeStop(): void;
+  closeTalk(): void;
 }
 
 /** Holds the HUD's state for one world and gives the scene its GameEvents. */
-export function useHudController({ world, story = placeholderStory, initialLang = 'en', skipIntro = false }: HudControllerOptions): HudController {
+export function useHudController({ world, story = storyModule, initialLang = 'en', initialPlayerId }: HudControllerOptions): HudController {
   const [state, dispatch] = useReducer(hudReducer, undefined, (): HudState => ({
-    screen: skipIntro ? 'playing' : 'intro',
+    screen: initialPlayerId ? 'playing' : 'select',
     version: 'original',
     lang: initialLang,
-    mapOpen: false,
+    playerId: initialPlayerId ?? null,
+    reached: 0,
+    openStop: null,
     talkingTo: null,
-    met: [],
-    progress: {},
-    questTotals: Object.fromEntries(story.getQuests(world, initialLang).map((quest) => [quest.id, quest.total])),
-    outroShown: false,
   }));
 
-  const quests = useMemo(() => story.getQuests(world, state.lang), [story, world, state.lang]);
   const t = useMemo(() => makeTranslate(story, state.lang), [story, state.lang]);
+  const player = useMemo(() => world.citizens.find((citizen) => citizen.id === state.playerId) ?? null, [world, state.playerId]);
 
   const events = useMemo<GameEvents>(() => ({
     onTalk: (citizenId) => dispatch({ type: 'talk', citizenId }),
     onToggle: (version) => dispatch({ type: 'setVersion', version: world.hasAmendment ? version : 'original' }),
-    onQuestProgress: (id, done, total) => dispatch({ type: 'quest', id, done, total }),
+    onQuestProgress: (questId, done) => {
+      if (questId === JOURNEY_QUEST) dispatch({ type: 'arrive', done });
+    },
   }), [world.hasAmendment]);
 
   const setVersion = useCallback((version: PolicyVersion) => {
@@ -149,22 +148,30 @@ export function useHudController({ world, story = placeholderStory, initialLang 
     setVersion(state.version === 'original' ? 'amended' : 'original');
   }, [setVersion, state.version]);
 
+  const closeStop = useCallback(() => {
+    if (state.openStop === null || !player) return;
+    const steps = journeyOf(player, state.version).steps;
+    const step = steps[state.openStop];
+    const endsHere = !step || endsJourney(step) || state.openStop >= steps.length - 1;
+    dispatch({ type: 'closeStop', endsHere });
+  }, [player, state.openStop, state.version]);
+
   return {
     world,
     story,
     state,
-    quests,
     t,
-    inputLocked: state.screen !== 'playing' || state.mapOpen || state.talkingTo !== null,
+    player,
+    inputLocked: state.screen !== 'playing' || state.openStop !== null || state.talkingTo !== null,
     events,
-    start: useCallback(() => dispatch({ type: 'start' }), []),
+    choose: useCallback((citizenId: string) => dispatch({ type: 'choose', citizenId }), []),
+    chooseAnother: useCallback(() => dispatch({ type: 'chooseAnother' }), []),
     pause: useCallback(() => dispatch({ type: 'pause' }), []),
     resume: useCallback(() => dispatch({ type: 'resume' }), []),
     setVersion,
     toggleVersion,
     setLang: useCallback((lang: Lang) => dispatch({ type: 'setLang', lang }), []),
-    toggleMap: useCallback(() => dispatch({ type: 'toggleMap' }), []),
-    closeMap: useCallback(() => dispatch({ type: 'closeMap' }), []),
-    closeDialogue: useCallback(() => dispatch({ type: 'closeDialogue' }), []),
+    closeStop,
+    closeTalk: useCallback(() => dispatch({ type: 'closeTalk' }), []),
   };
 }
