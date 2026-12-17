@@ -10,9 +10,9 @@ import type { GameEvents, Lang, PolicyVersion, WorldCitizen, WorldData } from '.
 import { worldSound } from './audio';
 import { JOURNEY_QUEST_ID as JOURNEY_QUEST } from './constants';
 import { journeyOf, walkLength } from './journey';
-import { stopStations, type LandmarkKind, type Point, type Rect, type WorldLayout } from './layout';
-import { placeKey, STOP_KINDS, stopPlan, type StopKind } from './stops';
-import { npcVisual, type NpcVisual } from './npcVisual';
+import { BLOCK_H, stopStations, TILE, type LandmarkKind, type Point, type Rect, type WorldLayout } from './layout';
+import { changedStopInfo, placeKey, stepDiffBadge, STOP_KINDS, stopPlan, type ChangedStopInfo, type StepDiffBadge, type StopKind, type StopPlan } from './stops';
+import { residentVisual, type NpcVisual } from './npcVisual';
 import {
   buildColliders,
   CAM_DEFAULT_PITCH,
@@ -23,6 +23,8 @@ import {
   clamp,
   computeChaseCamera,
   computeFirstPersonCamera,
+  computeOverviewCamera,
+  computeShowcaseCamera,
   computeStopCamera,
   signFrame,
   type SignFrame,
@@ -32,8 +34,10 @@ import {
   FP_MIN_PITCH,
   frameSubsteps,
   isNearCar,
+  isNearCarDoor,
   lerpAngle,
   PLAYER_WALK_SPEED,
+  pointToSegmentDistSq,
   pxToWorld,
   selectInteractTarget,
   STATION_RADIUS,
@@ -41,6 +45,7 @@ import {
   stepFootMovement,
   worldBounds,
   worldToPx,
+  WORLD_SCALE,
   type CameraMode,
   type CarState,
   type ColliderBox,
@@ -62,10 +67,13 @@ import {
   createStationMarker,
   ResourceRegistry,
   styleStationMarker,
+  updatePolicyBuildingRig,
   type CarRig,
   type CharacterRig,
+  type PolicyBuildingRig,
   type SharedAssets,
   type StationMarkerRig,
+  type TreeNode,
 } from './worldBuilders';
 
 // True 3D behind-the-shoulder Malaysian Civic Town + Drivable Car controller (Three.js).
@@ -109,6 +117,26 @@ interface StationEntity {
   /** The heading that faces the stop's building, and that building's sign. */
   faceYaw: number;
   sign: SignFrame;
+  /** Policy-difference badge for this stop (amber "?" / red "!" under original, emerald "✓" under amended). */
+  diffBadge: StepDiffBadge;
+}
+
+interface QueueSlot {
+  npc: NpcEntity;
+  queuePos: Vec2;
+  queueFacing: number;
+  disperseYard: Rect;
+}
+
+interface CameraTransition {
+  startSec: number;
+  duration: number;
+  fromPos: THREE.Vector3;
+  fromLook: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  targetLook: THREE.Vector3;
+  /** If true, returns to live player camera at the end of the hold (used for 1.4s policy showcase pan). */
+  returnToPlayer: boolean;
 }
 
 /** How much of the town's width, from the right, an open stop card covers: its 25rem and the gap to the edge (px). */
@@ -146,7 +174,13 @@ export class World3DScene {
 
   private readonly playerRig: CharacterRig;
   private readonly carRig: CarRig;
+  private readonly plan: StopPlan;
+  private readonly changedInfo: ChangedStopInfo | null;
+  private readonly policyBuilding: PolicyBuildingRig | null;
+  private readonly dynamicTrees: TreeNode[];
+  private readonly plazaCenter: Vec2;
   private readonly npcs: NpcEntity[] = [];
+  private queueSlots: QueueSlot[] = [];
   private stations: StationEntity[] = [];
   private readonly markers: StationMarkerRig[] = [];
   private readonly syncResidents: () => void;
@@ -190,6 +224,8 @@ export class World3DScene {
   private lastPointerX = 0;
   private lastPointerY = 0;
   private focusTarget: { x: number; z: number; until: number } | null = null;
+  private camTransition: CameraTransition | null = null;
+  private policyNoticeUntil = 0;
 
   // Input tracking
   private readonly keysDown = new Set<string>();
@@ -206,6 +242,7 @@ export class World3DScene {
   private readonly viewPill: HTMLDivElement;
   private readonly viewLabel: HTMLSpanElement;
   private readonly controlsHint: HTMLDivElement;
+  private readonly policyNotice: HTMLDivElement;
   private readonly resizeObserver: ResizeObserver;
   private readonly projVec = new THREE.Vector3();
 
@@ -245,14 +282,24 @@ export class World3DScene {
     const carW = pxToWorld(layout.carSpawn);
     this.player = { x: spawnW.x, z: spawnW.z, heading: 0, speed: 0, walkCycle: 0 };
     this.car = { x: carW.x, z: carW.z, heading: layout.carSpawn.angle, speed: 0, steerAngle: 0, wheelSpin: 0 };
+    const civicBlock = layout.blocks.find((b) => b.kind === 'civic');
+    this.plazaCenter = civicBlock
+      ? {
+          x: (civicBlock.rect.x + civicBlock.rect.w / 2) * WORLD_SCALE,
+          z: (civicBlock.rect.y + civicBlock.rect.h / 2) * WORLD_SCALE,
+        }
+      : { x: spawnW.x, z: spawnW.z - (BLOCK_H * 0.25) * TILE * WORLD_SCALE };
+    this.plan = stopPlan(world);
+    this.changedInfo = changedStopInfo(world, this.plan);
 
     buildSkyAndLighting(this.scene, this.reg, spawnW);
     buildGround(this.scene, layout, this.reg);
-    buildLandmarks(this.scene, layout, buildingSigns(), this.reg);
+    this.policyBuilding = buildLandmarks(this.scene, layout, buildingSigns(), this.reg, this.changedInfo?.kind ?? null);
     buildHouses(this.scene, layout.houses, this.reg);
-    buildTreesAndLamps(this.scene, layout.trees, layout.lamps, this.assets, this.reg);
+    this.dynamicTrees = buildTreesAndLamps(this.scene, layout.trees, layout.lamps, this.assets, this.reg, layout.landmarks);
     dressPlaza(this.scene, spawnW, this.reg, this.colliders);
     batchTown(this.scene, this.reg);
+    this.syncPolicyBuildingTarget(true);
 
     // One low strip of chevrons points towards the next stop, even when it is outside the view.
     const paths = [];
@@ -285,8 +332,9 @@ export class World3DScene {
     this.carRig.root.rotation.y = this.car.heading;
     this.scene.add(this.carRig.root);
 
-    // Townspeople
+    // Townspeople — populate the civic plaza and counter queue immediately so the establishing fly-over feels alive!
     this.buildNpcs();
+    this.assignCivicNpcs('');
     this.syncResidents = batchResidents(this.scene, this.npcs.map((npc) => npc.rig.root), this.reg);
     this.updateNpcs(0);
     this.syncResidents();
@@ -302,16 +350,21 @@ export class World3DScene {
     this.viewPill = overlayBuilt.viewPill;
     this.viewLabel = overlayBuilt.viewLabel;
     this.controlsHint = overlayBuilt.controlsHint;
+    this.policyNotice = overlayBuilt.policyNotice;
     this.guide.type = 'button';
-    this.guide.className = 'pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 rounded-control border border-white bg-signboard px-4 py-2.5 text-table font-semibold text-white shadow-overlay hover:bg-signboard-hover focus-visible:outline-4 focus-visible:outline-rail-focus';
+    this.guide.className = 'pointer-events-auto absolute bottom-12 left-1/2 -translate-x-1/2 rounded-control border border-white bg-signboard px-4 py-2.5 text-table font-semibold text-white shadow-overlay hover:bg-signboard-hover focus-visible:outline-4 focus-visible:outline-rail-focus';
     this.guide.style.maxWidth = '94%';
     this.guide.style.width = 'max-content';
     this.guide.hidden = true;
     this.overlay.appendChild(this.guide);
     container.appendChild(this.overlay);
 
-    // Snap initial overview camera framing the Civic Plaza & Aid Office
-    this.snapCameraBehindActor();
+    // Frame the sunlit Malaysian civic plaza from an elevated establishing fly-over on initial load
+    const overview = computeOverviewCamera(this.plazaCenter, 0, this.reducedMotion.matches);
+    this.camCurrentPos.set(overview.position.x, overview.position.y, overview.position.z);
+    this.camCurrentLook.set(overview.lookAt.x, overview.lookAt.y, overview.lookAt.z);
+    this.camera.position.copy(this.camCurrentPos);
+    this.camera.lookAt(this.camCurrentLook);
 
     // Safe ResizeObserver guarding against 0x0 framebuffers during fullscreen / mount transitions
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -324,6 +377,7 @@ export class World3DScene {
     this.visibility.observe(container);
     this.bindEvents();
     this.renderer.render(this.scene, this.camera);
+    this.syncLoop();
   }
 
   // ---- Public WorldEngine API --------------------------------------------------------------------------------------
@@ -332,13 +386,20 @@ export class World3DScene {
     const citizen = this.world.citizens.find((c) => c.id === citizenId);
     if (!citizen) return;
 
+    const comingFromOverview = this.citizenId === null;
+    const prevCamPos = this.camera.position.clone();
+    const prevCamLook = this.camCurrentLook.clone();
+
     this.citizenId = citizenId;
     this.version = version;
     this.driving = false;
     this.focusTarget = null;
+    this.camTransition = null;
+    this.policyNoticeUntil = 0;
     this.keysDown.clear();
+    this.restoreDynamicTrees();
 
-    // Reset player at the civic promenade facing straight North (-Z) toward Stop 1 (Aid Office)
+    // Reset player at the civic promenade facing straight North (-Z) toward Stop 1 (Grand Hall)
     const spawnW = pxToWorld(this.layout.spawn);
     this.player = { x: spawnW.x, z: spawnW.z, heading: 0, speed: 0, walkCycle: 0 };
     this.syncPlayerVisibility();
@@ -350,16 +411,16 @@ export class World3DScene {
     this.car = { x: carW.x, z: carW.z, heading: this.layout.carSpawn.angle, speed: 0, steerAngle: 0, wheelSpin: 0 };
     this.syncCarRig();
 
-    // Place featured neighbour (Azlan bin Rahman or nearest non-player citizen) cleanly at the left curb
-    // and place a diverse mix of changed townsfolk on the sunny Civic Plaza so T-toggle shines live!
+    // Place featured neighbour (Azlan bin Rahman), counter waiting queue, and plaza townsfolk
     this.assignCivicNpcs(citizenId);
+    this.syncPolicyBuildingTarget(true);
+    this.syncPolicyQueue(true);
 
     // Rebuild numbered 3D waypoint beacons for this citizen's journey
     this.buildStations();
     this.applyVisuals(false);
 
-    // Snap camera looking straight down the avenue toward Stop 1 (with neighbour & car in frame). Most walks start at
-    // the grand hall straight ahead; a walk that starts elsewhere turns to face its first stop.
+    // Orient camera straight down the avenue toward Stop 1; smoothly descend from the establishing fly-over on first pick!
     const first = this.stations[0];
     const toFirst = first ? Math.atan2(-(first.pos.x - spawnW.x), -(first.pos.z - spawnW.z)) : 0;
     this.player.heading = Math.abs(toFirst) < 0.02 ? 0 : toFirst;
@@ -368,20 +429,55 @@ export class World3DScene {
     this.camPitch = CAM_DEFAULT_PITCH;
     this.fpPitch = FP_DEFAULT_PITCH;
     this.syncCameraFov();
-    this.snapCameraBehindActor();
+
+    if (comingFromOverview && !this.reducedMotion.matches && this.cameraMode === 'third') {
+      const target = this.activeCameraPose();
+      this.camTransition = {
+        startSec: this.elapsedSec,
+        duration: 0.95,
+        fromPos: prevCamPos,
+        fromLook: prevCamLook,
+        targetPos: new THREE.Vector3(target.position.x, target.position.y, target.position.z),
+        targetLook: new THREE.Vector3(target.lookAt.x, target.lookAt.y, target.lookAt.z),
+        returnToPlayer: false,
+      };
+    } else {
+      this.snapCameraBehindActor();
+    }
     this.updateOverlay();
+    this.syncLoop();
   }
 
   setVersion(version: PolicyVersion): void {
     if (version === this.version) return;
     this.version = version;
+    this.syncPolicyBuildingTarget(false);
+    this.syncPolicyQueue(false);
     if (this.citizenId) {
       this.buildStations();
       this.applyVisuals(true);
+      this.policyNoticeUntil = this.elapsedSec + 3.4;
+      // 1.4 s showcase pan toward the changed building so pressing T right at spawn (or anywhere) visibly reveals the shutter & queue reacting!
+      if (this.policyBuilding && !this.reducedMotion.matches && !this.paused) {
+        const showcase = computeShowcaseCamera(
+          signFrame(this.policyBuilding.landmark),
+          this.policyBuilding.landmark.facing,
+        );
+        this.camTransition = {
+          startSec: this.elapsedSec,
+          duration: 1.4,
+          fromPos: this.camera.position.clone(),
+          fromLook: this.camCurrentLook.clone(),
+          targetPos: new THREE.Vector3(showcase.position.x, showcase.position.y, showcase.position.z),
+          targetLook: new THREE.Vector3(showcase.lookAt.x, showcase.lookAt.y, showcase.lookAt.z),
+          returnToPlayer: true,
+        };
+      }
     } else {
       this.applyVisuals(true);
     }
     this.updateOverlay();
+    this.renderer.render(this.scene, this.camera);
   }
 
   setPaused(paused: boolean): void {
@@ -390,9 +486,14 @@ export class World3DScene {
       this.camera.clearViewOffset();
       this.cardView = false;
     }
-    if (!paused) this.cardStop = null;
+    if (!paused) {
+      this.cardStop = null;
+      this.restoreDynamicTrees();
+      this.updateStationsAnimation();
+    }
     if (paused) {
       this.keysDown.clear();
+      this.camTransition = null;
       this.player.speed = 0;
       this.car.speed = 0;
       this.dragging = false;
@@ -524,17 +625,56 @@ export class World3DScene {
     featured.rig.root.position.set(curbW.x, 0, curbW.z);
     featured.rig.root.rotation.y = featured.heading;
 
-    // Pick up to layout.plazaSlots.length other citizens with newly_helped & newly_blocked prioritized
+    // Pick up to 3 residents to form a visible waiting queue outside the changed building under the closed state,
+    // and up to layout.plazaSlots.length other residents to stroll the sunny central Civic Plaza so T visibly shifts the plaza!
+    this.queueSlots = [];
     const pool = others.filter((n) => n !== featured);
     const newlyHelped = pool.filter((n) => n.citizen.change === 'newly_helped');
     const newlyBlocked = pool.filter((n) => n.citizen.change === 'newly_blocked');
-    const rest = pool.filter((n) => n.citizen.change !== 'newly_helped' && n.citizen.change !== 'newly_blocked');
+    const changedOther = pool.filter((n) => n.citizen.change === 'changed_other');
+    const rest = pool.filter(
+      (n) => n.citizen.change !== 'newly_helped' && n.citizen.change !== 'newly_blocked' && n.citizen.change !== 'changed_other',
+    );
+    const priorityPool = [...newlyHelped, ...newlyBlocked, ...changedOther, ...rest];
+    const used = new Set<NpcEntity>();
+
+    if (this.policyBuilding) {
+      const lm = this.policyBuilding.landmark;
+      const front = signFrame(lm);
+      const outX = -Math.sin(lm.facing);
+      const outZ = -Math.cos(lm.facing);
+      const alongX = Math.cos(lm.facing);
+      const alongZ = -Math.sin(lm.facing);
+      const faceBuilding = lm.facing + Math.PI;
+      // Three staggered waiting spots beside the counter (never blocking the main counter beacon at along = 0)
+      const queueOffsets: [number, number][] = [
+        [2.9, -2.3],
+        [4.1, -2.7],
+        [5.2, -2.0],
+      ];
+      for (const [outDist, sideDist] of queueOffsets) {
+        const candidate = priorityPool.find((c) => !used.has(c));
+        if (!candidate) break;
+        used.add(candidate);
+        const qx = front.x + outX * outDist + alongX * sideDist;
+        const qz = front.z + outZ * outDist + alongZ * sideDist;
+        // Disperse area slightly further out into the open plaza when the counter opens
+        const disperseCenterPx = worldToPx({ x: qx + outX * 3.8, z: qz + outZ * 3.8 });
+        this.queueSlots.push({
+          npc: candidate,
+          queuePos: { x: qx, z: qz },
+          queueFacing: faceBuilding,
+          disperseYard: { x: disperseCenterPx.x - 28, y: disperseCenterPx.y - 28, w: 56, h: 56 },
+        });
+      }
+      this.syncPolicyQueue(true);
+    }
+
     const plazaPick: NpcEntity[] = [];
     for (let i = 0; i < this.layout.plazaSlots.length; i += 1) {
-      const candidate =
-        (i % 2 === 0 ? newlyHelped.shift() ?? newlyBlocked.shift() : newlyBlocked.shift() ?? newlyHelped.shift()) ??
-        rest.shift();
+      const candidate = priorityPool.find((c) => !used.has(c));
       if (!candidate) break;
+      used.add(candidate);
       plazaPick.push(candidate);
     }
 
@@ -543,14 +683,71 @@ export class World3DScene {
       if (!slot) return;
       const w = pxToWorld(slot);
       npc.stationary = false;
-      npc.activeYard = { x: slot.x - 24, y: slot.y - 24, w: 48, h: 48 };
+      // Gentle plaza strolling zone keeping clear of the central spawn-to-Stop-1 corridor
+      npc.activeYard = { x: slot.x - 32, y: slot.y - 28, w: 64, h: 56 };
       npc.x = w.x;
       npc.z = w.z;
       npc.targetX = w.x;
       npc.targetZ = w.z;
-      npc.wait = 1.5 + npc.random() * 2;
+      npc.wait = 0.8 + npc.random() * 1.8;
+      npc.speed = 1.15 + npc.random() * 0.65;
       npc.rig.root.position.set(w.x, 0, w.z);
     });
+  }
+
+  /** Syncs the changed building's target shutter state (closed under app-only original, open under counter amended). */
+  private syncPolicyBuildingTarget(immediate: boolean): void {
+    if (!this.policyBuilding || !this.changedInfo) return;
+    const isOpen = this.changedInfo.direction === 'opened'
+      ? this.version === 'amended'
+      : this.version === 'original';
+    this.policyBuilding.targetOpen = isOpen ? 1 : 0;
+    updatePolicyBuildingRig(this.policyBuilding, 0, immediate || this.reducedMotion.matches);
+  }
+
+  /** Positions queued residents outside the closed shutter under original, and lets them disperse & celebrate when open! */
+  private syncPolicyQueue(immediate: boolean): void {
+    if (!this.policyBuilding || this.queueSlots.length === 0) return;
+    const isOpen = this.policyBuilding.targetOpen >= 0.5;
+    for (const slot of this.queueSlots) {
+      const { npc, queuePos, queueFacing, disperseYard } = slot;
+      if (!isOpen) {
+        npc.stationary = true;
+        npc.activeYard = { x: worldToPx(queuePos).x - 6, y: worldToPx(queuePos).y - 6, w: 12, h: 12 };
+        if (immediate) {
+          npc.x = queuePos.x;
+          npc.z = queuePos.z;
+          npc.targetX = queuePos.x;
+          npc.targetZ = queuePos.z;
+          npc.heading = queueFacing;
+          npc.rig.root.position.set(npc.x, 0, npc.z);
+          npc.rig.root.rotation.y = npc.heading;
+        } else {
+          // Walk calmly back to the queue line if toggled back to closed
+          npc.stationary = false;
+          npc.targetX = queuePos.x;
+          npc.targetZ = queuePos.z;
+          npc.wait = 0;
+        }
+      } else {
+        // Counter opened! Celebrate & disperse onto the sunlit plaza paths
+        npc.stationary = false;
+        npc.activeYard = disperseYard;
+        const nextW = pxToWorld({
+          x: disperseYard.x + npc.random() * disperseYard.w,
+          y: disperseYard.y + npc.random() * disperseYard.h,
+        });
+        npc.targetX = nextW.x;
+        npc.targetZ = nextW.z;
+        npc.wait = 0.25 + npc.random() * 0.6;
+      }
+    }
+  }
+
+  private restoreDynamicTrees(): void {
+    for (const tree of this.dynamicTrees) {
+      tree.group.visible = true;
+    }
   }
 
   private buildStations(): void {
@@ -568,17 +765,25 @@ export class World3DScene {
     this.walkEnd = walkLength(journey);
     this.guideState = -1;
     // Each stop stands at the building that does its check, the n-th stop of a kind at that building's n-th counter.
-    const plan = stopPlan(this.world);
-    const placed = stopStations(this.layout, journey.steps.map((step) => plan.kindOf(step)));
+    const placed = stopStations(this.layout, journey.steps.map((step) => this.plan.kindOf(step)));
 
     placed.forEach(({ point: pointPx, kind, facing }, index) => {
       const pos = pxToWorld(pointPx);
       const rig = this.markers[index] ?? createStationMarker(index + 1, this.reg);
       this.markers[index] = rig;
       rig.root.position.set(pos.x, 0, pos.z);
+      rig.root.visible = true;
       this.scene.add(rig.root);
       const building = this.layout.landmarks.find((landmark) => landmark.kind === kind) ?? this.layout.landmarks[0]!;
-      this.stations.push({ pointPx, pos, rig, kind, faceYaw: facing + Math.PI, sign: signFrame(building) });
+      this.stations.push({
+        pointPx,
+        pos,
+        rig,
+        kind,
+        faceYaw: facing + Math.PI,
+        sign: signFrame(building),
+        diffBadge: null,
+      });
     });
 
     this.paintStations();
@@ -597,30 +802,37 @@ export class World3DScene {
             : index >= this.walkEnd
               ? 'unreachable'
               : 'later';
-      styleStationMarker(station.rig, state, steps[index]?.result, this.reg);
+      const diffBadge = citizen && this.world.hasAmendment
+        ? stepDiffBadge(citizen, this.version, index, this.plan)
+        : null;
+      station.diffBadge = diffBadge;
+      styleStationMarker(station.rig, state, steps[index]?.result, this.reg, diffBadge);
     });
   }
 
   private applyVisuals(animate: boolean): void {
     for (const npc of this.npcs) {
-      const visual = npcVisual(npc.citizen.change, this.version);
-      npc.visual = visual;
-      const outcome = npc.citizen.outcome[this.version];
+      const state = residentVisual(npc.citizen.outcome, npc.citizen.change, this.version);
+      npc.visual = state.reaction;
 
       if (npc.rig.halo) {
-        if (visual === 'celebrate') npc.rig.halo.material = this.assets.celebrateRingMat;
-        else if (visual === 'distress') npc.rig.halo.material = this.assets.distressRingMat;
-        else npc.rig.halo.material = this.assets.outcomeHaloMats[outcome];
+        if (state.reaction === 'celebrate') npc.rig.halo.material = this.assets.celebrateRingMat;
+        else if (state.reaction === 'distress') npc.rig.halo.material = this.assets.distressRingMat;
+        else npc.rig.halo.material = this.assets.outcomeHaloMats[state.halo];
+      }
+      if (npc.rig.pip) {
+        npc.rig.pip.material = this.assets.outcomePipMats[state.halo];
+        npc.rig.pip.visible = !state.alert;
       }
       if (npc.rig.alert) {
-        npc.rig.alert.visible = visual === 'distress';
+        npc.rig.alert.visible = state.alert;
       }
       for (const sp of npc.rig.sparkles) {
-        sp.visible = visual === 'celebrate';
+        sp.visible = state.sparkles;
       }
-      if (animate && visual === 'celebrate') {
+      if (animate && state.reaction === 'celebrate') {
         npc.hopTimer = 2.4;
-      } else if (visual !== 'celebrate') {
+      } else if (state.reaction !== 'celebrate') {
         npc.hopTimer = 0;
       }
     }
@@ -628,9 +840,11 @@ export class World3DScene {
 
   // ---- Main Animation Loop -----------------------------------------------------------------------------------------
 
-  /** A paused, hidden or offscreen town needs no frames. Reset time on every return. */
+  /** Runs when active, or during the establishing fly-over before a citizen is selected. */
   private readonly syncLoop = (): void => {
-    if (this.destroyed || this.paused || !this.onScreen || document.hidden || !this.citizenId) {
+    const overviewRunning = !this.citizenId && !this.reducedMotion.matches;
+    const shouldRun = !this.destroyed && this.onScreen && !document.hidden && (!this.paused || overviewRunning);
+    if (!shouldRun) {
       cancelAnimationFrame(this.rafId);
       worldSound.engine(null);
       this.rafId = 0;
@@ -643,29 +857,37 @@ export class World3DScene {
 
   private readonly tick = (nowMs: number): void => {
     this.rafId = 0;
-    if (this.destroyed || this.paused) return;
+    const overviewRunning = !this.citizenId && !this.reducedMotion.matches;
+    if (this.destroyed || (this.paused && !overviewRunning)) return;
     // Slow frames run several short substeps, so the town keeps real-time pace on slower machines.
     const { steps, dt } = frameSubsteps((nowMs - this.lastFrameMs) / 1000);
     this.lastFrameMs = nowMs;
 
+    const frameDt = steps * dt;
     for (let step = 0; step < steps; step += 1) {
       this.elapsedSec += dt;
-      if (step === steps - 1) this.updateNpcs(steps * dt);
+      if (step === steps - 1) this.updateNpcs(frameDt);
       if (this.citizenId && !this.paused) {
         this.updateCameraKeyboardOrbit(dt);
         this.updateActorMovement(dt);
       }
     }
 
+    if (this.policyBuilding) {
+      updatePolicyBuildingRig(this.policyBuilding, frameDt, this.reducedMotion.matches);
+    }
+
     // The engine hums only while the officer drives and no card or menu is open; it follows the car's speed.
     worldSound.engine(this.citizenId && this.driving && !this.paused ? Math.abs(this.car.speed) / CAR_MAX_SPEED : null);
-    this.updateCamera(steps * dt);
+    this.updateCamera(frameDt);
     this.camera.updateMatrixWorld();
     this.updateStationsAnimation();
     this.syncResidents();
     this.updateOverlay();
     this.renderer.render(this.scene, this.camera);
-    if (!this.paused && !this.destroyed) this.rafId = requestAnimationFrame(this.tick);
+    if (!this.destroyed && (!this.paused || (!this.citizenId && !this.reducedMotion.matches))) {
+      this.rafId = requestAnimationFrame(this.tick);
+    }
   };
 
   private updateCameraKeyboardOrbit(dt: number): void {
@@ -771,7 +993,9 @@ export class World3DScene {
 
   private updateNpcs(dt: number): void {
     const t = this.elapsedSec;
-    const actor = this.activeActorPos();
+    const actor = this.citizenId ? this.activeActorPos() : this.plazaCenter;
+    const canStroll = !this.paused || !this.citizenId;
+    const shutterClosed = this.policyBuilding ? this.policyBuilding.targetOpen < 0.5 : false;
     this.nearby.length = 0;
     for (const npc of this.npcs) {
       const dx = actor.x - npc.x;
@@ -781,69 +1005,84 @@ export class World3DScene {
       this.nearby.push(npc);
 
       let moveSpeed = 0;
-      if (!this.paused && !npc.stationary) {
+      if (canStroll && !npc.stationary) {
         if (npc.wait > 0) {
           npc.wait -= dt;
         } else {
-          const dx = npc.targetX - npc.x;
-          const dz = npc.targetZ - npc.z;
-          const gap = Math.hypot(dx, dz);
+          const tdx = npc.targetX - npc.x;
+          const tdz = npc.targetZ - npc.z;
+          const gap = Math.hypot(tdx, tdz);
           if (gap < 0.25) {
-            npc.wait = 1.4 + npc.random() * 2.8;
-            const nextPx: Point = {
-              x: npc.activeYard.x + npc.random() * npc.activeYard.w,
-              y: npc.activeYard.y + npc.random() * npc.activeYard.h,
-            };
-            const nextW = pxToWorld(nextPx);
-            npc.targetX = nextW.x;
-            npc.targetZ = nextW.z;
+            const qSlot = shutterClosed ? this.queueSlots.find((s) => s.npc === npc) : undefined;
+            if (qSlot) {
+              npc.stationary = true;
+              npc.heading = qSlot.queueFacing;
+            } else {
+              npc.wait = 1.4 + npc.random() * 2.8;
+              const nextPx: Point = {
+                x: npc.activeYard.x + npc.random() * npc.activeYard.w,
+                y: npc.activeYard.y + npc.random() * npc.activeYard.h,
+              };
+              const nextW = pxToWorld(nextPx);
+              npc.targetX = nextW.x;
+              npc.targetZ = nextW.z;
+            }
           } else {
             const step = Math.min(gap, npc.speed * dt);
-            npc.x += (dx / gap) * step;
-            npc.z += (dz / gap) * step;
-            npc.heading = lerpAngle(npc.heading, Math.atan2(-dx, -dz), 1 - Math.exp(-8 * dt));
+            npc.x += (tdx / gap) * step;
+            npc.z += (tdz / gap) * step;
+            npc.heading = lerpAngle(npc.heading, Math.atan2(-tdx, -tdz), 1 - Math.exp(-8 * dt));
             moveSpeed = npc.speed;
             npc.walkCycle += moveSpeed * dt * 1.6;
           }
         }
       }
 
-      // Live celebration hops & rising golden/emerald sparkles for newly helped citizens
+      // Live celebration hops, rising sparkles, overhead outcome pips & semantic outcome halos
       let hop = 0;
+      const animT = this.reducedMotion.matches ? 0 : t;
+      if (npc.rig.pip && npc.rig.pip.visible) {
+        npc.rig.pip.position.y = 2.24 + Math.sin(animT * 2.4 + npc.sparklePhase) * 0.05;
+        npc.rig.pip.rotation.y = animT * 1.4 + npc.sparklePhase;
+      }
+
       if (npc.visual === 'celebrate') {
         if (npc.hopTimer > 0) npc.hopTimer = Math.max(0, npc.hopTimer - dt);
         const bounceAmp = npc.hopTimer > 0 ? 0.42 : 0.14;
-        hop = Math.abs(Math.sin(t * 6.5 + npc.sparklePhase)) * bounceAmp;
+        hop = Math.abs(Math.sin(animT * 6.5 + npc.sparklePhase)) * bounceAmp;
         npc.rig.sparkles.forEach((sp, i) => {
-          const cycle = (t * 0.9 + npc.sparklePhase + i * 0.25) % 1;
-          const angle = t * 2.4 + i * (Math.PI / 2);
+          const cycle = (animT * 0.9 + npc.sparklePhase + i * 0.25) % 1;
+          const angle = animT * 2.4 + i * (Math.PI / 2);
           sp.position.set(Math.cos(angle) * 0.55, 0.7 + cycle * 1.9, Math.sin(angle) * 0.55);
-          sp.rotation.y = t * 4;
+          sp.rotation.y = animT * 4;
           const s = Math.sin(cycle * Math.PI);
           sp.scale.setScalar(0.35 + s * 0.95);
         });
         if (npc.rig.halo) {
-          const s = 1.0 + 0.16 * Math.sin(t * 4.5 + npc.sparklePhase);
+          const s = 1.04 + 0.16 * Math.sin(animT * 4.5 + npc.sparklePhase);
           npc.rig.halo.scale.setScalar(s);
         }
       } else if (npc.visual === 'distress') {
         if (npc.rig.alert) {
-          npc.rig.alert.position.y = 2.45 + Math.sin(t * 5.2 + npc.sparklePhase) * 0.14;
-          npc.rig.alert.rotation.y = t * 2.8;
-          const pulse = 0.92 + 0.18 * Math.sin(t * 6.0);
+          npc.rig.alert.position.y = 2.52 + Math.sin(animT * 5.2 + npc.sparklePhase) * 0.14;
+          npc.rig.alert.rotation.y = animT * 2.8;
+          const pulse = 0.92 + 0.18 * Math.sin(animT * 6.0);
           npc.rig.alert.scale.setScalar(pulse);
         }
         if (npc.rig.halo) {
-          const s = 1.05 + 0.18 * Math.sin(t * 5.5 + npc.sparklePhase);
+          const s = 1.05 + 0.18 * Math.sin(animT * 5.5 + npc.sparklePhase);
           npc.rig.halo.scale.setScalar(s);
         }
       } else if (npc.rig.halo) {
-        npc.rig.halo.scale.setScalar(1);
+        const changesAcrossVersions = npc.citizen.outcome.original !== npc.citizen.outcome.amended;
+        const pulse = changesAcrossVersions ? 1.0 + 0.08 * Math.sin(animT * 3.0 + npc.sparklePhase) : 1;
+        npc.rig.halo.scale.setScalar(pulse);
       }
 
       npc.rig.root.position.set(npc.x, 0, npc.z);
       npc.rig.root.rotation.y = npc.heading;
-      animateCharacterRig(npc.rig, npc.walkCycle, moveSpeed, hop);
+      const idlePhase = this.reducedMotion.matches ? 0 : t * 2.1 + npc.sparklePhase;
+      animateCharacterRig(npc.rig, npc.walkCycle, moveSpeed, hop, idlePhase);
     }
   }
 
@@ -853,7 +1092,7 @@ export class World3DScene {
     const actor = this.activeActorPos();
     const goal = this.route[0] ?? next?.pos;
     this.arrows.visible = false;
-    if (goal && this.nextStation < this.walkEnd && !this.paused) {
+    if (goal && this.nextStation < this.walkEnd && !this.paused && this.citizenId) {
       const dx = goal.x - actor.x;
       const dz = goal.z - actor.z;
       const distance = Math.hypot(dx, dz);
@@ -867,6 +1106,20 @@ export class World3DScene {
       }
     }
     this.stations.forEach((station, index) => {
+      // While a stop card is open, hide all non-active stop markers & floating rings so they never photobomb the view!
+      if (this.cardStop) {
+        const isOpenStop = station === this.cardStop;
+        station.rig.root.visible = isOpenStop;
+        if (isOpenStop) {
+          station.rig.beam.visible = false;
+          station.rig.floatingRing.visible = false;
+          station.rig.badge.visible = false;
+          station.rig.groundRing.scale.setScalar(1);
+        }
+        return;
+      }
+
+      station.rig.root.visible = true;
       const isNext = index === this.nextStation && index < this.walkEnd;
       const camDist = Math.hypot(this.camera.position.x - station.pos.x, this.camera.position.z - station.pos.z);
       // Fade the overhead badge, ring and beam as the camera reaches the stop, so they never fill the view up close.
@@ -885,9 +1138,21 @@ export class World3DScene {
         station.rig.badgeMat.opacity = station.rig.badgeOpacity * farFade;
         const ringPulse = 1.0 + 0.08 * Math.sin(t * 3.6);
         station.rig.groundRing.scale.setScalar(ringPulse);
+      } else if (station.diffBadge !== null && index >= this.nextStation) {
+        const bob = 2.95 + Math.sin(t * 2.5) * 0.10;
+        station.rig.badge.position.y = bob;
+        station.rig.badge.visible = shown;
+        station.rig.beam.visible = shown;
+        station.rig.floatingRing.visible = false;
+        station.rig.beamMat.opacity = (0.20 + 0.08 * Math.sin(t * 3.0)) * farFade;
+        station.rig.badgeMat.opacity = station.rig.badgeOpacity * farFade;
+        const ringPulse = 1.0 + 0.06 * Math.sin(t * 3.2);
+        station.rig.groundRing.scale.setScalar(ringPulse);
       } else {
         station.rig.badge.position.y = 2.8;
         station.rig.badge.visible = shown;
+        station.rig.beam.visible = false;
+        station.rig.floatingRing.visible = false;
         // Keep each state's own strength (done, later, unreachable) and only fade it near the camera.
         station.rig.badgeMat.opacity = station.rig.badgeOpacity * farFade;
         station.rig.groundRing.scale.setScalar(1);
@@ -919,6 +1184,7 @@ export class World3DScene {
 
   private toggleCameraMode(): void {
     if (!this.citizenId) return;
+    this.camTransition = null;
     this.cameraMode = this.cameraMode === 'first' ? 'third' : 'first';
     this.syncPlayerVisibility();
     this.syncCameraFov();
@@ -935,6 +1201,61 @@ export class World3DScene {
   }
 
   private updateCamera(dt: number): void {
+    // 1. Establishing sunlit fly-over while no citizen is selected yet
+    if (!this.citizenId) {
+      const overview = computeOverviewCamera(this.plazaCenter, this.elapsedSec, this.reducedMotion.matches);
+      this.camCurrentPos.set(overview.position.x, overview.position.y, overview.position.z);
+      this.camCurrentLook.set(overview.lookAt.x, overview.lookAt.y, overview.lookAt.z);
+      this.camera.position.copy(this.camCurrentPos);
+      this.camera.lookAt(this.camCurrentLook);
+      return;
+    }
+
+    // 2. Smooth camera transition: either 1.4 s policy-switch showcase pan or 0.95 s entry descent
+    if (this.camTransition) {
+      const tr = this.camTransition;
+      const elapsed = this.elapsedSec - tr.startSec;
+      if (elapsed >= tr.duration) {
+        this.camTransition = null;
+      } else if (tr.returnToPlayer) {
+        const easeOut = (u: number) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+        const easeInOut = (u: number) => {
+          const c = clamp(u, 0, 1);
+          return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+        };
+        const panInEnd = 0.36;
+        const holdEnd = tr.duration - 0.28;
+        if (elapsed <= panInEnd) {
+          const k = easeOut(elapsed / panInEnd);
+          this.camCurrentPos.lerpVectors(tr.fromPos, tr.targetPos, k);
+          this.camCurrentLook.lerpVectors(tr.fromLook, tr.targetLook, k);
+        } else if (elapsed <= holdEnd) {
+          this.camCurrentPos.copy(tr.targetPos);
+          this.camCurrentLook.copy(tr.targetLook);
+        } else {
+          const playerPose = this.activeCameraPose();
+          this.camGoalPos.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+          this.camGoalLook.set(playerPose.lookAt.x, playerPose.lookAt.y, playerPose.lookAt.z);
+          const k = easeInOut((elapsed - holdEnd) / Math.max(0.05, tr.duration - holdEnd));
+          this.camCurrentPos.lerpVectors(tr.targetPos, this.camGoalPos, k);
+          this.camCurrentLook.lerpVectors(tr.targetLook, this.camGoalLook, k);
+        }
+        this.camera.position.copy(this.camCurrentPos);
+        this.camera.lookAt(this.camCurrentLook);
+        return;
+      } else {
+        const playerPose = this.activeCameraPose();
+        this.camGoalPos.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+        this.camGoalLook.set(playerPose.lookAt.x, playerPose.lookAt.y, playerPose.lookAt.z);
+        const k = 1 - Math.pow(1 - clamp(elapsed / tr.duration, 0, 1), 3);
+        this.camCurrentPos.lerpVectors(tr.fromPos, this.camGoalPos, k);
+        this.camCurrentLook.lerpVectors(tr.fromLook, this.camGoalLook, k);
+        this.camera.position.copy(this.camCurrentPos);
+        this.camera.lookAt(this.camCurrentLook);
+        return;
+      }
+    }
+
     let targetPos: { x: number; y: number; z: number };
     let targetLook: { x: number; y: number; z: number };
     let snap = false;
@@ -1046,10 +1367,25 @@ export class World3DScene {
     this.camera.position.copy(this.camCurrentPos);
     this.camera.lookAt(this.camCurrentLook);
     this.camera.updateMatrixWorld();
+
+    // Hide any tree near the stop camera or its line of sight so trunks/canopies never clip into stop cards
+    for (const tree of this.dynamicTrees) {
+      const distCamSq = (tree.pos.x - pose.position.x) ** 2 + (tree.pos.z - pose.position.z) ** 2;
+      const distRaySq = pointToSegmentDistSq(
+        tree.pos.x,
+        tree.pos.z,
+        pose.position.x,
+        pose.position.z,
+        station.sign.x,
+        station.sign.z,
+      );
+      tree.group.visible = distCamSq > 4.4 * 4.4 && distRaySq > 3.2 * 3.2;
+    }
   }
 
   private toggleCar(): void {
     if (!this.citizenId) return;
+    this.camTransition = null;
     if (this.driving) {
       const exitPos = findCarExitPosition(this.car, this.colliders, this.bounds);
       this.driving = false;
@@ -1079,7 +1415,7 @@ export class World3DScene {
     this.updateOverlay();
   }
 
-  // ---- Projected Crisp HTML Overlay Pills --------------------------------------------------------------------------
+  // ---- Projected Crisp Civic Zero Light HTML Overlay Pills ---------------------------------------------------------
 
   private buildOverlay(): {
     overlay: HTMLDivElement;
@@ -1090,10 +1426,19 @@ export class World3DScene {
     viewPill: HTMLDivElement;
     viewLabel: HTMLSpanElement;
     controlsHint: HTMLDivElement;
+    policyNotice: HTMLDivElement;
   } {
     const overlay = document.createElement('div');
     overlay.style.cssText =
       'position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none;font-family:inherit;';
+
+    const panelCss =
+      'background:rgba(255,255,255,0.95);color:#0F172A;border:1px solid #E2E8F0;' +
+      'box-shadow:0 4px 12px rgba(15,23,42,0.10),0 1px 2px rgba(15,23,42,0.06);';
+    const keyCapCss =
+      'display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;' +
+      'border-radius:4px;background:#F8FAFC;color:#0F172A;border:1px solid #CBD5E1;border-bottom:2px solid #94A3B8;' +
+      'font-size:12px;font-weight:700;line-height:1;';
 
     const makePill = (keyText: string, testId: string) => {
       const pill = document.createElement('button');
@@ -1102,15 +1447,13 @@ export class World3DScene {
       pill.dataset.testid = testId;
       pill.style.cssText =
         'position:absolute;pointer-events:auto;cursor:pointer;display:none;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:8px;' +
-        'background:rgba(21,32,46,0.92);color:#FFFFFF;font-size:13px;font-weight:600;line-height:1.2;' +
-        'border:1px solid rgba(255,255,255,0.22);box-shadow:0 6px 18px rgba(15,23,42,0.28);' +
+        panelCss +
+        'font-size:13px;font-weight:600;line-height:1.2;' +
         'transform:translate(-50%,-100%);white-space:nowrap;';
 
-      const cap = document.createElement('span');
+      const cap = document.createElement('kbd');
       cap.textContent = keyText;
-      cap.style.cssText =
-        'display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;' +
-        'border-radius:5px;background:#FFD34D;color:#15202E;font-size:12px;font-weight:800;';
+      cap.style.cssText = keyCapCss;
 
       const label = document.createElement('span');
       pill.appendChild(cap);
@@ -1122,32 +1465,48 @@ export class World3DScene {
     const interact = makePill('E', 'world-prompt-interact');
     const car = makePill('F', 'world-prompt-car');
 
-    // Bottom-right read-only view indicator ("First-person · V" / "Third-person · V")
+    // Bottom-right Civic Zero view indicator ("Third-person [V]" / "First-person [V]")
     const viewPill = document.createElement('div');
     viewPill.dataset.testid = 'world-camera-mode';
     viewPill.style.cssText =
-      'position:absolute;right:12px;bottom:12px;display:none;align-items:center;gap:6px;padding:5px 10px;' +
-      'border-radius:999px;background:rgba(21,32,46,0.88);color:#F4F6F9;font-size:12px;font-weight:600;' +
-      'border:1px solid rgba(255,255,255,0.18);box-shadow:0 4px 12px rgba(15,23,42,0.22);white-space:nowrap;';
+      'position:absolute;right:12px;bottom:10px;display:none;align-items:center;gap:6px;padding:4px 8px 4px 10px;' +
+      'border-radius:8px;' +
+      panelCss +
+      'font-size:12px;font-weight:600;white-space:nowrap;';
     const viewLabel = document.createElement('span');
     viewLabel.textContent = 'Third-person';
-    const viewKey = document.createElement('span');
+    const viewKey = document.createElement('kbd');
     viewKey.textContent = 'V';
     viewKey.style.cssText =
-      'display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;' +
-      'border-radius:4px;background:#FFD34D;color:#15202E;font-size:11px;font-weight:800;';
+      'display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;' +
+      'border-radius:4px;background:#F8FAFC;color:#0F172A;border:1px solid #CBD5E1;border-bottom:2px solid #94A3B8;' +
+      'font-size:11px;font-weight:700;line-height:1;';
     viewPill.appendChild(viewLabel);
     viewPill.appendChild(viewKey);
     overlay.appendChild(viewPill);
 
+    // Bottom-center Civic Zero controls hint — cleanly clear of the top-left HUD in both overlay & fullscreen modes
     const controlsHint = document.createElement('div');
     controlsHint.dataset.testid = 'world-controls-hint';
     controlsHint.style.cssText =
-      'position:absolute;left:12px;top:12px;display:none;' +
-      'padding:5px 12px;border-radius:999px;background:rgba(21,32,46,0.82);color:#F4F6F9;' +
-      'font-size:12px;font-weight:500;letter-spacing:0.01em;border:1px solid rgba(255,255,255,0.16);' +
-      'white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,0.22);';
+      'position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:none;' +
+      'padding:5px 12px;border-radius:8px;' +
+      panelCss +
+      'color:#334155;font-size:12px;font-weight:500;letter-spacing:0.01em;' +
+      'white-space:nowrap;max-width:calc(100% - 260px);overflow:hidden;text-overflow:ellipsis;';
     overlay.appendChild(controlsHint);
+
+    // Top-center subtle Civic Zero notice pill shown briefly after toggling policy version (T)
+    const policyNotice = document.createElement('div');
+    policyNotice.dataset.testid = 'world-policy-notice';
+    policyNotice.setAttribute('role', 'status');
+    policyNotice.setAttribute('aria-live', 'polite');
+    policyNotice.style.cssText =
+      'position:absolute;left:50%;top:12px;transform:translateX(-50%);display:none;align-items:center;gap:8px;' +
+      'padding:7px 14px;border-radius:8px;' +
+      panelCss +
+      'font-size:13px;font-weight:600;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;';
+    overlay.appendChild(policyNotice);
 
     return {
       overlay,
@@ -1158,6 +1517,7 @@ export class World3DScene {
       viewPill,
       viewLabel,
       controlsHint,
+      policyNotice,
     };
   }
 
@@ -1195,10 +1555,24 @@ export class World3DScene {
       if (this.guide.textContent !== label) this.guide.textContent = label;
     }
     if (this.controlsHint.textContent !== words['guide.keys']) this.controlsHint.textContent = words['guide.keys'];
-    this.controlsHint.style.display = active && this.width > 520 ? 'block' : 'none';
+    const showHint = active && this.width > 520;
+    this.controlsHint.style.display = showHint ? 'block' : 'none';
+    this.guide.style.bottom = showHint ? '46px' : '12px';
     this.viewPill.style.display = active && this.width > 570 ? 'inline-flex' : 'none';
     const view = words[this.cameraMode === 'first' ? 'guide.first' : 'guide.third'];
     if (this.viewLabel.textContent !== view) this.viewLabel.textContent = view;
+
+    // Brief top-center notice after T switches policy version
+    const showNotice = active && this.elapsedSec < this.policyNoticeUntil;
+    if (showNotice) {
+      const text = this.policyNoticeText(lang);
+      if (this.policyNotice.textContent !== text) this.policyNotice.textContent = text;
+      this.policyNotice.style.borderColor = this.version === 'amended' ? '#1B7F45' : '#CBD5E1';
+      this.policyNotice.style.display = 'inline-flex';
+    } else {
+      this.policyNotice.style.display = 'none';
+    }
+
     if (!active) {
       this.interactPill.style.display = 'none';
       this.carPill.style.display = 'none';
@@ -1238,13 +1612,13 @@ export class World3DScene {
       this.interactPill.style.display = 'none';
     }
 
-    // 2. Car prompt ([F] Drive car / [F] Exit car)
+    // 2. Car prompt ([F] Drive car only when walking right beside the car door; [F] Exit car while driving)
     if (this.driving) {
       if (this.carLabel.textContent !== words['guide.exit']) this.carLabel.textContent = words['guide.exit'];
       this.carPill.style.left = '50%';
-      this.carPill.style.top = `${Math.max(64, this.height - 48)}px`;
+      this.carPill.style.top = `${Math.max(64, this.height - (showHint ? 52 : 16))}px`;
       this.carPill.style.display = 'inline-flex';
-    } else if (!this.route.length && this.width >= 480 && isNearCar(this.player, this.car)) {
+    } else if (!this.route.length && this.width >= 480 && isNearCarDoor(this.player, this.car)) {
       if (this.carLabel.textContent !== words['guide.drive']) this.carLabel.textContent = words['guide.drive'];
       const screen = this.projectToScreen(this.car.x, 2.35, this.car.z);
       if (screen.visible) {
@@ -1257,6 +1631,29 @@ export class World3DScene {
     } else {
       this.carPill.style.display = 'none';
     }
+  }
+
+  /** Builds a concise bilingual one-line notice when the player toggles policy version with T. */
+  private policyNoticeText(lang: Lang): string {
+    const info = this.changedInfo;
+    const clause = info?.clauseRef;
+    const isAmended = this.version === 'amended';
+    if (lang === 'ms') {
+      if (isAmended) {
+        const clausePart = clause ? `Klausa ${clause} membuka kaunter.` : 'Kaunter dibuka.';
+        const helpedPart = info && info.newlyHelped > 0 ? ` ${info.newlyHelped} lagi boleh menuntut.` : '';
+        return `Polisi dipinda · ${clausePart}${helpedPart}`;
+      }
+      const clausePart = clause ? `Klausa ${clause} aplikasi sahaja.` : 'Kaunter ditutup.';
+      return `Polisi asal · ${clausePart}`;
+    }
+    if (isAmended) {
+      const clausePart = clause ? `Clause ${clause} opens counter access.` : 'Counter now open.';
+      const helpedPart = info && info.newlyHelped > 0 ? ` ${info.newlyHelped} more can claim.` : '';
+      return `Amended policy · ${clausePart}${helpedPart}`;
+    }
+    const clausePart = clause ? `Clause ${clause} is app only · counter closed.` : 'Counter closed.';
+    return `Original policy · ${clausePart}`;
   }
 
   // ---- Input & Resize Listeners ------------------------------------------------------------------------------------
@@ -1290,7 +1687,10 @@ export class World3DScene {
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
       event.preventDefault();
     }
-    if (['w', 'a', 's', 'd', 'q', 'c', 'e', 'f'].includes(key) || key.startsWith('arrow')) this.route = [];
+    if (['w', 'a', 's', 'd', 'q', 'c', 'e', 'f'].includes(key) || key.startsWith('arrow')) {
+      this.route = [];
+      this.camTransition = null;
+    }
     this.keysDown.add(key);
     if (event.repeat) return;
 
@@ -1325,6 +1725,7 @@ export class World3DScene {
     if (event.button !== 0 && event.button !== 2) return;
     this.container.focus({ preventScroll: true });
     if (this.paused) return;
+    this.camTransition = null;
     this.dragging = true;
     this.dragPointerId = event.pointerId;
     this.lastPointerX = event.clientX;

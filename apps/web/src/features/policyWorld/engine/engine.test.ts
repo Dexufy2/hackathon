@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { sideEffectWorldData } from '../data/sideEffectWorldFixture';
 import { skasWorldData } from '../data/skasWorldFixture';
 import type { WorldCitizen } from '../types';
 import { journeyOf, walkLength } from './journey';
 import { buildLayout, stopStations } from './layout';
-import { stopPlan } from './stops';
-import { npcVisual } from './npcVisual';
+import { changedStopInfo, stepDiffBadge, stopPlan } from './stops';
+import { npcVisual, residentVisual } from './npcVisual';
 import {
   buildColliders,
   CAM_MAX_PITCH,
@@ -12,9 +13,12 @@ import {
   CAR_INTERACT_RADIUS,
   CAR_MAX_REVERSE,
   CAR_MAX_SPEED,
+  CAR_PROMPT_RADIUS,
   CAR_STATION_RADIUS,
   computeChaseCamera,
   computeFirstPersonCamera,
+  computeOverviewCamera,
+  computeShowcaseCamera,
   findCarExitPosition,
   FP_CAR_EYE_HEIGHT,
   FP_CAR_HOOD_FORWARD,
@@ -23,10 +27,13 @@ import {
   FP_MIN_PITCH,
   frameSubsteps,
   isNearCar,
+  isNearCarDoor,
   PLAYER_RADIUS,
+  pointToSegmentDistSq,
   pxToWorld,
   resolveCircleCollisions,
   selectInteractTarget,
+  signFrame,
   SIM_MAX_FRAME,
   SIM_MAX_STEP,
   STATION_RADIUS,
@@ -328,5 +335,96 @@ describe('policyWorld 3D engine — real-time pacing & driving to a stop', () =>
     // Stepping out beside the driver's door lands within on-foot reach of Stop 1
     const exit = findCarExitPosition({ ...car, speed: 0 }, colliders, bounds);
     expect(selectInteractTarget(exit, stop1, 0, [])).toEqual({ kind: 'station', index: 0 });
+  });
+});
+
+describe('policyWorld 3D engine — physical policy toggle, all-resident halos, fly-over & car door prompt', () => {
+  it('identifies the changed building and per-stop diff badges across SKAS and side-effect fixtures', () => {
+    const skasInfo = changedStopInfo(skasWorldData);
+    expect(skasInfo).toEqual({
+      kind: 'payment',
+      clauseRef: '9',
+      direction: 'opened',
+      newlyHelped: 2,
+      newlyBlocked: 0,
+    });
+
+    const sideEffectInfo = changedStopInfo(sideEffectWorldData);
+    expect(sideEffectInfo?.kind).toBe('aidOffice');
+    expect(sideEffectInfo?.clauseRef).toBe('10');
+
+    expect(changedStopInfo({ ...skasWorldData, hasAmendment: false })).toBeNull();
+
+    // Haziq's stop 4 (index 3, clause 9) flips from amber "?" under original to emerald "✓" under amended
+    const plan = stopPlan(skasWorldData);
+    const haziq = skasWorldData.citizens.find((c) => c.displayName === 'Haziq bin Salleh')!;
+    expect(stepDiffBadge(haziq, 'original', 0, plan)).toBeNull();
+    expect(stepDiffBadge(haziq, 'original', 3, plan)).toBe('original-unclear');
+    expect(stepDiffBadge(haziq, 'amended', 3, plan)).toBe('amended-open');
+  });
+
+  it('gives every resident a live outcome halo under BOTH original and amended versions', () => {
+    const haziqOrig = residentVisual({ original: 'unclear', amended: 'eligible' }, 'newly_helped', 'original');
+    expect(haziqOrig).toEqual({
+      reaction: 'neutral',
+      halo: 'unclear',
+      pulsing: true,
+      sparkles: false,
+      alert: false,
+    });
+
+    const haziqAmend = residentVisual({ original: 'unclear', amended: 'eligible' }, 'newly_helped', 'amended');
+    expect(haziqAmend).toEqual({
+      reaction: 'celebrate',
+      halo: 'eligible',
+      pulsing: true,
+      sparkles: true,
+      alert: false,
+    });
+
+    const blockedAmend = residentVisual({ original: 'eligible', amended: 'blocked' }, 'newly_blocked', 'amended');
+    expect(blockedAmend).toEqual({
+      reaction: 'distress',
+      halo: 'blocked',
+      pulsing: true,
+      sparkles: false,
+      alert: true,
+    });
+  });
+
+  it('hides the Drive car prompt at spawn while keeping the car drivable beside its door', () => {
+    const layout = buildLayout(skasWorldData);
+    const spawn = pxToWorld(layout.spawn);
+    const car = pxToWorld(layout.carSpawn);
+
+    expect(CAR_PROMPT_RADIUS).toBeLessThan(CAR_INTERACT_RADIUS);
+    expect(isNearCar(spawn, car)).toBe(true);
+    expect(isNearCarDoor(spawn, car)).toBe(false);
+    expect(isNearCarDoor({ x: car.x - 1.5, z: car.z }, car)).toBe(true);
+  });
+
+  it('computes an elevated establishing fly-over camera, a front showcase camera, and sightline tree distances', () => {
+    const center = { x: 40, z: 32 };
+    const t0 = computeOverviewCamera(center, 0, false);
+    const t3 = computeOverviewCamera(center, 3.0, false);
+    expect(t0.position.y).toBeGreaterThan(15);
+    expect(t3.position.x).not.toBeCloseTo(t0.position.x, 2);
+
+    // Reduced motion keeps the hero establishing angle steady
+    const rm0 = computeOverviewCamera(center, 0, true);
+    const rm3 = computeOverviewCamera(center, 3.0, true);
+    expect(rm3).toEqual(rm0);
+
+    // Showcase camera stands cleanly in front of the changed Payment counter
+    const layout = buildLayout(skasWorldData);
+    const payment = layout.landmarks.find((l) => l.kind === 'payment')!;
+    const sign = signFrame(payment);
+    const showcase = computeShowcaseCamera(sign, payment.facing);
+    expect(showcase.position.y).toBeGreaterThan(3);
+    expect(Math.hypot(showcase.position.x - sign.x, showcase.position.z - sign.z)).toBeGreaterThan(10);
+
+    // Sightline distance helper identifies a tree directly on the camera-to-sign ray
+    expect(pointToSegmentDistSq(5, 0, 0, 0, 10, 0)).toBeCloseTo(0, 6);
+    expect(pointToSegmentDistSq(5, 4, 0, 0, 10, 0)).toBeCloseTo(16, 6);
   });
 });

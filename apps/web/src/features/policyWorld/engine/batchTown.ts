@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ResourceRegistry } from './worldBuilders';
 
+function isDynamicNode(node: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = node;
+  while (cur) {
+    if (cur.userData?.dynamic === true) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
 /** Bake opaque scenery into local groups so a street behind the camera can be skipped entirely. */
 export function batchTown(scene: THREE.Scene, reg: ResourceRegistry): void {
   const cells = new Map<string, THREE.BufferGeometry[]>();
@@ -10,6 +19,7 @@ export function batchTown(scene: THREE.Scene, reg: ResourceRegistry): void {
   scene.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || !(node.material instanceof THREE.MeshLambertMaterial)) return;
     if (node.material.map || node.material.transparent) return;
+    if (isDynamicNode(node)) return;
     const { x, z } = new THREE.Vector3().setFromMatrixPosition(node.matrixWorld);
     const key = `${Math.floor(x / 36)}:${Math.floor(z / 36)}`;
     const geometry: THREE.BufferGeometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone();
