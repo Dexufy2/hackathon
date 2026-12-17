@@ -21,7 +21,7 @@ import { expectNoHorizontalOverflow } from './pageChecks.js';
 // - Test 4: Forced lazy-load failure of Phaser / WorldScene triggers GameBoundary ("The game could not load") and
 //   leaves the rest of the app unbroken.
 
-const EXPECTED_WORKSPACE_LINKS = ['Dashboard', 'New Policy', 'All Policy', 'How it works'];
+const EXPECTED_WORKSPACE_LINKS = ['Dashboard', 'New policy', 'All policies', 'How it works'];
 const EXPECTED_STEPS_1_TO_7 = ['Prepare', 'Population', 'Test', 'Issues', 'Refine', 'Results', 'Report'] as const;
 const STEP_8_LABEL = /^Explore\b/;
 
