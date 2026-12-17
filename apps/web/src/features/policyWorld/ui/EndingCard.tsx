@@ -1,5 +1,6 @@
 import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
+import { figureClass } from '@utils/figure';
 import type { Lang, PolicyVersion, WorldCitizen } from '../types';
 import { citizenFacts, formatRinggit } from './citizenFacts';
 import { GameCard } from './GameCard';
@@ -130,7 +131,7 @@ function VersionResult({ player, version, played, t, lang }: VersionResultProps)
       {!uncertain && journey.benefitRm !== null && (
         <>
           <p className="mt-4 text-caption text-ink-muted">{t('ending.received')}</p>
-          <p className="font-num text-count font-semibold tabular-nums" data-testid={`received-${version}`}>
+          <p className={cn(figureClass, 'text-count')} data-testid={`received-${version}`}>
             {formatRinggit(journey.benefitRm, lang)}
           </p>
         </>

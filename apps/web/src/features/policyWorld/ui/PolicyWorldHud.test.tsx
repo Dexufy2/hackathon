@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
+import { figureClass } from '@utils/figure';
 import { describe, expect, it, vi } from 'vitest';
 import { ExploreScreen } from '../ExploreScreen';
 import type { WorldCitizen, WorldData } from '../types';
@@ -176,6 +177,17 @@ describe('PolicyWorldHud', () => {
     expect(within(ending).getByTestId('received-original')).toHaveTextContent('RM0');
     expect(within(ending).getByTestId('received-amended')).toHaveTextContent('RM300');
     expect(within(ending).getAllByTestId('ending-difference')).toHaveLength(2);
+  });
+
+  it('sets the ending\'s aid figure as a shared headline figure, so "RM1,100" has no gap around the comma', () => {
+    const citizen = { ...aisyah, journey: { ...aisyah.journey, amended: { ...aisyah.journey.amended, benefitRm: 1100 } } };
+    const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] } });
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    const figure = screen.getByTestId('received-amended');
+    expect(figure.textContent).toBe('RM1,100');
+    for (const token of figureClass.split(' ')) expect(figure).toHaveClass(token);
+    expect(figure).not.toHaveClass('font-num');
   });
 
   it('keeps a rewritten check alongside its original clause', () => {
