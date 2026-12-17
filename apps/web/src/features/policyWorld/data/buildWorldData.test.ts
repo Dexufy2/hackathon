@@ -80,6 +80,26 @@ describe('buildWorldData', () => {
     expect(person(world, 'H4').reason.original?.text).toBe("Whether they can use the app is not known, so clause 10 can't be checked");
   });
 
+  it('gives each person their whole journey under both versions, with the aid they receive', () => {
+    const world = buildWorldData(sideEffectProject());
+    const h7 = person(world, 'H7').journey!;
+    expect(h7.original).toEqual({
+      outcome: 'eligible', benefitRm: 1100,
+      steps: [
+        { label: expect.any(String), clauseRef: '4', result: 'pass', text: 'Household income RM4,000 is under the RM4,670 limit in clause 4' },
+        { label: expect.any(String), clauseRef: '10', result: 'pass', text: 'Can acknowledge in the app, as clause 10 allows' },
+      ],
+    });
+    expect(h7.amended).toMatchObject({ outcome: 'blocked', benefitRm: 0 });
+    expect(h7.amended.steps.at(-1)).toMatchObject({ clauseRef: '10', result: 'blocked' });
+    expect(person(world, 'H2').journey).toMatchObject({ original: { benefitRm: 0 }, amended: { outcome: 'eligible', benefitRm: 1100 } });
+    expect(person(world, 'H5').journey?.original).toMatchObject({ outcome: 'not_covered', benefitRm: 0, steps: [{ clauseRef: '4', result: 'blocked' }] });
+  });
+
+  it('with no amendment, gives the same journey on both sides', () => {
+    for (const citizen of buildWorldData(unamendedProject()).citizens) expect(citizen.journey?.amended).toEqual(citizen.journey?.original);
+  });
+
   it('counts outcomes for each version', () => {
     expect(buildWorldData(sideEffectProject()).totals).toEqual({
       original: { eligible: 2, blocked: 2, unclear: 1, notCovered: 2 },

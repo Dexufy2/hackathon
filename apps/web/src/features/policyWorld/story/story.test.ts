@@ -11,6 +11,10 @@ const citizen: WorldCitizen = {
   outcome: { original: 'unclear', amended: 'eligible' },
   reason: { original: null, amended: { clauseRef: '4.2', text: 'The new income limit includes this household.' } },
   change: 'newly_helped',
+  journey: {
+    original: { steps: [], outcome: 'unclear', benefitRm: null },
+    amended: { steps: [], outcome: 'eligible', benefitRm: null },
+  },
 };
 
 const world: WorldData = {
