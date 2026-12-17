@@ -3,6 +3,7 @@ import { WarningDiamond } from '@components/Banner/WarningDiamond';
 import { CanClaimSign } from '@components/OutcomeTag/OutcomeSigns';
 import { cn } from '@utils/cn';
 import type { PolicyVersion, WorldData } from '../types';
+import { formatRinggit } from './citizenFacts';
 import { formatCount } from './hudText';
 import { impactCounts } from './impact';
 import type { HudTranslate } from './storyAdapter';
@@ -123,40 +124,56 @@ interface ImpactCounterProps {
   t: HudTranslate;
 }
 
-/** "Helped X → Y · Newly blocked Z", with the number for the version on show marked. */
+/** "Can claim: X of N → Y of N", unlocked aid if known, and newly blocked status. */
 export function ImpactCounter({ world, version, lang, t }: ImpactCounterProps) {
   const counts = impactCounts(world);
-  const number = (value: number, live: boolean, label: string) => (
+  const totalOriginal = counts.testedOriginal || world.citizens.length;
+  const totalAmended = counts.testedAmended || world.citizens.length;
+
+  const number = (value: number, total: number, live: boolean, label: string) => (
     <span
       data-live={live || undefined}
       aria-label={label}
       className={cn(
-        'rounded-tag px-1 tabular-nums transition-colors duration-200',
-        live ? 'bg-can-tint text-can' : 'text-ink',
+        'inline-flex items-center gap-1 rounded-tag px-1.5 py-0.5 tabular-nums transition-colors duration-200',
+        live ? 'bg-[#0B4F9C] text-white' : 'text-ink',
       )}
     >
-      {formatCount(value, lang)}
+      {t('counter.ofTested', { count: formatCount(value, lang), total: formatCount(total, lang) })}
     </span>
   );
 
-  const helped = fillNodes(t('counter.helped'), {
-    from: number(counts.helpedOriginal, version === 'original', `${t('toggle.original')}: ${formatCount(counts.helpedOriginal, lang)}`),
-    to: number(counts.helpedAmended, version === 'amended', `${t('toggle.amended')}: ${formatCount(counts.helpedAmended, lang)}`),
-  });
-  const blocked = fillNodes(t('counter.newlyBlocked'), {
-    count: <span className="tabular-nums">{formatCount(counts.newlyBlocked, lang)}</span>,
+  const helped = fillNodes(t('counter.claims'), {
+    from: number(counts.helpedOriginal, totalOriginal, version === 'original', `${t('toggle.original')}: ${formatCount(counts.helpedOriginal, lang)}`),
+    to: number(counts.helpedAmended, totalAmended, version === 'amended', `${t('toggle.amended')}: ${formatCount(counts.helpedAmended, lang)}`),
   });
 
   return (
-    <div data-testid="impact-counter" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body font-semibold">
-      <p className="flex items-center gap-1.5 text-ink">
+    <div data-testid="impact-counter" className="mt-3 flex flex-col gap-1.5 text-body font-semibold">
+      <p className="flex flex-wrap items-center gap-1.5 text-ink">
         <CanClaimSign aria-hidden="true" className="size-4 shrink-0 text-can" />
         <span>{helped}</span>
       </p>
-      <p className={cn('flex items-center gap-1.5', counts.newlyBlocked > 0 ? 'text-blocked' : 'text-ink-muted')}>
-        <WarningDiamond aria-hidden="true" className="size-4 shrink-0" />
-        <span>{blocked}</span>
-      </p>
+      {counts.newlyHelpedAidRm !== null && counts.newlyHelpedAidRm > 0 && (
+        <p className="pl-5.5 text-meta font-semibold text-can tabular-nums">
+          {t('counter.newlyHelpedAid', { amount: formatRinggit(counts.newlyHelpedAidRm, lang) })}
+        </p>
+      )}
+      {counts.newlyBlocked === 0 ? (
+        <p className="flex items-center gap-1.5 text-meta font-semibold text-can">
+          <CanClaimSign aria-hidden="true" className="size-4 shrink-0" />
+          <span>{t('counter.noneNewlyBlocked')}</span>
+        </p>
+      ) : (
+        <p className="flex items-center gap-1.5 text-meta font-semibold text-blocked">
+          <WarningDiamond aria-hidden="true" className="size-4 shrink-0" />
+          <span>
+            {fillNodes(t('counter.newlyBlocked'), {
+              count: <span className="tabular-nums">{formatCount(counts.newlyBlocked, lang)}</span>,
+            })}
+          </span>
+        </p>
+      )}
     </div>
   );
 }

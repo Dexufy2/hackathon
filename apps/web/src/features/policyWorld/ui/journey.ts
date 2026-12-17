@@ -1,6 +1,8 @@
 import { journeyOf, placeKey, stopPlan, walkLength } from '../engine';
-import type { CitizenJourney, JourneyStep, PolicyVersion, StepKind, WorldCitizen, WorldData } from '../types';
+import type { CitizenJourney, JourneyStep, Lang, PolicyVersion, StepKind, WorldCitizen, WorldData } from '../types';
 import type { HudKey } from './hudText';
+import { actionInLanguage, isAppealStep } from './stepText';
+import type { HudTranslate } from './storyAdapter';
 
 export { journeyOf, walkLength };
 
@@ -141,4 +143,106 @@ export function helpedCitizens(world: WorldData): { citizens: WorldCitizen[]; mo
     if (eligibleOriginal.length > 0) return { citizens: eligibleOriginal, mode: 'eligible' };
   }
   return { citizens: sorted, mode: 'fallback' };
+}
+
+export function stopPlaceName(place: ReturnType<typeof placeOf>, t: HudTranslate): string {
+  return t(place.key, { n: place.n });
+}
+
+function actionFor(step: JourneyStep): string {
+  const action = /^(?:How to |Deadline to )(.+)$/.exec(step.label)?.[1];
+  if (action) return action;
+  const noun = /^Deadline for (.+)$/.exec(step.label)?.[1] ?? step.label;
+  return noun ? `complete ${noun.charAt(0).toLowerCase()}${noun.slice(1)}` : '';
+}
+
+function knownAction(action: string): string {
+  return action.replace(/^activate(?: (?:the )?S Pay Global account)?$/i, 'activate')
+    .replace(/^acknowledge(?: eligibility)?$/i, 'acknowledge');
+}
+
+const QUESTIONS = {
+  en: {
+    household: 'Does this household qualify?',
+    residency: 'Does the citizen meet the citizenship and residency rules?',
+    assumed: 'What did the test assume about eligibility?',
+    list: 'Can the citizen pass the recipient-list check?',
+    listClause: (clause: string) => `Can the citizen pass the clause ${clause} list check?`,
+    activation: 'Can the citizen activate their S Pay Global account?',
+    acknowledge: 'Can the citizen acknowledge their eligibility?',
+    acknowledgeDeadline: 'Can the citizen acknowledge eligibility on time?',
+    action: (action: string) => `Can the citizen ${action}?`,
+    deadline: (action: string) => `Can the citizen ${action} on time?`,
+    clause: (clause: string) => `Can the citizen meet the requirements in clause ${clause}?`,
+    generic: 'Can the citizen complete this check?',
+  },
+  ms: {
+    household: 'Adakah isi rumah ini layak?',
+    residency: 'Adakah warga ini memenuhi syarat kewarganegaraan dan pemastautinan?',
+    assumed: 'Apakah andaian ujian tentang kelayakan?',
+    list: 'Bolehkah warga ini melepasi semakan senarai penerima?',
+    listClause: (clause: string) => `Bolehkah warga ini melepasi semakan senarai penerima di bawah fasal ${clause}?`,
+    activation: 'Bolehkah warga ini mengaktifkan akaun S Pay Global?',
+    acknowledge: 'Bolehkah warga ini mengesahkan kelayakan?',
+    acknowledgeDeadline: 'Bolehkah warga ini mengesahkan kelayakan dalam tempoh yang ditetapkan?',
+    action: (action: string) => `Bolehkah warga ini ${action}?`,
+    deadline: (action: string) => `Bolehkah warga ini ${action} dalam tempoh yang ditetapkan?`,
+    clause: (clause: string) => `Bolehkah warga ini memenuhi syarat fasal ${clause}?`,
+    generic: 'Bolehkah warga ini melepasi semakan ini?',
+  },
+};
+
+/** Uses the same question for both sides of an aligned check. The source labels remain on the journey. */
+export function stepQuestion(citizen: WorldCitizen, version: PolicyVersion, index: number, lang: Lang): string {
+  const step = journeyOf(citizen, version).steps[index];
+  const words = QUESTIONS[lang];
+  if (!step) return words.generic;
+  const pair = pairedSteps(citizen).find((row) => row[version] === step);
+  const original = pair?.original ?? step;
+  const amended = pair?.amended ?? step;
+  const clause = original.clauseRef ?? amended.clauseRef;
+  const fallback = clause ? words.clause(clause) : words.generic;
+
+  switch (stepKind(original)) {
+    case 'required':
+    case 'category':
+      if (/\b(?:citizenship|residency|resides?|residing|residents?)\b/i.test(original.label)) return words.residency;
+      if (/\b(?:households?|married|single parents?)\b/i.test(original.label)) return words.household;
+      return fallback;
+    case 'assumed': return words.assumed;
+    case 'list': {
+      const hasMultipleLists = (['original', 'amended'] as const).some((side) =>
+        journeyOf(citizen, side).steps.filter((item) => stepKind(item) === 'list').length > 1);
+      return hasMultipleLists && clause ? words.listClause(clause) : words.list;
+    }
+    case 'step':
+    case 'deadline': {
+      const before = actionFor(original);
+      const after = actionFor(amended);
+      const action = knownAction(before);
+      const isDeadline = stepKind(original) === 'deadline';
+      if (action !== knownAction(after) || !action) return fallback;
+      if (action === 'activate' && /S Pay Global/i.test(`${before} ${after}`) && !isDeadline) return words.activation;
+      if (action === 'acknowledge') return isDeadline ? words.acknowledgeDeadline : words.acknowledge;
+      const local = actionInLanguage(before, lang);
+      if (lang === 'ms' && local === before) return fallback;
+      return (isDeadline ? words.deadline : words.action)(local);
+    }
+  }
+}
+
+/** Agreeing checks show one reason only when both the verdict and its basis are the same. */
+export function sameStepResult(step: JourneyStep | null | undefined, other: JourneyStep | null | undefined): boolean {
+  return Boolean(step && other && step.result === other.result && step.check === other.check
+    && step.clauseRef === other.clauseRef && isAppealStep(step) === isAppealStep(other)
+    && step.text.replace(/activate S Pay Global account/g, 'activate') === other.text.replace(/activate S Pay Global account/g, 'activate'));
+}
+
+/** The most instructive contrasting resident first, keeping everyone the amendment newly blocks. */
+export function contrastingCitizens(world: WorldData): WorldCitizen[] {
+  if (!world.hasAmendment || helpedCitizens(world).mode === 'fallback') return [];
+  const leftOut = world.citizens.filter((citizen) => citizen.outcome.amended === 'blocked' || citizen.outcome.amended === 'not_covered');
+  const newlyBlocked = leftOut.filter((citizen) => citizen.change === 'newly_blocked');
+  const stillLeftOut = leftOut.filter((citizen) => citizen.change !== 'newly_blocked');
+  return [...newlyBlocked, ...stillLeftOut.slice(0, 1)];
 }

@@ -62,12 +62,12 @@ export function NextStopCue({ engine, active, leftInset, className }: NextStopCu
         ref={cue}
         data-testid="next-stop-cue"
         data-shown="false"
-        className="absolute top-0 left-0 grid size-10 place-items-center rounded-full border border-white/20 bg-[rgb(21_32_46/0.84)] text-white shadow-overlay transition-opacity duration-200 data-[shown=false]:opacity-0"
+        className="absolute top-0 left-0 grid size-10 place-items-center rounded-full border border-hairline bg-panel text-signboard shadow-overlay transition-opacity duration-200 data-[shown=false]:opacity-0"
       >
         <ChevronUp ref={arrow} strokeWidth={2.75} className="size-6" />
         <span
           ref={number}
-          className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-[#FFD34D] font-num text-[11px] leading-none font-extrabold text-[#15202E] tabular-nums"
+          className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-signboard text-xs leading-none font-semibold text-white tabular-nums"
         />
       </div>
     </div>

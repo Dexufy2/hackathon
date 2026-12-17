@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { JourneyStepResult, Outcome } from '../types';
 import { reactionPalette, statusPalette, talkRing, worldPalette, worldShadowAlpha } from '../ui/palette';
 import { TILE, TILES, type HouseLayout, type LandmarkKind, type LandmarkLayout, type TreeLayout, type WorldLayout } from './layout';
-import { GRAND_SIGN, pxToWorld, SIDE_SIGN, WORLD_SCALE } from './physics';
+import { GRAND_SIGN, pxToWorld, SIDE_SIGN, WORLD_SCALE, type Vec2 } from './physics';
+import type { StepDiffBadge } from './stops';
 
 // Procedural 3D builders for Civic Zero's Malaysian Civic Town.
 // Strictly lazy-loaded through World3DScene.ts so Three.js never enters the main bundle.
@@ -58,6 +59,7 @@ export interface SharedAssets {
   charLegGeo: THREE.BoxGeometry;
   charShoeGeo: THREE.BoxGeometry;
   haloGeo: THREE.RingGeometry;
+  outcomePipGeo: THREE.OctahedronGeometry;
   sparkleGeo: THREE.OctahedronGeometry;
   alertGeo: THREE.OctahedronGeometry;
   skinMats: THREE.MeshLambertMaterial[];
@@ -68,6 +70,7 @@ export interface SharedAssets {
   officerShirtMat: THREE.MeshLambertMaterial;
   lanyardMat: THREE.MeshLambertMaterial;
   outcomeHaloMats: Record<Outcome, THREE.MeshBasicMaterial>;
+  outcomePipMats: Record<Outcome, THREE.MeshBasicMaterial>;
   celebrateRingMat: THREE.MeshBasicMaterial;
   distressRingMat: THREE.MeshBasicMaterial;
   distressAlertMat: THREE.MeshLambertMaterial;
@@ -96,9 +99,10 @@ export function createSharedAssets(reg: ResourceRegistry): SharedAssets {
   const charShoeGeo = reg.geo(new THREE.BoxGeometry(0.21, 0.12, 0.30));
   charShoeGeo.translate(0, -0.62, -0.04);
 
-  const haloGeo = reg.geo(new THREE.RingGeometry(0.56, 0.78, 24));
+  const haloGeo = reg.geo(new THREE.RingGeometry(0.54, 0.88, 24));
   haloGeo.rotateX(-Math.PI / 2);
 
+  const outcomePipGeo = reg.geo(new THREE.OctahedronGeometry(0.15, 0));
   const sparkleGeo = reg.geo(new THREE.OctahedronGeometry(0.12, 0));
   const alertGeo = reg.geo(new THREE.OctahedronGeometry(0.26, 0));
 
@@ -111,14 +115,21 @@ export function createSharedAssets(reg: ResourceRegistry): SharedAssets {
   const lanyardMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.officerLanyard.hex }));
 
   const outcomeHaloMats: Record<Outcome, THREE.MeshBasicMaterial> = {
-    eligible: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.helped.hex, transparent: true, opacity: 0.72, depthWrite: false })),
-    blocked: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.blocked.hex, transparent: true, opacity: 0.80, depthWrite: false })),
-    unclear: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.unclear.hex, transparent: true, opacity: 0.78, depthWrite: false })),
-    not_covered: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.notCovered.hex, transparent: true, opacity: 0.55, depthWrite: false })),
+    eligible: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.helped.hex, transparent: true, opacity: 0.88, depthWrite: false })),
+    blocked: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.blocked.hex, transparent: true, opacity: 0.90, depthWrite: false })),
+    unclear: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.unclear.hex, transparent: true, opacity: 0.90, depthWrite: false })),
+    not_covered: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.notCovered.hex, transparent: true, opacity: 0.58, depthWrite: false })),
   };
 
-  const celebrateRingMat = reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.helped.hex, transparent: true, opacity: 0.9, depthWrite: false }));
-  const distressRingMat = reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.newlyBlocked.hex, transparent: true, opacity: 0.9, depthWrite: false }));
+  const outcomePipMats: Record<Outcome, THREE.MeshBasicMaterial> = {
+    eligible: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.helped.hex })),
+    blocked: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.blocked.hex })),
+    unclear: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.unclear.hex })),
+    not_covered: reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.notCovered.hex })),
+  };
+
+  const celebrateRingMat = reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.helped.hex, transparent: true, opacity: 0.96, depthWrite: false }));
+  const distressRingMat = reg.mat(new THREE.MeshBasicMaterial({ color: statusPalette.newlyBlocked.hex, transparent: true, opacity: 0.96, depthWrite: false }));
   const distressAlertMat = reg.mat(new THREE.MeshLambertMaterial({ color: statusPalette.newlyBlocked.hex, emissive: 0x55110a }));
   const sparkleMats = reactionPalette.celebrate.slice(0, 3).map((c) => reg.mat(new THREE.MeshBasicMaterial({ color: c.hex })));
 
@@ -132,6 +143,7 @@ export function createSharedAssets(reg: ResourceRegistry): SharedAssets {
     charLegGeo,
     charShoeGeo,
     haloGeo,
+    outcomePipGeo,
     sparkleGeo,
     alertGeo,
     skinMats,
@@ -142,6 +154,7 @@ export function createSharedAssets(reg: ResourceRegistry): SharedAssets {
     officerShirtMat,
     lanyardMat,
     outcomeHaloMats,
+    outcomePipMats,
     celebrateRingMat,
     distressRingMat,
     distressAlertMat,
@@ -413,7 +426,7 @@ function makeSignTexture(
   return tex;
 }
 
-/** Creates a cheerful red-and-cream striped market awning texture. */
+/** Creates a warm Malaysian terracotta-and-cream striped market awning texture. */
 function makeStripedAwningTexture(reg: ResourceRegistry): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -422,7 +435,7 @@ function makeStripedAwningTexture(reg: ResourceRegistry): THREE.CanvasTexture {
   if (ctx) {
     const stripeW = 32;
     for (let i = 0; i < 8; i += 1) {
-      ctx.fillStyle = i % 2 === 0 ? '#D8433A' : '#FFF7E8';
+      ctx.fillStyle = i % 2 === 0 ? '#A8624D' : '#F7F1E4';
       ctx.fillRect(i * stripeW, 0, stripeW, 128);
     }
     ctx.fillStyle = 'rgba(0,0,0,0.08)';
@@ -433,38 +446,239 @@ function makeStripedAwningTexture(reg: ResourceRegistry): THREE.CanvasTexture {
   return tex;
 }
 
+/** Creates a crisp Civic Zero policy-status signboard texture ("App only" closed vs "Counter or app" open). */
+function makePolicyStatusSignTexture(
+  reg: ResourceRegistry,
+  headline: string,
+  subline: string,
+  open: boolean,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = open ? '#0C4A8C' : '#334155';
+    ctx.fillRect(0, 0, 512, 112);
+
+    // Outer crisp Civic Zero hairline frame
+    ctx.strokeStyle = open ? 'rgba(255,255,255,0.65)' : '#F2B227';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, 502, 102);
+
+    // Leading status badge dot/pill on the left
+    ctx.fillStyle = open ? '#1B7F45' : '#F2B227';
+    ctx.beginPath();
+    ctx.arc(54, 56, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = open ? '#FFFFFF' : '#15202E';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+    ctx.fillText(open ? '✓' : '!', 54, 58);
+
+    // Headline + subline
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+    ctx.fillText(headline, 96, 44);
+
+    ctx.fillStyle = open ? '#DBEAFE' : '#FDE68A';
+    ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText(subline, 96, 82);
+  }
+  const tex = reg.tex(new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** The words on one building's sign: its English name above its Bahasa Malaysia name. */
 export interface BuildingSign { title: string; subtitle: string }
 
-/** Each kind's sign board colour, all carrying white lettering at 4.5:1 or more. */
+/**
+ * Restrained Civic Zero institutional signboard colours (all >= 7:1 with white lettering).
+ * Keeps saturated green, amber, and red strictly reserved for policy outcomes.
+ */
 const SIGN_COLOURS: Record<LandmarkKind, string> = {
-  aidOffice: '#0B4F9C',
-  assessment: '#0E6670',
-  registry: '#7A2E46',
-  documents: '#33507A',
-  payment: '#1B6E3F',
-  market: '#B8553A',
-  service: '#5B3E8E',
+  aidOffice: '#0C4A8C',
+  assessment: '#1E3A5F',
+  registry: '#2C4259',
+  documents: '#334155',
+  payment: '#1E3A5F',
+  market: '#6B4435',
+  service: '#334155',
 };
+
+/** Calm Malaysian civic architecture materials: limestone cream, warm plaster, muted terracotta & slate. */
+const CIVIC_LIMESTONE = 0xf4efe6;
+const CIVIC_PLASTER = 0xf7f4ee;
+const CIVIC_SANDSTONE = 0xebe4d7;
+const CIVIC_TERRACOTTA = 0xa8624d;
+const CIVIC_SLATE = 0x475569;
+const CIVIC_ACCENT_BLUE = 0x0c4a8c;
+
+/** Interactive physical policy-state rig mounted on the building whose check changes between original & amended. */
+export interface PolicyBuildingRig {
+  kind: LandmarkKind;
+  landmark: LandmarkLayout;
+  /** Corrugated metal shutter pivoted at the top lintel (scale.y 1 = closed, 0.06 = rolled up open). */
+  shutter: THREE.Group;
+  /** Warm lit counter interior revealed when the shutter opens. */
+  openInterior: THREE.Mesh;
+  /** Dynamic policy status signboard ("App only · Closed" vs "Counter or app · Open"). */
+  statusSign: THREE.Mesh;
+  closedSignMat: THREE.MeshBasicMaterial;
+  openSignMat: THREE.MeshBasicMaterial;
+  /** Current animated openness in [0 = closed, 1 = open]. */
+  openProgress: number;
+  /** Target openness in [0 = closed, 1 = open]. */
+  targetOpen: number;
+}
+
+/** Smoothly animates the changed building's physical shutter and counter glow toward targetOpen. */
+export function updatePolicyBuildingRig(rig: PolicyBuildingRig, dt: number, immediate = false): void {
+  if (immediate || dt <= 0) {
+    rig.openProgress = rig.targetOpen;
+  } else {
+    const rate = 1 - Math.exp(-3.4 * dt);
+    rig.openProgress += (rig.targetOpen - rig.openProgress) * rate;
+    if (Math.abs(rig.openProgress - rig.targetOpen) < 0.005) rig.openProgress = rig.targetOpen;
+  }
+  // Roll shutter cleanly up into top housing as openProgress moves 0 -> 1
+  const closedRatio = 1 - rig.openProgress;
+  rig.shutter.scale.y = Math.max(0.05, closedRatio);
+  rig.shutter.visible = closedRatio > 0.04;
+  rig.openInterior.visible = rig.openProgress > 0.08;
+  rig.statusSign.material = rig.targetOpen >= 0.5 ? rig.openSignMat : rig.closedSignMat;
+}
+
+/**
+ * Mounts a physical corrugated roller shutter, warm lit open interior, and crisp status signboard onto a landmark's
+ * front facade. Marked `userData.dynamic = true` so batchTown keeps it live and animatable on T.
+ */
+function attachPolicyStateRig(
+  group: THREE.Group,
+  landmark: LandmarkLayout,
+  width: number,
+  depth: number,
+  reg: ResourceRegistry,
+): PolicyBuildingRig {
+  const policyGroup = new THREE.Group();
+  policyGroup.userData.dynamic = true;
+
+  // Grand hall front faces +Z (at z = depth/2 - 2.1); side buildings face -X (at x = -width/2 + 0.95).
+  const isGrand = landmark.grand;
+  const openingW = isGrand ? 4.4 : Math.max(3.4, depth - 3.0);
+  const openingH = isGrand ? 3.1 : 1.75;
+  const sillY = isGrand ? 0.5 : 1.72;
+  const topY = sillY + openingH;
+
+  if (isGrand) {
+    policyGroup.position.set(0, 0, depth / 2 - 2.02);
+  } else {
+    policyGroup.position.set(-width / 2 + 0.92, 0, 0);
+    policyGroup.rotation.y = -Math.PI / 2;
+  }
+
+  // 1. Warm lit open counter interior behind the shutter (glows softly when open!)
+  const interiorMat = reg.mat(new THREE.MeshBasicMaterial({ color: 0xfff0c2 }));
+  const openInterior = new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(openingW - 0.16, openingH - 0.12)), interiorMat);
+  openInterior.position.set(0, sillY + openingH / 2, 0.04);
+  policyGroup.add(openInterior);
+
+  // Subtle counter welcome bar inside the warm opening
+  const deskMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0xd9c7a8 }));
+  const innerDesk = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(openingW - 0.1, 0.24, 0.36)), deskMat);
+  innerDesk.position.set(0, sillY + 0.12, 0.12);
+  policyGroup.add(innerDesk);
+
+  // 2. Top steel shutter roller housing box
+  const housingMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x334155 }));
+  const housing = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(openingW + 0.32, 0.32, 0.34)), housingMat);
+  housing.position.set(0, topY + 0.12, 0.14);
+  policyGroup.add(housing);
+
+  // 3. Physical corrugated metal shutter curtain pivoted at topY so scaling Y rolls it up cleanly
+  const shutter = new THREE.Group();
+  shutter.position.set(0, topY, 0.16);
+  const panelMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x64748b }));
+  const slatMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x475569 }));
+  const lockMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+
+  const panel = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(openingW, openingH, 0.10)), panelMat);
+  panel.position.set(0, -openingH / 2, 0);
+  shutter.add(panel);
+
+  const slatCount = isGrand ? 8 : 6;
+  const slatGeo = reg.geo(new THREE.BoxGeometry(openingW + 0.04, 0.07, 0.14));
+  for (let i = 1; i < slatCount; i += 1) {
+    const slat = new THREE.Mesh(slatGeo, slatMat);
+    slat.position.set(0, -(openingH * i) / slatCount, 0.02);
+    shutter.add(slat);
+  }
+  const bottomBar = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(openingW + 0.06, 0.16, 0.16)), lockMat);
+  bottomBar.position.set(0, -openingH + 0.08, 0.03);
+  shutter.add(bottomBar);
+  policyGroup.add(shutter);
+
+  // 4. Crisp policy-state signboard mounted prominently above the counter opening
+  const closedTex = makePolicyStatusSignTexture(reg, 'APP ONLY', 'COUNTER CLOSED', false);
+  const openTex = makePolicyStatusSignTexture(reg, 'COUNTER OR APP', 'COUNTER OPEN', true);
+  const closedSignMat = reg.mat(new THREE.MeshBasicMaterial({ map: closedTex }));
+  const openSignMat = reg.mat(new THREE.MeshBasicMaterial({ map: openTex }));
+
+  const signW = isGrand ? 4.6 : Math.min(4.6, openingW + 0.3);
+  const signH = signW * (112 / 512);
+  const statusSign = new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(signW, signH)), closedSignMat);
+  // Sit cleanly below the main building signboard and slightly proud of the canopy fascia so zero text overlaps
+  statusSign.position.set(0, isGrand ? topY + 0.82 : 3.74, isGrand ? 1.92 : 1.78);
+  policyGroup.add(statusSign);
+
+  group.add(policyGroup);
+  const rig: PolicyBuildingRig = {
+    kind: landmark.kind,
+    landmark,
+    shutter,
+    openInterior,
+    statusSign,
+    closedSignMat,
+    openSignMat,
+    openProgress: 0,
+    targetOpen: 0,
+  };
+  updatePolicyBuildingRig(rig, 0, true);
+  return rig;
+}
 
 type SideBuilder = (group: THREE.Group, depth: number, along: number, sign: THREE.Mesh, reg: ResourceRegistry) => void;
 
 /**
  * Builds every civic building the policy's journeys use: the grand hall at the head of the plaza, and a building of
  * its own kind at each side place. Signs carry each building's English and Bahasa Malaysia names from story/strings.
+ * When `changedKind` is given, mounts the interactive physical shutter + policy status signboard on that building.
  */
 export function buildLandmarks(
   scene: THREE.Scene,
   layout: WorldLayout,
   signs: Record<LandmarkKind, BuildingSign>,
   reg: ResourceRegistry,
-): void {
+  changedKind?: LandmarkKind | null,
+): PolicyBuildingRig | null {
+  let policyRig: PolicyBuildingRig | null = null;
   for (const landmark of layout.landmarks) {
     const sign = signs[landmark.kind];
     const colour = SIGN_COLOURS[landmark.kind];
-    if (landmark.grand) buildGrandHall(scene, landmark, sign, colour, reg);
-    else buildSideBuilding(scene, landmark, sign, colour, reg);
+    const isChanged = changedKind != null && landmark.kind === changedKind;
+    if (landmark.grand) {
+      const rig = buildGrandHall(scene, landmark, sign, colour, reg, isChanged);
+      if (rig) policyRig = rig;
+    } else {
+      const rig = buildSideBuilding(scene, landmark, sign, colour, reg, isChanged);
+      if (rig) policyRig = rig;
+    }
   }
+  return policyRig;
 }
 
 /** A sign board mesh of the given size with a building's two names. */
@@ -473,8 +687,15 @@ function signBoard(reg: ResourceRegistry, sign: BuildingSign, colour: string, wi
   return new THREE.Mesh(reg.geo(new THREE.PlaneGeometry(width, height)), reg.mat(new THREE.MeshBasicMaterial({ map: texture })));
 }
 
-/** The grand hall at the head of the plaza: a two-storey civic hall with a front colonnade and a tiered hip roof in its kind's colour. */
-function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: BuildingSign, colour: string, reg: ResourceRegistry): void {
+/** The grand hall at the head of the plaza: a warm limestone Malaysian civic hall with Signboard-blue roof accent. */
+function buildGrandHall(
+  scene: THREE.Scene,
+  landmark: LandmarkLayout,
+  sign: BuildingSign,
+  colour: string,
+  reg: ResourceRegistry,
+  attachPolicyRig = false,
+): PolicyBuildingRig | null {
   const w = landmark.rect.w * WORLD_SCALE;
   const d = landmark.rect.h * WORLD_SCALE;
   const cx = (landmark.rect.x + landmark.rect.w / 2) * WORLD_SCALE;
@@ -485,11 +706,11 @@ function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: Buil
   // Built facing south (+Z); turned to face the way its front faces.
   group.rotation.y = landmark.facing - Math.PI;
 
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
-  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: new THREE.Color(colour) }));
-  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.pavement.hex }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_PLASTER }));
+  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_ACCENT_BLUE }));
+  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
-  const goldMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.officerLanyard.hex }));
+  const timberTrimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timber.hex }));
 
   // Contact shadow & grand raised plinth steps
   const stepMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.plaza.hex }));
@@ -516,8 +737,8 @@ function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: Buil
     group.add(pillar);
   }
 
-  // Roof cornice & tiered Malaysian civic hip roof in the kind's colour
-  const cornice = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 1.35, d + 0.4)), roofMat);
+  // Roof cornice & tiered Malaysian civic hip roof in restrained Signboard blue
+  const cornice = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 1.25, d + 0.4)), roofMat);
   cornice.position.set(0, 8.6, -0.1);
   group.add(cornice);
 
@@ -533,8 +754,8 @@ function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: Buil
   board.position.set(0, GRAND_SIGN.y, d / 2 - 0.16);
   group.add(board);
 
-  // Glowing golden-framed front entrance portal
-  const doorFrame = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(4.4, 3.3, 0.35)), goldMat);
+  // Warm timber-framed front entrance portal
+  const doorFrame = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(4.4, 3.3, 0.35)), timberTrimMat);
   doorFrame.position.set(0, 2.05, d / 2 - 2.25);
   group.add(doorFrame);
   const doorGlass = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(3.8, 3.0, 0.42)), glassMat);
@@ -552,10 +773,9 @@ function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: Buil
     group.add(win2);
   }
 
-  // Flowering hibiscus planter boxes flanking the steps
-  const boxMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.roofClay.hex }));
-  const leafMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.canopy.hex }));
-  const flowerMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.hibiscus.hex }));
+  // Limestone planter boxes with muted greenery flanking the steps
+  const boxMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
+  const leafMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x5c8c59 }));
   for (const px of [-3.8, 3.8]) {
     const planter = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(2.0, 0.7, 1.1)), boxMat);
     planter.position.set(px, 0.65, d / 2 + 0.3);
@@ -563,19 +783,25 @@ function buildGrandHall(scene: THREE.Scene, landmark: LandmarkLayout, sign: Buil
     const bush = new THREE.Mesh(reg.geo(new THREE.DodecahedronGeometry(0.65, 0)), leafMat);
     bush.position.set(px, 1.25, d / 2 + 0.3);
     group.add(bush);
-    const bloom = new THREE.Mesh(reg.geo(new THREE.SphereGeometry(0.18, 8, 8)), flowerMat);
-    bloom.position.set(px + 0.25, 1.55, d / 2 + 0.55);
-    group.add(bloom);
   }
 
+  const rig = attachPolicyRig ? attachPolicyStateRig(group, landmark, w, d, reg) : null;
   scene.add(group);
+  return rig;
 }
 
 /**
  * A side building of the plaza. Each is built round the origin with its front and sign facing west (-X), `depth`
  * deep along X and `along` long down the front, then turned to face the way its place faces.
  */
-function buildSideBuilding(scene: THREE.Scene, landmark: LandmarkLayout, sign: BuildingSign, colour: string, reg: ResourceRegistry): void {
+function buildSideBuilding(
+  scene: THREE.Scene,
+  landmark: LandmarkLayout,
+  sign: BuildingSign,
+  colour: string,
+  reg: ResourceRegistry,
+  attachPolicyRig = false,
+): PolicyBuildingRig | null {
   const { rect, facing } = landmark;
   const sideways = Math.abs(Math.sin(facing)) > 0.5;
   const depth = (sideways ? rect.w : rect.h) * WORLD_SCALE;
@@ -587,7 +813,9 @@ function buildSideBuilding(scene: THREE.Scene, landmark: LandmarkLayout, sign: B
   const board = signBoard(reg, sign, colour, Math.min(SIDE_SIGN.width, along - 0.4), SIDE_SIGN.height, landmark.kind === 'aidOffice');
   board.rotation.y = -Math.PI / 2;
   SIDE_BUILDERS[landmark.kind](group, depth, along, board, reg);
+  const rig = attachPolicyRig ? attachPolicyStateRig(group, landmark, depth, along, reg) : null;
   scene.add(group);
+  return rig;
 }
 
 const SIDE_BUILDERS: Record<LandmarkKind, SideBuilder> = {
@@ -600,11 +828,11 @@ const SIDE_BUILDERS: Record<LandmarkKind, SideBuilder> = {
   service: buildServiceCentre,
 };
 
-/** Aid office: a white civic hall with a Signboard-blue hip roof, a front colonnade and the heart sign. */
+/** Aid office: warm ivory civic hall with a Signboard-blue hip roof, front colonnade and heart emblem sign. */
 function buildSmallAidOffice(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
-  const blueMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x0b4f9c }));
-  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.pavement.hex }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_PLASTER }));
+  const blueMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_ACCENT_BLUE }));
+  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
 
   const plinth = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.6, 0.35, d + 0.6)), trimMat);
@@ -634,11 +862,12 @@ function buildSmallAidOffice(group: THREE.Group, w: number, d: number, sign: THR
   group.add(sign);
 }
 
-/** Assessment office: a cream two-storey office with teal louvre bands, a flat roof and a glass entrance. */
+/** Assessment office: warm limestone two-storey office with calm slate louvre bands and a subtle Signboard-blue canopy. */
 function buildAssessmentOffice(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopCream.hex }));
-  const tealMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x0e6670 }));
-  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.pavement.hex }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_LIMESTONE }));
+  const slateMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SLATE }));
+  const accentMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_ACCENT_BLUE }));
+  const trimMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
 
   const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.5, 0.3, d + 0.5)), trimMat);
@@ -647,14 +876,14 @@ function buildAssessmentOffice(group: THREE.Group, w: number, d: number, sign: T
   const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 1.2, 7.4, d - 0.6)), wallMat);
   body.position.set(0.4, 3.85, 0);
   group.add(body);
-  // Horizontal teal louvre bands across the front, one per storey
+  // Horizontal slate louvre bands across the front, one per storey
   for (const y of [2.9, 6.1]) {
-    const band = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.4, 0.5, d - 0.4)), tealMat);
+    const band = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.4, 0.45, d - 0.4)), slateMat);
     band.position.set(-w / 2 + 0.6, y, 0);
     group.add(band);
   }
-  // Flat roof with a parapet
-  const parapet = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 0.8, 0.7, d - 0.2)), tealMat);
+  // Flat roof with a calm slate parapet
+  const parapet = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 0.8, 0.65, d - 0.2)), slateMat);
   parapet.position.set(0.4, 7.9, 0);
   group.add(parapet);
   // Upper ribbon window and glass entrance
@@ -664,8 +893,8 @@ function buildAssessmentOffice(group: THREE.Group, w: number, d: number, sign: T
   const door = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.25, 2.4, 2.4)), glassMat);
   door.position.set(-w / 2 + 0.75, 1.5, 0);
   group.add(door);
-  // Entrance canopy
-  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.6, 0.2, 3.4)), tealMat);
+  // Entrance canopy with one restrained Civic Zero blue trim
+  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.6, 0.2, 3.4)), accentMat);
   canopy.position.set(-w / 2 + 0.1, 2.85, 0);
   group.add(canopy);
   sign.position.set(-w / 2 + 0.38, 6.1, 0);
@@ -673,13 +902,13 @@ function buildAssessmentOffice(group: THREE.Group, w: number, d: number, sign: T
   group.add(sign);
 }
 
-/** Registration office: a pale civic building with a white-columned portico under a maroon gable, and a flagpole. */
+/** Registration office: warm plaster colonial portico under a muted terracotta gable with a calm slate flagpole. */
 function buildRegistrationOffice(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopSky.hex }));
-  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x7a2e46 }));
-  const whiteMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_LIMESTONE }));
+  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_TERRACOTTA }));
+  const whiteMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_PLASTER }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
-  const flagMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.officerLanyard.hex }));
+  const flagMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_ACCENT_BLUE }));
 
   const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.5, 0.4, d + 0.5)), whiteMat);
   base.position.y = 0.2;
@@ -687,7 +916,7 @@ function buildRegistrationOffice(group: THREE.Group, w: number, d: number, sign:
   const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 2.0, 5.0, d - 0.6)), wallMat);
   body.position.set(0.8, 2.9, 0);
   group.add(body);
-  // Gable roof running front to back, with a white pediment over the portico
+  // Gable roof running front to back, with a limestone pediment over the portico
   const slopeGeo = reg.geo(new THREE.BoxGeometry(w + 0.6, 0.24, d * 0.6));
   for (const side of [-1, 1]) {
     const slope = new THREE.Mesh(slopeGeo, roofMat);
@@ -717,7 +946,7 @@ function buildRegistrationOffice(group: THREE.Group, w: number, d: number, sign:
   const door = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.25, 2.6, 2.2)), glassMat);
   door.position.set(-w / 2 + 2.05, 1.7, 0);
   group.add(door);
-  // Flagpole beside the portico
+  // Flagpole beside the portico with restrained Signboard-blue civic pennant
   const pole = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.06, 0.08, 9, 8)), whiteMat);
   pole.position.set(-w / 2 - 0.4, 4.5, d / 2 + 0.2);
   group.add(pole);
@@ -729,13 +958,13 @@ function buildRegistrationOffice(group: THREE.Group, w: number, d: number, sign:
   group.add(sign);
 }
 
-/** Documents counter: a butter-cream pavilion with a clay-tile roof, a five-foot veranda and a service window. */
+/** Documents counter: warm sandstone pavilion with muted terracotta pitched roof, teak posts and service window. */
 function buildDocumentsPavilion(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopButter.hex }));
-  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.roofClay.hex }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
+  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_TERRACOTTA }));
   const timberMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timberDark.hex }));
-  const counterMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.civicWall.hex }));
-  const shutterMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shutter.hex }));
+  const counterMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_PLASTER }));
+  const shutterMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SLATE }));
 
   const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.5, 0.3, d + 0.5)), counterMat);
   base.position.y = 0.15;
@@ -745,7 +974,7 @@ function buildDocumentsPavilion(group: THREE.Group, w: number, d: number, sign: 
   body.position.set(0.5, 2.6, 0);
   group.add(body);
 
-  // Terracotta pitched roof overhanging the counter veranda
+  // Muted terracotta pitched roof overhanging the counter veranda
   const roofGeo = reg.geo(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.6, 4));
   roofGeo.rotateY(Math.PI / 4);
   const roof = new THREE.Mesh(roofGeo, roofMat);
@@ -763,7 +992,7 @@ function buildDocumentsPavilion(group: THREE.Group, w: number, d: number, sign: 
   desk.position.set(-w / 2 + 0.9, 0.88, 0);
   group.add(desk);
 
-  // Teal louvred shutters framing the service window
+  // Calm slate louvred shutters framing the service window
   for (const sz of [-2.4, 2.4]) {
     const shutter = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.18, 1.8, 0.9)), shutterMat);
     shutter.position.set(-w / 2 + 1.2, 2.5, sz);
@@ -774,11 +1003,12 @@ function buildDocumentsPavilion(group: THREE.Group, w: number, d: number, sign: 
   group.add(sign);
 }
 
-/** Payment counter: a mint & cream kiosk with a sloped canopy roof and a glass service window. */
+/** Payment counter: calm limestone & teak civic kiosk with slate canopy roof and recessed counter window. */
 function buildPaymentKiosk(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopMint.hex }));
-  const creamMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopCream.hex }));
-  const greenMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x1b6e3f }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_LIMESTONE }));
+  const creamMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
+  const roofMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SLATE }));
+  const accentMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_ACCENT_BLUE }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
 
   const base = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 0.4, 0.28, d + 0.4)), creamMat);
@@ -789,11 +1019,15 @@ function buildPaymentKiosk(group: THREE.Group, w: number, d: number, sign: THREE
   body.position.set(0.4, 2.38, 0);
   group.add(body);
 
-  // Sloped modern civic canopy roof
-  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 1.0, 0.5, d + 0.8)), greenMat);
+  // Calm architectural slate sloped canopy roof with thin Signboard-blue fascia edge
+  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w + 1.0, 0.46, d + 0.8)), roofMat);
   canopy.position.set(-0.2, 4.75, 0);
   canopy.rotation.z = 0.08;
   group.add(canopy);
+
+  const trim = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.14, 0.18, d + 0.82)), accentMat);
+  trim.position.set(-w / 2 - 0.68, 4.58, 0);
+  group.add(trim);
 
   // Service glass window & counter ledge on the front
   const win = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.24, 1.5, d - 3.0)), glassMat);
@@ -803,12 +1037,12 @@ function buildPaymentKiosk(group: THREE.Group, w: number, d: number, sign: THREE
   ledge.position.set(-w / 2 + 0.75, 1.65, 0);
   group.add(ledge);
 
-  sign.position.set(-w / 2 - 0.8, 4.75, 0);
+  sign.position.set(-w / 2 - 0.8, 5.30, 0);
   sign.scale.set(0.92, 0.92, 1);
   group.add(sign);
 }
 
-/** Market: an open-air Malaysian pasar with a red-and-cream striped awning and produce stalls. */
+/** Market: an open-air Malaysian pasar with a muted terracotta-and-cream striped awning and warm timber stalls. */
 function buildMarketPasar(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
   const timberMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timber.hex }));
   const floorMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.plaza.hex }));
@@ -840,8 +1074,8 @@ function buildMarketPasar(group: THREE.Group, w: number, d: number, sign: THREE.
   rightSlope.rotation.z = -0.32;
   group.add(rightSlope);
 
-  // Produce stalls & colorful Malaysian fruit crates (mango, lime, rambutan, papaya)
-  const crateColors = [0xf2c230, 0x4c9a45, 0xd8433a, 0xf28d35];
+  // Produce stalls & natural woven/timber crates (calm ochre, sage, terracotta)
+  const crateColors = [0xd4b078, 0x7b9a6d, 0xb88464, 0xc9a86c];
   const tableGeo = reg.geo(new THREE.BoxGeometry(2.2, 0.9, Math.min(3.2, d / 3 - 0.4)));
   const crateGeo = reg.geo(new THREE.BoxGeometry(0.85, 0.45, 0.95));
   for (let i = 0; i < 3; i += 1) {
@@ -861,11 +1095,12 @@ function buildMarketPasar(group: THREE.Group, w: number, d: number, sign: THREE.
   group.add(sign);
 }
 
-/** Service centre: a single-storey help centre with a full glass front, a purple canopy and an information roundel. */
+/** Service centre: calm plaster help centre with glass front, slate roof, and a Signboard-blue information roundel. */
 function buildServiceCentre(group: THREE.Group, w: number, d: number, sign: THREE.Mesh, reg: ResourceRegistry): void {
-  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopLilac.hex }));
-  const purpleMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x5b3e8e }));
-  const creamMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shopCream.hex }));
+  const wallMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_PLASTER }));
+  const slateMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SLATE }));
+  const accentMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_ACCENT_BLUE }));
+  const creamMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_SANDSTONE }));
   const glassMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
   const whiteMat = reg.mat(new THREE.MeshBasicMaterial({ color: worldPalette.white.hex }));
 
@@ -875,18 +1110,18 @@ function buildServiceCentre(group: THREE.Group, w: number, d: number, sign: THRE
   const body = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 1.0, 4.4, d - 0.6)), wallMat);
   body.position.set(0.3, 2.5, 0);
   group.add(body);
-  const roof = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 0.6, 0.45, d)), purpleMat);
+  const roof = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(w - 0.6, 0.45, d)), slateMat);
   roof.position.set(0.3, 4.9, 0);
   group.add(roof);
-  // Full-height glass front with a deep canopy over it
+  // Full-height glass front with a deep slate canopy over it
   const glass = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(0.2, 2.8, d - 1.6)), glassMat);
   glass.position.set(-w / 2 + 0.75, 1.75, 0);
   group.add(glass);
-  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.8, 0.22, d - 0.6)), purpleMat);
+  const canopy = new THREE.Mesh(reg.geo(new THREE.BoxGeometry(1.8, 0.22, d - 0.6)), slateMat);
   canopy.position.set(-w / 2 + 0.1, 3.35, 0);
   group.add(canopy);
-  // Information roundel above the canopy
-  const roundel = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.75, 0.75, 0.12, 20)), purpleMat);
+  // Information roundel above the canopy in Civic Zero Signboard blue
+  const roundel = new THREE.Mesh(reg.geo(new THREE.CylinderGeometry(0.75, 0.75, 0.12, 20)), accentMat);
   roundel.rotation.z = Math.PI / 2;
   roundel.position.set(-w / 2 + 0.45, 6.1, 0);
   group.add(roundel);
@@ -902,23 +1137,23 @@ function buildServiceCentre(group: THREE.Group, w: number, d: number, sign: THRE
   group.add(sign);
 }
 
-/** Builds Malaysian pastel shophouses (with five-foot verandas & clay roofs) and timber kampung houses. */
+/** Builds warm Malaysian heritage shophouses (limestone, plaster, muted terracotta roofs) and teak kampung houses. */
 export function buildHouses(scene: THREE.Scene, houses: readonly HouseLayout[], reg: ResourceRegistry): void {
   const shopWallMats = [
-    worldPalette.shopButter,
-    worldPalette.shopMint,
-    worldPalette.shopCoral,
-    worldPalette.shopSky,
-    worldPalette.shopCream,
-    worldPalette.shopLilac,
-  ].map((c) => reg.mat(new THREE.MeshLambertMaterial({ color: c.hex })));
+    0xf3ece0, // warm limestone cream
+    0xefe4d0, // soft ochre plaster
+    0xeae2d4, // warm colonial putty
+    0xe4e8e1, // muted heritage sage-stone
+    0xf5f0e6, // ivory limewash
+    0xede2da, // soft terracotta-blush plaster
+  ].map((hex) => reg.mat(new THREE.MeshLambertMaterial({ color: hex })));
 
-  const clayRoofMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.roofClay.hex }));
-  const clayDarkMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.roofClayDark.hex }));
-  const timberMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timber.hex }));
-  const timberDarkMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.timberDark.hex }));
-  const zincMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.zincRoof.hex }));
-  const shutterMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.shutter.hex }));
+  const clayRoofMat = reg.mat(new THREE.MeshLambertMaterial({ color: CIVIC_TERRACOTTA }));
+  const clayDarkMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x8f5240 }));
+  const timberMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x9b714d }));
+  const timberDarkMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x6f4d34 }));
+  const zincMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+  const shutterMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x6c8276 }));
   const windowMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.windowGlass.hex }));
   const verandaMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.arcadeShadow.hex }));
 
@@ -992,18 +1227,25 @@ export function buildHouses(scene: THREE.Scene, houses: readonly HouseLayout[], 
   }
 }
 
-/** Builds stylized tropical Malaysian rain trees (layered canopies) & coconut palms + civic streetlamps. */
+export interface TreeNode {
+  pos: Vec2;
+  group: THREE.Group;
+}
+
+/** Builds stylized tropical Malaysian rain trees (layered canopies) & coconut palms + civic streetlamps.
+ *  Trees near civic landmarks are kept dynamic so stop-card camera framing can cleanly hide occluding trees. */
 export function buildTreesAndLamps(
   scene: THREE.Scene,
   trees: readonly TreeLayout[],
   lamps: readonly { x: number; y: number }[],
   assets: SharedAssets,
   reg: ResourceRegistry,
-): void {
+  landmarks: readonly LandmarkLayout[] = [],
+): TreeNode[] {
   const trunkMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.trunk.hex }));
-  const canopyMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.canopy.hex }));
-  const canopyLightMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.canopyLight.hex }));
-  const palmMat = reg.mat(new THREE.MeshLambertMaterial({ color: worldPalette.palmFrond.hex }));
+  const canopyMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x528250 }));
+  const canopyLightMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x6b9964 }));
+  const palmMat = reg.mat(new THREE.MeshLambertMaterial({ color: 0x5b8d55 }));
 
   const rainTrunkGeo = reg.geo(new THREE.CylinderGeometry(0.28, 0.44, 3.2, 7));
   const mainCanopyGeo = reg.geo(new THREE.DodecahedronGeometry(2.15, 0));
@@ -1015,10 +1257,21 @@ export function buildTreesAndLamps(
   palmFrondGeo.rotateX(0.17);
   palmFrondGeo.translate(0, 0.15, 1.65);
 
+  const landmarkCentres = landmarks.map((l) => ({
+    x: (l.rect.x + l.rect.w / 2) * WORLD_SCALE,
+    z: (l.rect.y + l.rect.h / 2) * WORLD_SCALE,
+  }));
+  const dynamicTrees: TreeNode[] = [];
+
   for (const tree of trees) {
     const pos = pxToWorld(tree);
     const group = new THREE.Group();
     group.position.set(pos.x, 0, pos.z);
+    const nearCivic = landmarkCentres.length === 0 || landmarkCentres.some((c) => Math.hypot(pos.x - c.x, pos.z - c.z) < 42);
+    if (nearCivic) {
+      group.userData.dynamic = true;
+      dynamicTrees.push({ pos, group });
+    }
 
     const shadow = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
     shadow.scale.setScalar(2.4);
@@ -1089,6 +1342,8 @@ export function buildTreesAndLamps(
     group.add(cap);
     scene.add(group);
   }
+
+  return dynamicTrees;
 }
 
 export interface CharacterRig {
@@ -1099,6 +1354,7 @@ export interface CharacterRig {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   halo: THREE.Mesh | null;
+  pip: THREE.Mesh | null;
   alert: THREE.Mesh | null;
   sparkles: THREE.Mesh[];
 }
@@ -1186,17 +1442,23 @@ export function createCharacterRig(
     sleeve.scale.set(1.08, 0.43, 1.08);
     (side < 0 ? leftArm : rightArm).add(sleeve);
   }
+  let pip: THREE.Mesh | null = null;
   let alert: THREE.Mesh | null = null;
   const sparkles: THREE.Mesh[] = [];
 
   if (!options.isPlayer) {
-    const initialMat = assets.outcomeHaloMats[options.outcome ?? 'not_covered'];
+    const initialOutcome = options.outcome ?? 'not_covered';
+    const initialMat = assets.outcomeHaloMats[initialOutcome];
     halo = new THREE.Mesh(assets.haloGeo, initialMat);
     halo.position.y = 0.06;
     root.add(halo);
 
+    pip = new THREE.Mesh(assets.outcomePipGeo, assets.outcomePipMats[initialOutcome]);
+    pip.position.y = 2.22;
+    root.add(pip);
+
     alert = new THREE.Mesh(assets.alertGeo, assets.distressAlertMat);
-    alert.position.y = 2.45;
+    alert.position.y = 2.55;
     alert.visible = false;
     root.add(alert);
 
@@ -1208,17 +1470,29 @@ export function createCharacterRig(
     }
   }
 
-  return { root, body, leftArm, rightArm, leftLeg, rightLeg, halo, alert, sparkles };
+  return { root, body, leftArm, rightArm, leftLeg, rightLeg, halo, pip, alert, sparkles };
 }
 
-/** Animates character leg/arm stride swing smoothly based on walk cycle & speed. */
-export function animateCharacterRig(rig: CharacterRig, walkCycle: number, speed: number, hopOffset = 0): void {
-  const swing = speed > 0.15 ? Math.sin(walkCycle) * Math.min(0.65, speed * 0.085) : 0;
+/** Animates character leg/arm stride swing smoothly based on walk cycle & speed, plus subtle idle sway when standing. */
+export function animateCharacterRig(
+  rig: CharacterRig,
+  walkCycle: number,
+  speed: number,
+  hopOffset = 0,
+  idlePhase = 0,
+): void {
+  const walking = speed > 0.15;
+  const swing = walking ? Math.sin(walkCycle) * Math.min(0.65, speed * 0.085) : 0;
+  const idleArm = !walking && idlePhase !== 0 ? Math.sin(idlePhase * 0.8) * 0.045 : 0;
   rig.leftLeg.rotation.x = swing;
   rig.rightLeg.rotation.x = -swing;
-  rig.leftArm.rotation.x = -swing * 0.85;
-  rig.rightArm.rotation.x = swing * 0.85;
-  const bob = speed > 0.15 ? Math.abs(Math.sin(walkCycle)) * 0.06 : 0;
+  rig.leftArm.rotation.x = -swing * 0.85 + idleArm;
+  rig.rightArm.rotation.x = swing * 0.85 - idleArm;
+  const bob = walking
+    ? Math.abs(Math.sin(walkCycle)) * 0.06
+    : idlePhase !== 0
+      ? Math.sin(idlePhase) * 0.022
+      : 0;
   rig.body.position.y = bob + hopOffset;
 }
 
@@ -1339,9 +1613,9 @@ export interface StationMarkerRig {
   stepNumber: number;
 }
 
-/** Creates a numbered badge texture for a journey stop marker. */
-function makeNumberBadgeTexture(reg: ResourceRegistry, num: number, bgHex: string, textHex: string): THREE.CanvasTexture {
-  const key = `${num}:${bgHex}:${textHex}`;
+/** Creates a crisp badge texture (step number or policy-diff glyph like "?" / "✓" / "!") for a stop marker. */
+function makeBadgeTexture(reg: ResourceRegistry, glyph: string, bgHex: string, textHex: string): THREE.CanvasTexture {
+  const key = `${glyph}:${bgHex}:${textHex}`;
   const cached = reg.badges.get(key);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
@@ -1361,8 +1635,8 @@ function makeNumberBadgeTexture(reg: ResourceRegistry, num: number, bgHex: strin
     ctx.fillStyle = textHex;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 58px system-ui, -apple-system, sans-serif';
-    ctx.fillText(String(num), 64, 66);
+    ctx.font = `bold ${glyph.length > 1 ? 46 : 58}px system-ui, -apple-system, sans-serif`;
+    ctx.fillText(glyph, 64, 66);
   }
   const tex = reg.tex(new THREE.CanvasTexture(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1412,7 +1686,7 @@ export function createStationMarker(stepNumber: number, reg: ResourceRegistry): 
   root.add(floatingRing);
 
   // Crisp numbered badge sprite
-  const badgeTex = makeNumberBadgeTexture(reg, stepNumber, talkRing.inner.css, worldPalette.ink.css);
+  const badgeTex = makeBadgeTexture(reg, String(stepNumber), talkRing.inner.css, worldPalette.ink.css);
   const badgeMat = reg.mat(new THREE.SpriteMaterial({ map: badgeTex, depthTest: true }));
   const badge = new THREE.Sprite(badgeMat);
   badge.scale.set(1.55, 1.55, 1);
@@ -1422,21 +1696,36 @@ export function createStationMarker(stepNumber: number, reg: ResourceRegistry): 
   return { root, beam, groundRing, floatingRing, badge, beamMat, ringMat, badgeMat, badgeOpacity: 1, stepNumber };
 }
 
-/** Updates a station marker's appearance based on whether it is done, active next, later, or unreachable. */
+/**
+ * Updates a station marker's appearance based on journey state and whether this stop differs between original and
+ * amended: changed stops show amber "?" / red "!" under original and flip live to an emerald "✓" beacon under amended.
+ */
 export function styleStationMarker(
   marker: StationMarkerRig,
   state: 'done' | 'next' | 'later' | 'unreachable',
   result: JourneyStepResult | undefined,
   reg: ResourceRegistry,
+  diffBadge: StepDiffBadge = null,
 ): void {
+  const diffStyle = diffBadge === 'amended-open'
+    ? { colour: statusPalette.helped, glyph: '✓', textCss: worldPalette.white.css }
+    : diffBadge === 'original-unclear'
+      ? { colour: statusPalette.unclear, glyph: '?', textCss: worldPalette.ink.css }
+      : diffBadge === 'original-blocked' || diffBadge === 'amended-blocked'
+        ? { colour: statusPalette.blocked, glyph: '!', textCss: worldPalette.white.css }
+        : null;
+
   if (state === 'next') {
+    const beamColour = diffStyle ? diffStyle.colour : talkRing.inner;
+    const textCss = diffStyle ? diffStyle.textCss : worldPalette.ink.css;
+    const glyph = diffStyle ? diffStyle.glyph : String(marker.stepNumber);
     marker.beam.visible = true;
     marker.floatingRing.visible = true;
-    marker.beamMat.color.setHex(talkRing.inner.hex);
+    marker.beamMat.color.setHex(beamColour.hex);
     marker.beamMat.opacity = 0.30;
-    marker.ringMat.color.setHex(talkRing.inner.hex);
+    marker.ringMat.color.setHex(beamColour.hex);
     marker.ringMat.opacity = 0.95;
-    marker.badgeMat.map = makeNumberBadgeTexture(reg, marker.stepNumber, talkRing.inner.css, worldPalette.ink.css);
+    marker.badgeMat.map = makeBadgeTexture(reg, glyph, beamColour.css, textCss);
     marker.badgeOpacity = 1;
     marker.badge.scale.set(1.65, 1.65, 1);
   } else if (state === 'done') {
@@ -1446,20 +1735,32 @@ export function styleStationMarker(
         ? statusPalette.unclear
         : statusPalette.helped;
     const textCss = result === 'unclear' ? worldPalette.ink.css : worldPalette.white.css;
+    const glyph = diffStyle ? diffStyle.glyph : String(marker.stepNumber);
     marker.beam.visible = false;
     marker.floatingRing.visible = false;
     marker.ringMat.color.setHex(color.hex);
     marker.ringMat.opacity = 0.78;
-    marker.badgeMat.map = makeNumberBadgeTexture(reg, marker.stepNumber, color.css, textCss);
-    marker.badgeOpacity = 0.9;
-    marker.badge.scale.set(1.2, 1.2, 1);
+    marker.badgeMat.map = makeBadgeTexture(reg, glyph, color.css, textCss);
+    marker.badgeOpacity = 0.92;
+    marker.badge.scale.set(1.25, 1.25, 1);
+  } else if (diffStyle) {
+    // Highlight the changed stop live even before the player reaches it (amber "?" / red "!" -> emerald "✓" beacon!)
+    marker.beam.visible = true;
+    marker.floatingRing.visible = false;
+    marker.beamMat.color.setHex(diffStyle.colour.hex);
+    marker.beamMat.opacity = 0.24;
+    marker.ringMat.color.setHex(diffStyle.colour.hex);
+    marker.ringMat.opacity = 0.92;
+    marker.badgeMat.map = makeBadgeTexture(reg, diffStyle.glyph, diffStyle.colour.css, diffStyle.textCss);
+    marker.badgeOpacity = 0.98;
+    marker.badge.scale.set(1.48, 1.48, 1);
   } else {
     const alpha = state === 'unreachable' ? 0.32 : 0.65;
     marker.beam.visible = false;
     marker.floatingRing.visible = false;
     marker.ringMat.color.setHex(worldPalette.kerb.hex);
     marker.ringMat.opacity = alpha;
-    marker.badgeMat.map = makeNumberBadgeTexture(reg, marker.stepNumber, '#FFFFFF', worldPalette.ink.css);
+    marker.badgeMat.map = makeBadgeTexture(reg, String(marker.stepNumber), '#FFFFFF', worldPalette.ink.css);
     marker.badgeOpacity = alpha;
     marker.badge.scale.set(1.15, 1.15, 1);
   }

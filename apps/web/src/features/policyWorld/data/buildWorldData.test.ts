@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Citizen } from '@civic/core';
+import type { Citizen, PolicyModel } from '@civic/core';
 import { CITIZEN_CAP, UNKNOWN_DISTRICT, buildWorldData, capCitizens, changeOf, pickVersions } from './buildWorldData';
 import { sideEffectProject, unamendedProject, version } from './worldTestProjects';
 import type { Change, Outcome } from '../types';
@@ -48,6 +48,11 @@ describe('pickVersions', () => {
   it('falls back to the first confirmed version when no run is saved, and gives null when none is confirmed', () => {
     expect(pickVersions({ ...sideEffectProject(), runs: [] })?.original.number).toBe(1);
     expect(pickVersions({ ...sideEffectProject(), versions: [version(1, ['app'], false)] })).toBeNull();
+  });
+
+  it('finds the latest confirmed version even when saved versions arrive out of order', () => {
+    const source = { ...sideEffectProject(), versions: [version(3, ['counter']), version(1, ['app']), version(2, ['app'])] };
+    expect(pickVersions(source)?.amended?.number).toBe(3);
   });
 });
 
@@ -120,6 +125,44 @@ describe('buildWorldData', () => {
     expect(world.districts).toEqual(['Sarawak', UNKNOWN_DISTRICT]);
   });
 
+  it('retains source area and stratum without assuming that equal names mean the same place', () => {
+    const source = unamendedProject();
+    const facts = [{ key: 'area', value: 'Central', source: 'data' }, { key: 'stratum', value: 'Rural', source: 'data' }] as unknown as Citizen['facts'];
+    source.suite[0]!.facts.push(...facts);
+    source.suite[1]!.facts = source.suite[1]!.facts.map((fact) => fact.key === 'state' ? { ...fact, value: 'SGR' } : fact);
+    source.suite[1]!.facts.push(...facts);
+    const world = buildWorldData(source);
+    expect(person(world, 'H1').district).toBe('Central · Sarawak · Rural');
+    expect(person(world, 'H2').district).toBe('Central · Selangor · Rural');
+  });
+
+  it.each([
+    ['income of RM4,670 or below', null],
+    ['receives RM300 to RM600 per household', null],
+    ['receives RM300 or RM600 depending on household size', null],
+    ['receives RM100 per child', null],
+    ['receives RM1,100 annually, paid RM1,100 in a lump sum', 1100],
+    ['receives RM600. The same person may receive RM200 for a separate benefit.', null],
+  ])('uses a scalar benefit only when %s supplies one', (text, expected) => {
+    const source = unamendedProject();
+    const model: PolicyModel = source.versions[0]!.model;
+    model.clauses = model.clauses.map((clause) => clause.id === '4' ? { ...clause, text } : clause);
+    expect(person(buildWorldData(source), 'H1').journey.original.benefitRm).toBe(expected);
+  });
+
+  it('does not inherit an award from a different household tier in the same clause', () => {
+    const source = unamendedProject();
+    const model = source.versions[0]!.model;
+    const low = 'Income up to RM2,500 receives RM500.';
+    const high = 'Income over RM2,500 and up to RM5,000 qualifies.';
+    model.clauses = model.clauses.map((clause) => clause.id === '4' ? { ...clause, text: `${low} ${high}` } : clause);
+    model.rules = model.rules.flatMap<PolicyModel['rules'][number]>((rule) => rule.kind !== 'eligibility' ? [rule] : [
+      { ...rule, category: 'Category 1 Household – low income', quote: low, conditions: [{ field: 'householdIncome', op: '<=', value: 2500 }] },
+      { ...rule, id: 'tier-2', category: 'Category 2 Household – higher income', quote: high, conditions: [{ field: 'householdIncome', op: '>', value: 2500 }] },
+    ]);
+    expect(person(buildWorldData(source), 'H1').journey.original).toMatchObject({ outcome: 'eligible', benefitRm: null });
+  });
+
   it('gives every person a distinct name that does not depend on the build', () => {
     const first = buildWorldData(sideEffectProject());
     const second = buildWorldData(sideEffectProject());
@@ -182,5 +225,13 @@ describe('capCitizens', () => {
   it('spreads the rest evenly across the suite', () => {
     const people = Array.from({ length: 10 }, (_, index) => ({ index, change: 'same_blocked' as Change }));
     expect(capCitizens(people, 5).map((p) => p.index)).toEqual([0, 2, 4, 6, 8]);
+  });
+
+  it('keeps a geographically distinct citizen even when the suite is sorted by state', () => {
+    const same = { change: 'same_helped' as Change, district: 'Johor' };
+    const other = { ...same, district: 'Sabah' };
+    const people = [...Array.from({ length: 12 }, () => ({ ...same })), other];
+    expect(capCitizens(people, 3)).toContain(other);
+    expect(capCitizens(people, 3)).toHaveLength(3);
   });
 });
