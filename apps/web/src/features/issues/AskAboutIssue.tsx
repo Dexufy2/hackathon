@@ -95,7 +95,7 @@ export function AskAboutIssue(props: AskAboutIssueProps) {
         status={asking ? 'running' : error ? 'failed' : 'idle'}
         last={error && !asking ? { type: 'failed', message: error, kind: errorKind ?? 'ask' } : undefined}
         runningText={issuesWords.thinking}
-        failedText={errorKind === 'budget' ? undefined : issuesWords.askFailed}
+        failedText={errorKind === 'budget' || errorKind === 'blocked' ? undefined : issuesWords.askFailed}
       />
       <div aria-live="polite">
         {answer && (
