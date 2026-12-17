@@ -66,6 +66,7 @@ const en = {
   'lang.en': 'English',
   'lang.ms': 'Bahasa Malaysia',
   'load.error': 'The game could not load.',
+  'empty.title': 'No tested residents yet. Run the test on this policy to explore its town.',
   'officer.intro': 'Welcome. Take a walk and hear from the people who live here. You can find me at the aid office.',
   'officer.outro': 'Thank you for listening. When you return to the report, think of the people you met as you read the results.',
 } as const;
@@ -138,6 +139,7 @@ const ms: Record<HudKey, string> = {
   'lang.en': 'English',
   'lang.ms': 'Bahasa Malaysia',
   'load.error': 'Permainan tidak dapat dimuatkan.',
+  'empty.title': 'Belum ada penduduk yang diuji. Jalankan ujian pada dasar ini untuk meneroka pekannya.',
   'officer.intro': 'Selamat datang. Sila bersiar-siar dan dengar cerita penduduk di sini. Anda boleh menemui saya di pejabat bantuan.',
   'officer.outro': 'Terima kasih kerana mendengar cerita mereka. Apabila anda membaca keputusan dalam laporan, ingatlah penduduk yang anda temui.',
 };

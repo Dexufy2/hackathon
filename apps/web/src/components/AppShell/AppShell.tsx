@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { FileText, LogOut, type LucideIcon } from 'lucide-react';
+import { FileText, Info, LogOut, type LucideIcon } from 'lucide-react';
 import { BrandMark, RING_CENTRE_X, RING_CENTRE_Y, RING_INNER_RATIO } from '@components/BrandMark/BrandMark';
 import { useScreenReveal } from '@components/Motion/useScreenReveal';
 import { shellWords } from '@constants/copy';
@@ -8,8 +8,10 @@ import { cn } from '@utils/cn';
 
 // The frame every screen sits in: a sticky blue rail (workspace navigation or the seven steps) on desktop (or compact top band on narrower viewports),
 // a sticky context bar with the screen title and policy status, and a natural-scrolling workspace container.
-// Pure presentation: everything it shows arrives as props. On a short window the policy check's rail (the one holding the
-// step rail) closes its gaps a little so Sign out stays in view; the Dashboard and How it works rails never change.
+// Pure presentation: everything it shows arrives as props. On a window under 60rem tall the policy check's rail (the one
+// holding the step rail) closes its gaps a little, and under 54rem a little more, so the AI notice and Sign out stay in
+// view at 1366 x 768 and 1440 x 900; the Dashboard and How it works rails never change. Every screen carries the AI
+// notice: at the foot of the desktop rail, or under the screen on narrower viewports where the rail is a top band.
 
 export interface PolicyPill { number: number; confirmed: boolean }
 /** Who is signed in on the hosted site; the local app has no sign-in, so its rail has no account card. */
@@ -50,7 +52,7 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
     <div className="flex min-h-dvh flex-col bg-paper rail:flex-row">
       <aside
         data-surface="rail"
-        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:pt-5 rail:pb-6 rail:[@media(max-height:54rem)]:has-[[data-step-rail]]:gap-4"
+        className="relative isolate flex flex-col gap-4 bg-signboard px-4 py-4 text-white sm:px-6 rail:sticky rail:top-0 rail:h-dvh rail:w-[var(--rail-width)] rail:shrink-0 rail:gap-6 rail:overflow-y-auto rail:px-5 rail:pt-5 rail:pb-6 rail:[@media(54rem<height<=60rem)]:has-[[data-step-rail]]:gap-4 rail:[@media(height<=54rem)]:has-[[data-step-rail]]:gap-2.5 rail:[@media(48rem<height<=54rem)]:has-[[data-step-rail]]:pb-4 rail:[@media(height<=48rem)]:has-[[data-step-rail]]:pb-2"
       >
         <RailBands />
         {/* On the desktop rail the header ends exactly where the top bar does, so their two dividers run as one line. */}
@@ -66,7 +68,11 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
           )}
         </div>
         {rail}
-        {account && <div className="rail:mt-auto"><AccountCard account={account} /></div>}
+        {/* The rail's foot: the AI notice (desktop rail only) directly above the account card. */}
+        <div className={cn('flex-col gap-2 rail:mt-auto rail:flex rail:[@media(height<=48rem)]:gap-1', account ? 'flex' : 'hidden')}>
+          <ReviewNotice onRail className="hidden rail:block" />
+          {account && <AccountCard account={account} />}
+        </div>
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
@@ -95,6 +101,8 @@ export function AppShell({ projectName, eyebrow, title, status, policy, revealKe
           <div ref={contentRef} className="mx-auto flex w-full max-w-[var(--workspace-max-width)] flex-1 flex-col">
             {children}
           </div>
+          {/* Below the rail breakpoint the rail is a top band, so the notice closes the screen instead. */}
+          <ReviewNotice className="mx-auto mt-6 w-full max-w-[var(--workspace-max-width)] rail:hidden" />
         </main>
       </div>
     </div>
@@ -143,6 +151,17 @@ function AccountCard({ account }: { account: RailAccount }) {
         {shellWords.signOut}
       </button>
     </div>
+  );
+}
+
+/** Says, as plain text, that results are AI-assisted estimates a person checks: soft blue on the rail, muted ink on paper. */
+function ReviewNotice({ onRail = false, className }: { onRail?: boolean; className?: string }) {
+  return (
+    <p className={cn('text-caption', onRail ? 'text-rail-soft' : 'text-ink-muted', className)}>
+      <Info aria-hidden="true" className="mr-1 inline-block size-3.5 align-[-3px]" strokeWidth={2.25} />
+      <strong className={cn('font-semibold', onRail ? 'text-white' : 'text-ink')}>{shellWords.reviewLead}</strong>{' '}
+      {shellWords.reviewNote}
+    </p>
   );
 }
 
