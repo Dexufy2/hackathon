@@ -83,6 +83,8 @@ describe('OutcomeFlowChart', () => {
     const blockedToUnclear = container.querySelector('[data-band="blocked->unknown"]');
     expect(blockedToUnclear?.getAttribute('data-band-color')).toBe(colors.unknown);
     expect(blockedToUnclear?.getAttribute('data-band-color')).not.toBe(colors.can);
+    // The Blocked -> Blocked band kept its outcome, so it is plain grey rather than Blocked red.
+    expect(container.querySelector('[data-band="blocked->blocked"]')?.getAttribute('data-band-color')).toBe(colors.flowKept);
 
     // No band leaves Can claim, so no note about the Regressions card; the assumed note speaks of test citizens, never households.
     expect(screen.queryByText(/Regressions card/)).not.toBeInTheDocument();
@@ -157,6 +159,34 @@ describe('OutcomeFlowChart', () => {
     const drawer = screen.getByRole('region', { name: '2 test citizens: Blocked → Can claim' });
     expect(within(drawer).getByText('Bob')).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: /Play as this citizen/ })).not.toBeInTheDocument();
+  });
+
+  it('badges only the bands that moved and draws Unclear solid, with no dashed box, band or badge', () => {
+    const transitions = [
+      ...batch('M', 4, 'route_open', 'unknown', 'unchanged_other'),
+      ...batch('K', 3, 'unknown', 'unknown', 'unchanged_other'),
+      ...batch('F', 2, 'blocked', 'route_open', 'fixed'),
+    ];
+    render(<OutcomeFlowChart result={makeResult(transitions)} citizens={[]} />);
+    const svg = screen.getByRole('img', { name: 'How 9 test citizens moved from version 1 to version 2' });
+
+    // Positive controls: Unclear boxes on both sides, a move into Unclear and a kept Unclear band are all drawn.
+    expect(svg.querySelector('[data-box-side="before"][data-box-outcome="unknown"]')).not.toBeNull();
+    expect(svg.querySelector('[data-box-side="after"][data-box-outcome="unknown"]')).not.toBeNull();
+    expect(svg.querySelector('[data-band="route_open->unknown"]')?.getAttribute('data-band-color')).toBe(colors.unknown);
+    expect(svg.querySelector('[data-band="unknown->unknown"]')?.getAttribute('data-band-color')).toBe(colors.flowKept);
+
+    // Only the moves carry a count badge; the kept band keeps its button and its count for screen readers.
+    expect(svg.querySelector('[data-band-badge="route_open->unknown"]')).toHaveTextContent('4');
+    expect(svg.querySelector('[data-band-badge="blocked->route_open"]')).toHaveTextContent('2');
+    expect(svg.querySelector('[data-band-badge="unknown->unknown"]')).toBeNull();
+    expect(screen.getByRole('button', { name: '3 test citizens: Unclear to Unclear' })).toBeInTheDocument();
+
+    // Unclear is solid: no box frame, band or badge is dashed. Only the Unclear sign icon in each box keeps its dashed
+    // circle, because that is the status's shape.
+    const chartDashes = [...svg.querySelectorAll('[stroke-dasharray]')].filter((el) => el.closest('svg svg') === null);
+    expect(chartDashes).toEqual([]);
+    expect(svg.querySelectorAll('[data-box-outcome="unknown"] svg circle[stroke-dasharray]')).toHaveLength(2);
   });
 
   it('explains each move out of Can claim only when the chart has that band (STR & SARA shape)', () => {

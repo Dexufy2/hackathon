@@ -31,6 +31,7 @@ export const colors = {
   disabled: '#E9ECF0',
   disabledInk: '#5A6474',
   selection: '#CFE0F5',
+  flowKept: '#E9ECF0',
   can: '#17693D',
   canTint: '#E6F2EA',
   blocked: '#B3261E',

@@ -2,7 +2,7 @@ import { bezierAt, round1, type FlowBand, type FlowCurve, type FlowPoint } from 
 
 // Where each band's count badge sits on the "who moved" flow chart: on the band's own curve where it can, nudged off
 // it only when bands crowd together, so no two badges ever overlap. Largest band first, so the big numbers sit on
-// their bands' midpoints.
+// their bands' midpoints. The layout passes only the moved bands; a kept band shows no badge.
 
 export const FLOW_BADGE_HEIGHT = 24;
 export const FLOW_BADGE_GAP = 2;

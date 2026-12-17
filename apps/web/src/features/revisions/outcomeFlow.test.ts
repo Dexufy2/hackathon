@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Outcome, RetestResult } from '@civic/core';
 import { buildOutcomeFlow, FLOW_CHART_WIDTH, OUTCOME_ORDER } from './outcomeFlow';
 import { BUDI_MADANI, BUDI_MADANI_DENSE, makeRetest, MIXED_REGRESSIONS, SKAS, STR_SARA } from './outcomeFlowFixtures';
+import { isKeptBand } from './outcomeFlowGeometry';
 
 /** Looks up the count of a before -> after band in the computed layout. */
 function bandCount(result: RetestResult, before: Outcome, after: Outcome): number {
@@ -60,13 +61,20 @@ describe('buildOutcomeFlow', () => {
     expect(onlyFixedFlow.afterBoxes.map((b) => b.outcome)).toEqual(['route_open']);
   });
 
-  it('draws every band as a closed ribbon with a finite badge point', () => {
+  it('draws every band as a closed ribbon, with a finite badge point on each moved band and none on a kept band', () => {
     const flow = buildOutcomeFlow(STR_SARA);
+    const kept = flow.bands.filter(isKeptBand);
+    const moved = flow.bands.filter((band) => !isKeptBand(band));
+    expect(kept.length).toBeGreaterThan(0);
+    expect(moved.length).toBeGreaterThan(0);
     for (const band of flow.bands) {
       expect(band.path).toMatch(/^M /);
       expect(band.thickness).toBeGreaterThanOrEqual(4);
-      expect(Number.isFinite(band.label.x)).toBe(true);
-      expect(Number.isFinite(band.label.y)).toBe(true);
+    }
+    for (const band of kept) expect(band.label).toBeNull();
+    for (const band of moved) {
+      expect(Number.isFinite(band.label?.x)).toBe(true);
+      expect(Number.isFinite(band.label?.y)).toBe(true);
     }
   });
 

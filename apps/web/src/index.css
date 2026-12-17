@@ -44,6 +44,7 @@
   --color-disabled: #E9ECF0;         /* disabled control fill */
   --color-disabled-ink: #5A6474;     /* disabled control text */
   --color-selection: #CFE0F5;        /* selected text */
+  --color-flow-kept: #E9ECF0;        /* who-moved chart: a band whose test citizens kept the same outcome */
 
   /* Status set: text and icon colour, then its tint. Colour is the third signal, after the shape and the word. */
   --color-can: #17693D;

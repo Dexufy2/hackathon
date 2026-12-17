@@ -3,21 +3,23 @@ import type { RetestResult } from '@civic/core';
 import { buildOutcomeFlow } from './outcomeFlow';
 import { FLOW_BADGE_GAP, FLOW_BADGE_HEIGHT, pillWidth } from './outcomeFlowBadges';
 import { BUDI_MADANI, BUDI_MADANI_DENSE, SKAS, STR_SARA } from './outcomeFlowFixtures';
+import { isKeptBand } from './outcomeFlowGeometry';
 
-/** Lists every pair of band keys whose count badges overlap, for a chart of the given width. */
+/** Lists every moved band with no badge and every pair of moved bands whose count badges overlap, at the given width. */
 function overlappingBadges(result: RetestResult, width?: number): string[] {
-  const { bands } = buildOutcomeFlow(result, width);
-  const overlaps: string[] = [];
-  for (let i = 0; i < bands.length; i += 1) {
-    for (let j = i + 1; j < bands.length; j += 1) {
-      const a = bands[i]!;
-      const b = bands[j]!;
+  const moved = buildOutcomeFlow(result, width).bands.filter((band) => !isKeptBand(band));
+  const problems = moved.filter((band) => band.label === null).map((band) => `${band.key} has no badge`);
+  for (let i = 0; i < moved.length; i += 1) {
+    for (let j = i + 1; j < moved.length; j += 1) {
+      const a = moved[i]!;
+      const b = moved[j]!;
+      if (!a.label || !b.label) continue;
       const minDx = (pillWidth(a.count) + pillWidth(b.count)) / 2 + FLOW_BADGE_GAP;
       const minDy = FLOW_BADGE_HEIGHT + FLOW_BADGE_GAP;
-      if (Math.abs(a.label.x - b.label.x) < minDx && Math.abs(a.label.y - b.label.y) < minDy) overlaps.push(`${a.key} / ${b.key}`);
+      if (Math.abs(a.label.x - b.label.x) < minDx && Math.abs(a.label.y - b.label.y) < minDy) problems.push(`${a.key} / ${b.key}`);
     }
   }
-  return overlaps;
+  return problems;
 }
 
 describe('count badge placement', () => {

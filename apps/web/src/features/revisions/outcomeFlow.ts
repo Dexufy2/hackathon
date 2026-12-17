@@ -1,11 +1,12 @@
 import type { Outcome, RetestResult, Transition } from '@civic/core';
 import { FLOW_BADGE_HEIGHT, placeBadges } from './outcomeFlowBadges';
 import { buildDots, type FlowDot } from './outcomeFlowDots';
-import { BOX_PAD_Y, bezierAt, round1, type FlowBand, type FlowBox, type FlowCurve } from './outcomeFlowGeometry';
+import { BOX_PAD_Y, isKeptBand, round1, type FlowBand, type FlowBox, type FlowCurve } from './outcomeFlowGeometry';
 
 // The layout of the "who moved" flow chart on Results (step 6): counts every before -> after outcome pair, stacks the
-// two columns of outcome boxes and draws a Sankey band between them for each pair, then hands the bands to
-// outcomeFlowBadges for their count badges and to outcomeFlowDots for the moving dots. Pure, so the chart only renders.
+// two columns of outcome boxes and draws a Sankey band between them for each pair, then hands the moved bands to
+// outcomeFlowBadges for their count badges and every band to outcomeFlowDots for the moving dots. Pure, so the chart
+// only renders.
 
 /** Outcome display order in both columns, the same order as every Test step screen (testRunCopy's OUTCOME_ORDER):
  * Can claim, Blocked, Not covered by this policy, Unclear. */
@@ -181,11 +182,12 @@ function bandShapes(pairs: readonly RawPair[], { beforeBoxes, afterBoxes, afterX
   });
 }
 
-/** Builds every band with its ribbon path and its placed count badge. */
+/** Builds every band with its ribbon path; only moved bands get a placed count badge, so kept bands leave them room. */
 function buildBands(pairs: readonly RawPair[], columns: Columns, chartHeight: number): FlowBand[] {
   const shapes = bandShapes(pairs, columns);
-  const badges = placeBadges(shapes, { minY: HEADER_HEIGHT + FLOW_BADGE_HEIGHT / 2, maxY: chartHeight - BOTTOM_PAD - FLOW_BADGE_HEIGHT / 2 });
-  return shapes.map((shape) => ({ ...shape, label: badges.get(shape.key) ?? bezierAt(shape.curve, 0.5) }));
+  const moved = shapes.filter((shape) => !isKeptBand(shape));
+  const badges = placeBadges(moved, { minY: HEADER_HEIGHT + FLOW_BADGE_HEIGHT / 2, maxY: chartHeight - BOTTOM_PAD - FLOW_BADGE_HEIGHT / 2 });
+  return shapes.map((shape) => ({ ...shape, label: badges.get(shape.key) ?? null }));
 }
 
 /**

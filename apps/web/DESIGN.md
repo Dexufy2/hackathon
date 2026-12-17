@@ -35,6 +35,7 @@ colors:
   unknown-tint: "#EDF0F6"
   not-covered: "#5C636E"
   not-covered-tint: "#F0F1F3"
+  flow-kept: "#E9ECF0"
   side-effect: "#8A4F00"
   side-effect-tint: "#FFF3DC"
 typography:
@@ -357,7 +358,7 @@ Flat by default. Panels sit on Paper Ground with a hairline border, and depth co
 
 ## Shapes
 
-Three radii and nothing else: 4 px for tags, 6 px for controls and quotes, 10 px for panels. Circles appear only as step markers, status signs and the progress track's pill ends. Status signs borrow road-sign geometry: a circle, a stop octagon, a dashed circle, a square and a warning diamond. Frames are 1 px; the AI suggestion's dashed frame is 1.5 px. There are no cards inside cards and no coloured side bars.
+Three radii and nothing else: 4 px for tags, 6 px for controls and quotes, 10 px for panels. Circles appear only as step markers, status signs and the progress track's pill ends. Status signs borrow road-sign geometry: a circle, a stop octagon, a dashed circle, a square and a warning diamond. Frames are 1 px; the AI suggestion's dashed frame is 1.5 px. There are no cards inside cards and no coloured side bars, with one exception: the outcome boxes of the "How test citizens moved" chart on Results carry a 4 px left edge in their outcome colour, approved on 17 December so the white boxes still read as their outcome. Bands for test citizens who kept their outcome use `flow-kept`, a plain grey.
 
 ## Components
 
@@ -469,7 +470,7 @@ Places where the code differs from its own stated rules. These are recorded, not
 - **Don't** use colour as the only way to tell statuses apart.
 - **Don't** use Policy Paper, Draft Violet or the dashed frame for anything else.
 - **Don't** use weights other than 400 and 600, or all-caps labels in the workspace.
-- **Don't** nest cards inside cards or add coloured side bars.
+- **Don't** nest cards inside cards or add coloured side bars (the who-moved chart's outcome boxes are the one exception).
 - **Don't** put shadows on working panels; shadows mean something floats.
 - **Don't** animate on first render or page load, and don't add motion that doesn't mark a real change.
 - **Don't** add a dark theme. Signboard has one light theme, and the `dark:` classes never switch on.

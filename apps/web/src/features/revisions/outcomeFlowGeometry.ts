@@ -43,9 +43,14 @@ export interface FlowBand {
   thickness: number;
   path: string;
   centerPath: string;
-  /** The centre of the band's count badge. */
-  label: FlowPoint;
+  /** The centre of the band's count badge, or null for a kept band, which shows no badge. */
+  label: FlowPoint | null;
   curve: FlowCurve;
+}
+
+/** True when a band's test citizens kept the same outcome in both versions (before === after). */
+export function isKeptBand(band: Pick<FlowBand, 'before' | 'after'>): boolean {
+  return band.before === band.after;
 }
 
 /** Rounds an SVG coordinate to 1 decimal place for deterministic, compact paths. */
