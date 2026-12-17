@@ -51,7 +51,7 @@ export const HUD_KEYS = [
   'select.newlyBlocked',
   'select.outcomeAmount',
   'dialogue.youngMarried',
-  'select.gains', 'select.loses', 'select.noChange', 'outcome.appeal', 'ending.opensAppeal',
+  'select.gains', 'select.loses', 'select.noChange', 'outcome.appeal', 'ending.opensAppeal', 'counter.onAppeal',
   'household.divorced', 'household.widowed',
 ] as const;
 
@@ -61,8 +61,9 @@ export type HudStrings = Record<HudKey, string>;
 /** Placeholder text until the STORY lane's strings(lang) lands. Same keys, same placeholders. */
 export const placeholderStrings: Record<Lang, HudStrings> = {
   en: {
-    'result.appeal': 'Can appeal',
-    'outcome.appeal': 'Can claim after appeal',
+    'result.appeal': 'Allowed via appeal',
+    'outcome.appeal': 'Allowed via appeal',
+    'counter.onAppeal': '{count} of these only if an appeal succeeds',
     'ending.opensAppeal': 'The amendment lets {name} appeal to get aid. The claim is not certain.',
     'select.gains': 'Gains aid',
     'select.loses': 'Loses aid',
@@ -211,8 +212,9 @@ export const placeholderStrings: Record<Lang, HudStrings> = {
     'ending.played': 'You just played this',
   },
   ms: {
-    'result.appeal': 'Boleh merayu',
-    'outcome.appeal': 'Boleh menuntut selepas rayuan',
+    'result.appeal': 'Dibenarkan melalui rayuan',
+    'outcome.appeal': 'Dibenarkan melalui rayuan',
+    'counter.onAppeal': '{count} daripadanya hanya jika rayuan berjaya',
     'ending.opensAppeal': 'Pindaan ini membolehkan {name} merayu untuk mendapat bantuan. Tuntutan ini belum pasti.',
     'select.gains': 'Mendapat bantuan',
     'select.loses': 'Kehilangan bantuan',

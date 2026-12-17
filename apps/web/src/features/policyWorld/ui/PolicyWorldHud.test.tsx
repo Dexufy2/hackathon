@@ -307,7 +307,7 @@ describe('PolicyWorldHud', () => {
     expect(card).not.toHaveTextContent('Who is covered');
   });
 
-  it('shows an appeal as Can appeal, never Passed, on both StopCard and EndingCard', () => {
+  it('shows an appeal as Allowed via appeal, never Passed, on both StopCard and EndingCard', () => {
     const appealCitizen: WorldCitizen = {
       ...aisyah,
       journey: {
@@ -326,7 +326,7 @@ describe('PolicyWorldHud', () => {
     act(() => hud().setVersion('amended'));
     act(() => hud().events.onQuestProgress('journey', 2, 3));
     const card = screen.getByTestId('stop-card');
-    expect(card).toHaveTextContent('Can appeal');
+    expect(card).toHaveTextContent('Allowed via appeal');
     expect(card).not.toHaveTextContent('Passed');
     expect(card).toHaveTextContent('Clause 9 lets them appeal');
 
@@ -334,7 +334,7 @@ describe('PolicyWorldHud', () => {
     act(() => hud().events.onQuestProgress('journey', 3, 3));
     fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
     const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
-    expect(ending).toHaveTextContent('Can appeal');
+    expect(ending).toHaveTextContent('Allowed via appeal');
   });
 
   it('replays the same citizen under the other version from the ending', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { skasWorldData } from '../data/skasWorldFixture';
 import { sideEffectWorldData } from '../data/sideEffectWorldFixture';
 import { formatRinggit, pickerComparison, pickerStake } from './citizenFacts';
+import { impactCounts } from './impact';
 import { pickerGroups, shownOutcome, sureAidRm } from './journey';
 import { makeTranslate } from './storyAdapter';
 import * as story from '../story';
@@ -42,8 +43,8 @@ describe('the SKAS picker', () => {
     const onAppeal = { ...haziq, journey: { ...haziq.journey, amended: { ...haziq.journey.amended, steps } } };
     expect(shownOutcome(onAppeal, 'amended')).toBe('appeal');
     expect(sureAidRm(onAppeal, 'amended')).toBeNull();
-    expect(pickerComparison(onAppeal, makeTranslate(story, 'en'), 'en')).toBe('Unclear → Can claim after appeal');
-    expect(pickerComparison(onAppeal, makeTranslate(story, 'ms'), 'ms')).toBe('Belum jelas → Boleh menuntut selepas rayuan');
+    expect(pickerComparison(onAppeal, makeTranslate(story, 'en'), 'en')).toBe('Unclear → Allowed via appeal');
+    expect(pickerComparison(onAppeal, makeTranslate(story, 'ms'), 'ms')).toBe('Belum jelas → Dibenarkan melalui rayuan');
     expect(sureAidRm(haziq, 'amended')).toBe(1100);
     expect(sureAidRm(haziq, 'original')).toBeNull();
   });
@@ -69,5 +70,17 @@ describe('pickerGroups', () => {
   it('puts everyone under No change when there is no amendment', () => {
     const groups = pickerGroups({ ...skasWorldData, hasAmendment: false });
     expect(groups.map(({ count }) => count)).toEqual([0, 0, skasWorldData.citizens.length]);
+  });
+});
+
+describe('impactCounts and appeals', () => {
+  it('counts a newly helped claim that rests on an appeal apart, and leaves its amount out of the sure aid', () => {
+    const haziq = skasWorldData.citizens.find((citizen) => citizen.displayName === 'Haziq bin Salleh')!;
+    const steps = haziq.journey.amended.steps.map((step) => (step.kind === 'list'
+      ? { ...step, clauseRef: '3', text: 'Not on the recipient list, but clause 3 allows an appeal' } : step));
+    const onAppeal = { ...haziq, journey: { ...haziq.journey, amended: { ...haziq.journey.amended, steps } } };
+    const world = { ...skasWorldData, citizens: skasWorldData.citizens.map((citizen) => (citizen.id === haziq.id ? onAppeal : citizen)) };
+    expect(impactCounts(skasWorldData)).toMatchObject({ newlyHelpedAidRm: 2200, onAppealAmended: 0 });
+    expect(impactCounts(world)).toMatchObject({ newlyHelpedAidRm: 1100, onAppealAmended: 1 });
   });
 });
