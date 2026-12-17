@@ -4,9 +4,10 @@ import { Button } from '@components/ui/button';
 import { cn } from '@utils/cn';
 import type { PolicyVersion, WorldCitizen } from '../types';
 import { endsJourney, journeyOf, otherVersionStep, placeOf } from './journey';
+import { worldPalette } from './palette';
 import { localStep } from './stepText';
 import type { HudController } from './useHudController';
-import { ClauseTab, ResultBadge } from './WorldTags';
+import { CitizenAvatar, ClauseTab, ResultBadge } from './WorldTags';
 
 // What happens at one stop of the citizen's journey, under the version the town is living: the result (passed,
 // blocked or unclear), the rules engine's reason in plain words with the clause it rests on, and how the same stop
@@ -47,6 +48,16 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
       ? `${t('stop.unclear', { name: player.displayName })} ${goesOn}`
       : goesOn;
 
+  const placeAccent: Record<string, string> = {
+    'place.aidOffice': worldPalette.civicRoof.css,
+    'place.payment': worldPalette.waterDeep.css,
+    'place.registry': worldPalette.shutter.css,
+    'place.documents': worldPalette.roofClay.css,
+    'place.assessment': worldPalette.civicRoof.css,
+    'place.service': worldPalette.shutter.css,
+  };
+  const topAccent = placeAccent[place.key] ?? worldPalette.civicRoof.css;
+
   return (
     <section
       role="dialog"
@@ -54,13 +65,17 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
       aria-labelledby={titleId}
       ref={card}
       data-testid="stop-card"
-      className={cn('pointer-events-auto flex max-h-full w-[25rem] flex-col overflow-hidden rounded-panel border border-hairline bg-panel text-ink shadow-overlay', className)}
+      style={{ borderTopColor: topAccent }}
+      className={cn('pointer-events-auto flex max-h-full w-[22.5rem] xl:w-[23.75rem] flex-col overflow-hidden rounded-panel border border-hairline border-t-[3px] bg-panel text-ink shadow-overlay', className)}
     >
-      <header className="shrink-0 border-b border-hairline px-5 pt-4 pb-3.5">
-        <p className="text-meta text-ink-muted">
-          {player.displayName} · {t('stop.counter', { n: index + 1, total: journey.steps.length })} · {placeName}
-        </p>
-        <h2 id={titleId} className="mt-0.5 text-title font-semibold">{step.label || placeName}</h2>
+      <header className="flex shrink-0 items-start gap-2.5 border-b border-hairline px-5 pt-4 pb-3.5">
+        <CitizenAvatar id={player.id} name={player.displayName} size="sm" className="mt-0.5" />
+        <div className="min-w-0 flex-1">
+          <p className="text-meta text-ink-muted">
+            {player.displayName} · {t('stop.counter', { n: index + 1, total: journey.steps.length })} · {placeName}
+          </p>
+          <h2 id={titleId} className="mt-0.5 text-title font-semibold">{step.label || placeName}</h2>
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -72,7 +87,7 @@ export function StopCard({ hud, player, index, className }: StopCardProps) {
         {step.text && <p className="mt-2.5 max-w-[68ch] text-body [overflow-wrap:anywhere]">{step.text}</p>}
         {step.check && <p className="mt-2 rounded-control bg-unknown-tint p-2 text-meta text-unknown">{t(`stop.${step.check}`)}</p>}
 
-        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} index={index} version={other} />}
+        {world.hasAmendment && <OtherVersionStop hud={hud} player={player} index={index} currentStep={step} version={other} />}
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle px-5 py-3">
@@ -87,14 +102,34 @@ interface OtherVersionStopProps {
   hud: HudController;
   player: WorldCitizen;
   index: number;
+  currentStep: ReturnType<typeof localStep>;
   version: PolicyVersion;
 }
 
-/** How the same check goes under the other version: always its result, clause and reason, or that it is not reached. */
-function OtherVersionStop({ hud, player, index, version }: OtherVersionStopProps) {
+/** How the same check goes under the other version: collapsed to one line when identical, otherwise its result and reason. */
+function OtherVersionStop({ hud, player, index, currentStep, version }: OtherVersionStopProps) {
   const { t, state } = hud;
   const paired = otherVersionStep(player, state.version, index);
   const match = paired && localStep(paired, state.lang);
+
+  const isIdentical = Boolean(
+    match &&
+    match.result === currentStep.result &&
+    match.text === currentStep.text &&
+    (match.clauseRef ?? null) === (currentStep.clauseRef ?? null) &&
+    (match.check ?? null) === (currentStep.check ?? null),
+  );
+
+  if (isIdentical) {
+    const sameText = version === 'amended'
+      ? (state.lang === 'ms' ? 'Sama di bawah polisi dipinda.' : 'Same under the amended policy.')
+      : (state.lang === 'ms' ? 'Sama di bawah polisi asal.' : 'Same under the original policy.');
+    return (
+      <div className="mt-4 border-t border-hairline pt-3" data-testid="stop-other-version">
+        <p className="text-meta text-ink-muted">{sameText}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-4 border-t border-hairline pt-3.5" data-testid="stop-other-version">

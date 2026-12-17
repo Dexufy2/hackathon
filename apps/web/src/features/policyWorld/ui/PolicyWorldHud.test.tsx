@@ -147,15 +147,17 @@ describe('PolicyWorldHud', () => {
     expect(within(dialog).getByRole('button', { name: 'Play as Siti binti Omar' })).toBeInTheDocument();
   });
 
-  it('shows the live counter and switches the policy with T', () => {
+  it('shows the live counter and switches the policy with T, showing a version toast', () => {
     const { hud } = renderHud({ initialPlayerId: aisyah.id });
-    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Helped 12 → 19');
-    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Newly blocked 0');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('Can claim: 12 of 50 → 19 of 50');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('+RM300 unlocked');
+    expect(screen.getByTestId('impact-counter')).toHaveTextContent('No one newly blocked');
     expect(screen.getByRole('radio', { name: /Original policy/ })).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.keyDown(window, { key: 't' });
     expect(hud().state.version).toBe('amended');
     expect(screen.getByRole('radio', { name: /Amended policy/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('version-toast')).toHaveTextContent('Amended policy active — walk restarted to compare');
   });
 
   it('opens each stop on arrival and ends the walk at a blocked stop with clause and reason', () => {
@@ -221,7 +223,7 @@ describe('PolicyWorldHud', () => {
     expect(screen.getByTestId('ending-difference')).toHaveTextContent('Second check now passes');
   });
 
-  it('pairs a reworded first check across versions, so stop 1 and the ending never say "Not reached yet" for it', () => {
+  it('pairs a reworded first check across versions, so stop 1 collapses cleanly and the ending never says "Not reached yet" for it', () => {
     const covered = (label: string) => ({ ...step(label, 'pass', '2', 'Citizenship "Malaysian citizen" is one of those listed in clause 2'), kind: 'required' as const });
     const citizen: WorldCitizen = {
       ...aisyah,
@@ -233,9 +235,7 @@ describe('PolicyWorldHud', () => {
     const { hud } = renderHud({ initialPlayerId: citizen.id, world: { ...world, citizens: [citizen] } });
     act(() => hud().events.onQuestProgress('journey', 1, 3));
     const other = screen.getByTestId('stop-other-version');
-    expect(other).toHaveTextContent('Passed');
-    expect(other).toHaveTextContent('Clause 2');
-    expect(other).toHaveTextContent('Citizenship "Malaysian citizen" is one of those listed in clause 2');
+    expect(other).toHaveTextContent('Same under the amended policy.');
     expect(other).not.toHaveTextContent('Not reached yet');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     act(() => hud().events.onQuestProgress('journey', 2, 3));
@@ -245,13 +245,30 @@ describe('PolicyWorldHud', () => {
     for (const row of rows) expect(row).not.toHaveTextContent('Who is covered');
   });
 
-  it('always shows the other version\'s result, clause and reason, even when they match', () => {
+  it('collapses identical checks under the other version into one concise line', () => {
     const { hud } = renderHud({ initialPlayerId: aisyah.id });
     act(() => hud().events.onQuestProgress('journey', 1, 3));
     const other = screen.getByTestId('stop-other-version');
-    expect(other).toHaveTextContent('Passed');
-    expect(other).toHaveTextContent('Clause 4');
-    expect(other).toHaveTextContent('Income RM1,500 is within the RM5,000 limit in clause 4');
+    expect(other).toHaveTextContent('Same under the amended policy.');
+  });
+
+  it('shows headline payoff and "Never got this far" in ending details, and Exit full screen in PauseCard', () => {
+    const onToggle = vi.fn();
+    const { hud } = renderHud({ initialPlayerId: aisyah.id }, vi.fn(), { isFullscreen: true, onToggleFullscreen: onToggle });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const pauseDialog = screen.getByRole('dialog', { name: 'Paused' });
+    expect(within(pauseDialog).getByText('Drag mouse')).toBeInTheDocument();
+    fireEvent.click(within(pauseDialog).getByRole('button', { name: 'Exit full screen' }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(pauseDialog).getByRole('button', { name: 'Resume' }));
+
+    act(() => hud().events.onQuestProgress('journey', 2, 3));
+    fireEvent.click(screen.getByRole('button', { name: 'See how it ends' }));
+    const ending = screen.getByRole('dialog', { name: 'How it ends for Aisyah binti Rahman' });
+    expect(ending).toHaveTextContent('The amendment opens a way for Aisyah to claim RM300.');
+    expect(ending).toHaveTextContent('Aisyah is 1 of 1 people this change newly helps');
+    expect(ending).toHaveTextContent('Never got this far');
+    expect(ending).not.toHaveTextContent('Not reached yet');
   });
 
   it('hides the aid row when the policy states no amount', () => {

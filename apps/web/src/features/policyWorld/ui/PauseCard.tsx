@@ -9,7 +9,7 @@ import { SoundToggle } from './SoundToggle';
 
 const CONTROLS: { keys: string[]; word: HudKey }[] = [
   { keys: ['W', 'A', 'S', 'D'], word: 'controls.move' },
-  { keys: ['Mouse', 'Q', 'C'], word: 'controls.look' },
+  { keys: ['Drag mouse', 'Q', 'C'], word: 'controls.look' },
   { keys: ['E'], word: 'controls.talk' },
   { keys: ['F'], word: 'controls.car' },
   { keys: ['V'], word: 'controls.camera' },
@@ -21,10 +21,12 @@ const CONTROLS: { keys: string[]; word: HudKey }[] = [
 interface PauseCardProps {
   hud: HudController;
   onBackToReport(): void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?(): void;
 }
 
 /** The pause card, opened with Esc. */
-export function PauseCard({ hud, onBackToReport }: PauseCardProps) {
+export function PauseCard({ hud, onBackToReport, isFullscreen = false, onToggleFullscreen }: PauseCardProps) {
   const { t, resume, chooseAnother } = hud;
   const titleId = 'policy-world-pause-title';
   return (
@@ -35,6 +37,9 @@ export function PauseCard({ hud, onBackToReport }: PauseCardProps) {
       actions={(
         <>
           <SoundToggle hud={hud} showLabel />
+          {isFullscreen && onToggleFullscreen && (
+            <Button variant="outline" onClick={onToggleFullscreen}>{t('controls.exitFullscreen')}</Button>
+          )}
           <Button variant="outline" onClick={onBackToReport}>{t('pause.back')}</Button>
           <Button variant="outline" onClick={chooseAnother}>{t('ending.chooseAnother')}</Button>
           <Button data-autofocus onClick={resume}>{t('pause.resume')}</Button>
