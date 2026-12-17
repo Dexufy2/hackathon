@@ -4,24 +4,31 @@ import type { ChangeIntent, Citizenship, Fact, HouseholdType, IssueStatus, Outco
 // Plain English, sentence case, active voice. A screen looks a word up here instead of showing a key or
 // writing its own, so one idea has one word everywhere.
 
-/** The seven steps, always shown in this order. */
+/** The seven steps of the policy check, always shown in this order. Home, the Dashboard and where an opened project
+ * starts count these seven. */
 export const stepOrder = ['prepare', 'population', 'test', 'issues', 'refine', 'retest', 'report'] as const;
 export type StepKey = (typeof stepOrder)[number];
 export type StepState = 'done' | 'current' | 'ready' | 'locked';
 
-export const stepNames: Record<StepKey, string> = {
+/** The stops on an open project's rail: the seven steps, then Explore (step 8), the Policy World town to walk around. */
+export const railStepOrder = [...stepOrder, 'explore'] as const;
+export type RailStepKey = (typeof railStepOrder)[number];
+
+export const stepNames: Record<RailStepKey, string> = {
   prepare: 'Prepare', population: 'Population', test: 'Test', issues: 'Issues', refine: 'Refine', retest: 'Results', report: 'Report',
+  explore: 'Explore',
 };
 
 // What unlocks a locked step, shown as the step's tooltip (and read to screen readers) beside its compact "Locked"
 // status. Prepare comes first, so nothing ever locks it.
-export const stepUnlockLines: Record<Exclude<StepKey, 'prepare'>, string> = {
+export const stepUnlockLines: Record<Exclude<RailStepKey, 'prepare'>, string> = {
   population: 'Confirm the reading to unlock',
   test: 'Choose who to test to unlock',
   issues: 'Run a test to unlock',
   refine: 'Find an issue to unlock',
   retest: 'Change a clause to unlock',
   report: 'Run a test to unlock',
+  explore: 'Run a test to unlock',
 };
 
 export const stepStateWords: Record<StepState, string> = {

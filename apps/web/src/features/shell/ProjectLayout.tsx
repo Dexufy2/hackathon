@@ -4,7 +4,7 @@ import { AppShell } from '@components/AppShell/AppShell';
 import { StepNav } from '@components/StepNav/StepNav';
 import { BackToWorkspaceLink, OpenCheckName } from '@components/WorkspaceNav/WorkspaceNav';
 import {
-  issuesWords, populationWords, prepareWords, refineWords, retestWords, shellWords, stepNames, stepOrder, type StepKey,
+  issuesWords, populationWords, prepareWords, railStepOrder, refineWords, retestWords, shellWords, stepNames, type RailStepKey,
 } from '@constants/copy';
 import type { ProjectOutletContext } from '@domain/projects';
 import { useProject } from '@hooks/useProject';
@@ -19,12 +19,12 @@ import { useTopBarSlots } from './useTopBarSlots';
 import { readableName } from '@utils/readableName';
 
 // The frame of an open project (assessment mode): loads it, works out the rail (Back to Workspace, the policy check's
-// name and its seven steps), and hands the screen the project, the step states and
+// name, its seven steps and Explore, step 8), and hands the screen the project, the step states and
 // the top bar's two settable parts through the router's Outlet. A reload keeps the screen mounted, so text the officer
 // typed survives it.
 
 /** The steps whose page title says their job instead of the step name. */
-const PAGE_TITLES: Partial<Record<StepKey, string>> = {
+const PAGE_TITLES: Partial<Record<RailStepKey, string>> = {
   prepare: prepareWords.pageTitle,
   population: populationWords.pageTitle,
   issues: issuesWords.pageTitle,
@@ -60,7 +60,7 @@ export function ProjectLayout() {
   return (
     <AppShell
       projectName={null}
-      eyebrow={shellWords.stepOf(stepOrder.indexOf(current) + 1, stepOrder.length)}
+      eyebrow={shellWords.stepOf(railStepOrder.indexOf(current) + 1, railStepOrder.length)}
       // Steps 1 and 2 are titled by their job, and Step 3 by what its simulation is doing; the rail keeps the step names.
       title={screenTitle ?? PAGE_TITLES[current] ?? stepNames[current]}
       status={statusLine ?? checkName ?? undefined}
